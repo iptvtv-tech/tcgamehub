@@ -45,5 +45,11 @@ insert into public.games (id, title, max_points_per_second)
 values ('word-search', 'Word Search', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Video Poker: the Daily 10 only (mode daily) — the chips won over ten hands at five chips each (a royal
+-- flush alone pays 4,000). Free play uses fun chips kept on the device and posts nothing.
+insert into public.games (id, title, max_points_per_second)
+values ('video-poker', 'Video Poker', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search', 'video-poker');

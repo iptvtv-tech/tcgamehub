@@ -990,8 +990,19 @@ export const CLASSICS = [
       'Our rules engine is proven the way chess programmers prove theirs: by counting every legal line from six standard test positions — over ten million of them — and matching the published numbers exactly. Any slip in castling, en passant, promotion, pins or checks would change them.',
       'Two players on one phone, tablet or keyboard, no sign-up and no ads, with pieces drawn for TC Arcade. A computer opponent is coming later. Two looks: the TC Arcade ice board or a classic wooden one.',
     ] },
-  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, soon: true,
-    tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.' },
+  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true,
+    tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.',
+    how: [
+      'Choose a bet of 1 to 5 chips and Deal. You get five cards.',
+      'Tap the cards you want to keep — they rise and say HELD — then Draw: the others are replaced.',
+      'Your final hand pays by the table: a pair of Jacks or better gets your chips back, up to 800 a chip for a Royal Flush on a five-chip bet. Keys: 1–5 hold, Space deals and draws.',
+      'The Daily 10: ten hands at five chips each, with the same cards for everyone that day. Your total winnings go on today\'s board — your first run counts, so think before you hold.',
+    ],
+    about: [
+      'Fun chips only. You start with 1,000 chips on your device and an empty stack refills for free. Chips can\'t be bought, can\'t be cashed out and are never arcade tokens — there is no real money anywhere in this game.',
+      'This is the classic "9/6" Jacks or Better table: 9 for a full house, 6 for a flush. Our hand reader is checked against every one of the 2,598,960 possible five-card hands, and the Daily 10 deals are fair shuffles, the same for everyone.',
+      'No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or the classic green felt.',
+    ] },
   { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, soon: true,
     tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?' },
 ];

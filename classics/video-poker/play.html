@@ -1,0 +1,23 @@
+    <div class="classic-bar">
+      <h1>Video Poker</h1>
+      <span class="muted" data-label>Free play · fun chips</span>
+      <span class="classic-stats"><span><span data-chips-label>Chips</span> <b data-chips>1,000</b></span><span>Best Daily 10 <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="free">🃏 Free play</button>
+      <button class="btn small" data-act="daily">📅 Daily 10</button>
+      <span data-look-slot></span>
+    </div>
+    <div class="vp-machine">
+      <table class="vp-pays" data-pays aria-label="Pay table: chips paid for each hand at each bet"></table>
+      <div class="vp-hand" data-hand aria-label="Your hand"></div>
+      <p class="vp-msg" data-msg aria-live="polite"></p>
+      <div class="vp-controls">
+        <button class="btn" data-act="bet" title="Bet 1 to 5 chips">Bet 5</button>
+        <button class="btn" data-act="max">Max bet</button>
+        <button class="btn primary vp-main" data-act="main">🃏 Deal</button>
+        <button class="btn" data-act="refill" hidden>💠 Refill 1,000 free chips</button>
+      </div>
+      <p class="vp-note muted small">Fun chips only — never real money. Chips can't be bought, cashed out or spent on anything, and they're never arcade tokens.</p>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>

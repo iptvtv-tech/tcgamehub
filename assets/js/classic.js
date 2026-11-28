@@ -102,6 +102,13 @@ export function showWin(el, win) {
       <pre class="ice-share">${esc(shareText)}</pre>
       <p class="ice-share-btns"><button class="btn" data-share>📤 Share</button> <a class="btn wa" href="${whatsappLink(shareText)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <a class="btn" href="../../leaderboard/">🏆 Boards</a></p>
     </div>`;
+  wire(el, shareText, win, score);
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  return { firstToday, tokens, score };
+}
+
+/** The share button and the board form inside a result panel. */
+function wire(el, shareText, win, score) {
   el.querySelector('[data-share]').onclick = async () => {
     if (navigator.share) { try { await navigator.share({ text: shareText }); } catch { /* closed */ } return; }
     try { await navigator.clipboard.writeText(shareText); } catch { prompt('Copy this:', shareText); }
@@ -113,13 +120,44 @@ export function showWin(el, win) {
     btn.disabled = true; msg.textContent = 'Saving…';
     try {
       const name = form.n.value.trim();
-      const res = await Scores.submit({ game: win.id, name, score, level: win.moves, mode: win.mode, session: win.session, flair: Tokens.flair() });
+      const res = await Scores.submit({ game: win.id, name, score, level: win.moves ?? 1, mode: win.mode, session: win.session, flair: Tokens.flair() });
       Store.setName(name);
       msg.textContent = `Saved — #${res.rank} on today's board.`;
     } catch (err) { msg.textContent = err.message || 'Could not save — try again.'; btn.disabled = false; }
   };
+}
+const boardFormHTML = (win, label) => `<form class="name-form classic-board" autocomplete="off">
+        <input name="n" maxlength="12" placeholder="Your name" value="${esc(Store.name() || Legends.myName?.() || '')}" aria-label="Your name" enterkeyhint="done">
+        <button class="btn primary" type="submit">${esc(label)}</button>
+        <p class="small muted" data-board-msg></p>
+      </form>`;
+
+/**
+ * A result scored in points rather than time (Video Poker's Daily 10): higher is better.
+ * res = { id, title, mode, score, unit ('chips'), label, headline, board, session, shareLines: [..],
+ *         noBoard, dayNumber, tokens (earn the Classics' tokens?) }
+ */
+export function showScore(el, res) {
+  const r = records(res.id), key = todayKey(), prev = r.bestScore || 0;
+  if (res.score > prev) r.bestScore = res.score;
+  if (res.mode === 'daily' && live() && !r.days[key]) r.days[key] = { score: res.score };
+  saveRecords(res.id, r);
+  const tokens = res.tokens ? Tokens.earn('classic') : 0;
+  statEvent('won', res.id);
+  Sound.play('powerup');
+  const shareText = [`${CONFIG.siteName} · ${res.title}${res.mode === 'daily' ? ` · day #${res.dayNumber}` : ''}`, ...(res.shareLines || []), `${location.host}${location.pathname}${res.mode === 'daily' ? '?daily=1' : ''}`].filter(Boolean).join('\n');
+  el.hidden = false;
+  el.innerHTML = `<div class="hall-card classic-win">
+      <h2>${esc(res.headline)}</h2>
+      <p class="classic-win-stats"><span>${esc(res.unit[0].toUpperCase() + res.unit.slice(1))} <b>${res.score.toLocaleString('en-GB')}</b></span></p>
+      <p class="muted">${esc(res.label)} · ${!prev ? 'your first score here' : res.score > prev ? `a new best (was ${prev.toLocaleString('en-GB')})` : `your best: ${prev.toLocaleString('en-GB')}`}${res.mode === 'daily' && live() ? ` · 🔥 streak ${streak(r.days)}` : ''}${tokens ? ` · <b>+${tokens} 🪙</b>` : ''}</p>
+      ${res.board ? boardFormHTML(res, 'Save to today\'s board') : `<p class="muted small">${esc(res.noBoard || '')}</p>`}
+      <pre class="ice-share">${esc(shareText)}</pre>
+      <p class="ice-share-btns"><button class="btn" data-share>📤 Share</button> <a class="btn wa" href="${whatsappLink(shareText)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <a class="btn" href="../../leaderboard/">🏆 Boards</a></p>
+    </div>`;
+  wire(el, shareText, res, res.score);
   el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
-  return { firstToday, tokens, score };
+  return { tokens };
 }
 
 /** Page start-up for a Classic: the site chrome and the remembered look. */
