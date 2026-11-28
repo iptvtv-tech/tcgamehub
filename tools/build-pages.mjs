@@ -551,7 +551,7 @@ function classicsPage() {
     <h1>Classic games</h1>
     <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess and Drafts — free in your browser. No ads, no sign-up, no downloads.</p>
     <ul class="classics-why">
-      <li><b>Always fair:</b> every Solitaire and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
+      <li><b>Always fair:</b> every Solitaire, Spider and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
       <li><b>A deal of the day</b> in each game, the same for everyone, with a streak and a board of the fastest times.</li>
       <li><b>Two players, one screen:</b> Chess and Drafts on one phone or keyboard, taking turns.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>

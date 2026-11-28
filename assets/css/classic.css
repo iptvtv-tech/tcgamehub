@@ -63,3 +63,35 @@ html[data-look="classic"] .card.down { border-color: #7f1d1d; background: repeat
 .sol-table.narrow .card .cb { font-size: calc(var(--cw) * .6); padding-top: 30%; }
 .sol-table.narrow .card.down { background-size: 70% auto, auto; }
 .found-slot, .done-slot { font-size: calc(var(--cw) * .4); }
+
+/* ── Minesweeper ── */
+.ms-table { width: 100%; display: flex; justify-content: center; }
+.ms-board { display: grid; grid-template-columns: repeat(var(--cols), var(--cs)); gap: 1px; padding: 6px; border-radius: 14px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  background: linear-gradient(180deg, #0a2236, #041019); border: 1px solid #2b5a78; box-shadow: inset 0 0 40px #00000088; }
+.ms-cell { width: var(--cs); height: var(--cs); display: grid; place-items: center; border-radius: 3px; font: 800 calc(var(--cs) * .6) / 1 system-ui, sans-serif; touch-action: manipulation; cursor: default; }
+.ms-cell.hidden, .ms-cell.flag { cursor: pointer; background: linear-gradient(160deg, #e0f4fe, #8fd0f0); box-shadow: inset 0 -2px #4f9fc9, inset 0 1px #fff; }
+.ms-cell.hidden:hover { filter: brightness(1.08); }
+.ms-cell.flag { font-size: calc(var(--cs) * .55); }
+.ms-cell.open { background: #0d3049; color: #e0f2fe; }
+.ms-cell.n1 { color: #60a5fa; } .ms-cell.n2 { color: #4ade80; } .ms-cell.n3 { color: #f87171; } .ms-cell.n4 { color: #c084fc; }
+.ms-cell.n5 { color: #fb923c; } .ms-cell.n6 { color: #2dd4bf; } .ms-cell.n7 { color: #f1f5f9; } .ms-cell.n8 { color: #94a3b8; }
+.ms-cell.mine { font-size: calc(var(--cs) * .6); background: #23577a; }
+.ms-cell.boom { background: #dc2626; }
+.ms-cell.wrong { background: linear-gradient(160deg, #e0f4fe, #8fd0f0); color: #dc2626; }
+.ms-cell.start { color: #0369a1; font-size: calc(var(--cs) * .7); box-shadow: inset 0 -2px #4f9fc9, inset 0 1px #fff, 0 0 0 2px #fde047; }
+.ms-cell.pulse { animation: ms-pulse .5s 2; }
+@keyframes ms-pulse { 50% { transform: scale(1.25); box-shadow: 0 0 14px #fde047; } }
+.ms-board.flagging .ms-cell.hidden { background: linear-gradient(160deg, #fef9c3, #f5d77a); box-shadow: inset 0 -2px #c9a227, inset 0 1px #fff; }
+.ms-board.won { box-shadow: inset 0 0 40px #00000088, 0 0 22px #7dd3fc; }
+.ms-level { padding-right: 10px; }
+html[data-look="classic"] .ms-board { background: #bdbdbd; border: 3px solid; border-color: #fff #7b7b7b #7b7b7b #fff; border-radius: 4px; box-shadow: none; gap: 0; }
+html[data-look="classic"] .ms-cell { border-radius: 0; }
+html[data-look="classic"] .ms-cell.hidden, html[data-look="classic"] .ms-cell.flag, html[data-look="classic"] .ms-cell.wrong { background: #c0c0c0; border: 3px solid; border-color: #fff #7b7b7b #7b7b7b #fff; box-shadow: none; }
+html[data-look="classic"] .ms-cell.start { box-shadow: inset 0 0 0 2px #0a7a2f; color: #0a7a2f; }
+html[data-look="classic"] .ms-cell.open { background: #b4b4b4; border: 1px solid #8a8a8a; }
+html[data-look="classic"] .ms-cell.boom { background: #ff2020; }
+html[data-look="classic"] .ms-cell.n1 { color: #0000ff; } html[data-look="classic"] .ms-cell.n2 { color: #008000; } html[data-look="classic"] .ms-cell.n3 { color: #ff0000; }
+html[data-look="classic"] .ms-cell.n4 { color: #000080; } html[data-look="classic"] .ms-cell.n5 { color: #800000; } html[data-look="classic"] .ms-cell.n6 { color: #008080; }
+html[data-look="classic"] .ms-cell.n7 { color: #000; } html[data-look="classic"] .ms-cell.n8 { color: #808080; }
+html[data-look="classic"] .ms-board.flagging .ms-cell.hidden { background: #e8d98a; }
+@media (prefers-reduced-motion: reduce) { .ms-cell.pulse { animation: none; } }

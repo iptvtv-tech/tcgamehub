@@ -28,5 +28,11 @@ insert into public.games (id, title, max_points_per_second)
 values ('spider-solitaire', 'Spider Solitaire', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Minesweeper: the deal of the day (Intermediate, mode daily) and Expert free play (normal), the same
+-- time score. Fast Intermediate solves take under 15 seconds, so it allows 4,000 points a second.
+insert into public.games (id, title, max_points_per_second)
+values ('minesweeper', 'Minesweeper', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper');
