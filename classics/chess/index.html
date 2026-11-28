@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chess – free online chess game for two players, no ads</title>
+  <meta name="description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <link rel="canonical" href="https://tcgamehub.win/classics/chess/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TC Arcade">
+  <meta property="og:url" content="https://tcgamehub.win/classics/chess/">
+  <meta property="og:title" content="Chess – free online chess game for two players, no ads">
+  <meta property="og:description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Chess – free online chess game for two players, no ads">
+  <meta name="twitter:description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <script src="../../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../../assets/css/site.css">
+  <link rel="stylesheet" href="../../assets/css/classic.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Chess",
+  "url": "https://tcgamehub.win/classics/chess/",
+  "description": "Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.",
+  "genre": [
+    "Classic"
+  ],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "playMode": "MultiPlayer",
+  "publisher": {
+    "@id": "https://tcgamehub.win/#org"
+  },
+  "image": "https://tcgamehub.win/assets/img/og.png"
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "TC Arcade",
+      "item": "https://tcgamehub.win/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Classic games",
+      "item": "https://tcgamehub.win/classics/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Chess",
+      "item": "https://tcgamehub.win/classics/chess/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../../"><img src="../../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../../games/" aria-current="page">Games</a>
+        <a href="../../leaderboard/">Leaderboard</a>
+        <a href="../../about/">About</a>
+        <a class="retro-link" href="../../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap classic-page" id="classic" data-classic="chess">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Chess</span></nav>
+    <div class="classic-bar">
+      <h1>Chess</h1>
+      <span class="muted">Two players · one screen</span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">♻️ New game</button>
+      <button class="btn small" data-act="undo" title="Take back a move (Z)">↶ Undo</button>
+      <button class="btn small" data-act="flip" title="Turn the board for the player opposite">↻ Turn board</button>
+      <span data-look-slot></span>
+    </div>
+    <p class="ch-status" data-status aria-live="polite"></p>
+    <div class="ch-layout">
+      <div class="ch-boardwrap">
+        <div class="ch-took top"><span data-took="-1"></span><b data-adv="-1"></b></div>
+        <div class="ch-board" data-board role="grid" aria-label="The chess board"></div>
+        <div class="ch-took bottom"><span data-took="1"></span><b data-adv="1"></b></div>
+        <div class="ch-promo" data-promo hidden></div>
+      </div>
+      <aside class="ch-side">
+        <h2>Moves</h2>
+        <ol class="ch-moves" data-moves></ol>
+        <p class="ch-side-btns"><button class="btn small" data-act="draw">🤝 Draw</button> <button class="btn small" data-act="resign">🏳️ Resign</button> <button class="btn small" data-act="copy">📋 Copy the moves</button></p>
+      </aside>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
+    <section class="classic-info">
+      <h2>How to play Chess</h2>
+      <ul><li>Two players share one screen and take turns; White moves first.</li><li>Tap a piece, then the square to move to — dots show its moves and rings its captures. Or drag the piece there.</li><li>Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.</li><li>The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.</li><li>Undo takes back a move (Z on a keyboard); ↻ Turn board flips it for the player sitting opposite. Resign or agree a draw with a double tap. The moves are listed as you play, and you can copy them.</li></ul>
+      <p>Our rules engine is proven the way chess programmers prove theirs: by counting every legal line from six standard test positions — over ten million of them — and matching the published numbers exactly. Any slip in castling, en passant, promotion, pins or checks would change them.</p>
+      <p>Two players on one phone, tablet or keyboard, no sign-up and no ads, with pieces drawn for TC Arcade. A computer opponent is coming later. Two looks: the TC Arcade ice board or a classic wooden one.</p>
+      <p><a href="../../classics/">All the classic games</a> · <a href="../../classics/solitaire/">Solitaire</a> · <a href="../../classics/spider-solitaire/">Spider Solitaire</a> · <a href="../../classics/freecell/">FreeCell</a> · <a href="../../classics/minesweeper/">Minesweeper</a> · <a href="../../classics/sudoku/">Sudoku</a> · <a href="../../classics/word-search/">Word Search</a> · <a href="../../classics/checkers/">Checkers</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+    <div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../../games/neon-snake/">Neon Snake</a></li><li><a href="../../games/feather-dash/">Feather Dash</a></li><li><a href="../../games/prism-breaker/">Prism Breaker</a></li><li><a href="../../games/astro-blaster/">Astro Blaster</a></li><li><a href="../../games/crazy-putt/">Crazy Putt</a></li><li><a href="../../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../../games/neon-beat/">Neon Beat</a></li><li><a href="../../games/tower-topple/">Tower Topple</a></li><li><a href="../../games/hyper-hex/">Hyper Hex</a></li><li><a href="../../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../../games/star-strike/">Star Strike 3D</a></li><li><a href="../../games/eggspress/">Eggspress 3D</a></li><li><a href="../../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../../games/station-defense/">Station Defense</a></li><li><a href="../../games/dock-master/">Dock Master</a></li><li><a href="../../games/astro-explorer/">Astro Explorer</a></li><li><a href="../../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../../games/magma-escape/">Magma Escape</a></li><li><a href="../../games/avalanche-run/">Avalanche Run</a></li><li><a href="../../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../../classics/solitaire/">Solitaire</a></li><li><a href="../../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../../classics/freecell/">FreeCell</a></li><li><a href="../../classics/minesweeper/">Minesweeper</a></li><li><a href="../../classics/sudoku/">Sudoku</a></li><li><a href="../../classics/word-search/">Word Search</a></li><li><a href="../../classics/checkers/">Checkers</a></li><li><a href="../../classics/chess/">Chess</a></li><li><a href="../../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../../games/arcade/">Arcade</a></li><li><a href="../../games/action/">Action</a></li><li><a href="../../games/puzzle/">Puzzle</a></li><li><a href="../../games/shooter/">Shooter</a></li><li><a href="../../games/racing/">Racing &amp; driving</a></li><li><a href="../../games/space/">Space</a></li><li><a href="../../games/stealth/">Stealth</a></li><li><a href="../../games/adventure/">3D adventure</a></li><li><a href="../../games/snake/">Snake</a></li><li><a href="../../games/3d/">3D games</a></li><li><a href="../../games/legends/">Legends games</a></li><li><a href="../../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../../">Home</a></li>
+          <li><a href="../../leaderboard/">Leaderboard</a></li>
+          <li><a href="../../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../../retro-vault/">Retro Vault</a></li>
+          <li><a href="../../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../../shop/">Token Shop</a></li>
+          <li><a href="../../badges/">All badges</a></li>
+          <li><a href="../../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 33 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
