@@ -868,6 +868,40 @@ for (const ch of chapters()) {
   GLOBAL_ACHIEVEMENTS.push({ id: crownBadgeId(ch.n), icon: '💠', title: crownTitle(ch.n, true).replace(/^The /, ''), desc: `Collect all ${CHAPTER_ZONES} crystals of Zones ${ch.from}–${ch.to} — a new crown in the Crown Room`, legendary: true, secret: true });
 }
 
+// ── The Classics shelf ──────────────────────────────────────
+// Card, puzzle, word and board games people look for by name. They sit OUTSIDE the zones: no zone, slot,
+// chapter, crown or Legends crystal, and they don't count towards completing a zone. Each lives at
+// /classics/<id>/ with free play and (most of them) a deal of the day, the same for everyone. Results:
+// best times on the public boards (supabase/classics.sql); two-player games post none.
+// soon: planned, not built yet — shown as "coming soon" on /classics/, kept off the home page, footer
+// and sitemap until the first one is built (as a zone with no game yet is). kind: what it is, for titles.
+// daily: has a deal of the day. players: 2 for pass-and-play on one device. Order = build order.
+export const CLASSICS = [
+  { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, soon: true,
+    tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.' },
+  { id: 'spider-solitaire', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, soon: true,
+    tagline: 'One, two or four suits: build runs from King down to Ace to clear them off the table.' },
+  { id: 'freecell',         title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, soon: true,
+    tagline: 'Every card face up and four free cells to work with. Pure skill: every deal is winnable.' },
+  { id: 'minesweeper',      title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, soon: true,
+    tagline: 'Clear the field without setting off a mine. Our boards never make you guess.' },
+  { id: 'sudoku',           title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, soon: true,
+    tagline: 'Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.' },
+  { id: 'word-search',      title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, soon: true,
+    tagline: 'Find every hidden word, across, down and diagonal, against the clock.' },
+  { id: 'drafts',           title: 'Drafts (Checkers)', kind: 'drafts / checkers board game',   icon: '⛀', color: '#fb923c', daily: false, players: 2, soon: true,
+    tagline: 'The classic board game for two on one screen: jump, crown your pieces, take them all.' },
+  { id: 'chess',            title: 'Chess',             kind: 'chess game for two players',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, soon: true,
+    tagline: 'Full chess rules for two players on one screen: castling, en passant, promotion and checkmate.' },
+  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, soon: true,
+    tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.' },
+  { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, soon: true,
+    tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?' },
+];
+export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
+/** The Classics that are built (not "coming soon"). */
+export const builtClassics = () => CLASSICS.filter((c) => !c.soon);
+
 /** Every slot in order: { n, zone, tier, legendSlot, game|null } */
 export const SLOTS = ZONES.flatMap((z) => z.slots.map((id, i) => {
   const n = (z.n - 1) * 6 + i + 1;

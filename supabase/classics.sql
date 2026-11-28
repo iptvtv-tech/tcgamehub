@@ -1,0 +1,12 @@
+-- ─────────────────────────────────────────────────────────────
+--  The Classics shelf (/classics/): one combined, re-runnable file, like supabase/zone6.sql.
+--  Each Classic that posts scores gets its row here as it is built (Solitaire first); run the whole
+--  file again in the Supabase SQL Editor after each one. Scores for a Classic are rejected
+--  ("Unknown game") until its row exists.
+--
+--  Classics post best times, turned into a higher-is-better score by the game (a faster solve scores
+--  more), through the same server-ticketed submit_score_v2 as every other game. The two-player games
+--  (Chess, Drafts) post no scores and need no row.
+-- ─────────────────────────────────────────────────────────────
+
+-- (rows are added here, one per Classic, as each is built)

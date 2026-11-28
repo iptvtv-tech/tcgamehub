@@ -36,7 +36,7 @@ const args = new Set(process.argv.slice(2));
 const CHECK = args.has('--check');
 const IMAGES = args.has('--images');
 
-const { GAMES, ZONES, SLOTS, GENRES, GLOBAL_ACHIEVEMENTS, genreById, CHAPTER_ZONES, chapterOf, crownOf } = await import(pathToFileURL(join(ROOT, 'assets/js/games.js')).href);
+const { GAMES, ZONES, SLOTS, GENRES, GLOBAL_ACHIEVEMENTS, genreById, CHAPTER_ZONES, chapterOf, crownOf, CLASSICS, builtClassics } = await import(pathToFileURL(join(ROOT, 'assets/js/games.js')).href);
 const { COPY } = await import(pathToFileURL(join(ROOT, 'assets/js/game-copy.js')).href);
 const { ICE_CROWN } = await import(pathToFileURL(join(ROOT, 'assets/js/eggs.js')).href);   // the ice crown (in place of 👑)
 
@@ -153,7 +153,8 @@ function footer(rel) {
   const genres = genrePages().map((ge) => `<li><a href="${rel}games/${ge.id}/">${esc(ge.label)}</a></li>`).join('');
   return `
     <div class="wrap footer-map">
-      <div class="footer-cols">${zones}
+      <div class="footer-cols">${zones}${builtClassics().length ? `
+        <div><b>Classics</b><ul>${builtClassics().map((c) => `<li><a href="${rel}classics/${c.id}/">${esc(c.title)}</a></li>`).join('')}<li><a href="${rel}classics/">All classic games</a></li></ul></div>` : ''}
         <div><b>By genre</b><ul>${genres}<li><a href="${rel}games/">All games</a></li></ul></div>
         <div><b>Site</b><ul>
           <li><a href="${rel}">Home</a></li>
@@ -229,6 +230,28 @@ const breadcrumb = (items) => ({
 // no-JS visitors still see every card), Zone 1 is open by default, and home.js
 // opens the zone the player is currently working on instead.
 function homeGrid() {
+  return zonesGrid() + classicsBar();
+}
+/** The Classics bar under the zones (once the first Classic is built). */
+function classicsBar() {
+  const built = builtClassics();
+  if (!built.length) return '';
+  return `
+  <details class="zone zone-classics" data-zone="classics" id="classics">
+    <summary class="zone-head">
+      <span class="zone-num" aria-hidden="true">♠</span>
+      <span class="zone-title"><h3>Classics</h3><span class="zone-sub muted small">Cards, puzzles and board games · outside the zones · ${built.length} game${built.length === 1 ? '' : 's'}</span></span>
+      <span class="zone-chev" aria-hidden="true">▾</span>
+    </summary>
+    <div class="zone-body">
+      <p class="muted small zone-blurb">The games everyone knows, with a deal of the day in each. They don't count towards a zone — just play.</p>
+      <div class="game-grid">${built.map((c) => classicCard(c, '')).join('')}
+      </div>
+      <p><a class="btn" href="classics/">All the Classics →</a></p>
+    </div>
+  </details>`;
+}
+function zonesGrid() {
   // a zone with no game at all yet (a placeholder for the next zone) is left off the page
   return ZONES.filter((z) => z.slots.some(Boolean)).map((z) => {
     const slots = SLOTS.filter((sl) => sl.zone === z);
@@ -489,6 +512,72 @@ function badgesPage() {
   return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema }) + body;
 }
 
+// ── the Classics shelf (/classics/) ──────────────────────────
+// Outside the zones: card, puzzle, word and board games found by name. A classic still "coming soon"
+// shows on /classics/ only; the home bar, footer column and sitemap wait for the first built one.
+function classicCard(c, rel) {
+  const what = c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
+  if (c.soon) return `
+      <div class="game-card classic-card soon" style="--c:${c.color}">
+        <div class="thumb"><span style="font-size:3.2em" aria-hidden="true">${c.icon}</span></div>
+        <div class="body"><h3>${esc(c.title)}</h3>
+          <p>${esc(c.tagline)}</p>
+          <div class="meta"><span>${what}</span><span>Coming soon</span></div></div>
+      </div>`;
+  return `
+      <a class="game-card classic-card" href="${rel}classics/${c.id}/" style="--c:${c.color}" data-classic="${c.id}">
+        <div class="thumb"><img src="${rel}classics/${c.id}/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>${esc(c.title)}</h3>
+          <p>${esc(c.tagline)}</p>
+          <div class="meta"><span>${what}</span><span>Free · no sign-up</span></div></div>
+      </a>`;
+}
+function classicsPage() {
+  const rel = '../', url = `${SITE}classics/`, built = builtClassics();
+  const names = CLASSICS.filter((c) => !c.players).slice(0, 5).map((c) => c.title.replace(/ \(.*\)/, ''));
+  const title = withSite('Free classic games – Solitaire, Minesweeper, Sudoku, Chess');
+  const description = fitDesc(`Play ${names.join(', ')}, Chess and Drafts free in your browser.`, ' No ads, no sign-up.', ' A new deal every day.');
+  const schema = [
+    { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Classic games', url, description, isPartOf: { '@id': SITE + '#website' },
+      mainEntity: { '@type': 'ItemList', numberOfItems: built.length, itemListElement: built.map((c, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}classics/${c.id}/`, name: c.title })) } },
+    breadcrumb([[SITE_NAME, SITE], ['Classic games', url]]),
+  ];
+  const daily = CLASSICS.filter((c) => c.daily);
+  const body = `
+<body>${siteHeader(rel, 'games')}
+  <main class="wrap genre-page classics-page">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${rel}">${SITE_NAME}</a> › <span>Classic games</span></nav>
+    <h1>Classic games</h1>
+    <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess and Drafts — free in your browser. No ads, no sign-up, no downloads.</p>
+    <ul class="classics-why">
+      <li><b>Always fair:</b> every Solitaire and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
+      <li><b>A deal of the day</b> in each game, the same for everyone, with a streak and a board of the fastest times.</li>
+      <li><b>Two players, one screen:</b> Chess and Drafts on one phone or keyboard, taking turns.</li>
+      <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
+    </ul>
+    <div class="game-grid" id="classics-grid">${CLASSICS.map((c) => classicCard(c, rel)).join('')}
+    </div>
+    <section class="section" id="deals">
+      <h2>Deals of the day</h2>
+      <p class="muted">A new one every day at midnight (UTC), the same for everyone. Also today: <a href="${rel}daily/">Ice Path, the daily puzzle</a>.</p>
+      <ul class="classics-deals">${daily.map((c) => c.soon ? `<li class="muted">${c.icon} ${esc(c.title)} <small>— coming soon</small></li>` : `<li><a href="${rel}classics/${c.id}/?daily=1">${c.icon} Today's ${esc(c.title)} →</a></li>`).join('')}</ul>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->${footer(rel)}
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="${rel}assets/js/site-page.js"></script>
+</body>
+</html>
+`;
+  let page = head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema });
+  // kept out of search results until the first Classic is built
+  if (!built.length) page = page.replace('  <meta name="referrer"', '  <meta name="robots" content="noindex">\n  <meta name="referrer"');
+  return page + body;
+}
+
 // ── sitemap ──────────────────────────────────────────────────
 function sitemap() {
   const urls = [
@@ -497,6 +586,7 @@ function sitemap() {
     ...genrePages().map((ge) => [`games/${ge.id}/`, `games/${ge.id}/index.html`, '0.8', 'weekly']),
     ...SLOTS.filter((sl) => sl.game).map((sl) => [`games/${sl.game.id}/`, `games/${sl.game.id}/game.js`, sl.legendSlot ? '0.9' : '0.8', 'monthly']),
     ['daily/', 'assets/js/icepath.js', '0.8', 'daily'],
+    ...(builtClassics().length ? [['classics/', 'classics/index.html', '0.8', 'weekly'], ...builtClassics().map((c) => [`classics/${c.id}/`, `classics/${c.id}/game.js`, '0.8', 'monthly'])] : []),
     ['retro-vault/', 'retro-vault/index.html', '0.7', 'monthly'],
     ['shop/', 'shop/index.html', '0.5', 'monthly'],
     ['badges/', 'badges/index.html', '0.5', 'monthly'],
@@ -564,6 +654,7 @@ out('index.html', readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/\d+ fr
 out('badges/index.html', badgesPage());
 for (const g of GAMES) out(`games/${g.id}/index.html`, gamePage(g));
 out('games/index.html', gamesIndex());
+out('classics/index.html', classicsPage());
 for (const ge of genrePages()) out(`games/${ge.id}/index.html`, genrePage(ge));
 // footers on hand-written pages (depth → rel)
 for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../'], ['daily/index.html', '../']]) {

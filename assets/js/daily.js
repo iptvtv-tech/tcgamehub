@@ -12,7 +12,7 @@ import { CONFIG } from './config.js';
 import { Sound } from './audio.js';
 import { Tokens } from './tokens.js';
 import { Store } from './storage.js';
-import { GLOBAL_ACHIEVEMENTS } from './games.js';
+import { GLOBAL_ACHIEVEMENTS, builtClassics } from './games.js';
 import { todayKey } from './rng.js';
 import { event as statEvent } from './stats.js';
 import { T, DIRS, FIRST_DAY, puzzleFor, move, startState, shareText, starsFor, addDays } from './icepath.js';
@@ -261,6 +261,17 @@ function makePicture(btn, moves, myRoute, stars) {
   const img = document.querySelector('[data-picture-img]'); img.src = url; img.hidden = false;
   const a = document.createElement('a'); a.href = url; a.download = `ice-path-${pz.number}.png`; a.className = 'btn'; a.textContent = '⬇️ Save picture';
   btn.replaceWith(a); a.click();
+}
+
+// More deals of the day: the Classics that have one (classics/<id>/?daily=1), once they're built
+{
+  const deals = builtClassics().filter((c) => c.daily);
+  if (deals.length) {
+    const sec = document.createElement('section');
+    sec.className = 'hall-card ice-how';
+    sec.innerHTML = `<h2>More deals of the day</h2><ul>${deals.map((c) => `<li><a href="../classics/${c.id}/?daily=1">${c.icon} Today's ${esc(c.title)}</a></li>`).join('')}</ul><p class="small"><a href="../classics/">All the classic games →</a></p>`;
+    document.querySelector('.ice-how')?.after(sec);
+  }
 }
 
 size(); hud();

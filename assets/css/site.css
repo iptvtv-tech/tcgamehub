@@ -493,3 +493,11 @@ body.unearned-only .badge.got { display: none; }
 .ice-strip-ico { font-size: 1.6em; }
 .ice-strip > span:nth-child(2) { flex: 1; line-height: 1.3; }
 .ice-strip-go { font-weight: 700; color: #7dd3fc; white-space: nowrap; }
+
+/* The Classics shelf (/classics/ and the home bar) */
+.classics-why { margin: 6px 0 18px; padding-left: 1.2em; display: grid; gap: 6px; max-width: 60em; }
+.classic-card .thumb { display: grid; place-items: center; }
+.classic-card.soon .thumb { opacity: .8; }
+.classics-deals { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.classics-deals li { padding: 8px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+.zone-classics .zone-num { font-size: 1.3em; }
