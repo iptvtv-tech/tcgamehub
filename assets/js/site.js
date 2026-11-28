@@ -41,6 +41,18 @@ export function siteChrome() {
     if (location.pathname.includes('/retro-vault/')) r.setAttribute('aria-current', 'page');
     nav.appendChild(r);
   }
+  // TC Arcade Daily (the Ice Path puzzle): added to every page's nav, after Games
+  if (nav && !nav.querySelector('.daily-link')) {
+    const root = new URL('../../', import.meta.url);
+    const d = document.createElement('a');
+    d.className = 'daily-link';
+    d.href = new URL('daily/', root).href;
+    d.innerHTML = '🧊<span class="nav-label"> Daily</span>';
+    d.title = 'Ice Path, the daily puzzle';
+    if (location.pathname.includes('/daily/')) d.setAttribute('aria-current', 'page');
+    const games = nav.querySelector('a');
+    if (games) games.after(d); else nav.appendChild(d);
+  }
   if (nav && !nav.querySelector('.legend-link')) {
     const root = new URL('../../', import.meta.url);
     const a = document.createElement('a');

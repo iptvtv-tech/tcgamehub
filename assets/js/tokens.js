@@ -20,7 +20,7 @@ import { Sound } from './audio.js';
 import { Legends } from './legends.js';
 
 export const DAILY_CAP = 150;
-export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100 };
+export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5 };   // icepath: solving the Daily Ice Path
 
 /** Site themes: CSS variable sets in site.css under :root[data-theme="<id>"]. */
 export const THEMES = [

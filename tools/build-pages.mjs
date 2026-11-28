@@ -160,6 +160,7 @@ function footer(rel) {
           <li><a href="${rel}leaderboard/">Leaderboard</a></li>
           <li><a href="${rel}hall-of-legends/">Hall of Legends</a></li>
           <li><a href="${rel}retro-vault/">Retro Vault</a></li>
+          <li><a href="${rel}daily/">Daily puzzle: Ice Path</a></li>
           <li><a href="${rel}shop/">Token Shop</a></li>
           <li><a href="${rel}badges/">All badges</a></li>
           <li><a href="${rel}about/">About &amp; privacy</a></li>
@@ -495,6 +496,7 @@ function sitemap() {
     ['games/', 'games/index.html', '0.9', 'weekly'],
     ...genrePages().map((ge) => [`games/${ge.id}/`, `games/${ge.id}/index.html`, '0.8', 'weekly']),
     ...SLOTS.filter((sl) => sl.game).map((sl) => [`games/${sl.game.id}/`, `games/${sl.game.id}/game.js`, sl.legendSlot ? '0.9' : '0.8', 'monthly']),
+    ['daily/', 'assets/js/icepath.js', '0.8', 'daily'],
     ['retro-vault/', 'retro-vault/index.html', '0.7', 'monthly'],
     ['shop/', 'shop/index.html', '0.5', 'monthly'],
     ['badges/', 'badges/index.html', '0.5', 'monthly'],
@@ -564,7 +566,7 @@ for (const g of GAMES) out(`games/${g.id}/index.html`, gamePage(g));
 out('games/index.html', gamesIndex());
 for (const ge of genrePages()) out(`games/${ge.id}/index.html`, genrePage(ge));
 // footers on hand-written pages (depth → rel)
-for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../']]) {
+for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../'], ['daily/index.html', '../']]) {
   replaceBlock(file, 'footer', footer(rel));
 }
 out('sitemap.xml', sitemap());

@@ -1,0 +1,29 @@
+/* TC Arcade Daily — Ice Path (/daily/) */
+.daily-head h1 { margin: 6px 0 4px; }
+.daily-head h1 small { font-size: .5em; color: var(--muted); font-weight: 600; }
+.ice-game { max-width: 600px; margin: 14px auto; display: grid; gap: 10px; }
+.ice-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ice-stats { display: flex; gap: 14px; color: var(--muted); }
+.ice-stats b { color: var(--text); font-size: 1.15em; }
+.ice-stage { display: grid; place-items: center; }
+.ice-stage canvas { border-radius: 12px; border: 3px solid #cfe8f5; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 6px #0c4a6e55; touch-action: none; cursor: pointer; max-width: 100%; }
+.ice-controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
+.ice-pad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 46px); gap: 6px; }
+.ice-pad [data-dir="0"] { grid-column: 2; grid-row: 1; }
+.ice-pad [data-dir="3"] { grid-column: 1; grid-row: 2; }
+.ice-pad [data-dir="2"] { grid-column: 2; grid-row: 2; }
+.ice-pad [data-dir="1"] { grid-column: 3; grid-row: 2; }
+.ice-pad .btn { padding: 0; font-size: 1.1em; }
+.ice-help { text-align: center; margin: 0; }
+.ice-result { max-width: 600px; margin: 0 auto 18px; }
+.ice-win { text-align: center; }
+.ice-win h2 { margin: 4px 0; }
+.ice-win h2 small { color: var(--muted); font-weight: 600; font-size: .7em; }
+.ice-stars { font-size: 2.2em; margin: 0; color: #fde047; letter-spacing: .1em; text-shadow: 0 0 14px #fde04788; }
+.ice-stars span { color: #ffffff22; text-shadow: none; }
+.ice-streak { font-size: 1.05em; }
+.ice-share { display: inline-block; text-align: left; white-space: pre-wrap; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 6px auto; font: inherit; line-height: 1.5; }
+.ice-share-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.ice-how { max-width: 600px; margin: 10px auto 24px; }
+.ice-how ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+@media (max-width: 600px) { .ice-pad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 44px); } .ice-controls { gap: 10px; } }
