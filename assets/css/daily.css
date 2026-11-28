@@ -27,3 +27,5 @@
 .ice-how { max-width: 600px; margin: 10px auto 24px; }
 .ice-how ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
 @media (max-width: 600px) { .ice-pad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 44px); } .ice-controls { gap: 10px; } }
+.ice-badges { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.ice-picture { width: 100%; max-width: 520px; border-radius: 10px; border: 1px solid #0369a1; margin: 8px auto 0; display: block; }

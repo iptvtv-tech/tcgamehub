@@ -11,6 +11,8 @@ import { siteChrome, esc, whatsappLink, WA_ICON } from './site.js';
 import { CONFIG } from './config.js';
 import { Sound } from './audio.js';
 import { Tokens } from './tokens.js';
+import { Store } from './storage.js';
+import { GLOBAL_ACHIEVEMENTS } from './games.js';
 import { todayKey } from './rng.js';
 import { event as statEvent } from './stats.js';
 import { T, DIRS, FIRST_DAY, puzzleFor, move, startState, shareText, starsFor, addDays } from './icepath.js';
@@ -52,7 +54,7 @@ function go(d) {
   if (DIRS[d][0]) face = DIRS[d][0];
   anim = { path: [{ x: st.x, y: st.y }, ...r.path], t: 0, gotBefore: st.got };
   st = r;
-  Sound.play('pass');
+  if (!Store.setting('muted')) Sound.noise({ dur: 0.08 + r.path.length * 0.055, vol: 0.07, freq: 2600, to: 700, type: 'bandpass' });   // the hiss of the slide
   hud();
 }
 function undo() { if (anim || !history.length || st.won) return; st = history.pop(); route.pop(); hud(); Sound.play('click'); }
@@ -182,8 +184,19 @@ function win() {
     const rec = load(), had = rec.days[pz.key];
     if (!had || st.moves < had.moves) { rec.days[pz.key] = { moves: st.moves, at: had?.at || Date.now(), route: route.join('') }; save(rec); }
     if (!had) { earned = Tokens.earn('icepath'); statEvent('solved', 'ice-path'); }   // the event is anonymous: just that someone solved today's
+    badges = newBadges(rec);
   }
   showResult(true, earned);
+}
+/** Ice Path badges (GLOBAL_ACHIEVEMENTS in games.js): each pays the usual +10 tokens once. */
+let badges = [];
+function newBadges(rec) {
+  const at = st.moves <= pz.par, got = [];
+  const want = { icepath: true, icepar: at, icesunday: at && pz.day === 'Sunday', icestreak: streak(rec.days) >= 7 };
+  for (const [id, ok] of Object.entries(want)) {
+    if (ok && Store.unlockAch(`g:${id}`)) { const a = GLOBAL_ACHIEVEMENTS.find((x) => x.id === id); got.push({ ...a, tokens: Tokens.earn('badge') }); }
+  }
+  return got;
 }
 const until = () => { const now = new Date(), next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1); const s = Math.max(0, Math.floor((next - now) / 1000)); return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`; };
 let timer = null;
@@ -198,8 +211,11 @@ function showResult(justNow, earned = 0) {
       <h2>${justNow ? 'Solved!' : 'Today\'s puzzle: solved'} ${moves} move${moves === 1 ? '' : 's'} <small>· par ${pz.par}</small></h2>
       <p>${moves <= pz.par ? (moves < pz.par ? 'Under par — that should be impossible. Tell us how!' : 'Par! Nobody can do it in fewer.') : `${moves - pz.par} over par — par is ${pz.par}. Try again for three stars?`}</p>
       ${!live ? '<p class="muted small">A preview: Ice Path #1 goes live on 1 December, and results count from then.</p>' : isToday ? `<p class="ice-streak">🔥 Streak <b>${streak(rec.days)}</b> day${streak(rec.days) === 1 ? '' : 's'} · best ${bestStreak(rec.days)}${earned ? ` · <b>+${earned} 🪙</b>` : ''}</p>` : '<p class="muted small">An older puzzle: it doesn\'t count for your streak.</p>'}
+      ${justNow && badges.length ? `<p class="ice-badges">${badges.map((a) => `<span class="pill">${a.icon} New badge: <b>${esc(a.title)}</b>${a.tokens ? ` +${a.tokens} 🪙` : ''}</span>`).join(' ')}</p>` : ''}
       <pre class="ice-share" aria-label="Your share text">${esc(text)}</pre>
-      <p class="ice-share-btns"><button class="btn primary" data-share>📤 Share</button> <button class="btn" data-copy>📋 Copy</button> <a class="btn wa" href="${whatsappLink(text)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a></p>
+      <p class="ice-share-btns"><button class="btn primary" data-share>📤 Share</button> <button class="btn" data-copy>📋 Copy</button> <a class="btn wa" href="${whatsappLink(text)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <button class="btn" data-picture>🖼️ Picture</button></p>
+      <img class="ice-picture" data-picture-img alt="Your Ice Path result" hidden>
+      ${yesterdayLink()}
       ${isToday ? `<p class="muted small">Next puzzle in <b data-until>${until()}</b> (midnight UTC).${justNow ? '' : ' You can play it again for fun — your result is kept.'}</p>` : `<p class="muted small"><a href="./">Play today's puzzle →</a></p>`}
     </div>`;
   const msg = (b, t) => { const o = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 1600); };
@@ -208,9 +224,43 @@ function showResult(justNow, earned = 0) {
     if (navigator.share) { try { await navigator.share({ text }); } catch { /* closed */ } return; }
     try { await navigator.clipboard.writeText(text); msg(e.currentTarget, '✅ Copied to share'); } catch { prompt('Copy this:', text); }
   };
+  el.querySelector('[data-picture]').onclick = (e) => makePicture(e.currentTarget, moves, myRoute, stars);
   clearInterval(timer);
   if (isToday) timer = setInterval(() => { const u = el.querySelector('[data-until]'); if (u) u.textContent = until(); }, 30000);
   if (justNow) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+/** "Missed yesterday's?" — an older puzzle, for fun (it doesn't count for the streak). */
+function yesterdayLink() {
+  const y = addDays(today, -1);
+  if (!live || !isToday || y < FIRST_DAY || load().days[y]) return '';
+  const yp = puzzleFor(y);
+  return `<p class="small"><a href="?day=${y}">Missed yesterday's? Play Ice Path #${yp.number} (${yp.day}) →</a></p>`;
+}
+
+/** A 1200×630 picture of the result: stars, moves and par, the route in arrows, the Iceman (never the lake). */
+function makePicture(btn, moves, myRoute, stars) {
+  const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0b2a40'); bg.addColorStop(1, '#030b12');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const frost = g.createLinearGradient(0, 0, W, H); frost.addColorStop(0, '#e0f2fe'); frost.addColorStop(0.5, '#38bdf8'); frost.addColorStop(1, '#e0f2fe');
+  g.strokeStyle = frost; g.lineWidth = 10; g.strokeRect(22, 22, W - 44, H - 44);
+  drawIceman(g, { x: 220, y: 500, k: 6.2, stage: 3, face: 1, mode: 'idle', phase: 0, t: 0.3, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 }, PAL.ice, null);
+  g.textAlign = 'left'; g.fillStyle = '#a8cfe3'; g.font = '700 30px Georgia, "Times New Roman", serif';
+  g.fillText(`${CONFIG.siteName} Daily`, 430, 110);
+  g.fillStyle = frost; g.font = '900 68px Georgia, "Times New Roman", serif'; g.fillText(`Ice Path #${pz.number}`, 430, 185);
+  g.fillStyle = '#e0f2fe'; g.font = '700 34px system-ui, sans-serif'; g.fillText(`${pz.day} · ${moves} moves · par ${pz.par}`, 430, 240);
+  g.font = '60px system-ui, sans-serif'; g.fillStyle = '#fde047'; g.fillText('★'.repeat(stars), 430, 315); g.fillStyle = '#ffffff33'; g.fillText('★'.repeat(3 - stars), 430 + g.measureText('★'.repeat(stars)).width, 315);
+  // the route: arrows, ten a row
+  const ARROW = ['↑', '→', '↓', '←'];
+  g.fillStyle = '#7dd3fc'; g.font = '700 40px system-ui, sans-serif';
+  myRoute.slice(0, 30).forEach((d, i) => g.fillText(ARROW[d], 430 + (i % 10) * 52, 385 + Math.floor(i / 10) * 52));
+  g.fillStyle = '#a8cfe3'; g.font = '600 24px system-ui, sans-serif'; g.fillText(`${location.host}/daily/`, 430, 560);
+  const url = c.toDataURL('image/png');
+  const img = document.querySelector('[data-picture-img]'); img.src = url; img.hidden = false;
+  const a = document.createElement('a'); a.href = url; a.download = `ice-path-${pz.number}.png`; a.className = 'btn'; a.textContent = '⬇️ Save picture';
+  btn.replaceWith(a); a.click();
 }
 
 size(); hud();

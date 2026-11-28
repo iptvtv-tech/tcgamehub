@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { puzzleFor, starsFor, FIRST_DAY } from './icepath.js';
 import { icemanImg } from './keeper.js';
 import { GAMES, GLOBAL_ACHIEVEMENTS, ZONES, SLOTS, gameById, dailyGame, legendZones, chapters, crownTitle, crownEggsText, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
@@ -52,6 +53,17 @@ tickCountdown(); setInterval(tickCountdown, 1000);
 Promise.all([Scores.top(daily.id, 'today', 'daily', 1), Legends.crownNames().catch(() => null)]).then(([r]) => {
   dEl.querySelector('[data-daily-top]').innerHTML = r[0] ? `Leader: <b>${esc(r[0].name)}</b>${Tokens.flairHTML(r[0].flair, r[0].name)}${Legends.crownMark(r[0].name)} — ${fmt(r[0].score)}` : 'No one has set a score yet — claim the top spot!';
 }).catch(() => {});
+
+// ── TC Arcade Daily: today's Ice Path, in the Daily card ────
+{
+  const now = new Date().toISOString().slice(0, 10), live = now >= FIRST_DAY, key = live ? now : FIRST_DAY, pz = puzzleFor(key);
+  let mine = null;
+  try { mine = live ? JSON.parse(localStorage.getItem('arcade:icepath'))?.days?.[key] : null; } catch { /* none */ }
+  const el = document.createElement('a');
+  el.className = 'ice-strip'; el.href = 'daily/';
+  el.innerHTML = `<span class="ice-strip-ico" aria-hidden="true">🧊</span><span><b>Ice Path #${pz.number}</b> · ${pz.day} · par ${pz.par}<br><small class="muted">${mine ? `Solved in ${mine.moves} ${'★'.repeat(starsFor(mine.moves, pz.par))}` : "Today's sliding puzzle — can you make par?"}</small></span><span class="ice-strip-go">${mine ? 'Share ▶' : 'Play ▶'}</span>`;
+  document.getElementById('daily')?.appendChild(el);
+}
 
 // ── Your arcade: avatar, tokens, shop ───────────────────────
 {

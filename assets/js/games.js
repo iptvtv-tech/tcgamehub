@@ -757,6 +757,11 @@ export const GLOBAL_ACHIEVEMENTS = [
   { id: 'crown5',  icon: '❄️', title: 'Beacon Crystal', desc: 'Reach the Golden Beacon in Vault of Stars — unlocks the golden characters in games 25–30 and is the 5th crystal of the Frost Crown', legendary: true, secret: true },
   { id: 'crown6',  icon: '❄️', title: 'Inferno Crystal', desc: 'Take the Inferno Crystal from the heart of Inferno Vault — unlocks the golden Iceman in games 31–36 and is the 6th crystal of the Frost Crown', legendary: true, secret: true },
   { id: 'grand',   icon: '💠', title: 'The Frost Crown', desc: 'Collect all 6 Frost Crystals of Zones 1–6 — opens the Crown Room', legendary: true, secret: true },
+  // TC Arcade Daily · Ice Path (unlocked on /daily/, today's puzzle only)
+  { id: 'icepath',    icon: '🧊', title: 'First Path',      desc: 'Solve your first Daily Ice Path' },
+  { id: 'icepar',     icon: '⭐', title: 'Par Excellence',  desc: 'Solve a Daily Ice Path in par — the fewest moves possible' },
+  { id: 'icesunday',  icon: '☀️', title: 'Sunday Best',     desc: "Solve a Sunday Ice Path (the week's hardest) in par" },
+  { id: 'icestreak',  icon: '🔥', title: 'Week on Ice',     desc: 'Solve the Daily Ice Path seven days in a row' },
 ];
 
 // ── Difficulty tiers & zones ─────────────────────────────────
