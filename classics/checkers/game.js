@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
-//  DRAFTS (checkers) — two players on one screen (/classics/drafts/). Rules in drafts.js (check.mjs
+//  CHECKERS (draughts) — two players on one screen (/classics/checkers/). Rules in checkers.js (check.mjs
 //  matches the published checkers move counts). No scores: it's a game between two people.
 //
 //  Tap a piece, then where it goes (dots show the squares). When a jump is there it must be taken — the
 //  pieces that can take glow — and a jump goes on square by square until there's nothing left to take.
 //  Undo takes back a whole move. ↻ Turn the board for the player sitting opposite.
 // ─────────────────────────────────────────────────────────────
-import { start, clone, moves, play, result, count, sideOf, dark, QUIET_LIMIT } from './drafts.js';
+import { start, clone, moves, play, result, count, sideOf, dark, QUIET_LIMIT } from './checkers.js';
 import { classicPage, lookSwitch, look } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -153,4 +153,4 @@ $('[data-look-slot]').appendChild(lookSwitch(() => paint()));
 addEventListener('resize', () => paint(true));
 
 newGame();
-window.drafts = { get state() { return st; }, get legal() { return legal; }, tap, newGame, get over() { return over; } };   // for tests
+window.checkers = { get state() { return st; }, get legal() { return legal; }, tap, newGame, get over() { return over; } };   // for tests

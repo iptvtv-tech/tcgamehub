@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ─────────────────────────────────────────────────────────────
-//  DRAFTS CHECK — node classics/drafts/check.mjs
+//  CHECKERS CHECK — node classics/checkers/check.mjs
 //  Proves the rules of English draughts (checkers): the starting position; the published move counts
 //  from the start (7, 49, 302, 1,469, 7,361, 36,768, 179,740 — every legal line to 7 moves, which only
 //  a correct rule set matches); men step and jump forward only, kings both ways; taking is compulsory
@@ -8,7 +8,7 @@
 //  each is a draw; and 2,000 random games keep every piece on a dark square, never grow a side, and end.
 //  Exit code 1 on any failure.
 // ─────────────────────────────────────────────────────────────
-import { start, moves, play, result, perft, count, dark, QUIET_LIMIT } from './drafts.js';
+import { start, moves, play, result, perft, count, dark, QUIET_LIMIT } from './checkers.js';
 
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); return ok; };
@@ -74,6 +74,6 @@ const empty = (turn = 0) => ({ board: new Int8Array(64), turn, quiet: 0, plies: 
   }
   check(tally.win0 > 0 && tally.win1 > 0 && tally.draw > 0, `random games end every way (${JSON.stringify(tally)})`);
 }
-if (fails.length) { console.log(`✗ drafts: ${fails.length} problem(s)`); for (const x of fails.slice(0, 15)) console.log(`    ${x}`); process.exit(1); }
-console.log(`✓ drafts — the published checkers move counts to depth 7, the rules hold, and 2,000 random games end cleanly (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+if (fails.length) { console.log(`✗ checkers: ${fails.length} problem(s)`); for (const x of fails.slice(0, 15)) console.log(`    ${x}`); process.exit(1); }
+console.log(`✓ checkers — the published checkers move counts to depth 7, the rules hold, and 2,000 random games end cleanly (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 

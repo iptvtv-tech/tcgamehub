@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  DRAFTS (English draughts / checkers) — the rules. Pure, runs in Node too.
+//  CHECKERS (English draughts) — the rules. Pure, runs in Node too.
 //
 //  8×8 board, play on the dark squares; 12 pieces each. Side 0 starts at the bottom (rows 5–7) and
 //  moves first, up the board; side 1 starts at the top and moves down. Men step one square diagonally

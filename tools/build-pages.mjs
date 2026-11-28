@@ -537,7 +537,7 @@ function classicsPage() {
   const rel = '../', url = `${SITE}classics/`, built = builtClassics();
   const names = CLASSICS.filter((c) => !c.players).slice(0, 5).map((c) => c.title.replace(/ \(.*\)/, ''));
   const title = withSite('Free classic games – Solitaire, Minesweeper, Sudoku, Chess');
-  const description = fitDesc(`Play ${names.join(', ')}, Chess and Drafts free in your browser.`, ' No ads, no sign-up.', ' A new deal every day.');
+  const description = fitDesc(`Play ${names.join(', ')}, Chess and Checkers free in your browser.`, ' No ads, no sign-up.', ' A new deal every day.');
   const schema = [
     { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Classic games', url, description, isPartOf: { '@id': SITE + '#website' },
       mainEntity: { '@type': 'ItemList', numberOfItems: built.length, itemListElement: built.map((c, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}classics/${c.id}/`, name: c.title })) } },
@@ -549,11 +549,11 @@ function classicsPage() {
   <main class="wrap genre-page classics-page">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${rel}">${SITE_NAME}</a> › <span>Classic games</span></nav>
     <h1>Classic games</h1>
-    <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess and Drafts — free in your browser. No ads, no sign-up, no downloads.</p>
+    <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess and Checkers — free in your browser. No ads, no sign-up, no downloads.</p>
     <ul class="classics-why">
       <li><b>Always fair:</b> every Solitaire, Spider and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
       <li><b>A deal of the day</b> in each game, the same for everyone, with a streak and a board of the fastest times.</li>
-      <li><b>Two players, one screen:</b> Chess and Drafts on one phone or keyboard, taking turns.</li>
+      <li><b>Two players, one screen:</b> Chess and Checkers on one phone or keyboard, taking turns.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
     </ul>
     <div class="game-grid" id="classics-grid">${CLASSICS.map((c) => classicCard(c, rel)).join('')}

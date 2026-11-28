@@ -6,7 +6,7 @@
 --
 --  Classics post best times, turned into a higher-is-better score by the game (a faster solve scores
 --  more), through the same server-ticketed submit_score_v2 as every other game. The two-player games
---  (Chess, Drafts) post no scores and need no row.
+--  (Chess, Checkers) post no scores and need no row.
 -- ─────────────────────────────────────────────────────────────
 
 -- Rows, one per Classic, as each is built:

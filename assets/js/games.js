@@ -963,7 +963,7 @@ export const CLASSICS = [
       'The puzzle of the day (Medium, a new theme from the date) is the same for everyone and has its own board of the fastest times; Hard free play counts for the main board. Easy and Medium free play stay on your device.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or a classic paper page.',
     ] },
-  { id: 'drafts',           title: 'Drafts (Checkers)', kind: 'drafts / checkers board game',   icon: '⛀', color: '#fb923c', daily: false, players: 2, isNew: true,
+  { id: 'checkers',         title: 'Checkers',          kind: 'checkers (draughts) board game', icon: '⛀', color: '#fb923c', daily: false, players: 2, isNew: true,
     tagline: 'The classic board game for two on one screen: jump, crown your pieces, take them all.',
     how: [
       'Two players share one screen and take turns. The pieces at the bottom move first, up the board.',
@@ -974,7 +974,7 @@ export const CLASSICS = [
       'Undo takes back a move; ↻ Turn board flips it for the player sitting opposite.',
     ],
     about: [
-      'These are the standard English draughts rules — the game Americans call checkers. Our rules engine is checked against the published move counts for checkers: every legal line from the start to seven moves deep, 179,740 of them, exactly.',
+      'These are the standard checkers rules — the game called draughts in Ireland and Britain. Our rules engine is checked against the published move counts for checkers: every legal line from the start to seven moves deep, 179,740 of them, exactly.',
       'Two players on one phone, tablet or keyboard, no sign-up and no ads. A computer opponent is coming later. Two looks: TC Arcade Frost against Ember, or classic Black against Red on a wooden board.',
     ] },
   { id: 'chess',            title: 'Chess',             kind: 'chess game for two players',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, soon: true,
