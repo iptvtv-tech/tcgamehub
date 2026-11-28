@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient>
+  <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeefa"/></linearGradient></defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <g stroke="#7dd3fc" stroke-width="1.2">
+    <rect x="14" y="16" width="26" height="36" rx="3" fill="#0b4f78"/><rect x="14" y="24" width="26" height="36" rx="3" fill="#0b4f78"/>
+    <rect x="14" y="32" width="26" height="36" rx="3" fill="url(#c)"/><rect x="14" y="46" width="26" height="36" rx="3" fill="url(#c)"/><rect x="14" y="60" width="26" height="36" rx="3" fill="url(#c)"/>
+    <rect x="47" y="16" width="26" height="36" rx="3" fill="#0b4f78"/><rect x="47" y="24" width="26" height="36" rx="3" fill="url(#c)"/><rect x="47" y="38" width="26" height="36" rx="3" fill="url(#c)"/>
+    <rect x="80" y="16" width="26" height="36" rx="3" fill="#0b4f78"/><rect x="80" y="24" width="26" height="36" rx="3" fill="#0b4f78"/><rect x="80" y="32" width="26" height="36" rx="3" fill="url(#c)"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="800" font-size="9" fill="#0f172a">
+    <text x="17" y="42">K♠</text><text x="17" y="56">Q♠</text><text x="17" y="70">J♠</text><text x="21" y="88" font-size="16">♠</text>
+    <text x="50" y="34">8♠</text><text x="50" y="48">7♠</text><text x="54" y="66" font-size="16">♠</text>
+    <text x="83" y="42" fill="#dc2626">5♥</text><text x="87" y="60" font-size="16" fill="#dc2626">♥</text>
+  </g>
+  <g stroke="#e0f2fe" stroke-width="1" fill="none" opacity=".75"><path d="M92 92 L104 104 M104 92 L92 104 M98 88 L98 108 M88 98 L108 98"/><circle cx="98" cy="98" r="3" fill="#e0f2fe"/></g>
+</svg>

@@ -18,5 +18,15 @@ insert into public.games (id, title, max_points_per_second)
 values ('solitaire', 'Solitaire', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- FreeCell: the deal of the day (daily) and free play (normal), scored the same way as Solitaire.
+insert into public.games (id, title, max_points_per_second)
+values ('freecell', 'FreeCell', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Spider Solitaire: one suit only (the deal of the day and free play); two-suit wins stay on the device.
+insert into public.games (id, title, max_points_per_second)
+values ('spider-solitaire', 'Spider Solitaire', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire');

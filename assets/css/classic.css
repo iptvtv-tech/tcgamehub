@@ -30,7 +30,7 @@ html[data-look="classic"] .card { background: #fdfdfb; border-color: #9ca3af; }
 .card .ci b { font-size: calc(var(--cw) * .26); font-weight: 800; letter-spacing: -.04em; }
 .card .ci i { font-style: normal; font-size: calc(var(--cw) * .22); }
 .card .ci2 { top: auto; left: auto; bottom: 4%; right: 7%; transform: rotate(180deg); }
-.card .cb { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--cw) * .5); padding-top: 8%; }
+.card .cb { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--cw) * .5); padding-top: 26%; }
 .card .cb b { font-size: calc(var(--cw) * .34); display: block; margin-bottom: -.4em; }
 .card.down { cursor: default; border-color: #0c4a6e;
   background: url('../img/iceman.png') center 58% / 46% auto no-repeat, repeating-linear-gradient(45deg, #0b4f78 0 6px, #0a4468 6px 12px); }
@@ -48,3 +48,18 @@ html[data-look="classic"] .card.down { border-color: #7f1d1d; background: repeat
 /* the share text and buttons in the result (as on /daily/) */
 .classic-win .ice-share { display: inline-block; max-width: 100%; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 6px auto; font: inherit; line-height: 1.5; }
 .classic-win .ice-share-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* ── FreeCell, Spider (assets/js/cardtable.js) ── */
+.classic-tip { min-height: 1.4em; margin: -4px 0 6px; color: var(--muted); font-size: .92em; }
+/* the corner index on one line ("10♠"), so a fanned card shows its suit too */
+.sol-table.cardtable .card .ci { display: flex; align-items: baseline; gap: 1px; top: 3%; left: 6%; }
+.sol-table.cardtable .card .ci2 { top: auto; left: auto; }
+.sol-table.cardtable .card .cb b { display: none; }   /* the corner says J, Q or K; the middle keeps just the suit, clear of the fan */
+/* narrow cards (phones, Spider's ten columns): a bigger index, no bottom index or middle letter */
+.sol-table.narrow .card .ci { gap: 0; top: 2%; left: 5%; }
+.sol-table.narrow .card .ci b { font-size: calc(var(--cw) * .36); }
+.sol-table.narrow .card .ci i { font-size: calc(var(--cw) * .32); }
+.sol-table.narrow .card .ci2 { display: none; }
+.sol-table.narrow .card .cb { font-size: calc(var(--cw) * .6); padding-top: 30%; }
+.sol-table.narrow .card.down { background-size: 70% auto, auto; }
+.found-slot, .done-slot { font-size: calc(var(--cw) * .4); }
