@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sudoku – free online Sudoku puzzle, no ads | TC Arcade</title>
+  <meta name="description" content="Play Sudoku free in your browser. Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each. No ads, no sign-up.">
+  <link rel="canonical" href="https://tcgamehub.win/classics/sudoku/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TC Arcade">
+  <meta property="og:url" content="https://tcgamehub.win/classics/sudoku/">
+  <meta property="og:title" content="Sudoku – free online Sudoku puzzle, no ads | TC Arcade">
+  <meta property="og:description" content="Play Sudoku free in your browser. Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each. No ads, no sign-up.">
+  <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Sudoku – free online Sudoku puzzle, no ads | TC Arcade">
+  <meta name="twitter:description" content="Play Sudoku free in your browser. Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each. No ads, no sign-up.">
+  <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <script src="../../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../../assets/css/site.css">
+  <link rel="stylesheet" href="../../assets/css/classic.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Sudoku",
+  "url": "https://tcgamehub.win/classics/sudoku/",
+  "description": "Play Sudoku free in your browser. Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each. No ads, no sign-up.",
+  "genre": [
+    "Classic"
+  ],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "playMode": "SinglePlayer",
+  "publisher": {
+    "@id": "https://tcgamehub.win/#org"
+  },
+  "image": "https://tcgamehub.win/assets/img/og.png"
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "TC Arcade",
+      "item": "https://tcgamehub.win/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Classic games",
+      "item": "https://tcgamehub.win/classics/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Sudoku",
+      "item": "https://tcgamehub.win/classics/sudoku/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../../"><img src="../../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../../games/" aria-current="page">Games</a>
+        <a href="../../leaderboard/">Leaderboard</a>
+        <a href="../../about/">About</a>
+        <a class="retro-link" href="../../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap classic-page" id="classic" data-classic="sudoku">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Sudoku</span></nav>
+    <div class="classic-bar">
+      <h1>Sudoku</h1>
+      <span class="muted" data-label>Making a puzzle…</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Moves <b data-moves>0</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🆕 New puzzle</button>
+      <button class="btn small" data-act="daily">📅 Puzzle of the day</button>
+      <select class="btn small sd-level" data-act="level" aria-label="Level">
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+        <option value="expert">Expert</option>
+      </select>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="sd-wrap">
+      <div class="sd-board" data-board role="grid" aria-label="The Sudoku grid"></div>
+      <div class="sd-pad" data-pad></div>
+      <div class="sd-actions">
+        <button class="btn small" data-act="notes" aria-pressed="false" title="Pencil marks (N)">✏️ Notes</button>
+        <button class="btn small" data-act="erase" title="Rub out (Backspace)">⌫ Erase</button>
+        <button class="btn small" data-act="undo" title="Undo (Z)">↶ Undo</button>
+        <button class="btn small" data-act="hint" title="Hint (H) — a game with hints stays off the boards">💡 Hint</button>
+      </div>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
+    <section class="classic-info">
+      <h2>How to play Sudoku</h2>
+      <ul><li>Fill every empty square with a number from 1 to 9 so that each row, each column and each 3×3 box holds every number once.</li><li>Tap a square, then a number — or type it. Tap the same number again (or ⌫ Erase) to rub it out.</li><li>✏️ Notes writes small pencil marks instead. Placing a number rubs it out of the notes around it.</li><li>A number that clashes with another in its row, column or box turns red. Undo with Z; arrow keys move around.</li><li>💡 Hint points out a wrong square, or fills in the next square you could work out and tells you why. A game with hints stays off the boards.</li></ul>
+      <p>Every puzzle has exactly one answer and can be solved by reasoning alone — no trial and error. Our solver works each one through the way a person would before you see it, and its level is the hardest step it needs: Easy and Medium need only singles; Hard needs pointing pairs and pairs or triples; Expert needs an X-Wing, Swordfish or XY-Wing.</p>
+      <p>The puzzle of the day is the same for everyone and climbs through the week: Easy on Monday and Tuesday, Medium on Wednesday and Thursday, Hard on Friday and Saturday, Expert on Sunday. It has its own board of the fastest times; Expert free play counts for the main board.</p>
+      <p>Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black on white.</p>
+      <p><a href="../../classics/">All the classic games</a> · <a href="../../classics/solitaire/">Solitaire</a> · <a href="../../classics/spider-solitaire/">Spider Solitaire</a> · <a href="../../classics/freecell/">FreeCell</a> · <a href="../../classics/minesweeper/">Minesweeper</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+    <div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../../games/neon-snake/">Neon Snake</a></li><li><a href="../../games/feather-dash/">Feather Dash</a></li><li><a href="../../games/prism-breaker/">Prism Breaker</a></li><li><a href="../../games/astro-blaster/">Astro Blaster</a></li><li><a href="../../games/crazy-putt/">Crazy Putt</a></li><li><a href="../../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../../games/neon-beat/">Neon Beat</a></li><li><a href="../../games/tower-topple/">Tower Topple</a></li><li><a href="../../games/hyper-hex/">Hyper Hex</a></li><li><a href="../../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../../games/star-strike/">Star Strike 3D</a></li><li><a href="../../games/eggspress/">Eggspress 3D</a></li><li><a href="../../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../../games/station-defense/">Station Defense</a></li><li><a href="../../games/dock-master/">Dock Master</a></li><li><a href="../../games/astro-explorer/">Astro Explorer</a></li><li><a href="../../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../../games/magma-escape/">Magma Escape</a></li><li><a href="../../games/avalanche-run/">Avalanche Run</a></li><li><a href="../../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../../classics/solitaire/">Solitaire</a></li><li><a href="../../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../../classics/freecell/">FreeCell</a></li><li><a href="../../classics/minesweeper/">Minesweeper</a></li><li><a href="../../classics/sudoku/">Sudoku</a></li><li><a href="../../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../../games/arcade/">Arcade</a></li><li><a href="../../games/action/">Action</a></li><li><a href="../../games/puzzle/">Puzzle</a></li><li><a href="../../games/shooter/">Shooter</a></li><li><a href="../../games/racing/">Racing &amp; driving</a></li><li><a href="../../games/space/">Space</a></li><li><a href="../../games/stealth/">Stealth</a></li><li><a href="../../games/adventure/">3D adventure</a></li><li><a href="../../games/snake/">Snake</a></li><li><a href="../../games/3d/">3D games</a></li><li><a href="../../games/legends/">Legends games</a></li><li><a href="../../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../../">Home</a></li>
+          <li><a href="../../leaderboard/">Leaderboard</a></li>
+          <li><a href="../../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../../retro-vault/">Retro Vault</a></li>
+          <li><a href="../../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../../shop/">Token Shop</a></li>
+          <li><a href="../../badges/">All badges</a></li>
+          <li><a href="../../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 33 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

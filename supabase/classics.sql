@@ -34,5 +34,11 @@ insert into public.games (id, title, max_points_per_second)
 values ('minesweeper', 'Minesweeper', 4000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Sudoku: the puzzle of the day (mode daily, Easy on Monday up to Expert on Sunday) and Expert free play
+-- (normal), the same time score. An Easy daily can fall in under two minutes, so 2,000 points a second.
+insert into public.games (id, title, max_points_per_second)
+values ('sudoku', 'Sudoku', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku');

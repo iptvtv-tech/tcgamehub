@@ -1,0 +1,28 @@
+    <div class="classic-bar">
+      <h1>Sudoku</h1>
+      <span class="muted" data-label>Making a puzzle…</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Moves <b data-moves>0</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🆕 New puzzle</button>
+      <button class="btn small" data-act="daily">📅 Puzzle of the day</button>
+      <select class="btn small sd-level" data-act="level" aria-label="Level">
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+        <option value="expert">Expert</option>
+      </select>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="sd-wrap">
+      <div class="sd-board" data-board role="grid" aria-label="The Sudoku grid"></div>
+      <div class="sd-pad" data-pad></div>
+      <div class="sd-actions">
+        <button class="btn small" data-act="notes" aria-pressed="false" title="Pencil marks (N)">✏️ Notes</button>
+        <button class="btn small" data-act="erase" title="Rub out (Backspace)">⌫ Erase</button>
+        <button class="btn small" data-act="undo" title="Undo (Z)">↶ Undo</button>
+        <button class="btn small" data-act="hint" title="Hint (H) — a game with hints stays off the boards">💡 Hint</button>
+      </div>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
