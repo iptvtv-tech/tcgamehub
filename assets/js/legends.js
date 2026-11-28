@@ -27,7 +27,7 @@
 //  and finalLevel / secretLevel to its runGame() settings. See docs/ADDING_A_GAME.md
 // ─────────────────────────────────────────────────────────────
 import { Store } from './storage.js';
-import { GAMES, ZONES, zoneOf, gameById, chapters, crownOf, OLD_CROWN_EGGS, CROWN_OF_FOUR_UNTIL, FIVE_CROWN_EGGS, CROWN_OF_FIVE_UNTIL } from './games.js';
+import { GAMES, ZONES, zoneOf, gameById, chapters, chapterOf, crownTitle, crownBadgeId, OLD_CROWN_EGGS, CROWN_OF_FOUR_UNTIL, FIVE_CROWN_EGGS, CROWN_OF_FIVE_UNTIL } from './games.js';
 import { ICE_CROWN } from './eggs.js';
 
 import { rpc, ONLINE, nameProblem } from './scores.js';
@@ -53,8 +53,8 @@ export function crownsFrom(zones) {
   return held;
 }
 
-/** Group Hall rows by name: [{ name, at, zones:Map, games:[], crowns:Map, crown, crownAt, jewels }]
- *  (crowns = chapter → when crowned; crown/crownAt = the Frost Crown; jewels is always 0 now). */
+/** Group Hall rows by name: [{ name, at, zones:Map, games:[], crowns:Map, crown, crownAt }]
+ *  (crowns = chapter → when crowned; crown/crownAt = the Frost Crown). */
 export function hallPeople(rows) {
   const byName = new Map();
   for (const r of rows) {
@@ -66,7 +66,7 @@ export function hallPeople(rows) {
   }
   return [...byName.values()].map((p) => {
     const crowns = crownsFrom(p.zones), crown = crowns.has(1);
-    return { ...p, crowns, crown, jewels: 0, crownAt: crown ? crowns.get(1) : Math.max(...p.zones.values()) };
+    return { ...p, crowns, crown, crownAt: crown ? crowns.get(1) : Math.max(...p.zones.values()) };
   });
 }
 /** Everyone who holds the crown of `chapter` (the Frost Crown by default), first crowned first. */
@@ -214,31 +214,29 @@ export const Legends = {
   },
   /** The chapters whose crowns this player holds, e.g. [1] or [1, 2]. */
   crownsHeld() { return chapters().filter((c) => this.hasChapterCrown(c.n)).map((c) => c.n); },
-  /** Jewels were replaced by chapters (kept for older callers). */
-  jewels() { return []; },
-  /** The star stones drawn on top of the Frost Crown: the eggs of Zones 5 and 6 this player holds
-   *  (Zones 1–4 are the band's own jewels). */
-  crownStones() { return this.eggs().filter((n) => n > OLD_CROWN_EGGS && n <= 6); },
-  /** When the crown was won (first seen on this device). */
-  crownAt() { return data().legend?.crownAt || null; },
+  /** The crystals this player holds in a chapter (zone numbers). */
+  chapterEggs(chapter) { return this.eggs().filter((n) => chapterOf(n) === chapter); },
+  /** When a crown was won (first seen on this device); the Frost Crown's date is the one kept since the Golden Crown. */
+  crownAt(chapter = 1) { const l = data().legend; return (chapter === 1 ? l?.crownAt : l?.crownsAt?.[chapter]) || null; },
   // old names, still used in a few places
   crowns() { return this.eggs(); },
   hasCrown(zoneN) { return this.hasEgg(zoneN); },
-  /** Make sure the egg / crown badges match what's been won (also after restoring on a new device). */
+  /** Make sure the crystal and crown badges match what's been won (also after restoring on a new device). */
   syncCrowns() {
     const c = this.eggs();
     for (const n of c) Store.unlockAch(`g:crown${n}`);
-    // "grand" = The Frost Crown (all six eggs of chapter 1). Never taken back: a crown won under
-    // the older four- or five-egg rules is kept.
-    if (this.hasGoldenCrown()) {
-      Store.unlockAch('g:grand');
-      const d = data();
-      if (!d.legend.crownAt) { d.legend.crownAt = Date.now(); Store.save(); }
+    // A crown's badge ("grand" = the Frost Crown) and the day it was first seen. Never taken back: a
+    // Frost Crown won under the older four- or five-crystal rules is kept.
+    const d = data();
+    for (const ch of this.crownsHeld()) {
+      Store.unlockAch(`g:${crownBadgeId(ch)}`);
+      if (ch === 1) { if (!d.legend.crownAt) { d.legend.crownAt = Date.now(); Store.save(); } }
+      else if (!d.legend.crownsAt?.[ch]) { (d.legend.crownsAt ??= {})[ch] = Date.now(); Store.save(); }
     }
   },
 
-  /** The golden site theme (Frost Crown holders, on by default). */
-  goldThemeOn() { return this.hasGoldenCrown() && Store.setting('goldTheme') !== false; },
+  /** The frozen site theme (crown holders, on by default; each later crown brings its own colours with its chapter). */
+  goldThemeOn() { return this.crownsHeld().length > 0 && Store.setting('goldTheme') !== false; },
   setGoldTheme(on) { Store.setSetting('goldTheme', !!on); applyTheme(); },
 
   /** Is the golden character unlocked for this game? (needs the egg of the game's zone;
@@ -352,7 +350,7 @@ export const Legends = {
   crownMark(name) {
     const held = crownSet?.get(String(name).toLowerCase());
     if (!held?.length) return '';
-    const names = held.map((c) => `the ${crownOf(c).name}`);
+    const names = held.map((c) => crownTitle(c));
     const title = held.length > 1 ? `Holder of ${held.length} crowns: ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : `Holder of ${names[0]}`;
     return ` <span class="crown-mark" title="${title}">${ICE_CROWN}${held.length > 1 ? `<sup>${held.length}</sup>` : ''}</span>`;
   },

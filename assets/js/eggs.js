@@ -1,11 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-//  The Frost Crystals (one per zone's Legends game) and the Frost Crown
-//  (all five crystals, Zones 1–5 — the crown's band matches the first four: diamonds, sapphires, amethysts,
-//  rubies — and the Zone 5 crystal is the star emerald on top). Every crystal after that adds another
-//  star-cut jewel in its own colour. (Until Nov 2026 these were the Golden Eggs and the Golden Crown;
-//  the code still calls them eggs — EGGS, eggSVG, Legends.eggs() — so saved progress carries over.)
+//  The Frost Crystals (one per zone's Legends game) and the crowns: every six zones make a chapter, and a
+//  chapter's six crystals win its crown. The Frost Crown (Zones 1–6): the band matches Zones 1–4
+//  (diamonds, sapphires, amethysts, rubies), the Zone 5 crystal is the star emerald on top and the
+//  Zone 6 crystal the fire opal in the middle of the band. Later crowns set all six as star stones, in
+//  the crown's own colours. (Until Nov 2026 these were the Golden Eggs and the Golden Crown; the code
+//  still calls them eggs — EGGS, eggSVG, Legends.eggs() — so saved progress carries over.)
 //  Drawn as inline SVG so they stay crisp at any size.
 // ─────────────────────────────────────────────────────────────
+import { crownOf, crownTitle, CHAPTER_ZONES } from './games.js';
+
 export const EGGS = {
   1: { name: 'Vault Crystal', short: 'Vault Crystal', jewel: '#e0f2fe', jewel2: '#67e8f9', band: 'diamonds' },
   2: { name: 'Heist Crystal', short: 'Heist Crystal', jewel: '#60a5fa', jewel2: '#1d4ed8', band: 'sapphires' },
@@ -84,39 +87,45 @@ export function drawCrystal(ctx, x, y, h, n) {
   ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = Math.max(1, 2 * k); ctx.stroke();
 }
 
-// Where the star stones sit (the Zone 5 emerald first, then the jewels of Zones 6, 7…): above the centre, then out along the band.
-const JEWEL_SPOTS = [[120, 64], [42, 116], [198, 116], [94, 104], [146, 104], [120, 42]];
-const jewelStar = (x, y, r, fill) => {
+// Where each crystal sits on its crown: [x, y, radius]. The Frost Crown's band already holds Zones 1–4.
+const FROST_SPOTS = { 5: [120, 64, 13], 6: [120, 150, 12] };
+const LATER_SPOTS = [[42, 116, 9], [94, 104, 9], [120, 64, 13], [146, 104, 9], [198, 116, 9], [120, 150, 12]];
+const starPath = (x, y, r) => {
   let d = '';
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; d += `${i ? 'L' : 'M'}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`; }
-  return `<path d="${d}Z" fill="${fill}" stroke="#fef3c7" stroke-width="1.6" stroke-linejoin="round"/>`;
+  return `${d}Z`;
 };
 
-/** The Frost Crown (for holders of all five Frost Crystals).
- *  jewels: zone numbers of the eggs past Zone 4 the player holds (Legends.crownStones()) — each draws a star stone. */
-export function crownSVG({ size = 240, cls = '', jewels = [] } = {}) {
-  const id = `crown_${++uid}`;
-  const extra = jewels.slice(0, JEWEL_SPOTS.length).map((n, i) => {
-    const e = EGGS[n] || EGGS[1], [x, y] = JEWEL_SPOTS[i];
-    return `<radialGradient id="${id}x${i}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${e.jewel}"/><stop offset="1" stop-color="${e.jewel2}"/></radialGradient>${jewelStar(x, y, i ? 9 : 13, `url(#${id}x${i})`)}`;
+/** A crown. chapter: whose crown (1 = the Frost Crown). stones: zone numbers of the crystals the
+ *  player holds (Legends.eggs()) — each of the chapter's crystals is set as a star stone, or shows an
+ *  empty socket until it is won. */
+export function crownSVG({ size = 240, cls = '', chapter = 1, stones = [] } = {}) {
+  const id = `crown_${++uid}`, cr = crownOf(chapter), frost = chapter === 1;
+  const first = (chapter - 1) * CHAPTER_ZONES + 1;
+  const spots = frost ? Object.entries(FROST_SPOTS).map(([n, p]) => [Number(n), p]) : LATER_SPOTS.map((p, i) => [first + i, p]);
+  const set = spots.map(([n, [x, y, r]], i) => {
+    if (!stones.includes(n)) return `<path d="${starPath(x, y, r)}" fill="#05131d" stroke="${frost ? '#bae6fd' : cr.color}" stroke-width="1.4" stroke-dasharray="3 2" stroke-linejoin="round" opacity=".9"><title>${eggName(n)} — still to win</title></path>`;
+    const e = EGGS[n] || EGGS[1];
+    return `<radialGradient id="${id}x${i}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${e.jewel}"/><stop offset="1" stop-color="${e.jewel2}"/></radialGradient><path d="${starPath(x, y, r)}" fill="url(#${id}x${i})" stroke="#fef3c7" stroke-width="1.6" stroke-linejoin="round"/>`;
   }).join('');
-  return `<svg class="crown-svg ${cls}" viewBox="0 0 240 180" width="${size}" height="${Math.round(size * 0.75)}" role="img" aria-label="The Frost Crown">
+  const ice = frost ? ['#f0f9ff', '#bae6fd', '#38bdf8', '#075985'] : ['#f8fafc', cr.color, cr.color, cr.deep], edge = frost ? '#0c4a6e' : cr.deep;
+  const tip = (x, y) => `<path d="M${x} ${y} l7 12 -7 12 -7 -12z" fill="url(#${id}g)" stroke="${edge}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  return `<svg class="crown-svg ${cls}" viewBox="0 0 240 180" width="${size}" height="${Math.round(size * 0.75)}" role="img" aria-label="${crownTitle(chapter, true)}">
     <defs>
-      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f9ff"/><stop offset=".3" stop-color="#bae6fd"/><stop offset=".7" stop-color="#38bdf8"/><stop offset="1" stop-color="#075985"/></linearGradient>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ice[0]}"/><stop offset=".3" stop-color="${ice[1]}"/><stop offset=".7" stop-color="${ice[2]}"/><stop offset="1" stop-color="${ice[3]}"/></linearGradient>
       <radialGradient id="${id}r" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#f87171"/><stop offset="1" stop-color="#991b1b"/></radialGradient>
       <radialGradient id="${id}b" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#60a5fa"/><stop offset="1" stop-color="#1e3a8a"/></radialGradient>
       <radialGradient id="${id}p" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#c084fc"/><stop offset="1" stop-color="#581c87"/></radialGradient>
     </defs>
-    <path d="M30 140 L18 50 L66 92 L92 30 L120 84 L148 30 L174 92 L222 50 L210 140 Z" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="4" stroke-linejoin="round"/>
-    <rect x="26" y="136" width="188" height="28" rx="6" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="4"/>
-    <path d="M18 34 l7 12 -7 12 -7 -12z" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/><path d="M92 14 l7 12 -7 12 -7 -12z" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M148 14 l7 12 -7 12 -7 -12z" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/><path d="M222 34 l7 12 -7 12 -7 -12z" fill="url(#${id}g)" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
-    <circle cx="120" cy="150" r="10" fill="url(#${id}r)"/><circle cx="78" cy="150" r="8" fill="url(#${id}b)"/><circle cx="162" cy="150" r="8" fill="url(#${id}p)"/>
+    <path d="M30 140 L18 50 L66 92 L92 30 L120 84 L148 30 L174 92 L222 50 L210 140 Z" fill="url(#${id}g)" stroke="${edge}" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="26" y="136" width="188" height="28" rx="6" fill="url(#${id}g)" stroke="${edge}" stroke-width="4"/>
+    ${tip(18, 34)}${tip(92, 14)}${tip(148, 14)}${tip(222, 34)}
+    ${frost ? `<circle cx="78" cy="150" r="8" fill="url(#${id}b)"/><circle cx="162" cy="150" r="8" fill="url(#${id}p)"/>
     <circle cx="44" cy="150" r="5" fill="#e0f2fe"/><circle cx="196" cy="150" r="5" fill="#e0f2fe"/>
     <path d="M120 96 l9 13 -9 13 -9 -13z" fill="url(#${id}r)" stroke="#e0f2fe" stroke-width="1.5"/>
-    <path d="M66 112 l6 9 -6 9 -6 -9z" fill="url(#${id}b)"/><path d="M174 112 l6 9 -6 9 -6 -9z" fill="url(#${id}p)"/>
+    <path d="M66 112 l6 9 -6 9 -6 -9z" fill="url(#${id}b)"/><path d="M174 112 l6 9 -6 9 -6 -9z" fill="url(#${id}p)"/>` : ''}
     <path d="M40 136 Q120 120 200 136" stroke="#f0f9ff" stroke-width="2" fill="none" opacity=".8"/>
-    <text x="120" y="177" text-anchor="middle" font-size="10" font-weight="800" fill="#bae6fd" font-family="system-ui" letter-spacing="2">TC LEGENDS</text>
-    ${extra}
+    <text x="120" y="177" text-anchor="middle" font-size="10" font-weight="800" fill="${frost ? '#bae6fd' : cr.color}" font-family="system-ui" letter-spacing="2">TC LEGENDS</text>
+    ${set}
   </svg>`;
 }

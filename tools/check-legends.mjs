@@ -7,6 +7,8 @@
 //  Proves, with the site's own code (games.js chapters(), legends.js crownsFrom / hallPeople):
 //    • chapters are six zones each (1–6, 7–12, …), every chapter has a crown with its own name,
 //      and every Legends zone has its crystal (EGGS in eggs.js) and its crystal badge (crownN)
+//    • what players see: a crown's working name never reaches a page, every winnable crown has a badge,
+//      and each crown shows an empty socket for every crystal not yet won
 //    • a crown needs exactly its chapter's six crystals, and a chapter with fewer than six Legends
 //      games has no crown to win yet
 //    • the two older Frost Crown rules still crown the players who won under them: the crystals of
@@ -17,10 +19,10 @@
 //    • --live: every crown holder in the real Hall is listed, with when they were crowned
 //  Exit code 1 on any failure.
 // ─────────────────────────────────────────────────────────────
-import { chapters, crownOf, CROWNS, CHAPTER_ZONES, ZONES, GLOBAL_ACHIEVEMENTS, legendZones,
+import { chapters, crownOf, crownTitle, crownBadgeId, CROWNS, CHAPTER_ZONES, ZONES, GLOBAL_ACHIEVEMENTS, legendZones,
   CROWN_OF_FOUR_UNTIL, CROWN_OF_FIVE_UNTIL, OLD_CROWN_EGGS, FIVE_CROWN_EGGS } from '../assets/js/games.js';
 import { crownsFrom, hallPeople } from '../assets/js/legends.js';
-import { EGGS } from '../assets/js/eggs.js';
+import { EGGS, crownSVG } from '../assets/js/eggs.js';
 
 const live = process.argv.includes('--live');
 const fails = [];
@@ -46,6 +48,20 @@ for (const z of legendZones()) {
 check(GLOBAL_ACHIEVEMENTS.some((a) => a.id === 'grand'), 'the Frost Crown badge (grand) is missing');
 check(chs[0].complete, 'Chapter 1 should be complete (Zones 1–6 all have a Legends game)');
 check(CROWN_OF_FOUR_UNTIL < CROWN_OF_FIVE_UNTIL, 'the four-crystal rule must end before the five-crystal rule');
+
+// what players see: a working name never reaches a page, every crown has a badge id, and each crown
+// shows an empty socket for every one of its crystals not yet won
+for (let c = 1; c <= Math.max(4, chs.length + 1); c++) {
+  const t = crownTitle(c);
+  check(!crownOf(c).working || !t.includes(crownOf(c).name), `crown ${c}'s working name "${crownOf(c).name}" would show on a page`);
+  check(crownBadgeId(c) === (c === 1 ? 'grand' : `crownch${c}`), `crown ${c} has the wrong badge id`);
+}
+for (const ch of chs.filter((c) => c.complete && c.n > 1)) check(GLOBAL_ACHIEVEMENTS.some((a) => a.id === crownBadgeId(ch.n)), `${crownTitle(ch.n)} has no badge`);
+{
+  const empty = (chapter, stones) => (crownSVG({ chapter, stones }).match(/still to win/g) || []).length;
+  check(empty(1, [1, 2, 3, 4, 5]) === 1 && empty(1, [1, 2, 3, 4, 5, 6]) === 0 && empty(1, [1, 2, 3, 4]) === 2, 'the Frost Crown should show empty sockets for the Zone 5 and 6 crystals not yet won');
+  check(empty(2, []) === CHAPTER_ZONES && empty(2, [7, 8, 9, 10, 11, 12]) === 0, 'a later crown should show a socket for each of its six crystals');
+}
 
 // ── 2. the rules, case by case ──
 const legendOf = new Map(ZONES.filter((z) => z.legendGame).map((z) => [z.n, z.legendGame]));

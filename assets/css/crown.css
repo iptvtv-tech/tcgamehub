@@ -1,5 +1,5 @@
 /* The Crown Room */
-.crown-hero { text-align: center; padding: 36px 0 8px; }
+.crown-hero { text-align: center; padding: 36px 0 8px; overflow-x: clip; }   /* the spinning rays are wider than a phone */
 .crown-hero h1 { font-size: clamp(2.2em, 7vw, 3.6em); margin: 0; background: linear-gradient(90deg, #e0f2fe, #7dd3fc, #f0f9ff, #0ea5e9); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .crown-sub { font-size: 1.2em; margin: .3em 0 0; }
 .crown-sub b { color: #e0f2fe; }
@@ -10,8 +10,8 @@
   animation: spin 40s linear infinite; }
 .crown-svg.big { position: relative; filter: drop-shadow(0 0 30px rgba(56,189,248,.55)); max-width: 80vw; height: auto; }
 @media (prefers-reduced-motion: reduce) { .crown-svg.spin, .crown-stage .rays { animation: none; } }
-.pedestals { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; margin: 18px 0 8px; }
-.pedestal { display: grid; justify-items: center; gap: 2px; width: 170px; text-align: center; }
+.pedestals { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 14px; margin: 18px 0 8px; }
+.pedestal { display: grid; justify-items: center; gap: 2px; width: 156px; text-align: center; }
 .pedestal .egg-svg { filter: drop-shadow(0 8px 18px rgba(56,189,248,.35)); animation: egg-float 4s ease-in-out infinite; }
 .pedestal:nth-child(2) .egg-svg { animation-delay: -1.3s; } .pedestal:nth-child(3) .egg-svg { animation-delay: -2.6s; }
 @keyframes egg-float { 50% { transform: translateY(-6px); } }
@@ -23,3 +23,15 @@
 .crown-sealed h1 { font-size: clamp(1.8em, 5vw, 2.6em); margin: 0; }
 .crown-sealed p { color: var(--muted); max-width: 32em; margin: 0; }
 .sealed-crown { font-size: 5em; filter: grayscale(1) brightness(.5); }
+/* one shelf per chapter: its crown and its six pedestals */
+.crown-shelf { margin: 26px 0 10px; padding: 18px 16px 8px; border-top: 1px solid #0369a155; }
+.crown-shelf.soon { opacity: .75; padding-bottom: 14px; }
+.shelf-head { display: flex; align-items: center; justify-content: center; gap: 16px; text-align: left; flex-wrap: wrap; }
+.shelf-head h2 { margin: 0; color: #e0f2fe; }
+.shelf-head h2 small { font-size: .55em; color: var(--muted); font-weight: 600; margin-left: 6px; }
+.shelf-head p { margin: 4px 0 0; max-width: 34em; }
+.shelf-head .crown-svg { flex: none; filter: drop-shadow(0 0 14px rgba(56,189,248,.4)); }
+.shelf-head .crown-ghost { font-size: 3em; filter: grayscale(1) brightness(.6); }
+.crown-svg.ghost { filter: grayscale(.85) brightness(.6); }
+.pedestal.soon .soon-mark { display: grid; place-items: center; width: 64px; height: 88px; font-size: 2em; font-weight: 800; color: #7dd3fc55; border: 2px dashed #7dd3fc44; border-radius: 14px; }
+[data-roll] h3 { margin: 14px 0 6px; color: #e0f2fe; font-size: 1em; }

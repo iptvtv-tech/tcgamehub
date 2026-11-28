@@ -756,7 +756,7 @@ export const GLOBAL_ACHIEVEMENTS = [
   { id: 'crown4',  icon: '❄️', title: 'Throne Crystal', desc: 'Carry the crown out of all 15 floors of Crown Heist — unlocks the golden characters in games 19–24', legendary: true, secret: true },
   { id: 'crown5',  icon: '❄️', title: 'Beacon Crystal', desc: 'Reach the Golden Beacon in Vault of Stars — unlocks the golden characters in games 25–30 and is the 5th crystal of the Frost Crown', legendary: true, secret: true },
   { id: 'crown6',  icon: '❄️', title: 'Inferno Crystal', desc: 'Take the Inferno Crystal from the heart of Inferno Vault — unlocks the golden Iceman in games 31–36 and is the 6th crystal of the Frost Crown', legendary: true, secret: true },
-  { id: 'grand',   icon: '💠', title: 'The Frost Crown', desc: 'Collect all 6 Frost Crystals of Chapter 1 (Zones 1–6) — opens the Crown Room', legendary: true, secret: true },
+  { id: 'grand',   icon: '💠', title: 'The Frost Crown', desc: 'Collect all 6 Frost Crystals of Zones 1–6 — opens the Crown Room', legendary: true, secret: true },
 ];
 
 // ── Difficulty tiers & zones ─────────────────────────────────
@@ -843,13 +843,25 @@ export const CROWN_OF_FOUR_UNTIL = Date.UTC(2026, 9, 30);   // 30 Oct 2026 00:00
 export const FIVE_CROWN_EGGS = 5;
 /** Set to the release day of the chapters rules (the moment the Frost Crown became 6 crystals). */
 export const CROWN_OF_FIVE_UNTIL = Date.UTC(2026, 11, 15);   // 15 Dec 2026 00:00 UTC — PLACEHOLDER: set to the release day
-/** Jewels were replaced by chapters: no crystal adds a jewel any more (kept for older callers). */
-export const jewelZones = () => [];
 /** How the site names a crown's crystals: "all 6 Frost Crystals", or for a later chapter
  *  "the 6 Frost Crystals of Zones 7–12". */
 export const crownEggsText = (c = 1) => c === 1
   ? `all ${CROWN_EGGS} Frost Crystals`
   : `the ${CROWN_EGGS} Frost Crystals of Zones ${(c - 1) * CHAPTER_ZONES + 1}–${c * CHAPTER_ZONES}`;
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+/** What players read for a crown: "the Frost Crown"; a crown whose name is still a working name is
+ *  "the second crown" (so a working name never reaches a page). cap: "The …". */
+export const crownTitle = (c, cap = false) => {
+  const cr = crownOf(c), t = cr.working ? `the ${ORDINALS[c - 1] || `${c}th`} crown` : `the ${cr.name}`;
+  return cap ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+};
+/** The badge for holding a crown: "grand" for the Frost Crown (its id since the Golden Crown), "crownch2"… after. */
+export const crownBadgeId = (c) => (c === 1 ? 'grand' : `crownch${c}`);
+// A badge for every later crown, once its chapter has all six Legends games (the Frost Crown's is "grand" above).
+for (const ch of chapters()) {
+  if (ch.n === 1 || !ch.complete || GLOBAL_ACHIEVEMENTS.some((a) => a.id === crownBadgeId(ch.n))) continue;
+  GLOBAL_ACHIEVEMENTS.push({ id: crownBadgeId(ch.n), icon: '💠', title: crownTitle(ch.n, true).replace(/^The /, ''), desc: `Collect all ${CHAPTER_ZONES} crystals of Zones ${ch.from}–${ch.to} — a new crown in the Crown Room`, legendary: true, secret: true });
+}
 
 /** Every slot in order: { n, zone, tier, legendSlot, game|null } */
 export const SLOTS = ZONES.flatMap((z) => z.slots.map((id, i) => {

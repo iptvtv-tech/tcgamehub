@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { GAMES, GLOBAL_ACHIEVEMENTS, ZONES, SLOTS, gameById, dailyGame, legendZones, crownZones, jewelZones, crownEggsText } from './games.js';
+import { GAMES, GLOBAL_ACHIEVEMENTS, ZONES, SLOTS, gameById, dailyGame, legendZones, chapters, crownTitle, crownEggsText, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
 import { Scores } from './scores.js';
 import { Legends } from './legends.js';
@@ -150,7 +150,6 @@ loadTicker(); setInterval(loadTicker, 60000);
 // ── Prizes strip ────────────────────────────────────────────
 {
   const goldCount = GAMES.filter((g) => g.gold && Legends.goldUnlocked(g.id)).length;
-  const crowned = Legends.hasGoldenCrown();
   const eggCards = legendZones().map((z) => {
     const g = gameById(z.legendGame), won = Legends.hasEgg(z.n);
     return `<a class="prize${won ? ' won' : ''}" href="games/${g.id}/" style="--c:${g.color}">
@@ -160,19 +159,24 @@ loadTicker(); setInterval(loadTicker, 60000);
       <span class="prize-how">${won ? `Golden characters on in Zone ${z.n}` : esc(g.legendHow || 'Finish it without losing a life.')}</span>
     </a>`;
   }).join('');
-  const crownCard = `<a class="prize crown-prize${crowned ? ' won' : ''}" href="${crowned ? 'crown-room/' : 'hall-of-legends/'}">
+  // a crown card for every chapter that has a Legends game so far (the Frost Crown first)
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const crownCards = chapters().filter((ch) => ch.legendZones.length).map((ch) => {
+    const held = Legends.hasChapterCrown(ch.n), have = Legends.chapterEggs(ch.n).length;
+    return `<a class="prize crown-prize${held ? ' won' : ''}" href="${held ? 'crown-room/' : 'hall-of-legends/'}">
       <span class="prize-art">${ICE_CROWN}</span>
-      <b>The Frost Crown</b>
-      <span class="muted small">${crowned ? 'Yours ✓' : `${Legends.eggs().filter((n) => n <= crownZones().length).length} of ${crownZones().length} crystals`}</span>
-      <span class="prize-how">${crowned ? `Frost theme, an ${ICE_CROWN} by your name, the Crown Room` : `Win ${crownEggsText()} for the frost theme, an ${ICE_CROWN} by your name and the Crown Room`}</span>
+      <b>${esc(cap(crownTitle(ch.n)))}</b>
+      <span class="muted small">${held ? 'Yours ✓' : `${have} of ${CHAPTER_ZONES} crystals`}</span>
+      <span class="prize-how">${held ? `${ch.n === 1 ? 'Frost theme, ' : ''}an ${ICE_CROWN} by your name, the Crown Room` : ch.complete ? `Win ${crownEggsText(ch.n)}${ch.n === 1 ? ` of Zones 1–${CHAPTER_ZONES} for the frost theme, an ${ICE_CROWN} by your name and the Crown Room` : ` for a new crown in the Crown Room`}` : `Zones ${ch.from}–${ch.to} are still being built — the crown comes with them`}</span>
     </a>`;
+  }).join('');
   const goldCard = `<a class="prize gold-prize${goldCount ? ' won' : ''}" href="hall-of-legends/">
       <span class="prize-art">✨</span>
       <b>Golden characters</b>
       <span class="muted small">${goldCount} of ${GAMES.filter((g) => g.gold).length} unlocked</span>
       <span class="prize-how">Every game has one — a golden snake, car, ship, thief… switched on from the game's menu once you hold its zone's crystal</span>
     </a>`;
-  document.getElementById('prize-grid').innerHTML = eggCards + crownCard + goldCard;
+  document.getElementById('prize-grid').innerHTML = eggCards + crownCards + goldCard;
 }
 
 // ── Badges: a short strip (the full list is /badges/) ─────────────
@@ -195,11 +199,13 @@ loadTicker(); setInterval(loadTicker, 60000);
 if (Legends.isLegend()) {
   const el = document.createElement('div');
   el.className = 'legend-banner';
-  const crowned = Legends.hasGoldenCrown(), cz = crownZones();
-  const short = (n) => eggName(n).replace('Golden ', '');
-  const crownMissing = cz.filter((z) => !Legends.hasEgg(z.n)).map((z) => short(z.n));   // a crown won under the old 4-egg rule
-  const held = Legends.eggs().filter((n) => n <= cz.length).length;
-  el.innerHTML = `<span class="banner-eggs">${Legends.eggs().map((n) => eggSVG(n, { size: 26 })).join('')}</span><div><b>${crowned ? `${ICE_CROWN} You hold the Frost Crown.` : 'You are a Legend.'}</b><br><span class="muted small">${crowned ? `The Crown Room is yours — and so is the frozen arcade.${crownMissing.length ? ` The ${crownMissing.join(' & ')} is still out there.` : ''}${jewelZones().length > Legends.jewels().length ? ` ${jewelZones().length - Legends.jewels().length === 1 ? 'One jewel' : `${jewelZones().length - Legends.jewels().length} jewels`} still to win for your crown.` : ''}` : `Frost Crystals: ${Legends.eggs().map(short).join(', ').replace(/, ([^,]*)$/, ' & $1')} (${held} of ${cz.length}). Win ${crownEggsText()} for the Frost Crown.`} Your golden characters are on in those zones' games — switch them from each game's menu.</span></div><span class="banner-btns">${crowned ? `<a class="btn gold-btn" href="crown-room/">${ICE_CROWN} Crown Room</a>` : ''}<a class="btn" href="hall-of-legends/">🏛️ Hall of Legends</a></span>`;
+  const held = Legends.crownsHeld(), crowned = held.length > 0;
+  const list = (a) => a.join(', ').replace(/, ([^,]*)$/, ' & $1');
+  // crystals still missing from crowns already held (a Frost Crown won under an older rule)
+  const crownMissing = chapters().filter((ch) => held.includes(ch.n)).flatMap((ch) => ch.legendZones).filter((z) => !Legends.hasEgg(z.n)).map((z) => eggName(z.n));
+  const next = chapters().find((ch) => ch.complete && !held.includes(ch.n));   // the next crown to win
+  const nextLine = next ? `${Legends.chapterEggs(next.n).length ? `Crystals of Zones ${next.from}–${next.to}: ${list(Legends.chapterEggs(next.n).map(eggName))} (${Legends.chapterEggs(next.n).length} of ${CHAPTER_ZONES}). ` : ''}Win ${crownEggsText(next.n)} for ${crownTitle(next.n)}.` : '';
+  el.innerHTML = `<span class="banner-eggs">${Legends.eggs().map((n) => eggSVG(n, { size: 26 })).join('')}</span><div><b>${crowned ? `${ICE_CROWN} You hold ${held.length > 1 ? `${held.length} crowns` : crownTitle(held[0])}.` : 'You are a Legend.'}</b><br><span class="muted small">${crowned ? `The Crown Room is yours — and so is the frozen arcade.${crownMissing.length ? ` The ${list(crownMissing)} ${crownMissing.length > 1 ? 'are' : 'is'} still out there.` : ''}${next ? ` ${nextLine}` : ''}` : nextLine} Your golden characters are on in those zones' games — switch them from each game's menu.</span></div><span class="banner-btns">${crowned ? `<a class="btn gold-btn" href="crown-room/">${ICE_CROWN} Crown Room</a>` : ''}<a class="btn" href="hall-of-legends/">🏛️ Hall of Legends</a></span>`;
   document.getElementById('games').before(el);
 } else {
   // Not a Legend yet: show where the eggs are hidden, right above the games.
@@ -207,7 +213,7 @@ if (Legends.isLegend()) {
   el.className = 'legend-banner hall-door';
   el.href = 'hall-of-legends/';
   const n = legendZones().length;
-  el.innerHTML = `<span class="banner-eggs">${legendZones().map((z) => eggSVG(z.n, { size: 26, won: false })).join('')}</span><div><b>${n} Frost Crystals are hidden in this arcade</b><br><span class="muted small">Each zone's 6th game, marked ${ICE_CROWN} LEGENDS, holds one. Win a crystal to enter the Hall of Legends. Win ${crownEggsText()} for the Frost Crown${jewelZones().length ? ', and every crystal after that adds a jewel to it' : ''}.</span></div><span class="btn">🏛️ How to become a Legend</span>`;
+  el.innerHTML = `<span class="banner-eggs">${legendZones().map((z) => eggSVG(z.n, { size: 26, won: false })).join('')}</span><div><b>${n} Frost Crystals are hidden in this arcade</b><br><span class="muted small">Each zone's 6th game, marked ${ICE_CROWN} LEGENDS, holds one. Win a crystal to enter the Hall of Legends. Win ${crownEggsText(1)} of Zones 1–${CHAPTER_ZONES} for the Frost Crown — and every ${CHAPTER_ZONES} zones after that bring a new crown.</span></div><span class="btn">🏛️ How to become a Legend</span>`;
   document.getElementById('games').before(el);
 }
 

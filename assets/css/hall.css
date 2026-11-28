@@ -103,3 +103,7 @@ a.crown-stand:hover { box-shadow: 0 0 0 2px #7dd3fc, 0 0 30px rgba(56,189,248,.3
 .code-box { margin-top: 32px; padding: 24px 0 8px; border-top: 1px solid var(--line); }
 .egg-stand .stand-link { margin-top: 4px; font-size: .85em; font-weight: 700; color: #7dd3fc; }
 a.egg-stand:hover { border-color: #7dd3fc; }
+/* the Hall's crystals, grouped by chapter once there is more than one */
+.chapter-head { margin: 22px 0 4px; font-size: 1.15em; color: #e0f2fe; }
+.chapter-head small { font-size: .7em; color: var(--muted); font-weight: 600; margin-left: 6px; }
+.chapter-soon { margin: 16px 0 0; }

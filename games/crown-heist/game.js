@@ -21,6 +21,7 @@ import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { HDRaycaster } from '../../assets/js/raycast-hd.js';
 import { drawTorchHand } from '../../assets/js/raycast-art.js';
 import { Legends, applyTheme } from '../../assets/js/legends.js';
+import { crownBadgeId } from '../../assets/js/games.js';
 import { Store } from '../../assets/js/storage.js';
 import { Sound } from '../../assets/js/audio.js';
 import { buildFloor, C, SPEED, FINAL, SECRET, bfs, WRAITH_WAKE } from './floors.js';
@@ -121,7 +122,7 @@ class CrownHeist {
     this.startLevel(1, false);
   }
 
-  reset() { this.runCoins = 0; this.crownWonEarly = false; }
+  reset() { this.runCoins = 0; this.crownWonEarly = 0; }
 
   // ── Input: keys beyond the engine's, the stick, the buttons, drag-to-look ──
   setupInput() {
@@ -744,12 +745,12 @@ class CrownHeist {
       s.unlock('heist');
       if (s.isFlawless()) {
         // flawless: the egg is safe now, and floor 16 opens
-        const had = Legends.hasGoldenCrown();
+        const crownsBefore = Legends.crownsHeld();
         Legends.grant(ID);
         for (const n of Legends.eggs()) s.unlock(`crown${n}`, true);
         s.unlock('legend', true);
         Legends.syncCrowns();
-        this.crownWonEarly = !had && Legends.hasGoldenCrown();
+        this.crownWonEarly = Legends.crownsHeld().find((c) => !crownsBefore.includes(c)) || 0;   // the crown this crystal completed
         s.completeLevel();
       } else {
         // the egg — however many visits it took
@@ -778,7 +779,7 @@ class CrownHeist {
     s.sound.play('powerup');
     s.fx.flash('#fde68a', 0.3);
     s.legendFound();
-    if (this.crownWonEarly && !s.crownWon) { s.crownWon = true; s.unlock('grand', true); applyTheme(); }
+    if (this.crownWonEarly && !s.crownWon) { s.crownWon = this.crownWonEarly; s.unlock(crownBadgeId(this.crownWonEarly), true); applyTheme(); }
   }
 
   idle(dt) {

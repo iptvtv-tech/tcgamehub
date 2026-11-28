@@ -1,5 +1,5 @@
 // Hall of Legends — hidden page. Locked for everyone except Legends.
-import { GAMES, ZONES, gameById, legendZones, crownZones, jewelZones, crownEggsText } from './games.js';
+import { GAMES, ZONES, gameById, legendZones, chapters, crownTitle, crownEggsText, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
 import { Legends, hallPeople } from './legends.js';
 import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
@@ -52,7 +52,7 @@ function locked() {
         <li><b>Play the zones</b><span>Every game is open. Play all six in a zone to complete it — the zones get harder as you go.</span></li>
         <li><b>Find the Legends game</b><span>The 6th game in every zone is marked <span class="pill legend-pill">${ICE_CROWN} LEGENDS</span> on the home page.</span></li>
         <li><b>Win its Frost Crystal</b><span>Each one hides its crystal in a different way. The clues are below, and perfection is usually the key.</span></li>
-        <li><b>Collect all ${crownZones().length}</b><span>${cap(crownEggsText())} win the <b>Frost Crown</b>: the Crown Room, a frozen arcade and an ${ICE_CROWN} ice crown by your name on every leaderboard.${jewelZones().length ? ` Every crystal after that adds a jewel to your crown.` : ''}</span></li>
+        <li><b>Win a crown</b><span>Every six zones make a chapter, and a chapter's six crystals win its crown. The first is the <b>Frost Crown</b> — ${crownEggsText(1)} of Zones 1–${CHAPTER_ZONES}: the Crown Room, a frozen arcade and an ${ICE_CROWN} ice crown by your name on every leaderboard. New zones bring new crowns.</span></li>
       </ol>
     </section>
 
@@ -99,15 +99,27 @@ function locked() {
   };
 }
 
-/** "All 5 Frost Crystals + 1 jewel!" for the crown stand (a crown won under the old 4-egg rule
- *  says which egg is still out there). */
-function crownLine() {
-  const cz = crownZones(), missing = cz.filter((z) => !Legends.hasEgg(z.n));
-  const j = Legends.jewels().length, left = jewelZones().length - j;
-  const eggs = missing.length
-    ? `Crowned with ${cz.length - missing.length} crystals — the ${missing.map((z) => eggName(z.n).replace('Golden ', '')).join(' & ')} is still out there.`
-    : `All ${cz.length} Frost Crystals${j ? ` + ${j} jewel${j > 1 ? 's' : ''}` : ''}!`;
-  return `${eggs}${left > 0 ? ` ${left} more jewel${left > 1 ? 's' : ''} to win.` : ''}`;
+/** Under a crown on its stand: "All 6 crystals!", or for a Frost Crown won under an older rule which
+ *  crystals are still out there. */
+function crownLine(ch) {
+  const missing = ch.legendZones.filter((z) => !Legends.hasEgg(z.n));
+  return missing.length
+    ? `Crowned with ${ch.legendZones.length - missing.length} crystals — the ${missing.map((z) => eggName(z.n)).join(' & ')} ${missing.length > 1 ? 'are' : 'is'} still out there.`
+    : `All ${ch.legendZones.length} crystals!`;
+}
+
+/** A chapter's crystals on their stands, then its crown's stand. */
+function chapterShelf(ch, many) {
+  if (!ch.legendZones.length) return many ? `<p class="muted small chapter-soon">${ICE_CROWN} ${cap(crownTitle(ch.n))} — Zones ${ch.from}–${ch.to} are still being built.</p>` : '';
+  const held = Legends.hasChapterCrown(ch.n);
+  const stands = ch.legendZones.map((z) => {
+    const won = Legends.hasEgg(z.n), lg = gameById(z.legendGame);
+    return `<a class="egg-stand${won ? ' won' : ''}" href="../games/${lg.id}/">${eggSVG(z.n, { size: 70, won })}<b>${esc(eggName(z.n))}</b><small>${won ? 'Won! Golden characters unlocked in Zone ' + z.n + '.' : esc(lg.legendHow || `Finish ${lg.title} without losing a life.`)}</small><span class="stand-link">${esc(lg.title)} →</span></a>`;
+  }).join('');
+  const crown = held
+    ? `<a class="egg-stand crown-stand won" href="../crown-room/">${crownSVG({ size: 110, cls: 'spin', chapter: ch.n, stones: Legends.eggs() })}<b>${esc(cap(crownTitle(ch.n)))}</b><small>${crownLine(ch)} Enter the Crown Room →</small></a>`
+    : `<div class="egg-stand crown-stand"><span class="crown-ghost">${ICE_CROWN}</span><b>${esc(cap(crownTitle(ch.n)))}</b><small>${ch.complete ? `Win ${crownEggsText(ch.n)} to win it — and open the Crown Room.` : `Its crystals are still being hidden: ${ch.legendZones.length} of ${CHAPTER_ZONES} so far.`}</small></div>`;
+  return `${many ? `<h2 class="chapter-head">${esc(cap(crownTitle(ch.n)))} <small>Zones ${ch.from}–${ch.to}</small></h2>` : ''}<div class="egg-shelf">${stands}${crown}</div>`;
 }
 
 async function open() {
@@ -116,15 +128,8 @@ async function open() {
   main.innerHTML = `
     <section class="hall-head">
       <h1>🏛️ Hall of Legends</h1>
-      <p>Only players who have won a Legends game's Frost Crystal have found their way in here. Every zone's Legends game has one. ${cap(crownEggsText())} win the Frost Crown${jewelZones().length ? ', and every crystal after that adds a jewel to it' : ''}. Welcome, ${esc(me.name || Store.name() || 'Legend')}.</p>
-      <div class="egg-shelf">${legendZones().map((z) => {
-        const won = Legends.hasEgg(z.n), lg = gameById(z.legendGame);
-        return `<a class="egg-stand${won ? ' won' : ''}" href="../games/${lg.id}/">${eggSVG(z.n, { size: 70, won })}<b>${esc(eggName(z.n))}</b><small>${won ? 'Won! Golden characters unlocked in Zone ' + z.n + '.' : esc(lg.legendHow || `Finish ${lg.title} without losing a life.`)}</small><span class="stand-link">${esc(lg.title)} →</span></a>`;
-      }).join('')}
-        ${Legends.hasGoldenCrown()
-          ? `<a class="egg-stand crown-stand won" href="../crown-room/">${crownSVG({ size: 110, cls: 'spin', jewels: Legends.crownStones() })}<b>The Frost Crown</b><small>${crownLine()} Enter the Crown Room →</small></a>`
-          : `<div class="egg-stand crown-stand"><span class="crown-ghost">${ICE_CROWN}</span><b>The Frost Crown</b><small>Win ${crownEggsText()} to win it — and open the Crown Room.</small></div>`}
-      </div>
+      <p>Only players who have won a Legends game's Frost Crystal have found their way in here. Every zone's Legends game has one, every six zones make a chapter, and a chapter's six crystals win its crown — the first is the Frost Crown. Welcome, ${esc(me.name || Store.name() || 'Legend')}.</p>
+      ${chapters().map((ch, _, all) => chapterShelf(ch, all.length > 1)).join('')}
     </section>
     <div class="hall-grid">
       <section class="hall-card">
@@ -182,7 +187,7 @@ async function open() {
     const people = hallPeople(rows);
     list.innerHTML = people.length ? people.map((p) => {
       const eggs = [...p.zones.keys()].sort().map((n) => eggSVG(n, { size: 18 })).join('');
-      return `<li class="${my && p.name.toLowerCase() === my ? 'me' : ''}${p.crown ? ' grand' : ''}"><b>${esc(p.name)} <span class="mini-eggs">${eggs}</span>${p.crown ? ` <span class="grand-title">${ICE_CROWN} FROST CROWN</span>` : ''}</b><small>${esc([...new Set(p.games.map((g) => gameById(g)?.title || g))].join(' · '))}<br>${date(p.at)}</small></li>`;
+      return `<li class="${my && p.name.toLowerCase() === my ? 'me' : ''}${p.crowns.size ? ' grand' : ''}"><b>${esc(p.name)} <span class="mini-eggs">${eggs}</span>${[...p.crowns.keys()].sort((a, b) => a - b).map((c) => ` <span class="grand-title">${ICE_CROWN} ${esc(crownTitle(c).replace(/^the /, '').toUpperCase())}</span>`).join('')}</b><small>${esc([...new Set(p.games.map((g) => gameById(g)?.title || g))].join(' · '))}<br>${date(p.at)}</small></li>`;
     }).join('')
       : '<li class="muted">No names yet — you could be the first to sign!</li>';
   } catch { list.innerHTML = '<li class="muted">The Hall is closed for cleaning — try again in a minute.</li>'; }

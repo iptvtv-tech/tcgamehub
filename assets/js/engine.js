@@ -10,7 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 import { CONFIG } from './config.js';
 import { staleFingers } from './touch.js';
-import { GAMES, GLOBAL_ACHIEVEMENTS, gameById, zoneOf, legendZones, crownZones, CROWN_EGGS, jewelZones, crownEggsText } from './games.js';
+import { GAMES, GLOBAL_ACHIEVEMENTS, gameById, zoneOf, chapterOf, chapterById, crownTitle, crownBadgeId, CHAPTER_ZONES } from './games.js';
 import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
@@ -556,12 +556,13 @@ class Shell {
     this.won = true;
     this.unlock('legend', true);
     this.reward('egg');
-    const hadCrown = Legends.hasGoldenCrown();
+    const crownsBefore = Legends.crownsHeld();
     statEvent('egg', this.id);   // a Frost Crystal won (anonymous)
     Legends.grant(this.id);
     for (const n of Legends.eggs()) this.unlock(`crown${n}`, true);   // the zone's Frost Crystal
-    this.crownWon = !hadCrown && Legends.hasGoldenCrown();
-    if (this.crownWon) this.unlock('grand', true);   // The Frost Crown — every zone's egg
+    // the chapter whose crown this crystal completed (its six crystals are all in), or 0
+    this.crownWon = Legends.crownsHeld().find((c) => !crownsBefore.includes(c)) || 0;
+    if (this.crownWon) this.unlock(crownBadgeId(this.crownWon), true);   // "grand" = the Frost Crown
     Legends.syncCrowns();
     if (this.crownWon) applyTheme();                  // the arcade turns to ice
     if (this.def.legendBadge) this.unlock(this.def.legendBadge);
@@ -934,6 +935,21 @@ class Shell {
     o.querySelector('[data-act="resume"]').focus({ preventScroll: true });
   }
 
+  /** Under "X Crystal won!": the crown this crystal just completed, the crown it was set in, or how
+   *  many of its chapter's six crystals the player now holds. */
+  crownPrizeHTML(zone) {
+    const ch = zone ? chapterById(chapterOf(zone.n)) : null;
+    if (!ch) return '';
+    const have = Legends.chapterEggs(ch.n).length, crown = crownTitle(ch.n), zones = `Zones ${ch.from}–${ch.to}`;
+    const art = () => crownSVG({ size: 150, cls: 'spin', chapter: ch.n, stones: Legends.eggs() });
+    if (this.crownWon === ch.n) return `<div class="crown-won">${art()}<b>…and that's all ${CHAPTER_ZONES} crystals of ${zones}: ${esc(crown.toUpperCase())} is yours!</b>
+        <p class="muted small">${this.crownWon === 1 ? `The Crown Room is open, the whole arcade can turn to ice, and an ${ICE_CROWN} ice crown now follows your name on the leaderboards.` : `A new shelf in the Crown Room, and your ${ICE_CROWN} on the leaderboards now counts your crowns.`}</p>
+        <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} Enter the Crown Room</a></div>`;
+    if (Legends.hasChapterCrown(ch.n)) return `<div class="crown-won">${art()}<b>The ${esc(eggName(zone.n))} is set in your ${esc(crown.replace(/^the /, ''))}: ${have} of ${CHAPTER_ZONES} crystals${have === CHAPTER_ZONES ? ' — every stone is in!' : ''}</b>
+        <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} See it in the Crown Room</a></div>`;
+    return `<p class="muted small">Crystals of ${zones}: <b>${have} / ${ch.complete ? CHAPTER_ZONES : ch.legendZones.length}</b>${ch.complete ? ` — win all ${CHAPTER_ZONES} for ${esc(crown)}.` : ` — the rest of ${zones} is still being built, and ${esc(crown)} comes with it.`}</p>`;
+  }
+
   /** The finale panel for a Legend game (shown over the reward animation). */
   showLegendPanel() {
     this.state = 'over';
@@ -946,14 +962,7 @@ class Shell {
     const o = this.showOverlay(`
       ${zone ? `<div class="legend-prize">${eggSVG(zone.n, { size: 84 })}</div>` : ''}
       <h2 class="legend-title">${zone ? `${esc(eggName(zone.n))} won!` : `${ICE_CROWN} You are a Legend`}</h2>
-      ${this.crownWon ? `<div class="crown-won">${crownSVG({ size: 150, cls: 'spin', jewels: Legends.crownStones() })}<b>…and that's all ${crownZones().length} Frost Crystals: THE FROST CROWN is yours!</b>
-        <p class="muted small">The Crown Room is open, the whole arcade can turn to ice, and an ${ICE_CROWN} ice crown now follows your name on the leaderboards.</p>
-        <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} Enter the Crown Room</a></div>`
-        : zone && zone.n > CROWN_EGGS && Legends.hasGoldenCrown()
-          ? `<div class="crown-won">${crownSVG({ size: 150, cls: 'spin', jewels: Legends.crownStones() })}<b>Crown upgraded — jewel ${Legends.jewels().length} of ${jewelZones().length}!</b>
-            <p class="muted small">The ${esc(eggName(zone.n))} is now set in your Frost Crown and your ${ICE_CROWN} on the leaderboards shows ${Legends.jewels().length}.</p>
-            <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} See it in the Crown Room</a></div>`
-          : `<p class="muted small">Frost Crystals: <b>${Legends.eggs().length} / ${legendZones().length}</b>${Legends.hasGoldenCrown() ? ` · ${ICE_CROWN} Frost Crown holder${zone && zone.n <= CROWN_EGGS && crownZones().every((z) => Legends.hasEgg(z.n)) ? ` — all ${crownZones().length} eggs in your crown` : ''}` : zone && zone.n > CROWN_EGGS ? ` — it becomes a jewel in the Frost Crown once you win ${crownEggsText()}.` : ` — win ${crownEggsText()} for the Frost Crown.`}</p>`}
+      ${this.crownPrizeHTML(zone)}
       ${this.def.legendLore ? `<p class="legend-hint">${esc(this.def.legendLore)}</p>` : ''}
       <p class="muted">Final score <b>${fmt(score)}</b> · ${this.def.legendLine ? esc(this.def.legendLine(this)) : `${this.def.finalLevel || ''} levels · not a single life lost`}</p>
       <div class="gold-unlocks"><small>Golden characters unlocked${zone ? ` in Zone ${zone.n}` : ''}</small>
