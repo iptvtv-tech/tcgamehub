@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ─────────────────────────────────────────────────────────────
 //  TEST ALL — every fast test in one go (no browser needed, a few minutes at most):
-//    • level checkers   games/*/check.mjs, tools/check-*.mjs   (every generated level is fair)
+//    • level checkers   games/*/check.mjs, classics/*/check.mjs, tools/check-*.mjs   (every generated level and deal is fair)
 //    • game tests       games/*/test.mjs                       (real game code played headless:
 //                       levels can be finished, rules always hold — see tools/lib/headless.mjs)
 //    • page build       tools/build-pages.mjs --check           (generated pages are up to date)
@@ -22,11 +22,14 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] 
 const only = args.games ? String(args.games).split(',') : null;
 
 const jobs = [];
-for (const id of fs.readdirSync(path.join(ROOT, 'games')).sort()) {
-  if (id.startsWith('_') || (only && !only.includes(id))) continue;
-  for (const f of ['check.mjs', 'test.mjs']) {
-    const p = path.join('games', id, f);
-    if (fs.existsSync(path.join(ROOT, p))) jobs.push({ name: `${id} ${f === 'check.mjs' ? 'level checker' : 'game test'}`, cmd: [p] });
+for (const dir of ['games', 'classics']) {                 // the zones' games, then the Classics shelf
+  if (!fs.existsSync(path.join(ROOT, dir))) continue;
+  for (const id of fs.readdirSync(path.join(ROOT, dir)).sort()) {
+    if (id.startsWith('_') || (only && !only.includes(id)) || !fs.statSync(path.join(ROOT, dir, id)).isDirectory()) continue;
+    for (const f of ['check.mjs', 'test.mjs']) {
+      const p = path.join(dir, id, f);
+      if (fs.existsSync(path.join(ROOT, p))) jobs.push({ name: `${id} ${f === 'check.mjs' ? (dir === 'classics' ? 'deal checker' : 'level checker') : 'game test'}`, cmd: [p] });
+    }
   }
 }
 if (!only) {

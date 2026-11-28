@@ -9,4 +9,14 @@
 --  (Chess, Drafts) post no scores and need no row.
 -- ─────────────────────────────────────────────────────────────
 
--- (rows are added here, one per Classic, as each is built)
+-- Rows, one per Classic, as each is built:
+
+-- Solitaire (Klondike): the deal of the day (mode daily) and draw-1 free play (mode normal) post a
+-- best-time score: 30,000 less 10 a second, never under 1,000. A very fast win (about a minute) is
+-- ~500 points a second; 2,000 still allows a win in 15 seconds.
+insert into public.games (id, title, max_points_per_second)
+values ('solitaire', 'Solitaire', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Check: one row per Classic above.
+select id, title, max_points_per_second from public.games where id in ('solitaire');

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Solitaire – free online Klondike solitaire card game, no ads</title>
+  <meta name="description" content="Play Solitaire free in your browser. Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won. No ads, no sign-up.">
+  <link rel="canonical" href="https://tcgamehub.win/classics/solitaire/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TC Arcade">
+  <meta property="og:url" content="https://tcgamehub.win/classics/solitaire/">
+  <meta property="og:title" content="Solitaire – free online Klondike solitaire card game, no ads">
+  <meta property="og:description" content="Play Solitaire free in your browser. Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won. No ads, no sign-up.">
+  <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Solitaire – free online Klondike solitaire card game, no ads">
+  <meta name="twitter:description" content="Play Solitaire free in your browser. Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won. No ads, no sign-up.">
+  <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <script src="../../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../../assets/css/site.css">
+  <link rel="stylesheet" href="../../assets/css/classic.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Solitaire",
+  "url": "https://tcgamehub.win/classics/solitaire/",
+  "description": "Play Solitaire free in your browser. Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won. No ads, no sign-up.",
+  "genre": [
+    "Classic",
+    "Card game"
+  ],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "playMode": "SinglePlayer",
+  "publisher": {
+    "@id": "https://tcgamehub.win/#org"
+  },
+  "image": "https://tcgamehub.win/assets/img/og.png"
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "TC Arcade",
+      "item": "https://tcgamehub.win/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Classic games",
+      "item": "https://tcgamehub.win/classics/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Solitaire",
+      "item": "https://tcgamehub.win/classics/solitaire/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../../"><img src="../../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../../games/" aria-current="page">Games</a>
+        <a href="../../leaderboard/">Leaderboard</a>
+        <a href="../../about/">About</a>
+        <a class="retro-link" href="../../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap classic-page" id="classic" data-classic="solitaire">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Solitaire</span></nav>
+    <div class="classic-bar">
+      <h1>Solitaire</h1>
+      <span class="muted" data-label>Dealing…</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Moves <b data-moves>0</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🂠 New deal</button>
+      <button class="btn small" data-act="daily">📅 Deal of the day</button>
+      <button class="btn small" data-act="draw">Draw 1 ⇄</button>
+      <button class="btn small" data-act="undo" title="Undo (Z)">↶ Undo</button>
+      <span data-look-slot></span>
+    </div>
+    <div class="sol-table" data-table aria-label="The solitaire table"></div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
+    <section class="classic-info">
+      <h2>How to play Solitaire</h2>
+      <ul><li>Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.</li><li>On the seven piles, build down in alternating colours — a red 6 on a black 7. Move a whole run at once by moving its top card.</li><li>Only a King, or a run headed by a King, can go into an empty pile.</li><li>Tap the stock (top left) to turn cards onto the waste, one at a time (Draw 1) or three (Draw 3). When it runs out, tap it again to turn the waste back over — as often as you like.</li><li>Tap a card and it goes to the best place: up to its foundation if it can, otherwise onto the first pile that takes it. Or drag it where you want. Undo with Z; Space turns the stock.</li><li>Once every card is face up, the rest go up by themselves.</li></ul>
+      <p>Every deal here can be won. Before a deal reaches the table, our solver has played it through to the end, and its winning moves have been replayed under the real rules — so a deal that looks stuck has a way out.</p>
+      <p>The deal of the day is the same for everyone (draw 1) and has its own board of the fastest times. Free-play deals in Draw 1 count for the main board; Draw 3 is harder and stays on your device.</p>
+      <p>Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: the TC Arcade frost table or the classic green felt.</p>
+      <p><a href="../../classics/">All the classic games</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+    <div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../../games/neon-snake/">Neon Snake</a></li><li><a href="../../games/feather-dash/">Feather Dash</a></li><li><a href="../../games/prism-breaker/">Prism Breaker</a></li><li><a href="../../games/astro-blaster/">Astro Blaster</a></li><li><a href="../../games/crazy-putt/">Crazy Putt</a></li><li><a href="../../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../../games/neon-beat/">Neon Beat</a></li><li><a href="../../games/tower-topple/">Tower Topple</a></li><li><a href="../../games/hyper-hex/">Hyper Hex</a></li><li><a href="../../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../../games/star-strike/">Star Strike 3D</a></li><li><a href="../../games/eggspress/">Eggspress 3D</a></li><li><a href="../../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../../games/station-defense/">Station Defense</a></li><li><a href="../../games/dock-master/">Dock Master</a></li><li><a href="../../games/astro-explorer/">Astro Explorer</a></li><li><a href="../../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../../games/magma-escape/">Magma Escape</a></li><li><a href="../../games/avalanche-run/">Avalanche Run</a></li><li><a href="../../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../../classics/solitaire/">Solitaire</a></li><li><a href="../../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../../games/arcade/">Arcade</a></li><li><a href="../../games/action/">Action</a></li><li><a href="../../games/puzzle/">Puzzle</a></li><li><a href="../../games/shooter/">Shooter</a></li><li><a href="../../games/racing/">Racing &amp; driving</a></li><li><a href="../../games/space/">Space</a></li><li><a href="../../games/stealth/">Stealth</a></li><li><a href="../../games/adventure/">3D adventure</a></li><li><a href="../../games/snake/">Snake</a></li><li><a href="../../games/3d/">3D games</a></li><li><a href="../../games/legends/">Legends games</a></li><li><a href="../../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../../">Home</a></li>
+          <li><a href="../../leaderboard/">Leaderboard</a></li>
+          <li><a href="../../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../../retro-vault/">Retro Vault</a></li>
+          <li><a href="../../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../../shop/">Token Shop</a></li>
+          <li><a href="../../badges/">All badges</a></li>
+          <li><a href="../../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 33 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

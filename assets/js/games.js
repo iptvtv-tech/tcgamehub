@@ -877,8 +877,21 @@ for (const ch of chapters()) {
 // and sitemap until the first one is built (as a zone with no game yet is). kind: what it is, for titles.
 // daily: has a deal of the day. players: 2 for pass-and-play on one device. Order = build order.
 export const CLASSICS = [
-  { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, soon: true,
-    tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.' },
+  { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
+    tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.',
+    how: [
+      'Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.',
+      'On the seven piles, build down in alternating colours — a red 6 on a black 7. Move a whole run at once by moving its top card.',
+      'Only a King, or a run headed by a King, can go into an empty pile.',
+      'Tap the stock (top left) to turn cards onto the waste, one at a time (Draw 1) or three (Draw 3). When it runs out, tap it again to turn the waste back over — as often as you like.',
+      'Tap a card and it goes to the best place: up to its foundation if it can, otherwise onto the first pile that takes it. Or drag it where you want. Undo with Z; Space turns the stock.',
+      'Once every card is face up, the rest go up by themselves.',
+    ],
+    about: [
+      'Every deal here can be won. Before a deal reaches the table, our solver has played it through to the end, and its winning moves have been replayed under the real rules — so a deal that looks stuck has a way out.',
+      'The deal of the day is the same for everyone (draw 1) and has its own board of the fastest times. Free-play deals in Draw 1 count for the main board; Draw 3 is harder and stays on your device.',
+      'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: the TC Arcade frost table or the classic green felt.',
+    ] },
   { id: 'spider-solitaire', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, soon: true,
     tagline: 'One, two or four suits: build runs from King down to Ace to clear them off the table.' },
   { id: 'freecell',         title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, soon: true,

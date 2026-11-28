@@ -578,6 +578,42 @@ function classicsPage() {
   return page + body;
 }
 
+/** A Classic's page: its hand-written play area (classics/<id>/play.html) in the site frame, with the
+ *  how-to and about text from CLASSICS, the schema and the footer. */
+function classicGamePage(c) {
+  const rel = '../../', url = `${SITE}classics/${c.id}/`;
+  const play = readFileSync(join(ROOT, 'classics', c.id, 'play.html'), 'utf8').trimEnd();
+  const title = withSite(`${c.title} – free online ${c.kind}, no ads`);
+  const description = fitDesc(`Play ${c.title} free in your browser. ${c.tagline}`, ' No ads, no sign-up.', c.daily ? ' New deal every day.' : '');
+  const schema = [
+    { '@context': 'https://schema.org', '@type': 'VideoGame', name: c.title, url, description, genre: ['Classic', 'Card game'].slice(0, /card/i.test(c.kind) ? 2 : 1), gamePlatform: 'Web Browser',
+      applicationCategory: 'Game', operatingSystem: 'Any', isAccessibleForFree: true, playMode: c.players === 2 ? 'MultiPlayer' : 'SinglePlayer', publisher: { '@id': SITE + '#org' }, image: `${SITE}assets/img/og.png` },
+    breadcrumb([[SITE_NAME, SITE], ['Classic games', `${SITE}classics/`], [c.title, url]]),
+  ];
+  const others = builtClassics().filter((x) => x.id !== c.id);
+  const body = `
+<body>${siteHeader(rel, 'games')}
+  <main class="wrap classic-page" id="classic" data-classic="${c.id}">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${rel}">${SITE_NAME}</a> › <a href="${rel}classics/">Classic games</a> › <span>${esc(c.title)}</span></nav>
+${play}
+    <section class="classic-info">
+      <h2>How to play ${esc(c.title)}</h2>
+      <ul>${(c.how || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+      ${(c.about || []).map((a) => `<p>${esc(a)}</p>`).join('\n      ')}
+      <p><a href="${rel}classics/">All the classic games</a>${others.length ? ` · ${others.map((o) => `<a href="${rel}classics/${o.id}/">${esc(o.title)}</a>`).join(' · ')}` : ''} · <a href="${rel}daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->${footer(rel)}
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
+`;
+  return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema, extraCss: ['assets/css/classic.css'] }) + body;
+}
+
 // ── sitemap ──────────────────────────────────────────────────
 function sitemap() {
   const urls = [
@@ -655,6 +691,7 @@ out('badges/index.html', badgesPage());
 for (const g of GAMES) out(`games/${g.id}/index.html`, gamePage(g));
 out('games/index.html', gamesIndex());
 out('classics/index.html', classicsPage());
+for (const c of builtClassics()) out(`classics/${c.id}/index.html`, classicGamePage(c));
 for (const ge of genrePages()) out(`games/${ge.id}/index.html`, genrePage(ge));
 // footers on hand-written pages (depth → rel)
 for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../'], ['daily/index.html', '../']]) {
