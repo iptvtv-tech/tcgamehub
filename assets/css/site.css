@@ -472,3 +472,18 @@ body.unearned-only .badge.got { display: none; }
 
 /* the ice crown icon (eggs.js ICE_CROWN), in place of the gold 👑 emoji */
 .ice-crown { display: inline-block; width: 1.25em; height: .95em; vertical-align: -.12em; filter: drop-shadow(0 0 3px rgba(125, 211, 252, .55)); }
+
+/* The Iceman as Keeper of the Hall (keeper.js): his picture and a speech bubble pointing to the next crystal */
+.keeper { display: flex; align-items: flex-end; gap: 14px; max-width: 640px; margin: 18px auto; text-align: left; }
+.keeper .iceman-img { flex: none; width: 92px; height: auto; filter: drop-shadow(0 6px 18px rgba(56,189,248,.4)); }
+.keeper .iceman-img.crowned { width: 84px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #0e4a6b, #041019 75%); }
+.keeper .bubble { position: relative; flex: 1; background: var(--card); border: 1px solid #7dd3fc66; border-radius: 16px; padding: 10px 14px; margin-bottom: 14px; }
+.keeper .bubble::before { content: ''; position: absolute; left: -8px; bottom: 16px; width: 14px; height: 14px; background: var(--card); border-left: 1px solid #7dd3fc66; border-bottom: 1px solid #7dd3fc66; transform: rotate(45deg); }
+.keeper .bubble b { color: #7dd3fc; font-size: .85em; letter-spacing: .04em; }
+.keeper .bubble p { margin: 2px 0 6px; color: var(--text); }
+.keeper.mini { margin: 10px auto 4px; gap: 10px; }
+.keeper.mini .iceman-img { width: 54px; }
+.keeper.mini .bubble { font-size: .9em; padding: 8px 12px; margin-bottom: 8px; }
+.zone-iceman { display: block; width: 104px; height: auto; margin: -8px auto 4px; filter: drop-shadow(0 8px 22px rgba(56,189,248,.5)); animation: iceman-hop 1.2s ease-in-out 2; }
+@keyframes iceman-hop { 30% { transform: translateY(-14px) rotate(-4deg); } 60% { transform: translateY(0) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .zone-iceman { animation: none; } }

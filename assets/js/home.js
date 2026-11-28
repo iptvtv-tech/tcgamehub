@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { icemanImg } from './keeper.js';
 import { GAMES, GLOBAL_ACHIEVEMENTS, ZONES, SLOTS, gameById, dailyGame, legendZones, chapters, crownTitle, crownEggsText, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
 import { Scores } from './scores.js';
@@ -238,10 +239,10 @@ if (Legends.isLegend()) {
   ov.innerHTML = `
     <div class="zone-unlock-panel">
       <div class="zone-unlock-burst" aria-hidden="true"></div>
-      <p class="zone-unlock-emoji">🏁</p>
+      ${icemanImg('zone-iceman')}
       <h2>Zone ${zone.n} Complete!</h2>
       <p class="zone-unlock-name">${esc(zone.name)}</p>
-      <p class="zone-unlock-sub">You've played every game in it.${ZONES.find((x) => x.n === zone.n + 1 && x.slots.some(Boolean)) ? ` Zone ${zone.n + 1} is up next.` : ''}</p>
+      <p class="zone-unlock-sub">🏁 The Iceman salutes you: you've played every game in it.${ZONES.find((x) => x.n === zone.n + 1 && x.slots.some(Boolean)) ? ` Zone ${zone.n + 1} is up next.` : ''}</p>
       <button class="btn primary zone-unlock-btn">Nice ▶</button>
     </div>`;
   document.body.appendChild(ov);

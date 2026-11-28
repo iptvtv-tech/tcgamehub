@@ -8,6 +8,7 @@ import { Legends, crownHolders } from './legends.js';
 import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
 import { siteChrome, esc, whatsappLink, WA_ICON } from './site.js';
 import { CONFIG } from './config.js';
+import { keeperHTML } from './keeper.js';
 
 siteChrome();
 Legends.syncCrowns();
@@ -27,6 +28,7 @@ function sealed() {
       <p class="muted">${Legends.isLegend() ? `You hold <b>${eggs} of ${need}</b> crystals.` : 'Nobody has ever been told how to win a crystal…'}</p>
       <a class="btn" href="../hall-of-legends/">🏛️ Hall of Legends</a> <a class="btn" href="../">⌂ Arcade</a>
     </section>
+    ${keeperHTML(Legends.isLegend() ? 'hall' : 'door')}
     <section class="hall-card ice-wall-card sealed-wall">
       <h2>🧊 The Ice Wall</h2>
       <p class="muted small">Through the frozen door you can just read the names carved inside — everyone who has won a crown.</p>
@@ -88,6 +90,7 @@ function open() {
       <p class="muted">${held.length > 1 ? esc(list(titles).replace(/^t/, 'T')) : `Crowned ${date(at)}`}</p>
       <p><a class="btn" href="#journal">📖 Your Legend's Journal</a></p>
     </section>
+    ${keeperHTML('crown-room', { name: myName(), crowned: true })}
     ${chapters().map(shelf).join('')}
     <section class="hall-card journal" id="journal">
       <h2>📖 The Legend's Journal</h2>

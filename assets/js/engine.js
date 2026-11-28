@@ -20,6 +20,7 @@ import { whatsappLink, WA_ICON } from './site.js';
 import { Legends, applyTheme } from './legends.js';
 import { event as statEvent } from './stats.js';
 import { Tokens } from './tokens.js';
+import { keeperHTML } from './keeper.js';
 import { ZoneLock } from './zones.js';
 
 const STEP = 1 / 120; // physics runs at a fixed 120 updates per second
@@ -974,6 +975,7 @@ class Shell {
       ${zone ? `<div class="legend-prize">${eggSVG(zone.n, { size: 84 })}</div>` : ''}
       <h2 class="legend-title">${zone ? `${esc(eggName(zone.n))} won!` : `${ICE_CROWN} You are a Legend`}</h2>
       ${this.crownPrizeHTML(zone)}
+      ${keeperHTML('crystal', { cls: 'mini' })}
       ${this.def.legendLore ? `<p class="legend-hint">${esc(this.def.legendLore)}</p>` : ''}
       <p class="muted">Final score <b>${fmt(score)}</b> · ${this.def.legendLine ? esc(this.def.legendLine(this)) : `${this.def.finalLevel || ''} levels · not a single life lost`}</p>
       <div class="gold-unlocks"><small>Golden characters unlocked${zone ? ` in Zone ${zone.n}` : ''}</small>

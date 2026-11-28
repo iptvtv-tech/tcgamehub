@@ -5,6 +5,7 @@ import { Legends, hallPeople } from './legends.js';
 import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
 import { ZoneLock } from './zones.js';
 import { siteChrome, esc } from './site.js';
+import { keeperHTML } from './keeper.js';
 
 siteChrome();
 const main = document.getElementById('hall');
@@ -45,6 +46,7 @@ function locked() {
       <p>This door opens for anyone who wins a <b>Frost Crystal</b>. There are ${n} hidden in the arcade, one in each zone's Legends game. Few players ever find one.</p>
       <div class="vault-eggs" aria-hidden="true">${legendZones().map((z) => eggSVG(z.n, { size: 30, won: Legends.hasEgg(z.n) })).join('')}<span class="crown-ghost">${ICE_CROWN}</span></div>
     </section>
+    ${keeperHTML('door')}
 
     <section class="legend-path">
       <h2>How to become a Legend</h2>
@@ -129,6 +131,7 @@ async function open() {
     <section class="hall-head">
       <h1>🏛️ Hall of Legends</h1>
       <p>Only players who have won a Legends game's Frost Crystal have found their way in here. Every zone's Legends game has one, every six zones make a chapter, and a chapter's six crystals win its crown — the first is the Frost Crown. Welcome, ${esc(me.name || Store.name() || 'Legend')}.</p>
+      ${keeperHTML('hall', { name: me.name || Store.name() || '' })}
       ${chapters().map((ch, _, all) => chapterShelf(ch, all.length > 1)).join('')}
     </section>
     <div class="hall-grid">
