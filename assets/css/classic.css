@@ -131,3 +131,25 @@ html[data-look="classic"] .sd-cell.clash { color: #dc2626; }
 html[data-look="classic"] .sd-notes i { color: #555; }
 html[data-look="classic"] .sd-key { background: #f4f4f4; color: #1d4ed8; border-color: #bbb; }
 html[data-look="classic"] .sd-key small { color: #666; }
+
+/* ── Word Search ── */
+.ws-layout { display: flex; gap: 18px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+.ws-box { position: relative; flex: none; border-radius: 14px; background: linear-gradient(180deg, #0c2a40, #061522); border: 1px solid #2b5a78; box-shadow: inset 0 0 40px #00000077; }
+.ws-grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(var(--n), var(--cs)); grid-auto-rows: var(--cs); gap: var(--gap); padding: 6px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.ws-cell { display: grid; place-items: center; font: 800 calc(var(--cs) * .6) / 1 system-ui, sans-serif; color: #e0f2fe; letter-spacing: 0; }
+.ws-marks { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+.ws-marks line { stroke-linecap: round; }
+.ws-found { stroke: hsl(var(--h) 85% 55% / .45); }
+.ws-live { stroke: #fde04788; }
+.ws-box.nope { animation: nope .3s; }
+.ws-box.won { box-shadow: inset 0 0 40px #00000077, 0 0 24px #7dd3fc; }
+.ws-side { flex: 1 1 220px; max-width: 360px; }
+.ws-side h2 { margin: 0 0 2px; }
+.ws-words { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-words li { padding: 4px 10px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); font-weight: 700; letter-spacing: .04em; font-size: .92em; }
+.ws-words li.found { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--muted); background: hsl(var(--h) 70% 45% / .25); border-color: hsl(var(--h) 80% 60% / .6); }
+html[data-look="classic"] .ws-box { background: #fffdf6; border-color: #c9c2a8; box-shadow: none; }
+html[data-look="classic"] .ws-cell { color: #1f2937; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }
+html[data-look="classic"] .ws-found { stroke: hsl(var(--h) 80% 60% / .4); }
+html[data-look="classic"] .ws-live { stroke: #f59e0b66; }
+@media (max-width: 640px) { .ws-side { max-width: none; } }

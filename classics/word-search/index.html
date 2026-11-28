@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Word Search – free online word search puzzle, no ads</title>
+  <meta name="description" content="Play Word Search free in your browser. Find every hidden word, across, down and diagonal, against the clock. No ads, no sign-up. New deal every day.">
+  <link rel="canonical" href="https://tcgamehub.win/classics/word-search/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TC Arcade">
+  <meta property="og:url" content="https://tcgamehub.win/classics/word-search/">
+  <meta property="og:title" content="Word Search – free online word search puzzle, no ads">
+  <meta property="og:description" content="Play Word Search free in your browser. Find every hidden word, across, down and diagonal, against the clock. No ads, no sign-up. New deal every day.">
+  <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Word Search – free online word search puzzle, no ads">
+  <meta name="twitter:description" content="Play Word Search free in your browser. Find every hidden word, across, down and diagonal, against the clock. No ads, no sign-up. New deal every day.">
+  <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <script src="../../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../../assets/css/site.css">
+  <link rel="stylesheet" href="../../assets/css/classic.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Word Search",
+  "url": "https://tcgamehub.win/classics/word-search/",
+  "description": "Play Word Search free in your browser. Find every hidden word, across, down and diagonal, against the clock. No ads, no sign-up. New deal every day.",
+  "genre": [
+    "Classic"
+  ],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "playMode": "SinglePlayer",
+  "publisher": {
+    "@id": "https://tcgamehub.win/#org"
+  },
+  "image": "https://tcgamehub.win/assets/img/og.png"
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "TC Arcade",
+      "item": "https://tcgamehub.win/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Classic games",
+      "item": "https://tcgamehub.win/classics/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Word Search",
+      "item": "https://tcgamehub.win/classics/word-search/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../../"><img src="../../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../../games/" aria-current="page">Games</a>
+        <a href="../../leaderboard/">Leaderboard</a>
+        <a href="../../about/">About</a>
+        <a class="retro-link" href="../../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap classic-page" id="classic" data-classic="word-search">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Word Search</span></nav>
+    <div class="classic-bar">
+      <h1>Word Search</h1>
+      <span class="muted" data-label>Hiding words…</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Found <b data-found>0</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🆕 New puzzle</button>
+      <button class="btn small" data-act="daily">📅 Puzzle of the day</button>
+      <select class="btn small ws-level" data-act="level" aria-label="Level">
+        <option value="easy">Easy 10×10</option>
+        <option value="medium">Medium 12×12</option>
+        <option value="hard">Hard 15×15</option>
+      </select>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="ws-layout">
+      <div class="ws-box" data-box>
+        <svg class="ws-marks" data-marks aria-hidden="true"></svg>
+        <div class="ws-grid" data-grid aria-label="The letter grid: drag across a word, or tap its first and last letters"></div>
+      </div>
+      <aside class="ws-side">
+        <h2 data-theme>…</h2>
+        <p class="muted small" data-dirs></p>
+        <ul class="ws-words" data-words aria-live="polite"></ul>
+      </aside>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
+    <section class="classic-info">
+      <h2>How to play Word Search</h2>
+      <ul><li>Every puzzle has a theme — winter, space, pirates, dinosaurs and more — and its words are hidden in the grid in straight lines.</li><li>Drag across a word from its first letter to its last (the line snaps straight), or tap the first letter and then the last.</li><li>Found words stay marked in their own colour and are crossed off the list. Find them all to stop the clock.</li><li>Easy (10×10, 8 words) hides words across and down; Medium (12×12, 12 words) diagonally too; Hard (15×15, 16 words) in every direction, backwards included.</li></ul>
+      <p>Every word appears exactly once in its grid, no word hides inside another, and the filler letters are mixed like real English so the words don&#39;t jump out — our checker proves it for every puzzle of the day for two years ahead. The word lists are our own, written for TC Arcade.</p>
+      <p>The puzzle of the day (Medium, a new theme from the date) is the same for everyone and has its own board of the fastest times; Hard free play counts for the main board. Easy and Medium free play stay on your device.</p>
+      <p>Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or a classic paper page.</p>
+      <p><a href="../../classics/">All the classic games</a> · <a href="../../classics/solitaire/">Solitaire</a> · <a href="../../classics/spider-solitaire/">Spider Solitaire</a> · <a href="../../classics/freecell/">FreeCell</a> · <a href="../../classics/minesweeper/">Minesweeper</a> · <a href="../../classics/sudoku/">Sudoku</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+    <div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../../games/neon-snake/">Neon Snake</a></li><li><a href="../../games/feather-dash/">Feather Dash</a></li><li><a href="../../games/prism-breaker/">Prism Breaker</a></li><li><a href="../../games/astro-blaster/">Astro Blaster</a></li><li><a href="../../games/crazy-putt/">Crazy Putt</a></li><li><a href="../../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../../games/neon-beat/">Neon Beat</a></li><li><a href="../../games/tower-topple/">Tower Topple</a></li><li><a href="../../games/hyper-hex/">Hyper Hex</a></li><li><a href="../../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../../games/star-strike/">Star Strike 3D</a></li><li><a href="../../games/eggspress/">Eggspress 3D</a></li><li><a href="../../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../../games/station-defense/">Station Defense</a></li><li><a href="../../games/dock-master/">Dock Master</a></li><li><a href="../../games/astro-explorer/">Astro Explorer</a></li><li><a href="../../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../../games/magma-escape/">Magma Escape</a></li><li><a href="../../games/avalanche-run/">Avalanche Run</a></li><li><a href="../../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../../classics/solitaire/">Solitaire</a></li><li><a href="../../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../../classics/freecell/">FreeCell</a></li><li><a href="../../classics/minesweeper/">Minesweeper</a></li><li><a href="../../classics/sudoku/">Sudoku</a></li><li><a href="../../classics/word-search/">Word Search</a></li><li><a href="../../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../../games/arcade/">Arcade</a></li><li><a href="../../games/action/">Action</a></li><li><a href="../../games/puzzle/">Puzzle</a></li><li><a href="../../games/shooter/">Shooter</a></li><li><a href="../../games/racing/">Racing &amp; driving</a></li><li><a href="../../games/space/">Space</a></li><li><a href="../../games/stealth/">Stealth</a></li><li><a href="../../games/adventure/">3D adventure</a></li><li><a href="../../games/snake/">Snake</a></li><li><a href="../../games/3d/">3D games</a></li><li><a href="../../games/legends/">Legends games</a></li><li><a href="../../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../../">Home</a></li>
+          <li><a href="../../leaderboard/">Leaderboard</a></li>
+          <li><a href="../../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../../retro-vault/">Retro Vault</a></li>
+          <li><a href="../../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../../shop/">Token Shop</a></li>
+          <li><a href="../../badges/">All badges</a></li>
+          <li><a href="../../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 33 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

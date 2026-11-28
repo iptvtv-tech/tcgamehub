@@ -40,5 +40,10 @@ insert into public.games (id, title, max_points_per_second)
 values ('sudoku', 'Sudoku', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Word Search: the puzzle of the day (Medium, mode daily) and Hard free play (normal), the same time score.
+insert into public.games (id, title, max_points_per_second)
+values ('word-search', 'Word Search', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search');

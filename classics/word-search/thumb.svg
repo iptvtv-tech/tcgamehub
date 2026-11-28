@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient></defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <g stroke-linecap="round" stroke-width="13">
+    <line x1="24" y1="30" x2="96" y2="30" stroke="#38bdf8" stroke-opacity=".5"/>
+    <line x1="24" y1="48" x2="78" y2="102" stroke="#c084fc" stroke-opacity=".5"/>
+    <line x1="96" y1="48" x2="96" y2="102" stroke="#4ade80" stroke-opacity=".5"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="800" font-size="13" fill="#e0f2fe" text-anchor="middle">
+    <text x="24" y="35">S</text><text x="42" y="35">N</text><text x="60" y="35">O</text><text x="78" y="35">W</text><text x="96" y="35">Y</text>
+    <text x="24" y="53">I</text><text x="42" y="53">K</text><text x="60" y="53">A</text><text x="78" y="53">L</text><text x="96" y="53">F</text>
+    <text x="24" y="71">Q</text><text x="42" y="71">C</text><text x="60" y="71">R</text><text x="78" y="71">E</text><text x="96" y="71">O</text>
+    <text x="24" y="89">T</text><text x="42" y="89">U</text><text x="60" y="89">E</text><text x="78" y="89">H</text><text x="96" y="89">G</text>
+    <text x="24" y="107">M</text><text x="42" y="107">B</text><text x="60" y="107">S</text><text x="78" y="107">D</text><text x="96" y="107">S</text>
+  </g>
+</svg>

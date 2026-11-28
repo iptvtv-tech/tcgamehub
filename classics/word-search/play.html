@@ -1,0 +1,28 @@
+    <div class="classic-bar">
+      <h1>Word Search</h1>
+      <span class="muted" data-label>Hiding words…</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Found <b data-found>0</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🆕 New puzzle</button>
+      <button class="btn small" data-act="daily">📅 Puzzle of the day</button>
+      <select class="btn small ws-level" data-act="level" aria-label="Level">
+        <option value="easy">Easy 10×10</option>
+        <option value="medium">Medium 12×12</option>
+        <option value="hard">Hard 15×15</option>
+      </select>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="ws-layout">
+      <div class="ws-box" data-box>
+        <svg class="ws-marks" data-marks aria-hidden="true"></svg>
+        <div class="ws-grid" data-grid aria-label="The letter grid: drag across a word, or tap its first and last letters"></div>
+      </div>
+      <aside class="ws-side">
+        <h2 data-theme>…</h2>
+        <p class="muted small" data-dirs></p>
+        <ul class="ws-words" data-words aria-live="polite"></ul>
+      </aside>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
