@@ -2,8 +2,10 @@
 // Draws TC Arcade's mascot and home share card from code (needs Playwright, like tools/smoke.mjs):
 //   assets/img/iceman.png   the Iceman, drawn by Magma Escape's own art.js (About page, 404 page)
 //   assets/img/og.png       the 1200×630 share card (tools/brand/og.html), with the site's address
+//   assets/img/avatars/     the crown-only Shop avatars (never sold): the Crowned Iceman (the Iceman
+//                           wearing the Frost Crown), the Golden Iceman and the Frost Crown itself
 // --host defaults to the address in tools/build-pages.mjs (SITE), so after the move it says tcarcade.com.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join, extname } from 'node:path';
@@ -52,10 +54,34 @@ const big = await page.evaluate(async () => {
 });
 writeFileSync(join(ROOT, 'assets/img/iceman.png'), Buffer.from(big.small.split(',')[1], 'base64'));
 
-// 2 · the share card
+// 2 · the crown-only Shop avatars (128×128): the Iceman's head and shoulders, the Frost Crown
+const avatars = await page.evaluate(async () => {
+  const { drawIceman, PAL, ART_H, DRAW_H } = await import('/games/magma-escape/art.js');
+  const { crownSVG } = await import('/assets/js/eggs.js');
+  const img = (svg) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); });
+  const crown = await img(crownSVG({ size: 480, stones: [1, 2, 3, 4, 5, 6] }));
+  const KEEP = 166 / 180;                                   // the crown without its TC LEGENDS lettering
+  const S = 128, out = {};
+  const square = (draw) => { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; draw(g); return c.toDataURL('image/png'); };
+  for (const [name, pal, crowned] of [['crowned-iceman', PAL.ice, true], ['golden-iceman', PAL.gold, false]]) {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 860;
+    const ctx = c.getContext('2d');
+    const st = { x: 320, y: 760, k: 8.4, stage: 3, face: 1, mode: 'idle', phase: 0, t: 0.3, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 };
+    drawIceman(ctx, st, pal, null);
+    const a = (DRAW_H * st.k) / ART_H, top = st.y - 100 * a;   // the flat top of his head (local y = -100)
+    if (crowned) { const cw = 64 * a, ch = cw * 0.75; ctx.drawImage(crown, 0, 0, crown.width, crown.height * KEEP, st.x - cw / 2, top + 4 * a - ch * 0.91, cw, ch * KEEP); }
+    out[name] = square((g) => g.drawImage(c, 76, 96, 488, 488, 0, 0, S, S));   // head and shoulders
+  }
+  out['frost-crown'] = square((g) => g.drawImage(crown, 0, 0, crown.width, crown.height * KEEP, 6, 14 + (S - 12) * 0.75 * (1 - KEEP) / 2, S - 12, (S - 12) * 0.75 * KEEP));
+  return out;
+});
+mkdirSync(join(ROOT, 'assets/img/avatars'), { recursive: true });
+for (const [name, url] of Object.entries(avatars)) writeFileSync(join(ROOT, `assets/img/avatars/${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+
+// 3 · the share card
 const html = readFileSync(join(ROOT, 'tools/brand/og.html'), 'utf8').replace('src="ICEMAN_SRC"', () => `src="${big.big}"`).replace('<b>HOST</b>', `<b>${HOST}</b>`);
 await page.setContent(html);
 await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0));
 await page.screenshot({ path: join(ROOT, 'assets/img/og.png') });
 await browser.close();
-console.log(`wrote assets/img/iceman.png and assets/img/og.png (address: ${HOST})`);
+console.log(`wrote assets/img/iceman.png, assets/img/avatars/ (${Object.keys(avatars).join(', ')}) and assets/img/og.png (address: ${HOST})`);

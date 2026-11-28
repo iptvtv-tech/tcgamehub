@@ -46,16 +46,22 @@ const PACK_TYPE = {
   'sfx-8bit':  { sine: 'square', triangle: 'square', sawtooth: 'square', square: 'square' },
   'sfx-soft':  { square: 'sine', sawtooth: 'triangle', triangle: 'sine', sine: 'sine' },
   'sfx-laser': { square: 'sawtooth', triangle: 'sawtooth', sine: 'triangle', sawtooth: 'sawtooth' },
+  'sfx-bells': { square: 'sine', sawtooth: 'triangle', triangle: 'sine', sine: 'sine' },   // + a bell's high partial (tone)
 };
-const PACK_VOL = { 'sfx-8bit': 0.9, 'sfx-soft': 0.85, 'sfx-laser': 0.8 };
+const PACK_VOL = { 'sfx-8bit': 0.9, 'sfx-soft': 0.85, 'sfx-laser': 0.8, 'sfx-bells': 0.75 };
 function sfxVoice(type, vol) {
   const m = PACK_TYPE[sfxPack];
   return m ? [m[type] || type, vol * (PACK_VOL[sfxPack] || 1)] : [type, vol];
 }
 
-function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.2, delay = 0, bus = null, attack = 0.005, pan = 0 }) {
+function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.2, delay = 0, bus = null, attack = 0.005, pan = 0, partial = false }) {
   const c = ac(); if (!c) return;
-  if (!bus) [type, vol] = sfxVoice(type, vol);
+  if (!bus && !partial) {
+    [type, vol] = sfxVoice(type, vol);
+    // Crystal Bells (a crown-only pack): every sound effect also rings a bell's inharmonic overtone,
+    // quieter and a little longer, so it sounds like struck ice
+    if (sfxPack === 'sfx-bells' && freq < 4000) tone({ freq: freq * 2.76, to: to ? to * 2.76 : null, dur: Math.min(0.9, dur * 1.8 + 0.12), type: 'sine', vol: vol * 0.32, delay, attack: 0.002, pan, partial: true });
+  }
   // A silent tone (e.g. Crypt's footsteps exactly 8 tiles away) would ramp the gain to 0,
   // which the Web Audio API rejects with a RangeError that aborted the game's update.
   if (!(vol > 0)) return;
@@ -260,7 +266,7 @@ function noise_hat(delay, vol) {
 
 export const Sound = {
   unlock() { ac(); },
-  /** tokens.js equips a sound pack here ('sfx-classic' | 'sfx-8bit' | 'sfx-soft' | 'sfx-laser') */
+  /** tokens.js equips a sound pack here ('sfx-classic' | 'sfx-8bit' | 'sfx-soft' | 'sfx-laser' | 'sfx-bells') */
   setPack(id) { sfxPack = id || 'sfx-classic'; },
   play(name, p) { if (Store.setting('muted')) return; try { PRESETS[name]?.(p); } catch { /* ignore */ } },
   tone, noise, note, synth, voice,

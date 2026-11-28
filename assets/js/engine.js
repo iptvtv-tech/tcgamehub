@@ -40,11 +40,13 @@ class FX {
     const pk = Tokens.fxPack();
     if (pk === 'fx-embers') gravity -= 80;
     if (pk === 'fx-bubbles') { gravity = -55; speed *= 0.65; }
+    if (pk === 'fx-frost') { gravity = gravity * 0.35 + 45; speed *= 0.8; life *= 1.3; }   // shards that drift down like snow
+    const frost = ['#f0f9ff', '#bae6fd', '#7dd3fc', '#e0f2fe'];
     const party = ['#f472b6', '#22d3ee', '#fbbf24', '#a3e635', '#c084fc'];
     for (let i = 0; i < count; i++) {
       const a = angle + (Math.random() - 0.5) * spread;
       const v = speed * (0.35 + Math.random() * 0.65);
-      const col = pk === 'fx-confetti' && i % 2 ? party[i % party.length] : colors ? colors[i % colors.length] : color;
+      const col = pk === 'fx-confetti' && i % 2 ? party[i % party.length] : pk === 'fx-frost' && i % 3 ? frost[i % frost.length] : colors ? colors[i % colors.length] : color;
       this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (0.6 + Math.random() * 0.4), max: life, size: size * (0.6 + Math.random() * 0.7), color: col, gravity, pk, sd: Math.random() * 360 });
     }
     if (this.parts.length > 700) this.parts.splice(0, this.parts.length - 700);
@@ -108,6 +110,14 @@ class FX {
         case 'fx-embers':
           ctx.fillStyle = `hsl(${Math.round(45 * k)}, 95%, ${Math.round(45 + 25 * k)}%)`;
           ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * k), 0, Math.PI * 2); ctx.fill(); break;
+        case 'fx-frost': {
+          // a thin ice shard, or every third particle a little six-armed snowflake, turning as it falls
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.sd + (1 - k) * 2.5);
+          const r = p.size * 1.6;
+          if (Math.round(p.sd) % 3) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.32, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.32, 0); ctx.closePath(); ctx.fill(); }
+          else { ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, p.size * 0.3); ctx.beginPath(); for (let j = 0; j < 3; j++) { const q = j * Math.PI / 3; ctx.moveTo(-Math.cos(q) * r, -Math.sin(q) * r); ctx.lineTo(Math.cos(q) * r, Math.sin(q) * r); } ctx.stroke(); }
+          ctx.restore(); break;
+        }
         case 'fx-bubbles':
           ctx.strokeStyle = p.color; ctx.lineWidth = 1.2;
           ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1.5 - 0.7 * k), 0, Math.PI * 2); ctx.stroke(); break;
@@ -559,6 +569,7 @@ class Shell {
     const crownsBefore = Legends.crownsHeld();
     statEvent('egg', this.id);   // a Frost Crystal won (anonymous)
     Legends.grant(this.id);
+    Legends.noteRun(this.id, { score: this.score, ms: this.playTime * 1000 });   // for the Legend's Journal
     for (const n of Legends.eggs()) this.unlock(`crown${n}`, true);   // the zone's Frost Crystal
     // the chapter whose crown this crystal completed (its six crystals are all in), or 0
     this.crownWon = Legends.crownsHeld().find((c) => !crownsBefore.includes(c)) || 0;
@@ -916,7 +927,7 @@ class Shell {
     o.querySelector('[data-act="play"]').focus({ preventScroll: true });
     Promise.all([Scores.top(this.id, 'today', this.mode, 1), Legends.crownNames().catch(() => null)]).then(([rows]) => {
       const el = o.querySelector('[data-top]'); if (!el) return;
-      el.innerHTML = rows[0] ? `Today's top: <b>${esc(rows[0].name)}</b>${Tokens.flairHTML(rows[0].flair)}${Legends.crownMark(rows[0].name)} ${fmt(rows[0].score)}` : 'Be first on today\'s board!';
+      el.innerHTML = rows[0] ? `Today's top: <b>${esc(rows[0].name)}</b>${Tokens.flairHTML(rows[0].flair, rows[0].name)}${Legends.crownMark(rows[0].name)} ${fmt(rows[0].score)}` : 'Be first on today\'s board!';
     }).catch(() => { const el = o.querySelector('[data-top]'); if (el) el.textContent = ''; });
   }
 

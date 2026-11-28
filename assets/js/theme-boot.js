@@ -71,6 +71,18 @@
       leg.games = games;
       if (num(la.at) && num(lb.at)) leg.at = Math.min(la.at, lb.at);
       if (num(la.crownAt) || num(lb.crownAt)) leg.crownAt = Math.min(num(la.crownAt) ? la.crownAt : Infinity, num(lb.crownAt) ? lb.crownAt : Infinity);
+      // the Legend's Journal (each crystal's first flawless run) and later crowns' dates: the earliest of each
+      ['runs', 'crownsAt'].forEach(function (f) {
+        var ra = isObj(la[f]) ? la[f] : null, rb = isObj(lb[f]) ? lb[f] : null, m = {}, j;
+        if (!ra || !rb) return;
+        for (j in rb) m[j] = rb[j];
+        for (j in ra) {
+          var x = ra[j], y = rb[j];
+          if (f === 'runs') m[j] = isObj(y) && num(y.at) && !(isObj(x) && num(x.at) && x.at <= y.at) ? y : x;
+          else m[j] = num(y) && !(num(x) && x <= y) ? y : x;
+        }
+        leg[f] = m;
+      });
       if (lb.code && (!la.code || (lb.codeGames || 1) > (la.codeGames || 1))) { leg.code = lb.code; leg.name = lb.name; leg.codeGames = lb.codeGames; }
       out.legend = leg;
     }

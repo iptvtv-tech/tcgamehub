@@ -1,4 +1,7 @@
-import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, EARN, DAILY_CAP } from './tokens.js';
+import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, CROWN_SET, EARN, DAILY_CAP } from './tokens.js';
+import { Legends } from './legends.js';
+import { chapters, crownTitle } from './games.js';
+import { eggName, ICE_CROWN } from './eggs.js';
 import { event as statEvent } from './stats.js';
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
@@ -36,7 +39,7 @@ function themeCard(t) {
 function avatarCard(a) {
   const owned = Tokens.owns(a.id), on = Tokens.avatar().id === a.id, can = Tokens.canBuy(a.id);
   return `<button class="avatar-card${owned ? ' owned' : ''}${on ? ' on' : ''}${!owned && !can ? ' cant' : ''}" data-id="${a.id}" data-act="${on ? '' : owned ? 'equip' : 'buy'}" title="${esc(a.name)}" ${on ? 'disabled' : ''}>
-    <span class="big">${a.emoji}</span>
+    <span class="big">${Tokens.avatarFace(a)}</span>
     <span class="small">${on ? '✓ On' : owned ? 'Use' : `🪙 ${fmtN(a.price)}`}</span>
   </button>`;
 }
@@ -60,18 +63,50 @@ function flairCard(f) {
     <span class="small">${on ? '✓ On — tap to take off' : owned ? 'Wear' : `🪙 ${fmtN(f.price)}`}</span>
   </button>`;
 }
+/** A crown-set item: never sold — yours while you hold its crown, locked (and shown) for everyone else. */
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const KIND_NAME = { avatar: 'Avatar', fx: 'Effect pack', sfx: 'Sound pack', flair: 'Name flair' };
+function crownCard(it) {
+  const kind = kindOf(it.id), owned = Tokens.owns(it.id);
+  const on = { avatar: Tokens.avatar().id === it.id, fx: Tokens.fxPack() === it.id, sfx: Tokens.sfxPack() === it.id, flair: Tokens.flair() === it.id }[kind];
+  const lock = !Legends.hasChapterCrown(it.crown) ? `🔒 Win ${crownTitle(it.crown)}` : `🔒 Also needs the ${eggName(it.egg)}`;
+  const face = kind === 'avatar' ? `<span class="crown-face">${Tokens.avatarFace(it)}</span>` : `<div class="pack-ico${kind === 'flair' ? ' ice-flair' : ''}" aria-hidden="true">${it.emoji}</div>`;
+  return `<div class="shop-card crown-card${owned ? ' owned' : ' locked'}${on ? ' on' : ''}" data-id="${it.id}">
+    ${face}
+    <b>${esc(it.name)}</b>
+    <span class="muted small">${KIND_NAME[kind]}${it.desc ? ` · ${esc(it.desc)}` : ''}${kind === 'flair' ? ' · Shown only beside the names of crown holders.' : ''}</span>
+    ${kind === 'sfx' ? '<button class="btn small" data-act="preview">🔊 Preview</button>' : ''}
+    ${on ? (kind === 'flair' ? '<button class="btn" data-act="unequip">✓ On — take off</button>' : '<button class="btn" disabled>✓ Equipped</button>')
+      : owned ? `<button class="btn primary" data-act="equip">${kind === 'flair' ? 'Wear' : 'Use'}</button>`
+      : `<button class="btn" disabled>${esc(lock)}</button>`}
+  </div>`;
+}
+/** One section per crown that has a set (the Frost Crown's first). */
+function crownSets() {
+  return chapters().filter((ch) => CROWN_SET.some((i) => i.crown === ch.n)).map((ch) => {
+    const held = Legends.hasChapterCrown(ch.n);
+    return `<section class="section crown-set" id="crown-set-${ch.n}">
+      <div class="section-head"><h2>${ICE_CROWN} ${esc(cap(crownTitle(ch.n)))}'s set</h2><span class="muted small">${held ? 'Yours — you hold the crown' : 'Never sold: win the crown and the whole set is yours'}</span></div>
+      <div class="shop-grid">${CROWN_SET.filter((i) => i.crown === ch.n).map(crownCard).join('')}</div>
+    </section>`;
+  }).join('');
+}
+const forSale = (list) => list.filter((i) => !i.crown);
 function render() {
   wallet();
   $('theme-grid').innerHTML = THEMES.map(themeCard).join('');
-  $('avatar-grid').innerHTML = AVATARS.map(avatarCard).join('');
-  $('fx-grid').innerHTML = EFFECTS.map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx')).join('');
-  $('sfx-grid').innerHTML = SOUNDPACKS.map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx')).join('');
-  $('flair-grid').innerHTML = FLAIR.map(flairCard).join('');
+  $('avatar-grid').innerHTML = forSale(AVATARS).map(avatarCard).join('');
+  $('fx-grid').innerHTML = forSale(EFFECTS).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx')).join('');
+  $('sfx-grid').innerHTML = forSale(SOUNDPACKS).map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx')).join('');
+  $('flair-grid').innerHTML = forSale(FLAIR).map(flairCard).join('');
+  $('crown-sets').innerHTML = crownSets();
 }
 render();
 
-const kindOf = (id) => THEMES.some((t) => t.id === id) ? 'theme' : AVATARS.some((a) => a.id === id) ? 'avatar'
-  : EFFECTS.some((x) => x.id === id) ? 'fx' : SOUNDPACKS.some((x) => x.id === id) ? 'sfx' : 'flair';
+function kindOf(id) {
+  return THEMES.some((t) => t.id === id) ? 'theme' : AVATARS.some((a) => a.id === id) ? 'avatar'
+    : EFFECTS.some((x) => x.id === id) ? 'fx' : SOUNDPACKS.some((x) => x.id === id) ? 'sfx' : 'flair';
+}
 const equip = { theme: (id) => Tokens.setTheme(id), avatar: (id) => Tokens.setAvatar(id), fx: (id) => Tokens.setFxPack(id), sfx: (id) => Tokens.setSfxPack(id), flair: (id) => Tokens.setFlair(id) };
 function previewPack(id) {
   const prev = Tokens.sfxPack();

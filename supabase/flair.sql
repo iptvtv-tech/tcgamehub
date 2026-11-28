@@ -13,7 +13,8 @@ create table if not exists public.flair_catalog (id text primary key);
 alter table public.flair_catalog enable row level security;
 insert into public.flair_catalog (id) values
   ('flair-spark'), ('flair-bolt'), ('flair-star'), ('flair-heart'),
-  ('flair-fire'), ('flair-rocket'), ('flair-rainbow'), ('flair-gem')
+  ('flair-fire'), ('flair-rocket'), ('flair-rainbow'), ('flair-gem'),
+  ('flair-icecrown')   -- the Frost Crown's flair: never sold; the site draws it only beside crown holders' names
 on conflict (id) do nothing;
 
 -- 2. The column.

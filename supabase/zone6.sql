@@ -42,5 +42,13 @@ values ('inferno-vault', 'Inferno Vault', 12000, true, 60000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second,
   has_legend = excluded.has_legend, legend_min_ms = excluded.legend_min_ms;
 
+-- The Frost Crown's Shop set (released with Zone 6's Legends game): its name flair, "Ice Crown", is
+-- never sold; the site draws it only beside names the Hall of Legends shows holding a crown. One row
+-- in the flair allowlist (supabase/flair.sql) lets it ride along with a score; without it the flair
+-- is simply dropped and the score still counts.
+create table if not exists public.flair_catalog (id text primary key);
+alter table public.flair_catalog enable row level security;
+insert into public.flair_catalog (id) values ('flair-icecrown') on conflict (id) do nothing;
+
 -- Check: three rows should come back (Inferno Vault with has_legend = true).
 select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'inferno-vault');

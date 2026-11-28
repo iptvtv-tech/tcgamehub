@@ -35,3 +35,19 @@
 .crown-svg.ghost { filter: grayscale(.85) brightness(.6); }
 .pedestal.soon .soon-mark { display: grid; place-items: center; width: 64px; height: 88px; font-size: 2em; font-weight: 800; color: #7dd3fc55; border: 2px dashed #7dd3fc44; border-radius: 14px; }
 [data-roll] h3 { margin: 14px 0 6px; color: #e0f2fe; font-size: 1em; }
+/* The Ice Wall: crown holders' names carved in the ice */
+.ice-wall-card { background: linear-gradient(170deg, #0c3a5a 0%, #082f49 40%, #051521 100%); border-color: #7dd3fc66; }
+.ice-wall li b { font-family: Georgia, "Times New Roman", serif; letter-spacing: .08em; text-transform: uppercase; color: #e0f2fe;
+  text-shadow: 0 1px 0 #ffffff55, 0 -1px 0 #0c4a6e, 0 0 10px #38bdf899; }
+.ice-wall li { background: linear-gradient(180deg, #e0f2fe14, #7dd3fc08); border-color: #7dd3fc44; }
+.sealed-wall { max-width: 560px; margin: 8px auto 28px; }
+/* The Legend's Journal */
+.journal { margin: 24px 0; }
+.journal h3 { margin: 14px 0 6px; color: #e0f2fe; font-size: 1em; }
+.journal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.journal-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.journal-list li b { color: #e0f2fe; }
+.journal-list li small { color: var(--muted); }
+.journal-list li.todo { opacity: .55; }
+.journal-list .j-ico .ice-crown { width: 30px; height: auto; }
+.journal .pill { display: inline-block; margin: 2px 0; }

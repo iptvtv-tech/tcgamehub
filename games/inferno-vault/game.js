@@ -35,6 +35,7 @@ import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, T
 import { mapFor, nameFor } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, drawCrystal, drawShot, PAL } from '../magma-escape/art.js';
 import { preloadCrystal, drawCrystal as drawZoneCrystal } from '../../assets/js/eggs.js';
+import { Legends, crownHolders } from '../../assets/js/legends.js';
 import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates } from './art.js';
 
 const ID = 'inferno-vault';
@@ -298,6 +299,36 @@ class InfernoVault {
       this.parts.push({ x: p.x + Math.cos(a) * r, y: p.y - h - 40 + Math.sin(a) * r * 0.7, vx: 0, vy: -20, life: 0.9, max: 0.9, size: 1.5 + Math.random() * 2, color: Math.random() < 0.5 ? '#ffd27a' : '#cfe8f5', grav: -10, drag: 1 });
       this.capParts();
     }
+  }
+  /** Every Frost Crown holder's name, read once from the Hall of Legends ([] until it answers; only looks). */
+  carvedNames() {
+    if (this.carved === undefined) {
+      this.carved = [];
+      Legends.hall().then((rows) => { this.carved = crownHolders(rows, 1).map((p) => p.name); }).catch(() => { /* the ice stays smooth */ });
+    }
+    return this.carved;
+  }
+  /** A slab of ice above the altar with the Frost Crown holders' names carved in it (the Crown Room's Ice Wall). */
+  drawNameWall(ctx, d) {
+    const names = this.carvedNames(), w = 168, h = 42, x0 = d.x - w / 2, y0 = d.y - 142;   // just under the ceiling, clear of the floating crystal
+    ctx.save();
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
+    g.addColorStop(0, 'rgba(226,244,252,0.92)'); g.addColorStop(1, 'rgba(126,188,230,0.88)');
+    ctx.fillStyle = g; roundRect(ctx, x0, y0, w, h, 5); ctx.fill();
+    ctx.strokeStyle = '#f2fbff'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(42,74,106,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 + 12, y0 + 13); ctx.lineTo(x0 + w - 12, y0 + 13); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const carve = (str, x, y, size) => {   // carved: a light edge below, the cut above
+      ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(str, x, y + 0.7);
+      ctx.fillStyle = '#1e3a5f'; ctx.fillText(str, x, y);
+    };
+    carve('CROWNED IN ICE', d.x, y0 + 7.5, 6.5);
+    const shown = names.length > 6 ? names.slice(0, 5) : names;
+    const cells = [...shown.map((n) => n.toUpperCase()), ...(names.length > 6 ? [`+ ${names.length - 5} MORE`] : [])];
+    if (!cells.length) carve('the ice is still smooth', d.x, y0 + 28, 7);
+    cells.forEach((n, i) => { const col = cells.length > 3 ? i % 2 : -1, row = cells.length > 3 ? Math.floor(i / 2) : i; carve(n, col < 0 ? d.x : d.x + (col ? 40 : -40), y0 + 20 + row * 9 + (cells.length > 3 ? 0 : (3 - cells.length) * 4.5), 7.5); });
+    ctx.restore();
   }
   /** The altar at the heart of the vault, with the Inferno Crystal floating over it (until he takes it). */
   drawAltar(ctx, d, t, glow) {
@@ -587,7 +618,7 @@ class InfernoVault {
     drawLavaTiles(ctx, sim.m, r0, r1, t, glow('rgba(255,122,26,0.85)'));
     if (sim.ice.length) drawIce(ctx, sim.m, sim.ice, t);
     if (!sim.keyGot) drawGates(ctx, m, r0, r1, t);
-    if (m.heart) this.drawAltar(ctx, m.exit, t, glow('rgba(255,150,60,0.75)'));
+    if (m.heart) { this.drawNameWall(ctx, m.exit); this.drawAltar(ctx, m.exit, t, glow('rgba(255,150,60,0.75)')); }
     else drawDoor(ctx, m.exit, t, glow('rgba(255,150,60,0.6)'), sim.done ? 1 : 0, !sim.keyGot);
     const vg = glow('rgba(143,211,240,0.6)');
     for (const v of m.vents) if (this.near(v.y)) drawVent(ctx, v, t, vg);

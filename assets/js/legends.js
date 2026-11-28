@@ -197,6 +197,16 @@ export const Legends = {
     return first;
   },
 
+  /** The flawless run that won a crystal, as this device saw it (kept from the first win only):
+   *  { at, score, ms } for the Legend's Journal. Older crystals have none. */
+  noteRun(gameId, { score, ms }) {
+    const d = data();
+    if (!d.legend) return;
+    d.legend.runs ??= {};
+    if (!d.legend.runs[gameId]) { d.legend.runs[gameId] = { at: Date.now(), score: Math.floor(score) || 0, ms: Math.round(ms) || 0 }; Store.save(); }
+  },
+  runOf(gameId) { return data().legend?.runs?.[gameId] || null; },
+
   /** Zones whose Legend game this player has completed = the Frost Crystals they hold. */
   eggs() {
     const done = data().legend?.games || [];
@@ -346,10 +356,12 @@ export const Legends = {
     try { sessionStorage.setItem(CROWN_CACHE, JSON.stringify({ t: Date.now(), n: [...crownSet] })); } catch { /* ignore */ }
     return crownSet;
   },
+  /** The crowns (chapters) the Hall shows a name holding, e.g. [1] (call crownNames() first). */
+  crownsOf(name) { return crownSet?.get(String(name).toLowerCase()) || []; },
   /** A little ice crown after a name on a leaderboard, with the number of crowns once there is more than one (call crownNames() first). */
   crownMark(name) {
-    const held = crownSet?.get(String(name).toLowerCase());
-    if (!held?.length) return '';
+    const held = this.crownsOf(name);
+    if (!held.length) return '';
     const names = held.map((c) => crownTitle(c));
     const title = held.length > 1 ? `Holder of ${held.length} crowns: ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : `Holder of ${names[0]}`;
     return ` <span class="crown-mark" title="${title}">${ICE_CROWN}${held.length > 1 ? `<sup>${held.length}</sup>` : ''}</span>`;

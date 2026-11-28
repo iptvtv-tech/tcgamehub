@@ -454,6 +454,17 @@ body.unearned-only .badge.got { display: none; }
 .shop-card .pack-ico { font-size: 2em; line-height: 1; }
 .shop-card .btn.small { font-size: .85em; padding: .35em .8em; }
 .flair { font-size: .9em; margin-left: .15em; }
+/* picture avatars (the crown sets) fill the avatar's circle */
+.avatar .avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 50% 40%, #0e4a6b, #041019 75%); }
+.avatar-card .big .avatar-img { width: 1.5em; height: 1.5em; border-radius: 50%; vertical-align: middle; }
+/* the Ice Crown flair: a frosted snowflake that glows (drawn only beside crown holders' names) */
+.flair.ice-flair, .pack-ico.ice-flair { color: #f0f9ff; text-shadow: 0 0 4px #7dd3fc, 0 0 10px #38bdf8, 0 0 18px #0ea5e9; font-weight: 700; }
+/* the crown sets in the Shop: shown to everyone, never sold */
+.crown-set { border: 1px solid #7dd3fc55; border-radius: var(--radius); padding: 16px; background: linear-gradient(160deg, #082f4966, transparent 70%); }
+.crown-set h2 .ice-crown { width: 1.1em; vertical-align: -.1em; }
+.crown-card .crown-face .avatar-img { display: block; width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #0e4a6b, #041019 75%); box-shadow: 0 0 14px #38bdf855; }
+.crown-card.locked .crown-face, .crown-card.locked .pack-ico { filter: grayscale(.75) brightness(.7); }
+.crown-card.locked .btn[disabled] { font-size: .85em; }
 
 /* The Iceman, TC Arcade's mascot (About page) */
 .mascot { float: right; width: 150px; height: auto; margin: 0 0 12px 20px; filter: drop-shadow(0 6px 22px rgba(56, 189, 248, .4)); }

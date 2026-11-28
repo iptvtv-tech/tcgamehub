@@ -10,9 +10,14 @@
 //  so they merge cleanly across devices with a Legend code (max-merge, like plays).
 //  Balance = earned − price of everything owned. Which theme/avatar is equipped is
 //  a per-browser setting.
+//
+//  Crown sets (CROWN_SET): never sold, only won. Each crown's set is yours while you hold that
+//  crown — and a crown is never taken away — so the items need no storage of their own and come
+//  back with a Legend code along with the crystals.
 // ─────────────────────────────────────────────────────────────
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
+import { Legends } from './legends.js';
 
 export const DAILY_CAP = 150;
 export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100 };
@@ -53,6 +58,10 @@ export const AVATARS = [
   { id: 'a-trophy',   emoji: '🏆', name: 'Trophy',   price: 150 },
   { id: 'a-gem',      emoji: '💎', name: 'Gem',      price: 150 },
   { id: 'a-astro',    emoji: '👩‍🚀', name: 'Astronaut', price: 150 },
+  // the Frost Crown's set — pictures drawn from the game's own art by tools/brand/render.mjs
+  { id: 'a-crowned-iceman', img: 'crowned-iceman', emoji: '👑', name: 'Crowned Iceman', crown: 1 },
+  { id: 'a-frost-crown',    img: 'frost-crown',    emoji: '👑', name: 'Frost Crown',    crown: 1 },
+  { id: 'a-golden-iceman',  img: 'golden-iceman',  emoji: '✨', name: 'Golden Iceman',  crown: 1, egg: 6 },
 ];
 
 /** Effect packs: how every game's particles look (bursts, trails, celebrations). */
@@ -63,6 +72,7 @@ export const EFFECTS = [
   { id: 'fx-rainbow',  name: 'Rainbow',        price: 160, desc: 'Every burst cycles through the spectrum.',  emoji: '🌈' },
   { id: 'fx-embers',   name: 'Embers',         price: 160, desc: 'Glowing sparks that drift up like a fire.', emoji: '🔥' },
   { id: 'fx-bubbles',  name: 'Bubbles',        price: 200, desc: 'Round bubbles that float away and pop.',    emoji: '🫧' },
+  { id: 'fx-frost',    name: 'Frost Shards',   crown: 1,   desc: 'Ice shards and snowflakes that drift down slowly.', emoji: '❄️' },
 ];
 
 /** Sound packs: the voice of every game's sound effects (music is untouched). */
@@ -71,6 +81,7 @@ export const SOUNDPACKS = [
   { id: 'sfx-8bit',    name: 'Chip 8-bit',     price: 150, desc: 'Everything square, crunchy and retro.',     emoji: '👾' },
   { id: 'sfx-soft',    name: 'Soft Touch',     price: 150, desc: 'Rounded, gentle tones. Easy on the ears.',  emoji: '🌙' },
   { id: 'sfx-laser',   name: 'Laser Show',     price: 200, desc: 'Sharp, zappy, full of edge.',               emoji: '⚡' },
+  { id: 'sfx-bells',   name: 'Crystal Bells',  crown: 1,   desc: 'Every sound rings like struck ice.',         emoji: '🔔' },
 ];
 
 /** Name flair: a mark shown beside your name on every leaderboard. */
@@ -83,7 +94,15 @@ export const FLAIR = [
   { id: 'flair-rocket', name: 'Rocket',  price: 150, emoji: '🚀' },
   { id: 'flair-rainbow',name: 'Rainbow', price: 150, emoji: '🌈' },
   { id: 'flair-gem',    name: 'Gem',     price: 200, emoji: '💎' },
+  // drawn only beside names the Hall of Legends shows as crown holders (so it can't be faked)
+  { id: 'flair-icecrown', name: 'Ice Crown', crown: 1, emoji: '❄' },
 ];
+
+/** Everything a crown wins, in shop order (crown: the chapter whose crown unlocks it; egg: a crystal
+ *  it also needs — the Golden Iceman, like every golden character, needs the Inferno Crystal). */
+export const CROWN_SET = [...AVATARS, ...EFFECTS, ...SOUNDPACKS, ...FLAIR].filter((i) => i.crown);
+/** Picture avatars live in assets/img/avatars/. */
+const AVATAR_IMG = (name) => new URL(`../img/avatars/${name}.png`, import.meta.url).href;
 
 const CATALOG = [...THEMES.map((t) => ({ ...t, kind: 'theme' })), ...AVATARS.map((a) => ({ ...a, kind: 'avatar' })),
   ...EFFECTS.map((e) => ({ ...e, kind: 'fx' })), ...SOUNDPACKS.map((e) => ({ ...e, kind: 'sfx' })), ...FLAIR.map((e) => ({ ...e, kind: 'flair' }))];
@@ -103,8 +122,10 @@ export const Tokens = {
     Store.addTokens(n); Store.addTokensToday(n);
     return n;
   },
-  owns(id) { const i = byId(id); return !!i && (i.price === 0 || !!Store.owned()[id]); },
-  canBuy(id) { const i = byId(id); return !!i && !this.owns(id) && this.balance() >= i.price; },
+  owns(id) { const i = byId(id); return !!i && (i.crown ? this.crownHas(i) : i.price === 0 || !!Store.owned()[id]); },
+  /** A crown-set item is yours while you hold its crown (and any crystal it also needs). Never for sale. */
+  crownHas(i) { return Legends.hasChapterCrown(i.crown) && (!i.egg || Legends.hasEgg(i.egg)); },
+  canBuy(id) { const i = byId(id); return !!i && !i.crown && !this.owns(id) && this.balance() >= i.price; },
   buy(id) { if (!this.canBuy(id)) return false; Store.own(id); return true; },
 
   // ── equipped cosmetics (per browser) ──
@@ -127,10 +148,19 @@ export const Tokens = {
   flair() { const v = Store.setting('flair'); return FLAIR.some((x) => x.id === v) && this.owns(v) ? v : null; },
   setFlair(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('flair', id); return true; },
   /** The flair mark for a leaderboard row (safe for unknown/absent ids). */
-  flairHTML(id) { const f = FLAIR.find((x) => x.id === id); return f ? ` <span class="flair" title="${f.name}">${f.emoji}</span>` : ''; },
+  /** The flair after a name on a board. A crown flair shows only if the Hall shows that name holding a crown
+   *  (call Legends.crownNames() first, as for crownMark). */
+  flairHTML(id, name = '') {
+    const f = FLAIR.find((x) => x.id === id);
+    if (!f) return '';
+    if (f.crown) return Legends.crownsOf(name).includes(f.crown) ? ` <span class="flair ice-flair" title="${f.name} — a crown holder">${f.emoji}</span>` : '';
+    return ` <span class="flair" title="${f.name}">${f.emoji}</span>`;
+  },
 
   /** <span class="avatar">🕹️</span> for showing by a name */
-  avatarHTML(cls = '') { const a = this.avatar(); return `<span class="avatar ${cls}" title="${a.name}">${a.emoji}</span>`; },
+  avatarHTML(cls = '') { const a = this.avatar(); return `<span class="avatar ${cls}" title="${a.name}">${this.avatarFace(a)}</span>`; },
+  /** An avatar's face: its picture, or its emoji. */
+  avatarFace(a) { return a.img ? `<img class="avatar-img" src="${AVATAR_IMG(a.img)}" alt="" width="128" height="128">` : a.emoji; },
   fmt(n) { return `🪙 ${Math.floor(n).toLocaleString('en-GB')}`; },
 };
 
