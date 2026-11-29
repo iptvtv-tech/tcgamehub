@@ -50,6 +50,13 @@ export function makeSfx(S) {
     free: play(() => { n({ dur: 0.18, vol: 0.08, freq: 700, to: 1800, type: 'bandpass' }); t({ freq: 220, to: 440, dur: 0.12, type: 'triangle', vol: 0.05 }); }),
     arch: play(() => { n({ dur: 0.3, vol: 0.08, freq: 300, to: 1400, type: 'bandpass' }); [0, 7].forEach((s, i) => t({ freq: note(74 + s), dur: 0.14, type: 'triangle', vol: 0.08, delay: 0.05 + i * 0.07 })); }),
     crumble: play(() => { n({ dur: 0.5, vol: 0.26, freq: 900, to: 80 }); for (let i = 0; i < 5; i++) n({ dur: 0.08, vol: 0.08, freq: 1400 - i * 150, to: 300, delay: 0.08 + i * 0.07 }); }),
+    // ── desert creatures (section 4)
+    scuttle: play((pan) => { for (let i = 0; i < 4; i++) n({ dur: 0.025, vol: 0.05, freq: 3800 - i * 300, to: 2600, type: 'bandpass', pan, delay: i * 0.05 }); }),
+    sting: play(() => { n({ dur: 0.22, vol: 0.12, freq: 5000, to: 2500, type: 'highpass' }); t({ freq: 880, to: 440, dur: 0.12, type: 'square', vol: 0.05 }); }),
+    rumble: play((pan) => { n({ dur: 1.6, vol: 0.22, freq: 160, to: 60, type: 'lowpass', pan: pan * 0.7 }); t({ freq: 55, to: 45, dur: 1.4, type: 'sine', vol: 0.12 }); }),
+    roar: play((pan) => { n({ dur: 0.9, vol: 0.28, freq: 900, to: 120, pan: pan * 0.7 }); t({ freq: 110, to: 52, dur: 0.8, type: 'sawtooth', vol: 0.09 }); t({ freq: 165, to: 70, dur: 0.6, type: 'square', vol: 0.04, delay: 0.05 }); }),
+    chomp: play(() => { [0, 0.16].forEach((d) => { n({ dur: 0.14, vol: 0.2, freq: 600, to: 90, delay: d }); t({ freq: 90, to: 45, dur: 0.14, type: 'sine', vol: 0.12, delay: d }); }); }),
+    dodge: play((pan) => { n({ dur: 0.3, vol: 0.1, freq: 400, to: 2400, type: 'bandpass', pan }); t({ freq: note(79), to: note(86), dur: 0.14, type: 'triangle', vol: 0.06, delay: 0.08 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),

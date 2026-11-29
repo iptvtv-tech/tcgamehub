@@ -27,6 +27,12 @@
 //  ride through the arch; into the wall is a spin-out (and you burst through the old stone). Avenues
 //  of standing PILLARS line the safe line, and FALLEN COLUMNS lie off it (low enough to jump).
 //
+//  DESERT CREATURES (section 4): SCORPIONS burrow under the sand; as the skiff comes near one
+//  pops out and scuttles across the course — JUMP it or steer round it (from course 7). SAND WORMS
+//  (from course 11) lie in wait along a stretch of the course and come up one after another, on
+//  alternate sides: a ripple races across the sand first, then the worm bursts out and arches over
+//  its side of the course, far too tall to jump — ride on the other side, and it dives again.
+//
 //  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round and loses its speed, so the clock
 //  gains on you, but it never costs a life. Beyond the posts the sand is soft and holds you back.
 //
@@ -69,6 +75,15 @@ export const WALL_H = 4.5;           // a ruined wall: this high (no jump clears
 export const ARCH_SPARE = 1.6;       // its arch is the safe line's clear sand, the skiff, and this much more either side (m)
 export const PILLAR_H = 5.5;         // a standing pillar
 export const COLUMN_H = 0.8;         // a fallen column: low enough to jump
+// ── desert creatures (section 4)
+export const SCORP_R = 0.55;          // a scorpion is this wide (m) …
+export const SCORP_H = 0.5;           // … and this high: a jump clears it
+export const SCORP_V = 3;             // it scuttles across the course this fast (m/s) …
+export const SCORP_WAKE = 2.4;        // … popping out of the sand when the skiff is this many seconds away
+export const WORM_R = 1.7;            // a sand worm's body is this thick (m), and far too tall to jump
+export const WORM_STIR = 3.2;         // a ripple races across the sand this many seconds before the skiff gets there …
+export const WORM_RISE = 1.4;         // … and the worm bursts out this many seconds before
+export const WORM_UP = 5;             // it dives again once the skiff is past, or after this long
 export const BONUS_LEVELS = [5, 10];
 export const FINAL_LEVEL = 15;
 
@@ -97,6 +112,9 @@ export function runFor(level) {
     walls: n < 4 ? 0 : n < 8 ? 1 : 2,                                 // ruined walls with an arch
     avenues: n < 4 ? 0 : n < 10 ? 1 : 2,                              // pillars lining the safe line
     columns: n < 6 ? 0 : Math.min(3, 1 + Math.floor((n - 6) / 3)),    // fallen columns
+    scorpions: n < 7 ? 0 : Math.min(10, n - 4),                       // scorpions under the sand
+    worms: n < 11 ? 0 : n < 13 ? 1 : 2,                               // stretches where a sand worm lies in wait …
+    rises: 3,                                                         // … and the times it comes up along each
   };
 }
 
@@ -220,8 +238,10 @@ export function makeCourse(level, rng, bonus = false) {
     pits.push({ z, l, x0: Math.max(-HALF - 2, x0), x1: Math.min(HALF + 2, x1), wide: false }); taken.push([z - 6, z + l + 6]); i++;
   }
   walls.sort((a, b) => a.z - b.z); pits.sort((a, b) => a.z - b.z);
+  const worms = [], scorpions = [];
   const clearAt = (z) => z < CLEAR_START || z > len - 20 || gates.some((g) => z > g.z - 8 && z < g.z + GATE_CLEAR) || dunes.some((d) => z > d.crest - 4 && z < d.land)
-    || walls.some((w) => z > w.z - 18 && z < w.z + 10) || pits.some((q) => q.wide && z > q.z - 45 && z < q.z + q.l + 30);
+    || walls.some((w) => z > w.z - 18 && z < w.z + 10) || pits.some((q) => q.wide && z > q.z - 45 && z < q.z + q.l + 30)
+    || worms.some((w) => Math.abs(z - w.z) < WORM_R + 5) || scorpions.some((q) => Math.abs(z - q.z) < 4);
   const inPit = (x, z, r) => pits.some((q) => z > q.z - r - 2 && z < q.z + q.l + r + 2 && x + r + 1 > q.x0 && x - r - 1 < q.x1);
   // avenues of standing pillars either side of the safe line (ride between them)
   const avenues = [], pillars = [];
@@ -236,6 +256,43 @@ export function makeCourse(level, rng, bonus = false) {
       if (Math.abs(x) < HALF - 0.4) pillars.push({ x, z: pz, r: 0.75, kind: 'pillar', h: PILLAR_H, v: rng.int(0, 2), hit: 0 });
     }
   }
+
+  // ── desert creatures (section 4): the sand worms' stretches (each keeps its own), the worm coming up
+  //    on alternate sides, its body from just off the safe line's clear sand out past the dunes
+  for (let i = 0, tries = 0; i < R.worms && tries < 1500; tries++) {
+    // a stretch of the course where it comes up R.rises times, 45–60 m apart (or a little more, to keep
+    // each rise off a dune's crest and the sand where a flight comes down)
+    const at = [];
+    let z = Math.round(rng.range(CLEAR_START + 60, len - 60 - (R.rises - 1) * 52));
+    for (let k = 0; k < R.rises && z < len - 60; k++) {
+      let pushed = 0;
+      while (pushed <= 60 && (!free(z - 12, z + 12) || clearAt(z - 6) || clearAt(z + 6) || pits.some((q) => z > q.z - 12 && z < q.z + q.l + 12))) { z += 4; pushed += 4; }
+      if (pushed > 60 || z > len - 60) break;
+      at.push(z); z += Math.round(rng.range(45, 60));
+    }
+    if (at.length < R.rises) continue;
+    let side = rng.chance(0.5) ? 1 : -1;
+    for (const wz of at) {
+      taken.push([wz - 12, wz + 12]);
+      let x0 = -1e9;
+      for (let dz = -WORM_R - 1; dz <= WORM_R + 1; dz += 0.5) x0 = Math.max(x0, side * lineAt(knots, wz + dz) + R.corridor + PR + 0.4);
+      worms.push({ z: wz, side, x0: side * x0, x1: side * (EDGE + 4), run: i, state: 'hidden', t: 0, dodged: false });
+      side = -side;
+    }
+    i++;
+  }
+  worms.sort((a, b) => a.z - b.z);
+  // scorpions: each pops out of the sand where it will be close to the safe line when the skiff gets there
+  for (let i = 0, tries = 0; i < R.scorpions && tries < 1200; tries++) {
+    const z = Math.round(rng.range(CLEAR_START + 40, len - 50)), dir = rng.chance(0.5) ? 1 : -1;
+    if (clearAt(z) || scorpions.some((q) => Math.abs(q.z - z) < 45) || worms.some((w) => Math.abs(w.z - z) < 40) || dunes.some((d) => z > d.z - 5 && z < d.land + 5)) continue;      // (on flat sand, where a hop is a full hop)
+    if (pits.some((q) => z > q.z - 10 && z < q.z + q.l + 10) || avenues.some((a) => z > a.z - 10 && z < a.z + a.l + 10) || [...pillars].some((o) => Math.abs(o.z - z) < 8)) continue;
+    const meet = lineAt(knots, z) + rng.range(-1.5, 1.5);           // where it will be when a skiff gets there at cruising speed
+    const from = Math.max(-HALF - 3, Math.min(HALF + 3, meet - dir * SCORP_V * SCORP_WAKE));
+    scorpions.push({ z, dir, from, x: from, r: SCORP_R, h: SCORP_H, kind: 'scorpion', state: 'hidden', t: 0, over: false, passed: false });
+    i++;
+  }
+  scorpions.sort((a, b) => a.z - b.z);
 
   // fallen columns (they are few), off the safe line
   const columns = [];
@@ -265,7 +322,7 @@ export function makeCourse(level, rng, bonus = false) {
   }
   obstacles.sort((a, b) => a.z - b.z);
 
-  Object.assign(c, { walls, pits, avenues });
+  Object.assign(c, { walls, pits, avenues, worms, scorpions });
   // ── the sun (section 2): rock spires beside the course whose shadows lie across it, oases beside the
   //    safe line (nothing stands in or right around one), and ice blocks: on the safe line often
   //    enough that a skiff riding it never gets too hot, and more off it
@@ -275,7 +332,7 @@ export function makeCourse(level, rng, bonus = false) {
     if (spires.some((q) => Math.abs(q.z - z) < 160) || gates.some((g) => Math.abs(g.z - z) < 30) || dunes.some((d) => z + 14 > d.z && z - 10 < d.land)) continue;
     spires.push({ z, side, x: side * (HALF + rng.range(3, 5.5)), w, z0: z - 6, z1: z + 10 }); i++;
   }
-  for (let i = 0, tries = 0; i < R.oases && tries < 300; tries++) {
+  for (let i = 0, tries = 0; i < R.oases && tries < 900; tries++) {
     const z = rng.range(CLEAR_START + 120, len - 100), l = rng.range(10, 15), side = rng.chance(0.5) ? 1 : -1;
     const x = Math.max(-HALF + 3, Math.min(HALF - 3, lineAt(knots, z + l / 2) + side * rng.range(4.5, 6.5)));
     if (oases.some((q) => Math.abs(q.z - z) < 300) || gates.some((g) => z + l > g.z - 20 && z < g.z + 20) || dunes.some((d) => z + l + 10 > d.z && z - 10 < d.land)) continue;
@@ -298,7 +355,7 @@ export function makeCourse(level, rng, bonus = false) {
   // and off it, for a rider who goes looking
   for (let i = 0, tries = 0; i < Math.round(len / 280) && tries < 200; tries++) {
     const z = rng.range(CLEAR_START + 30, len - 40), x = lineAt(knots, z) + (rng.chance(0.5) ? 1 : -1) * rng.range(4, 8);
-    if (Math.abs(x) > HALF - 1 || dunes.some((d) => z > d.crest - 6 && z < d.land) || inPit(x, z, 1) || walls.some((w) => Math.abs(w.z - z) < 4) || obstacles.some((o) => !o.out && Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + 1.5)) continue;
+    if (Math.abs(x) > HALF - 1 || dunes.some((d) => z > d.crest - 6 && z < d.land) || inPit(x, z, 1) || walls.some((w) => Math.abs(w.z - z) < 4) || worms.some((w) => Math.abs(w.z - z) < 8) || obstacles.some((o) => !o.out && Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + 1.5)) continue;
     ice.push({ x, z, y: groundAt(c, z) + 0.7, got: false, line: false }); i++;
   }
   ice.sort((a, b) => a.z - b.z); spires.sort((a, b) => a.z - b.z); oases.sort((a, b) => a.z - b.z);
@@ -327,7 +384,7 @@ function mirageRush(level, rng, R, bend) {
   const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
   for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
   for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
-  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [] };
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [], worms: [], scorpions: [] };
   for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
   const crystals = []; let x = 0;
   for (let k = 0; k < 600; k++) {
@@ -354,6 +411,8 @@ export class CourseSim {
     this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
       tuck: false, spin: 0, spinT: 0, safe: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
     for (const w of c.walls) if (w.z >= z) w.passed = false;
+    for (const w of c.worms) if (w.z >= z) Object.assign(w, { state: 'hidden', t: 0, dodged: false });
+    for (const q of c.scorpions) if (q.z >= z) Object.assign(q, { state: 'hidden', t: 0, x: q.from, over: false, passed: false });
     this.clock = (g ? g.t : c.start) + (this.lost > 0 ? MERCY_T * this.lost : 0);
     this.jumpWas = false; this.done = false; this.t = 0;
     this.i0 = 0;                       // first obstacle not yet passed
@@ -441,6 +500,8 @@ export class CourseSim {
         else if (!o.out && p.spinT <= 0 && Math.abs(dx) < o.r + PR + 1.1) ev.push({ type: 'near', o });
       }
     }
+    // ── desert creatures
+    if (c.worms.length || c.scorpions.length) this.creatures(ev, dt);
     // ── the sun: the heat climbs, the shade and the ice and the water take it off
     if (!c.bonus) this.sun(ev, dt, z0);
     // ── crystals
@@ -480,6 +541,46 @@ export class CourseSim {
     this.peak = Math.max(this.peak, p.heat);
     const hot = p.heat > HOT;
     if (hot !== p.hot) { p.hot = hot; ev.push({ type: hot ? 'hot' : 'cooled' }); }
+  }
+  /** Scorpions and sand worms (section 4). */
+  creatures(ev, dt) {
+    const c = this.c, p = this.p, v = Math.max(p.v, 8);
+    for (const q of c.scorpions) {
+      const d = q.z - p.z;
+      if (d > v * SCORP_WAKE + 30) break;
+      if (q.state === 'gone') continue;
+      if (q.state === 'hidden') { if (d < v * SCORP_WAKE && d > -2) { q.state = 'walk'; q.t = 0; ev.push({ type: 'wake', q }); } else continue; }
+      q.t += dt;
+      q.x += q.dir * SCORP_V * (q.state === 'flee' ? 3 : 1) * dt;
+      if (Math.abs(q.x) > EDGE + 3 && q.x * q.dir > 0) { q.state = 'gone'; continue; }
+      if (q.state === 'walk') {
+        const dx = p.x - q.x, dz = p.z - q.z, up = p.y - groundAt(c, q.z);
+        if (Math.abs(dz) < 0.9 && Math.abs(dx) < SCORP_R + PR) {
+          if (up > SCORP_H) q.over = true;
+          else if (p.safe <= 0 && p.spinT <= 0) { this.spinOut(ev, q); p.vx = (dx >= 0 ? 1 : -1) * 5; q.state = 'flee'; continue; }
+        }
+        if (!q.passed && dz > 0.9) {
+          q.passed = true;
+          if (q.over) ev.push({ type: 'cleared', o: q });
+          else if (p.spinT <= 0 && Math.abs(dx) < SCORP_R + PR + 1.1) ev.push({ type: 'near', o: q });
+        }
+      }
+    }
+    for (const w of c.worms) {
+      const d = w.z - p.z;
+      if (d > v * WORM_STIR + 30) break;
+      if (w.state === 'gone') continue;
+      w.t += dt;
+      if (w.state === 'hidden' && d < v * WORM_STIR && d > -5) { w.state = 'stir'; w.t = 0; ev.push({ type: 'stir', w }); }
+      if (w.state === 'stir' && d < v * WORM_RISE) { w.state = 'up'; w.t = 0; ev.push({ type: 'erupt', w }); }
+      if (w.state === 'up') {
+        const lo = Math.min(w.x0, w.x1) - PR, hi = Math.max(w.x0, w.x1) + PR;
+        if (Math.abs(p.z - w.z) < WORM_R && p.x > lo && p.x < hi && p.safe <= 0 && p.spinT <= 0) { this.spinOut(ev, { kind: 'worm', w }); w.state = 'dive'; w.t = 0; w.dodged = true; continue; }
+        if (!w.dodged && d < -WORM_R) { w.dodged = true; ev.push({ type: 'dodge', w, close: Math.abs(p.x - w.x0) < PR + 1.5 }); }
+        if (d < -12 || w.t > WORM_UP) { w.state = 'dive'; w.t = 0; }
+      }
+      if (w.state === 'dive' && w.t > 0.6) w.state = 'gone';
+    }
   }
   /** A spin-out: speed lost, no steering for a moment, never a life. */
   spinOut(ev, by) {

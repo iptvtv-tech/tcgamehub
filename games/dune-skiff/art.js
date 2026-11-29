@@ -197,3 +197,38 @@ export function pillarSprite(v) {
   g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(14, top); g.lineTo(26, top - 14); g.lineTo(38, top - 4); g.lineTo(50, top - 18); g.lineTo(66, top); g.lineTo(66, 268); g.lineTo(70, 268); g.lineTo(70, 276); g.lineTo(74, 276); g.lineTo(74, 298); g.lineTo(6, 298); g.lineTo(6, 276); g.lineTo(10, 276); g.lineTo(10, 268); g.lineTo(14, 268); g.closePath(); g.stroke();
   return c;
 }
+
+// ── desert creatures (section 4) ──
+/** A scorpion side on, facing right (frame 0/1: its legs), 120×80: pincers forward, its tail curled
+ *  up over its back with the sting at the top. */
+export function scorpionSprite(frame) {
+  const c = document.createElement('canvas'); c.width = 120; c.height = 80;
+  const g = c.getContext('2d'), body = '#8a5426', lit = '#b8783a', dark = '#5a3416';
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // legs (four you can see), stepping
+  for (let i = 0; i < 4; i++) {
+    const x = 42 + i * 11, k = (i + frame) % 2 ? 4 : -4;
+    g.strokeStyle = INK; g.lineWidth = 6; g.beginPath(); g.moveTo(x, 56); g.lineTo(x + k - 5, 66); g.lineTo(x + k - 2, 76); g.stroke();
+    g.strokeStyle = dark; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 56); g.lineTo(x + k - 5, 66); g.lineTo(x + k - 2, 76); g.stroke();
+  }
+  // the tail: segments curling up and forward from the back, the sting at the top
+  const tail = [[34, 52, 8], [24, 44, 7.5], [20, 32, 7], [24, 21, 6.5], [33, 14, 6], [44, 12, 5.5]];
+  for (const [x, y, r] of tail) { g.fillStyle = body; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke(); g.fillStyle = lit; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#f5d090'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(49, 9); g.quadraticCurveTo(58, 10, 60, 20); g.quadraticCurveTo(54, 16, 48, 16); g.closePath(); g.fill(); g.stroke();   // the sting
+  // the body
+  g.fillStyle = body; g.beginPath(); g.ellipse(62, 52, 30, 10, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = INK; g.lineWidth = 3.5; g.stroke();
+  g.strokeStyle = dark; g.lineWidth = 2; for (const x of [48, 58, 68]) { g.beginPath(); g.moveTo(x, 44); g.lineTo(x - 2, 60); g.stroke(); }
+  g.fillStyle = lit; g.beginPath(); g.ellipse(60, 47, 20, 3.5, 0, 0, Math.PI * 2); g.fill();
+  // the pincers
+  for (const [y, s] of [[46, -1], [56, 1]]) {
+    g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.moveTo(86, 52); g.lineTo(98, y); g.stroke();
+    g.strokeStyle = body; g.lineWidth = 4; g.beginPath(); g.moveTo(86, 52); g.lineTo(98, y); g.stroke();
+    g.fillStyle = body; g.beginPath(); g.ellipse(106, y + s * 1, 9, 5.5, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(108, y + s); g.lineTo(116, y + s); g.stroke();
+  }
+  // eyes (a cartoon pair on top of the head)
+  for (const x of [84, 90]) { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, 44, 3.6, 0, Math.PI * 2); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke(); g.fillStyle = INK; g.beginPath(); g.arc(x + 1, 44, 1.7, 0, Math.PI * 2); g.fill(); }
+  return c;
+}
+/** The sand worm's colours: sandy skin with darker rings, a red mouth ringed with teeth. */
+export const WORM = { skin: '#d2a676', ring: '#9c7148', belly: '#ecd0a2', mouth: '#7f1d1d', throat: '#2a0606', tooth: '#fff7e6' };

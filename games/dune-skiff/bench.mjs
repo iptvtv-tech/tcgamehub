@@ -3,8 +3,21 @@
 // steers round it (or jumps a rock it is too late to miss), keeps between the posts, steers for the
 // ice blocks when it is warm (and for an oasis when it is hot), and tucks when nothing is close. A less skilled rider looks less far ahead, steers later, and tucks less.
 // In the ruins it lines up with each wall's arch, steers round the quicksand beside the course,
-// jumps the quicksand right across it, and jumps a fallen column it is too late to miss.
-import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV } from './world.js';
+// jumps the quicksand right across it, and jumps a fallen column it is too late to miss. It jumps a
+// scorpion that will be in its way (or steers round it), and when the sand ripples it keeps to the
+// other side of the course from the worm.
+import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V } from './world.js';
+
+/** Keep a goal on the safe side of a sand worm that is stirring or up ahead. */
+function wormSafe(c, p, goal, look) {
+  for (const w of c.worms) {
+    if (w.z < p.z - 2) continue;
+    if (w.z > p.z + look * 1.6 + 10) break;
+    if (w.state !== 'stir' && w.state !== 'up') continue;
+    return w.side > 0 ? Math.min(goal, w.x0 - PR - 1.4) : Math.max(goal, w.x0 + PR + 1.4);
+  }
+  return goal;
+}
 
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
 function plan(g, b) {
@@ -16,6 +29,15 @@ function plan(g, b) {
   // a wall ahead: line up with its arch (nothing else stands near a wall)
   const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + look * 1.6 + 10);
   if (wall) return { goal: wall.x, jump, busy: Math.abs(wall.x - p.x) > 1.5 };
+  // a scorpion that will be in the way when the skiff gets there: jump it when close, or steer round it
+  for (const q of c.scorpions) {
+    const ahead = q.z - p.z;
+    if (q.state !== 'walk' || ahead <= 0 || ahead > look) continue;
+    const T = ahead / Math.max(1, p.v), at = q.x + q.dir * SCORP_V * T, me = p.x + p.vx * T;
+    if (Math.abs(at - me) > SCORP_R + PR + 1) continue;
+    if (ahead <= 0.375 * p.v && !p.air && !p.sand) return { goal: p.x, jump: true, busy: true };
+    return { goal: wormSafe(c, p, at + (at > me ? -1 : 1) * (SCORP_R + PR + 1.6), look), jump, busy: true };
+  }
   // quicksand beside the course in the way: steer to the side of it nearer the middle
   const pit = c.pits.find((q) => !q.wide && q.z + q.l > p.z && q.z < p.z + look && p.x > q.x0 - PR - 0.8 && p.x < q.x1 + PR + 0.8);
   if (pit) {
@@ -47,7 +69,7 @@ function plan(g, b) {
     const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
     goal = pool ? pool.x : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
-  return { goal, jump, busy };
+  return { goal: wormSafe(c, p, goal, look), jump, busy };
 }
 
 function bot(g, s, b) {

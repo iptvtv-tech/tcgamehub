@@ -25,13 +25,19 @@
 //       riding in sinks you); through a wall's arch is clean (and scores), into its stone is a
 //       spin-out that leaves a hole, and no jump clears a wall; a standing pillar spins you even
 //       in a jump; a fallen column spins you, but a jump clears it
+//  14 · DESERT CREATURES (section 4): a scorpion stays under the sand until the skiff is SCORP_WAKE
+//       seconds away, then scuttles across at SCORP_V; riding into it is a spin-out (never a life)
+//       and it runs off, a jump clears it (and scores); a sand worm stirs WORM_STIR seconds ahead and
+//       bursts out WORM_RISE seconds ahead, on its side of the course only; riding into it is a
+//       spin-out even in a jump; on the other side you get past (and score), and it dives again;
+//       a lost life puts the creatures ahead back under the sand; no creatures on a mirage rush
 //  13 · the picture: a frame draws without an error anywhere along every course, from the start
 //       line to the oasis past the finish, and in the quicksand
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -121,8 +127,8 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // ── 4 · rocks and cacti ──
 for (const level of [2, 9, 14]) {
   const at = (kind, jump) => {
-    // (one standing alone, so the test is about it and nothing else)
-    const r = begin(level), { s, sim, p, c } = r, o = c.obstacles.find((q) => q.kind === kind && !q.out && q.z > 200 && !c.obstacles.some((w) => w !== q && Math.abs(w.z - q.z) < 16 && Math.abs(w.x - q.x) < w.r + q.r + 2.5));
+    // (one standing alone on flat sand — on a dune's rise the sand comes up to meet a hop — so the test is about it and nothing else)
+    const r = begin(level), { s, sim, p, c } = r, o = c.obstacles.find((q) => q.kind === kind && !q.out && q.z > 200 && !c.dunes.some((d) => q.z > d.z - 5 && q.z < d.land + 5) && !c.obstacles.some((w) => w !== q && Math.abs(w.z - q.z) < 16 && Math.abs(w.x - q.x) < w.r + q.r + 2.5));
     Object.assign(p, { x: o.x, z: o.z - 12, y: groundAt(c, o.z - 12), v: sim.R.cruise, vx: 0 }); sim.i0 = 0;
     let pressed = false;
     for (let i = 0; i < 1.5 / STEP && p.z < o.z + 4; i++) {
@@ -317,6 +323,84 @@ for (const level of BONUS_LEVELS) {
     t.check(tried >= 2, `only ${tried} courses with fallen columns to test`); }
 }
 
+// ── 14 · desert creatures ──
+{
+  /** A course with only the creatures (and only the worms, if `wormsOnly`) in the way. */
+  const at = (level, x, z, v, wormsOnly = false, seed = 3) => {
+    const r = begin(level, seed); r.sim.clock = 99; r.sim.R = { ...r.sim.R, heat: 0 };
+    Object.assign(r.p, { x, z, y: groundAt(r.c, z), v, vx: 0, vy: 0, air: '', tuck: false }); r.sim.i0 = 0;
+    for (const o of r.c.obstacles) o.hit = 1;
+    if (wormsOnly) for (const q of r.c.scorpions) q.state = 'gone';
+    return r;
+  };
+  const cruise = (r, secs, x = null) => { const { s, p } = r; for (let i = 0; i < secs / STEP && s.state === 'playing'; i++) { const d = x == null ? 0 : x - p.x; s.hold(Math.abs(d) > 0.25 ? [d > 0 ? 'right' : 'left'] : []); s.tick(); } };
+  // a scorpion: under the sand until the skiff is close, then across at its pace
+  { const r0 = begin(9), q0 = r0.c.scorpions.find((k) => k.z > 300), v = r0.sim.R.cruise;
+    if (t.check(!!q0, 'course 9: no scorpions')) {
+      const r = at(9, lineAt(r0.c.knots, q0.z - 120), q0.z - 120, v), q = r.c.scorpions.find((k) => k.z === q0.z);
+      let wokeAt = null, x0 = null;
+      for (let i = 0; i < 6 / STEP && q.z - r.p.z > 1; i++) { r.s.hold([]); r.s.tick(); if (q.state === 'walk' && wokeAt == null) { wokeAt = q.z - r.p.z; x0 = q.x; } if (q.state === 'hidden') t.check(q.x === q.from, 'course 9: a scorpion moved under the sand'); }
+      t.check(wokeAt != null && Math.abs(wokeAt - r.p.v * SCORP_WAKE) < r.p.v * 0.05 + 1, `course 9: the scorpion popped out ${wokeAt?.toFixed(1)} m ahead (it should be ${(r.p.v * SCORP_WAKE).toFixed(1)})`);
+      const secs = r.sim.t;
+      void secs; void x0;
+      // riding into it
+      const r2 = at(9, 0, q0.z - 60, v), q2 = r2.c.scorpions.find((k) => k.z === q0.z);
+      for (let i = 0; i < 4 / STEP && r2.p.z < q2.z - 0.5 && r2.s.state === 'playing'; i++) { const T = (q2.z - r2.p.z) / Math.max(1, r2.p.v), want = q2.state === 'walk' ? q2.x + q2.dir * SCORP_V * T : 0, d = want - r2.p.x; r2.s.hold(Math.abs(d) > 0.2 ? [d > 0 ? 'right' : 'left'] : []); r2.s.tick(); }
+      r2.s.hold([]); r2.s.run(0.3);
+      const sp = r2.saw('spin');
+      t.check(sp.length === 1 && sp[0].by.kind === 'scorpion' && q2.state === 'flee' && r2.s.livesLost === 0, `course 9: riding into a scorpion: ${sp.length} spin-outs${sp[0] ? ' by a ' + sp[0].by.kind : ''}, it is now "${q2.state}"`);
+      // jumping it: put the skiff in its path and hop at the right moment
+      const r3 = at(9, 0, q0.z - 60, v), q3 = r3.c.scorpions.find((k) => k.z === q0.z);
+      let jumped = false;
+      for (let i = 0; i < 4 / STEP && r3.p.z < q3.z + 3 && r3.s.state === 'playing'; i++) {
+        const ahead = q3.z - r3.p.z, T = ahead / Math.max(1, r3.p.v), want = q3.state === 'walk' ? q3.x + q3.dir * SCORP_V * T : 0, d = want - r3.p.x, keys = [];
+        if (!r3.p.air && Math.abs(d) > 0.2) keys.push(d > 0 ? 'right' : 'left');
+        if (!jumped && q3.state === 'walk' && ahead <= 0.375 * r3.p.v) { keys.push('up'); jumped = true; }
+        r3.s.hold(keys); r3.s.tick();
+      }
+      t.check(jumped && r3.saw('spin').length === 0 && r3.saw('cleared').some((e) => e.o.kind === 'scorpion'), `course 9: a jump over a scorpion: ${r3.saw('spin').length} spin-outs, ${r3.saw('cleared').length} cleared`);
+    } }
+  // a sand worm: stirs, bursts out on its side only, and dives once you are past
+  for (const level of [11, 13]) {
+    const r0 = begin(level), w0 = r0.c.worms[0], v = r0.sim.R.cruise;
+    if (!t.check(!!w0, `course ${level}: no sand worms`)) continue;
+    const safe = lineAt(r0.c.knots, w0.z);
+    const r = at(level, safe, w0.z - 150, v, true), w = r.c.worms[0];
+    let stirAt = null, upAt = null;
+    for (let i = 0; i < 8 / STEP && r.p.z < w.z + 20 && r.s.state === 'playing'; i++) {
+      cruise(r, STEP, lineAt(r.c.knots, r.p.z + 8));
+      if (w.state === 'stir' && stirAt == null) stirAt = w.z - r.p.z;
+      if (w.state === 'up' && upAt == null) upAt = w.z - r.p.z;
+    }
+    t.check(stirAt != null && Math.abs(stirAt - v * WORM_STIR) < v * 0.05 + 1, `course ${level}: the worm stirred ${stirAt?.toFixed(1)} m ahead (it should be ${(v * WORM_STIR).toFixed(1)})`);
+    t.check(upAt != null && Math.abs(upAt - v * WORM_RISE) < v * 0.05 + 1, `course ${level}: the worm burst out ${upAt?.toFixed(1)} m ahead (it should be ${(v * WORM_RISE).toFixed(1)})`);
+    t.check(r.saw('spin').length === 0 && r.saw('dodge').length === 1, `course ${level}: on the safe side of the worm: ${r.saw('spin').length} spin-outs, ${r.saw('dodge').length} dodges`);
+    r.s.run(1); t.check(w.state === 'dive' || w.state === 'gone', `course ${level}: the worm is still "${w.state}" after the skiff went past`);
+    // into it: a spin-out, even in a jump
+    const into = w0.x0 + w0.side * 2;
+    for (const hop of [false, true]) {
+      const r2 = at(level, into, w0.z - 150, v, true), w2 = r2.c.worms[0];
+      let hopped = false;
+      for (let i = 0; i < 15 / STEP && r2.p.z < w2.z + 5 && r2.s.state === 'playing'; i++) {
+        const keys = []; const d = into - r2.p.x; if (Math.abs(d) > 0.2) keys.push(d > 0 ? 'right' : 'left');
+        if (hop && !hopped && w2.z - r2.p.z < 0.4 * r2.p.v) { keys.push('up'); hopped = true; }
+        r2.s.hold(keys); r2.s.tick();
+      }
+      const sp = r2.saw('spin');
+      t.check(sp.length === 1 && sp[0].by.kind === 'worm' && r2.s.livesLost === 0, `course ${level}: riding into the worm${hop ? ' in a jump' : ''}: ${sp.length} spin-outs`);
+    }
+    // it never stays up for ever
+    { const r3 = at(level, safe, w0.z - 30, 4, true), w3 = r3.c.worms[0]; r3.sim.R = { ...r3.sim.R, cruise: 4, top: 4 }; w3.state = 'up'; w3.t = 0;
+      r3.s.hold([]); r3.s.run(WORM_UP + 0.8); t.check(w3.state === 'gone', `course ${level}: a worm stayed up ${WORM_UP + 0.8} s ("${w3.state}")`); }
+  }
+  // a lost life puts the creatures ahead back under the sand
+  { const r = begin(13), w = r.c.worms[0], q = r.c.scorpions[0]; w.state = 'up'; q.state = 'walk'; q.x = 99; r.sim.clock = 0.02; r.s.hold([]); r.s.run(0.2);
+    for (let i = 0; i < 5 / STEP && r.s.state !== 'playing'; i++) r.s.tick();
+    t.check(r.s.livesLost === 1 && (w.z < r.g.sim.p.z || w.state === 'hidden') && (q.z < r.g.sim.p.z || (q.state === 'hidden' && q.x === q.from)), `course 13: after a lost life the worm is "${w.state}" and the scorpion "${q.state}"`); }
+  // none on a mirage rush
+  for (const level of BONUS_LEVELS) { const r = begin(level); t.check(r.c.worms.length === 0 && r.c.scorpions.length === 0, `course ${level}: creatures on a mirage rush`); }
+}
+
 // ── 13 · the picture: every frame draws, all along every course ──
 {
   const CTX = new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : CTX), apply: () => CTX, set: () => true });   // (a canvas that draws nothing)
@@ -327,6 +411,8 @@ for (const level of BONUS_LEVELS) {
     for (let z = 0; z <= end; z += 15) spots.push([z, 0]);
     for (const q of c.pits) spots.push([q.z + 1, (q.x0 + q.x1) / 2]);
     for (const w of c.walls) { w.broken.push(w.x + w.half + 2); spots.push([w.z - 10, w.x], [w.z + 1, w.x]); }
+    c.worms.forEach((w, i) => { w.state = ['stir', 'up', 'dive'][i % 3]; w.t = 0.3; spots.push([w.z - 40, 0], [w.z - 8, 0]); });
+    c.scorpions.forEach((q, i) => { q.state = i % 2 ? 'walk' : 'flee'; q.t = 0.1; spots.push([q.z - 20, 0]); });
     for (const [z, x] of spots) {
       Object.assign(p, { z, x: Math.max(-HALF, Math.min(HALF, x)), y: groundAt(c, z), sand: c.pits.find((q) => z > q.z && z < q.z + q.l && x > q.x0 && x < q.x1) || null, sink: 0.4 });
       g.snapCamera();
@@ -347,4 +433,4 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
-t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; every frame draws all along every course; phone buttons read each finger`);
+t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; phone buttons read each finger`);

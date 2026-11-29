@@ -29,21 +29,34 @@
 //       within 18 m before it or 10 m after; pillars line the safe line without standing on it;
 //       fallen columns are low enough to jump; and the careful rider (who jumps the wide pits)
 //       never sinks and never hits the wall
+//  10 · DESERT CREATURES (section 4): every course has the scorpions and sand worms its number calls
+//       for; a worm comes up on alternate sides of its stretch, its body never reaching the safe
+//       line's clear sand, with nothing else standing within a few metres of it; a scorpion lies in
+//       clear sand, never by a pit, a pillar, a wall or a worm; and the careful rider (who jumps a
+//       scorpion in its way) is never stung and never hits a worm, from the start, from every gate,
+//       after a spin-out and after a lost life
 import { makeRng } from '../../assets/js/rng.js';
-import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, SCORP_R, SCORP_V, WORM_R, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const arg = process.argv.find((a) => a.startsWith('--seeds='));
 const SEEDS = arg ? +arg.slice(8) : 40;
 const problems = [];
 const fail = (m) => { if (problems.length < 30) problems.push(m); else if (problems.length === 30) problems.push('… and more'); };
 const DT = 1 / 120;
-/** The careful rider's jump: over a pit right across the course, timed to come down in the middle of the clear sand past it. */
+/** The careful rider's jump: over a pit right across the course, timed to come down in the middle of
+ *  the clear sand past it; and over a scorpion that will be in its way, timed to be at the top of the
+ *  hop as it passes over. */
 function jumpNow(c, p) {
-  if (p.air || p.sand) return false;
+  if (p.air || p.sand || p.spinT > 0) return false;
   const q = c.pits.find((k) => k.wide && k.z + k.l > p.z);
-  if (!q) return false;
-  const d = q.z - p.z, far = p.v * 2 * HOP_VY / GRAV;
-  return d > 0 && d <= (far - q.l) / 2;
+  if (q) { const d = q.z - p.z, far = p.v * 2 * HOP_VY / GRAV; if (d > 0 && d <= (far - q.l) / 2) return true; }
+  for (const s of c.scorpions) {
+    const ahead = s.z - p.z;
+    if (s.state !== 'walk' || ahead <= 0 || ahead > 0.375 * p.v) continue;
+    const T = ahead / Math.max(1, p.v);
+    if (Math.abs(s.x + s.dir * SCORP_V * T - (p.x + p.vx * T)) < SCORP_R + PR + 0.6) return true;
+  }
+  return false;
 }
 
 /** A careful rider from gate k (−1: the start line) to the next gate or the finish: steers the safe
@@ -61,13 +74,14 @@ function stretch(c, k, { tuck = true, spin = false, lost = 0, peak = null } = {}
       if (e.type === 'sink') return { why: `sank in quicksand at z=${Math.round(p.z)}` };
       if (e.type === 'gate' && e.k === k + 1) { if (peak) peak.v = Math.max(peak.v, sim.peak); return { left: e.left }; }
       if (e.type === 'finish') { if (peak) peak.v = Math.max(peak.v, sim.peak); return { left: e.left }; }
-      if (e.type === 'spin') return { why: `a spin-out at z=${Math.round(p.z)} (by a ${e.by?.kind})` };
+        if (e.type === 'spin') return { why: `a spin-out at z=${Math.round(p.z)} (by a ${e.by?.kind})` };
       if (e.type === 'timeout') return { why: `out of time at z=${Math.round(p.z)}` };
     }
   }
   return { why: 'never got there' };
 }
 
+let scorpN = 0, wormN = 0, stung = 0;
 let courses = 0, gates = 0, rocks = 0, cacti = 0, dunes = 0, crystals = 0, tightest = 99, tightCruise = 99, flights = 0, oases = 0, spires = 0, blocks = 0, hottest = 0, pitsN = 0, wallsN = 0, pillarsN = 0, columnsN = 0, jumpWin = 9;
 /** A careful rider over the whole course from the start (picking up the ice on the safe line): its peak heat. */
 function wholeCourse(c, tuck) {
@@ -75,7 +89,10 @@ function wholeCourse(c, tuck) {
   const sim = new CourseSim(c), p = sim.p;
   for (let i = 0; i < 300 / DT && !sim.done; i++) {
     const d = lineAt(c.knots, p.z + Math.max(6, p.v * 0.35)) - p.x;
-    for (const e of sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: jumpNow(c, p) }, DT)) if (e.type === 'sink' || e.type === 'spin') return e.type === 'sink' ? 9 : 8;
+    for (const e of sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: jumpNow(c, p) }, DT)) {
+      if (e.type === 'sink') return 9;
+      if (e.type === 'spin') { wholeCourse.why = `${e.by?.kind} at z=${Math.round(p.z)}`; return 8; }
+    }
   }
   return sim.peak;
 }
@@ -156,7 +173,7 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
     for (const tuck of [false, true]) {
       const h = wholeCourse(c, tuck);
       if (h === 9) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line sinks in quicksand`);
-      else if (h === 8) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line spins out`);
+      else if (h === 8) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line spins out (${wholeCourse.why})`);
       else { hottest = Math.max(hottest, h); if (h > HOT) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line gets too hot (${h.toFixed(2)})`); }
     }
     // 9
@@ -191,6 +208,28 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
       if (near) fail(`${tag}: a ${near.kind} stands within 18 m before or 10 m after the wall at z=${w.z}`);
     }
     for (const o of pillars) for (let dz = -3; dz <= 3; dz += 1.5) if (Math.abs(o.x - lineAt(c.knots, o.z + dz)) < R.corridor + PR + o.r - 1e-9) { fail(`${tag}: a pillar at z=${Math.round(o.z)} stands on the safe line`); break; }
+    // 10
+    if (c.scorpions.length !== R.scorpions) fail(`${tag}: ${c.scorpions.length} scorpions (the course calls for ${R.scorpions})`);
+    if (c.worms.length !== R.worms * R.rises) fail(`${tag}: a sand worm comes up ${c.worms.length} times (the course calls for ${R.worms} × ${R.rises})`);
+    scorpN += c.scorpions.length; wormN += c.worms.length;
+    for (let i = 0; i < c.worms.length; i++) {
+      const w = c.worms[i], nx = c.worms[i + 1];
+      if (nx && nx.run === w.run && nx.side === w.side) fail(`${tag}: the worm comes up twice on the same side (z=${w.z}, ${nx.z})`);
+      for (let dz = -WORM_R - 0.5; dz <= WORM_R + 0.5; dz += 0.5) if (w.side * (w.x0 - lineAt(c.knots, w.z + dz)) < R.corridor + PR + 0.4 - 1e-9) { fail(`${tag}: the worm at z=${w.z} reaches the safe line's clear sand`); break; }
+      const near = c.obstacles.find((o) => !o.out && Math.abs(o.z - w.z) < WORM_R + 4);
+      if (near) fail(`${tag}: a ${near.kind} stands by the worm at z=${w.z}`);
+      if (c.pits.some((q) => w.z > q.z - 10 && w.z < q.z + q.l + 10) || c.walls.some((q) => Math.abs(q.z - w.z) < 20) || inFlight(w.z) || c.gates.some((g) => w.z > g.z - 25 && w.z < g.z + GATE_CLEAR + 10)) fail(`${tag}: the worm at z=${w.z} comes up by a pit, a wall, a gate or where a flight comes down`);
+      if (c.ice.some((b) => !b.line && Math.abs(b.z - w.z) < WORM_R + 3)) fail(`${tag}: an ice block lies by the worm at z=${w.z}`);
+    }
+    for (let i = 0; i < c.scorpions.length; i++) {
+      const q = c.scorpions[i], nx = c.scorpions[i + 1];
+      if (nx && nx.z - q.z < 40) fail(`${tag}: two scorpions only ${nx.z - q.z} m apart`);
+      if (c.dunes.some((d) => q.z > d.z && q.z < d.land)) fail(`${tag}: the scorpion at z=${q.z} is on a dune (where a hop is cut short)`);
+      if (q.z < CLEAR_START || inFlight(q.z) || c.gates.some((g) => q.z > g.z - 8 && q.z < g.z + GATE_CLEAR) || c.pits.some((k) => q.z > k.z - 8 && q.z < k.z + k.l + 8)
+        || c.walls.some((w) => q.z > w.z - 18 && q.z < w.z + 10) || c.avenues.some((a) => q.z > a.z - 8 && q.z < a.z + a.l + 8) || c.worms.some((w) => Math.abs(w.z - q.z) < 30)) fail(`${tag}: the scorpion at z=${q.z} is by a gate, a pit, a wall, the pillars, a worm or where a flight comes down`);
+      const o = c.obstacles.find((k) => !k.out && Math.abs(k.z - q.z) < 3);
+      if (o) fail(`${tag}: a ${o.kind} stands in the scorpion's way at z=${q.z}`);
+    }
     // 6
     for (let k = -1; k < c.gates.length; k++) {
       const peak = { v: 0 };
@@ -206,4 +245,4 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // (the pace itself, course by course)
 for (let level = 1; level <= FINAL_LEVEL; level++) if (runFor(level).pace > runFor(level + 1).pace + 1e-9 && level < FINAL_LEVEL) fail(`course ${level + 1}: the clock is kinder than on course ${level}`);
 if (problems.length) { console.log(`✗ dune-skiff courses: ${problems.length} problem(s)`); for (const p of problems) console.log('    ' + p); process.exit(1); }
-console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump`);
+console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump; ${scorpN} scorpions and ${wormN} times a sand worm comes up, never on the safe line, and the careful rider (jumping the scorpions in its way) is never stung or hit`);

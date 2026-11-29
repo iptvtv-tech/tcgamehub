@@ -13,14 +13,17 @@
 //  Quicksand and ruins (section 3): steer round the quicksand (JUMP the pits right across the
 //  course), ride through the arch in each ruined wall, and between the pillars.
 //
+//  Desert creatures (section 4): scorpions pop out of the sand and scuttle across (jump them), and
+//  sand worms burst out on one side of the course after another (a ripple warns you which).
+//
 //  Fifteen courses; courses 5 and 10 are mirage rushes with no clock.
 //
 //  The rules live in world.js (pure, shared with check.mjs, test.mjs and bench.mjs). This file is
 //  input, camera, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, WALL_H, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
-import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, STONE, PAL } from './art.js';
+import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, scorpionSprite, STONE, WORM, PAL } from './art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
 
 const ID = 'dune-skiff';
@@ -56,9 +59,10 @@ const LEVEL_INFO = {
   3: 'Dunes! Hit a crest fast and fly. Steer round the quicksand: it holds you to a crawl.',
   4: 'Ruins! Ride through the arch in the old wall, and between the pillars. Three checkpoints now.',
   6: 'Noon: the sun is at its fiercest. Too hot and you melt, and the skiff slows down. JUMP the fallen columns.',
-  7: 'An oasis cools you right down, but the water slows you while you are in it.',
+  7: 'Scorpions! They pop out of the sand and scuttle across the course: JUMP them, or steer round.',
   9: 'Quicksand right across the course! JUMP it. Four checkpoints now.',
-  11: 'Sunset in the deep desert. Faster, and the dunes stand taller.',
+  11: 'Sand worms! When the sand ripples, a worm is coming up on that side: ride on the other side.',
+  13: 'Two sand worms lie in wait on this course. Faster still, and the dunes stand taller.',
   15: 'The last course, at dusk. Everything the desert has.',
 };
 
@@ -90,7 +94,7 @@ class DuneSkiff {
     this.s = s;
     this.t = 0; this.camX = 0; this.camY = CAM_H; this.dust = []; this.clips = [];
     this.cactusArt = [0, 1, 2].map(cactusSprite); this.rockArt = [0, 1, 2].map(rockSprite); this.palmArt = [0, 1].map(palmSprite);
-    this.spireArt = [0, 1].map(spireSprite); this.iceArt = iceSprite(); this.pillarArt = [0, 1, 2].map(pillarSprite);
+    this.spireArt = [0, 1].map(spireSprite); this.iceArt = iceSprite(); this.pillarArt = [0, 1, 2].map(pillarSprite); this.scorpArt = [0, 1].map(scorpionSprite);
     this.touchSeen = false; this.btnOn = { left: false, right: false, tuck: false, jump: false };
     this.layout();
     s.canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.touchSeen) { this.touchSeen = true; this.layout(); } });
@@ -155,10 +159,12 @@ class DuneSkiff {
     for (const e of events) {
       if (e.type === 'spin') {
         s.resetCombo(); this.sfx.spin(); s.fx.shake(7, 0.25);
-        const what = { cactus: 'CACTUS!', rock: 'ROCK!', pillar: 'PILLAR!', column: 'COLUMN!', wall: 'THE WALL!' }[e.by && e.by.kind] || 'SPIN-OUT!';
+        const what = { cactus: 'CACTUS!', rock: 'ROCK!', pillar: 'PILLAR!', column: 'COLUMN!', wall: 'THE WALL!', scorpion: 'SCORPION!', worm: 'SAND WORM!' }[e.by && e.by.kind] || 'SPIN-OUT!';
         s.fx.text(sx, sy - 40, what, { color: '#fca5a5', size: 26 });
         this.puff(36, '#f3d19a');
         if (e.by && e.by.kind === 'wall') { this.sfx.crumble(); this.puff(30, '#d9a066'); s.fx.shake(10, 0.3); }
+        if (e.by && e.by.kind === 'scorpion') this.sfx.sting();
+        if (e.by && e.by.kind === 'worm') { this.sfx.chomp(); s.fx.shake(12, 0.35); }
       } else if (e.type === 'near') {
         s.award(5 * L, sx + (e.o.x > p.x ? 60 : -60), sy, { chain: true, color: '#fde68a', size: 18 });
         this.sfx.near(e.o.x > p.x ? 0.8 : -0.8);
@@ -198,6 +204,17 @@ class DuneSkiff {
       } else if (e.type === 'arch') {
         s.award(30 * L, sx, sy - 20, { chain: true, color: '#fde68a', size: 20 });
         s.fx.text(W / 2, 250, 'THROUGH THE ARCH!', { color: '#fef3c7', size: 20, life: 1 }); this.sfx.arch();
+      } else if (e.type === 'wake') {
+        this.sfx.scuttle(clamp((e.q.x - p.x) / 10, -1, 1));
+      } else if (e.type === 'stir') {
+        this.sfx.rumble(e.w.side);
+        s.fx.text(W / 2 + e.w.side * 120, 236, e.w.side > 0 ? 'WORM ▶' : '◀ WORM', { color: '#fed7aa', size: 22, life: 1.4 });
+      } else if (e.type === 'erupt') {
+        this.sfx.roar(e.w.side); s.fx.shake(6, 0.4);
+      } else if (e.type === 'dodge') {
+        s.award((e.close ? 50 : 25) * L, sx + e.w.side * -50, sy - 20, { chain: true, color: '#fde68a', size: 20 });
+        if (e.close) s.fx.text(W / 2, 250, 'CLOSE ONE!', { color: '#fef3c7', size: 20, life: 1 });
+        this.sfx.dodge(-e.w.side * 0.6);
       } else if (e.type === 'gate') {
         const left = Math.max(0, e.left);
         s.award(Math.round((50 + 10 * left) * L), W / 2, 230, { color: '#86efac', size: 22 });
@@ -295,6 +312,8 @@ class DuneSkiff {
     for (const q of c.spires) if (q.z1 > z0 && q.z0 < z1) { list.push({ z: q.z1, kind: 'shadow', q }); if (q.z > z0) list.push({ z: q.z, kind: 'spire', q }); }
     for (const q of c.pits) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pit', q });
     for (const w of c.walls) if (w.z > z0 && w.z < z1) list.push({ z: w.z, kind: 'wall', w });
+    for (const w of c.worms) if (w.z > z0 && w.z < z1 && w.state !== 'hidden' && w.state !== 'gone') list.push({ z: w.z, kind: 'worm', w });
+    for (const q of c.scorpions) if (q.z > z0 && q.z < z1 && (q.state === 'walk' || q.state === 'flee')) list.push({ z: q.z, kind: 'scorpion', x: q.x, q });
     for (const q of c.oases) if (q.z + q.l > z0 && q.z < z1) {
       list.push({ z: Math.min(q.z + q.l, z1), kind: 'pool', q });
       for (let i = 0; i < 3; i++) { const z = q.z + q.l * (0.15 + 0.35 * i); if (z > z0) list.push({ z, kind: 'palm', x: q.x + (q.x > 0 ? 1 : -1) * (q.w + 1.4 + (i % 2) * 1.2), v: i % 2, small: true }); }
@@ -327,6 +346,8 @@ class DuneSkiff {
       else if (it.kind === 'pool') this.drawPool(ctx, it.q, z0);
       else if (it.kind === 'pit') this.drawPit(ctx, it.q, z0);
       else if (it.kind === 'wall') this.drawWall(ctx, it.w);
+      else if (it.kind === 'worm') this.drawWorm(ctx, it.w);
+      else if (it.kind === 'scorpion') this.drawScorpion(ctx, it.q, q);
       else if (it.kind === 'finishPool') { const [x, y, sc] = q; ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(x, y, 9 * sc, 1.6 * sc, 0, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(x - 2 * sc, y - 0.3 * sc, 4 * sc, 0.4 * sc, 0, 0, TAU); ctx.fill(); }
       ctx.globalAlpha = 1;
       if (hidden) ctx.restore();
@@ -550,6 +571,70 @@ class DuneSkiff {
     ctx.strokeStyle = '#05050a'; ctx.lineWidth = Math.max(1.5, 0.08 * sc); ctx.strokeRect(a[0], a[1] - 2 * r, b[0] - a[0], 2 * r);
     ctx.fillStyle = STONE.base; ctx.beginPath(); ctx.ellipse(b[0], b[1] - r, r * 0.35, r, 0, 0, TAU); ctx.fill(); ctx.stroke();
     if (o.kind === 'column' && !o.hit && this.level <= 8) { const d = o.z - this.sim.p.z; if (d > 4 && d < 30) this.jumpSign(ctx, (a[0] + b[0]) / 2, a[1] - 2 * r - 14); }
+  }
+  /** A scorpion scuttling across (it pops out of the sand first). */
+  drawScorpion(ctx, q, at) {
+    const [x, y, sc] = at, w = 2 * sc, h = w * 80 / 120, up = clamp(q.t / 0.3, 0, 1);
+    if (x < -w || x > W + w) return;
+    ctx.fillStyle = 'rgba(70,40,15,0.3)'; ctx.beginPath(); ctx.ellipse(x, y, w * 0.45, w * 0.08, 0, 0, TAU); ctx.fill();
+    if (up < 1) { ctx.fillStyle = '#f3d19a'; ctx.beginPath(); ctx.ellipse(x, y, w * 0.5 * (1 - up * 0.5), w * 0.12, 0, 0, TAU); ctx.fill(); }      // the sand it pops out of
+    ctx.save(); ctx.beginPath(); ctx.rect(x - w, y - h * 2, w * 2, h * 2 + 1); ctx.clip();
+    ctx.translate(x, y + h * (1 - up)); if (q.dir < 0) ctx.scale(-1, 1);
+    ctx.drawImage(this.scorpArt[Math.floor(this.t * (q.state === 'flee' ? 30 : 12) + q.z) % 2], -w / 2, -h * 0.96, w, h);
+    ctx.restore();
+  }
+  /** A sand worm: a ripple racing across the sand towards where it will come up, then the worm itself
+   *  bursting out, its head rearing over the near edge of its side of the course and its body arching
+   *  away out past the dunes (and diving again). */
+  drawWorm(ctx, w) {
+    const c = this.course, g = groundAt(c, w.z), xh = w.x0 + w.side * WORM_R, far = w.side * (EDGE + 3);
+    if (w.state === 'stir') {
+      const k = clamp(w.t / (WORM_STIR - WORM_RISE), 0, 1), bx = far + (xh - far) * k;
+      ctx.strokeStyle = 'rgba(150,100,50,0.55)'; ctx.lineWidth = 2; ctx.beginPath();          // the furrow behind it
+      for (let i = 0; i <= 12; i++) { const x = far + (bx - far) * i / 12, p = this.project(x, g + 0.15 * Math.sin(i * 1.7 + this.t * 8), w.z); if (p) ctx.lineTo(p[0], p[1]); }
+      ctx.stroke();
+      const p = this.project(bx, g, w.z);
+      if (!p) return;
+      const r = 1.9 * p[2];
+      ctx.fillStyle = '#f6d9a4'; ctx.beginPath(); ctx.ellipse(p[0], p[1], r, r * 0.42, 0, Math.PI, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,70,30,0.6)'; ctx.lineWidth = Math.max(1, 0.06 * p[2]); ctx.stroke();
+      ctx.fillStyle = '#e8c48c'; for (let i = 0; i < 5; i++) { const a = this.t * 9 + i * 1.3; ctx.beginPath(); ctx.arc(p[0] + Math.cos(a) * r * 0.8, p[1] - r * 0.4 - Math.abs(Math.sin(a)) * r * 0.5, 0.12 * p[2], 0, TAU); ctx.fill(); }
+      return;
+    }
+    const k = w.state === 'up' ? 1 - Math.pow(1 - clamp(w.t / 0.35, 0, 1), 3) : 1 - clamp(w.t / 0.6, 0, 1);
+    if (k <= 0) return;
+    const ink = (sc) => Math.max(1.5, 0.08 * sc), ring = (x, y, r, lit) => {
+      const p = this.project(x, g + y, w.z);
+      if (!p) return null;
+      const R = r * p[2];
+      ctx.fillStyle = lit ? WORM.skin : WORM.ring; ctx.beginPath(); ctx.arc(p[0], p[1], R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = ink(p[2]); ctx.stroke();
+      ctx.fillStyle = WORM.belly; ctx.beginPath(); ctx.ellipse(p[0] - w.side * R * 0.25, p[1] - R * 0.2, R * 0.35, R * 0.55, 0, 0, TAU); ctx.fill();
+      return p;
+    };
+    // the sand it burst out of (behind it), then the worm, cut off at the sand
+    const b = this.project(xh, g, w.z);
+    if (!b) return;
+    const mound = (from, to) => { ctx.fillStyle = '#f3d19a'; ctx.beginPath(); ctx.ellipse(b[0], b[1], 2.8 * b[2], 0.7 * b[2], 0, from, to); ctx.fill(); ctx.strokeStyle = 'rgba(120,70,30,0.5)'; ctx.lineWidth = Math.max(1, 0.05 * b[2]); ctx.stroke(); };
+    mound(Math.PI, TAU);
+    ctx.save(); ctx.beginPath(); ctx.rect(-W, -4000, 3 * W, b[1] + 4000); ctx.clip();
+    // the body, arching away out past the dunes
+    const n = 14;
+    for (let i = n; i >= 1; i--) { const u = i / n, x = xh + (far - xh) * u, y = (3.2 * Math.sin(Math.PI * u) - 0.6) * k; if (y > -1.1) ring(x, y, 1.25, i % 2); }
+    // the head, rearing up and leaning over the course
+    const H = 6.5 * k, m = 9;
+    let top = null;
+    for (let i = 0; i <= m; i++) { const u = i / m, x = xh - w.side * 1.4 * u * u * k, y = H * u - 0.5, r = WORM_R * (1 - 0.15 * u); top = ring(x, y, r, i % 2 === 0) || top; }
+    ctx.restore();
+    mound(0, Math.PI);                                    // (the near lip of the hole)
+    // its mouth, ringed with teeth, open towards you
+    if (top && k > 0.5) {
+      const R = WORM_R * 0.85 * top[2] * 0.82, cx = top[0], cy = top[1];
+      ctx.fillStyle = WORM.mouth; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = ink(top[2]); ctx.stroke();
+      ctx.fillStyle = WORM.throat; ctx.beginPath(); ctx.arc(cx, cy, R * 0.55 * (0.9 + 0.1 * Math.sin(this.t * 7)), 0, TAU); ctx.fill();
+      ctx.fillStyle = WORM.tooth;
+      for (let i = 0; i < 12; i++) { const a = i * TAU / 12 + 0.2, ax = Math.cos(a), ay = Math.sin(a); ctx.beginPath(); ctx.moveTo(cx + ax * R * 0.98, cy + ay * R * 0.98); ctx.lineTo(cx + Math.cos(a + 0.22) * R * 0.98, cy + Math.sin(a + 0.22) * R * 0.98); ctx.lineTo(cx + ax * R * 0.62, cy + ay * R * 0.62); ctx.closePath(); ctx.fill(); }
+    }
   }
   /** A red JUMP! (for the first few courses). */
   jumpSign(ctx, x, y, word = 'JUMP!') {

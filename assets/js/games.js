@@ -710,7 +710,7 @@ export const GAMES = [
     is3d: true,                     // seen from behind the skiff — shows the 3D chip on the home page
     gold: 'Golden Iceman',          // golden character, unlocked by the Zone 6 crystal (won in Inferno Vault) — never sold
     title: 'Dune Skiff',
-    tagline: 'The Iceman has come down into the desert in a sand skiff. Race across the dunes against the clock: steer between the rocks and the cacti, fly off the crests, keep cool before the sun melts you, and reach every checkpoint before your time runs out.',
+    tagline: 'The Iceman has come down into the desert in a sand skiff. Race across the dunes against the clock: steer between the rocks and the cacti, fly off the crests, dodge the scorpions and the sand worms, keep cool before the sun melts you, and reach every checkpoint before your time runs out.',
     controls: '← → steer · ↓ tuck for speed · ↑ or Space jump (touch: ◀ ▶, TUCK and JUMP)',
     color: '#f59e0b',
     isNew: true,
