@@ -14,11 +14,15 @@
 //   5 · points and stars: at par three stars and the bonus; well over par one star
 //   6 · the picture: a frame draws without an error while building, crossing, falling and across
 //   7 · phone buttons: inside the picture, clear of the screen's side edges, and each tap hits its
-//       own button
+//       own button (one row of buttons on bridges 1–5, two rows with four materials)
+//   8 · ICE and ROPE (section 2): ice melts at the lava's rate for its height (none HEAT m up or
+//       more), loses its strength as it melts and snaps when it is gone, so ice under a road close to
+//       the lava fails; a rope can be 4.5 m long (a strut 2.25), only ever pulls, and pushed it goes
+//       slack and holds nothing
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { Design, cross, BridgeSim, MAX_LEN, MATS, beamCost } from './physics.js';
+import { Design, cross, BridgeSim, MAX_LEN, MATS, beamCost, meltRate, HEAT, MELT, maxLen } from './physics.js';
 
 const G = await loadGame('obsidian-bridge');
 const B = (await import('./bench.mjs')).default;
@@ -159,14 +163,46 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 }
 
 // ── 7 · phone buttons ──
-{
-  const s = G.start({ seed: 1, level: 1 }), g = s.game;
-  s.coarse = true; s.bands = { top: 0, bottom: 220 }; g.layout();
-  for (const [k, b] of Object.entries(g.btn)) {
-    t.check(b.x >= 26 && b.x + b.w <= 480 - 26, `phone: the ${k} button is within 26 px of the screen's side edge`);
-    t.check(b.y + b.h <= 720 + 220 && b.y > 720 - 104, `phone: the ${k} button is off the picture (y ${b.y})`);
-    t.check(g.hit(b.x + b.w / 2, b.y + b.h / 2) === k, `phone: a tap on ${k} hit ${g.hit(b.x + b.w / 2, b.y + b.h / 2)}`);
+for (const level of [1, 6, 8]) {
+  for (const band of [0, 220]) {
+    const s = G.start({ seed: 1, level }), g = s.game;
+    s.coarse = band > 0; s.bands = { top: 0, bottom: band }; g.layout();
+    t.check(Object.keys(g.btn).length === g.L.mats.length + 3, `bridge ${level}: ${Object.keys(g.btn).length} buttons for ${g.L.mats.length} materials`);
+    for (const [k, b] of Object.entries(g.btn)) {
+      t.check(b.x >= 26 && b.x + b.w <= 480 - 26, `bridge ${level}: the ${k} button is within 26 px of the screen's side edge`);
+      t.check(b.y >= g.barY && b.y + b.h <= 720 + band, `bridge ${level}: the ${k} button is off the toolbar (y ${b.y.toFixed(0)})`);
+      t.check(g.hit(b.x + b.w / 2, b.y + b.h / 2) === k, `bridge ${level}: a tap on ${k} hit ${g.hit(b.x + b.w / 2, b.y + b.h / 2)}`);
+    }
   }
 }
 
-t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges`);
+// ── 8 · ice and rope ──
+{
+  const L7 = LEVELS[7];
+  t.check(meltRate(L7, L7.lava - HEAT) === 0 && meltRate(L7, L7.lava - HEAT - 3) === 0 && Math.abs(meltRate(L7, L7.lava) - MELT) < 1e-12 && Math.abs(meltRate(L7, L7.lava - HEAT / 2) - MELT / 2) < 1e-12, 'ice melts at the wrong rate for its height');
+  // ice high up never melts (bridge 6's own); ice under bridge 7's road melts at its rate and snaps
+  const hi = new BridgeSim(LEVELS[6], buildOurs(new Design(LEVELS[6]), LEVELS[6]));
+  for (let i = 0; i < 4 * 120; i++) hi.step(1 / 120);
+  t.check(hi.beams.every((b) => b.melt === 0), 'ice high above the lava melted');
+  const low = new Design({ ...L7, budget: 1e9 });
+  low.place([4, 11], [6, 11], 'road'); low.place([6, 11], [8, 11], 'road'); low.place([8, 11], [10, 11], 'road'); low.place([10, 11], [12, 11], 'road');
+  for (const [a, b] of [[[4, 13], [5, 12]], [[4, 11], [5, 12]], [[5, 12], [6, 11]], [[6, 11], [7, 12]], [[7, 12], [8, 11]], [[8, 11], [9, 12]], [[9, 12], [10, 11]], [[10, 11], [11, 12]], [[11, 12], [12, 11]], [[12, 13], [11, 12]], [[5, 12], [7, 12]], [[7, 12], [9, 12]], [[9, 12], [11, 12]]]) low.place(a, b, 'ice');
+  const sim = new BridgeSim(L7, low), b0 = sim.beams.find((b) => b.mat === 'ice');
+  sim.step(1 / 120); const m1 = b0.melt; for (let i = 0; i < 119; i++) sim.step(1 / 120);
+  const want = meltRate(L7, (sim.joints[b0.i].y + sim.joints[b0.j].y) / 2);
+  t.check(m1 > 0 && Math.abs(b0.melt - want) < want * 0.1, `bridge 7: ice under the road melted ${b0.melt.toFixed(3)} in a second (its rate is ${want.toFixed(3)})`);
+  const r = cross(L7, low);
+  t.check(!r.ok && r.snapped > 0, `bridge 7: ice under the road near the lava ${r.ok ? 'held' : 'failed without snapping'}`);
+  // a rope: up to 4.5 m; it only pulls; pushed, it goes slack
+  const d8 = new Design(LEVELS[8]);
+  t.check(d8.check([6, 4], [5, 8], 'rope').ok && !d8.check([6, 4], [5, 8], 'beam').ok && maxLen('rope') === 4.5 && maxLen('beam') === MAX_LEN, 'a 4.1 m rope or strut was judged wrongly');
+  const L9 = LEVELS[9], up = new Design(L9); up.place([8, 11], [8, 9], 'rope');
+  const us = new BridgeSim(L9, up); for (let i = 0; i < 60; i++) us.step(1 / 120);
+  const top = us.joints.find((q) => !q.anchor);
+  t.check(us.beams[0].slack && us.beams[0].force === 0 && top.y > 9.3, `a rope standing up from an anchor held its end up (slack ${us.beams[0].slack}, force ${us.beams[0].force}, end at ${top.y.toFixed(2)})`);
+  const s8 = new BridgeSim(LEVELS[8], buildOurs(new Design(LEVELS[8]), LEVELS[8]));
+  let pushed = 0; for (let i = 0; i < 12 * 120 && s8.state !== 'across'; i++) { s8.step(1 / 120); for (const b of s8.beams) if (b.mat === 'rope' && b.force < 0) pushed++; }
+  t.check(pushed === 0 && s8.state === 'across', `bridge 8: its ropes pushed ${pushed} times (or the cart did not get across: ${s8.state})`);
+}
+
+t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges; ice melts near the lava and snaps, ropes only pull`);

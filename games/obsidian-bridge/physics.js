@@ -14,7 +14,9 @@
 //  GO (a BridgeSim): position-based physics at a fixed step (8 substeps of every 1/120 s engine
 //  step, the same in the browser and in Node). Every beam is a stiff spring between its joints,
 //  carrying its own weight; the force in it is measured every step, and past its material's
-//  strength it SNAPS. First the bridge takes its own weight (gravity comes on over SETTLE s), then
+//  strength it SNAPS. ICE (section 2) melts in the lava's heat: the nearer the lava, the faster it
+//  loses its strength, from the moment you press GO; up high it never melts. ROPE only pulls: pushed,
+//  it goes slack. First the bridge takes its own weight (gravity comes on over SETTLE s), then
 //  the Iceman's cart sets off from the left cliff: two wheels on an axle, driven at CART_V, riding
 //  on the cliffs and on ROAD beams only (struts stand behind the road). The cart is across when its
 //  back wheel passes the flag; a wheel in the lava, or a cart that gets no further for STUCK_T s,
@@ -34,6 +36,8 @@ export const STUCK_T = 4;             // no further for this long: stuck
 export const CROSS_T = 40;            // and no crossing takes longer than this
 export const SNAP_SHOW = 1.2;         // a snapped beam's pieces fall for this long (for the eye)
 export const DAMP = 0.25;             // each substep, this share of the stretching speed along every beam dies away
+export const HEAT = 4;                // ice melts within this many metres of the lava …
+export const MELT = 0.45;             // … right on the lava losing this share of its strength a second (less, the higher it is)
 
 /** The materials. cost per metre; mass per metre (kg); strength (N, the force that snaps it);
  *  stiffness EA (N: a 1 m beam stretches 1 mm under EA/1000). road: the cart rides on it.
@@ -41,8 +45,14 @@ export const DAMP = 0.25;             // each substep, this share of the stretch
 export const MATS = {
   road: { id: 'road', name: 'ROAD', cost: 100, mass: 60, strength: 21000, ea: 2.4e6, road: true },
   beam: { id: 'beam', name: 'BEAM', cost: 60, mass: 35, strength: 21000, ea: 2.4e6 },
+  ice: { id: 'ice', name: 'ICE', cost: 25, mass: 14, strength: 17000, ea: 1.8e6, melts: true },
+  rope: { id: 'rope', name: 'ROPE', cost: 20, mass: 4, strength: 15000, ea: 1.2e6, pull: true, max: 4.5 },
 };
-export const MAT_ORDER = ['road', 'beam'];
+export const MAT_ORDER = ['road', 'beam', 'ice', 'rope'];
+/** The longest a beam of this material can be. */
+export const maxLen = (mat) => MATS[mat].max ?? MAX_LEN;
+/** How fast ice at height y melts (share of its strength a second): 0 at HEAT above the lava or higher. */
+export const meltRate = (L, y) => { const d = L.lava - y; return d >= HEAT ? 0 : MELT * (1 - Math.max(0, d) / HEAT); };
 
 const key = (x, y) => `${x},${y}`;
 export const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -98,7 +108,7 @@ export class Design {
     if (!Number.isInteger(a[0]) || !Number.isInteger(a[1]) || !Number.isInteger(b[0]) || !Number.isInteger(b[1])) return { ok: false, why: 'off the grid' };
     if (same(a, b)) return { ok: false, why: 'too short' };
     for (const p of [a, b]) if (p[0] < 0 || p[0] > L.w || p[1] < 0 || p[1] > L.lava) return { ok: false, why: 'out of reach' };
-    if (len(a, b) > MAX_LEN + 1e-9) return { ok: false, why: 'too long' };
+    if (len(a, b) > maxLen(mat) + 1e-9) return { ok: false, why: 'too long' };
     if (!this.hasJoint(a) && !this.hasJoint(b)) return { ok: false, why: 'start from a joint' };
     for (const p of [a, b]) if (inRock(L, p[0], p[1])) return { ok: false, why: 'in the rock' };
     for (let k = 1; k < 8; k++) { const t = k / 8; if (inRock(L, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return { ok: false, why: 'through the rock' }; }
@@ -140,7 +150,7 @@ export class BridgeSim {
     for (const a of L.anchors) joint(a);
     this.beams = design.beams.map((b) => {
       const M = MATS[b.mat], i = joint(b.a), j = joint(b.b), l = len(b.a, b.b);
-      return { i, j, l, mat: b.mat, M, k: M.ea / l, force: 0, strain: 0, broken: false, brokeAt: 0 };
+      return { i, j, l, mat: b.mat, M, k: M.ea / l, force: 0, strain: 0, broken: false, brokeAt: 0, melt: 0, slack: false };
     });
     for (const b of this.beams) { const m = b.M.mass * b.l / 2; this.joints[b.i].m += m; this.joints[b.j].m += m; }
     for (const q of this.joints) q.w = q.anchor ? 0 : 1 / q.m;
@@ -162,10 +172,16 @@ export class BridgeSim {
     const driving = this.t >= CART_GO;
     if (driving && this.state === 'settle') { this.state = 'cross'; ev.push({ type: 'go' }); }
     for (let s = 0; s < SUB; s++) this.substep(h, g, driving, ev);
+    // ice melts in the heat (from the middle of the beam's height)
+    for (const b of this.beams) {
+      if (b.broken || !b.M.melts) continue;
+      const r = meltRate(this.L, (this.joints[b.i].y + this.joints[b.j].y) / 2);
+      if (r > 0) { b.melt = Math.min(1, b.melt + r * dt); if (b.melt >= 1) { b.broken = true; b.brokeAt = this.t; ev.push({ type: 'snap', b, melted: true, x: (this.joints[b.i].x + this.joints[b.j].x) / 2, y: (this.joints[b.i].y + this.joints[b.j].y) / 2 }); } }
+    }
     // the forces, and the beams that snap
     for (const b of this.beams) {
       if (b.broken) continue;
-      const k = b.strength ?? b.M.strength;
+      const k = b.M.strength * (1 - b.melt);
       b.strain = Math.abs(b.force) / k;
       if (b.strain > this.maxStrain) this.maxStrain = b.strain;
       if (b.strain > 1 && this.t > 0.05) { b.broken = true; b.brokeAt = this.t; ev.push({ type: 'snap', b, x: (this.joints[b.i].x + this.joints[b.j].x) / 2, y: (this.joints[b.i].y + this.joints[b.j].y) / 2 }); }
@@ -202,7 +218,8 @@ export class BridgeSim {
       if (b.broken) { b.force = 0; continue; }
       const p = J[b.i], q = J[b.j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1e-9;
       const C = d - b.l, W = p.w + q.w, at = 1 / (b.k * h * h);
-      if (b.M.pull && C < 0) { b.force = 0; continue; }       // a rope goes slack
+      b.slack = !!b.M.pull && C < 0;
+      if (b.slack) { b.force = 0; continue; }                // a rope goes slack
       const dl = -C / (W + at), nx = dx / d, ny = dy / d;
       p.x -= nx * dl * p.w; p.y -= ny * dl * p.w; q.x += nx * dl * q.w; q.y += ny * dl * q.w;
       b.force = -dl / (h * h);                                  // + pulling (tension), − pushing

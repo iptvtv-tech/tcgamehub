@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { Design, BridgeSim, MATS, MAX_LEN, WHEEL_R, AXLE, len, beamCost, inRock } from './physics.js';
+import { Design, BridgeSim, MATS, WHEEL_R, AXLE, HEAT, len, beamCost, inRock, maxLen } from './physics.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import { makeSfx, MUSIC } from './sfx.js';
 
@@ -21,7 +21,8 @@ const ID = 'obsidian-bridge';
 const W = 480, H = 720;
 const S = 30;                         // pixels per metre
 const TOP = 40;                       // where y = 0 m is drawn
-const BAR = 104;                      // the toolbar's height
+const BAR = 104;                      // the toolbar's height (one row) …
+const BAR2 = 150;                     // … and with two rows (four materials)
 const EDGE = 26;                      // keep buttons this far from the screen's side edges (iPhones swipe there)
 const TAU = Math.PI * 2;
 const INK = '#05050a';
@@ -38,6 +39,11 @@ const LEVEL_INFO = {
   3: 'A pillar of rock stands in the lava. Lean your bridge on it.',
   4: 'The far cliff is higher: build a ramp the cart can climb.',
   5: 'Ten metres across. Build the triangles OVER the road: the cart drives through them.',
+  6: 'ICE struts: cheap and light. Up here, far above the lava, they hold.',
+  7: 'The lava is close: ice near it melts while the cart crosses. Keep ice high.',
+  8: 'ROPE: long, cheap, and it only pulls. Hang the road from the ledges above.',
+  9: 'Twelve metres: ropes from the ledges, and a pillar in the middle.',
+  10: 'Low and long, near the lava: hang it from above, truss over the road.',
 };
 
 runGame({
@@ -68,7 +74,7 @@ class ObsidianBridge {
     // keyboard shortcuts (the engine sends only arrows, Space and Enter): 1/2 the materials, E erase, Z undo
     addEventListener('keydown', (e) => {
       if (this.s.state !== 'playing' || e.target instanceof HTMLInputElement) return;
-      const k = { Digit1: 'road', Digit2: 'beam', KeyE: 'erase' }[e.code];
+      const k = { Digit1: 'road', Digit2: 'beam', Digit3: 'ice', Digit4: 'rope', KeyE: 'erase' }[e.code];
       if (k && this.tools.includes(k)) { this.pickTool(k); e.preventDefault(); }
       if (e.code === 'KeyZ' || e.code === 'Backspace') { this.undo(); e.preventDefault(); }
     });
@@ -91,13 +97,22 @@ class ObsidianBridge {
   // ── Layout ───────────────────────────────────────────────────
   touchUI() { return this.s.coarse || this.touchSeen; }
   layout() {
-    const band = this.s.bands?.bottom || 0, bottom = H + band, y = bottom - BAR + 14, h = BAR - 30;
-    const tools = this.tools || ['road', 'beam', 'erase'];
-    const n = tools.length + 2, gap = 8, goW = 104, w = (W - 2 * EDGE - goW - gap * (n - 1)) / (n - 1);
-    const btn = {}; let x = EDGE;
-    for (const k of [...tools, 'undo']) { btn[k] = { x, y, w, h }; x += w + gap; }
-    btn.go = { x: W - EDGE - goW, y, w: goW, h };
-    this.btn = btn; this.barY = bottom - BAR;
+    const band = this.s.bands?.bottom || 0, bottom = H + band, tools = this.tools || ['road', 'beam', 'erase'], gap = 8, btn = {};
+    if (tools.length <= 3) {                              // one row: the materials, ERASE, UNDO, GO
+      const y = bottom - BAR + 14, h = BAR - 30, n = tools.length + 2, goW = 104, w = (W - 2 * EDGE - goW - gap * (n - 1)) / (n - 1);
+      let x = EDGE;
+      for (const k of [...tools, 'undo']) { btn[k] = { x, y, w, h }; x += w + gap; }
+      btn.go = { x: W - EDGE - goW, y, w: goW, h };
+      this.barY = bottom - BAR;
+    } else {                                              // two rows: the materials and ERASE; then UNDO and GO
+      const y = bottom - BAR2 + 12, h = 58, w = (W - 2 * EDGE - gap * (tools.length - 1)) / tools.length;
+      tools.forEach((k, i) => { btn[k] = { x: EDGE + i * (w + gap), y, w, h }; });
+      const y2 = y + h + 8, h2 = 52;
+      btn.undo = { x: EDGE, y: y2, w: 130, h: h2 };
+      btn.go = { x: W - EDGE - 170, y: y2, w: 170, h: h2 };
+      this.barY = bottom - BAR2;
+    }
+    this.btn = btn;
   }
   onBandsChange() { this.layout(); }
   hit(x, y) { for (const [k, b] of Object.entries(this.btn)) if (x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 6 && y <= b.y + b.h + 6) return k; return null; }
@@ -230,7 +245,7 @@ class ObsidianBridge {
     const band = this.s.bands?.bottom || 0, bottom = H + band, Lv = this.L;
     this.drawBack(ctx, bottom);
     this.drawRock(ctx);
-    if (this.mode === 'build') this.drawGrid(ctx);
+    if (this.mode === 'build') { this.drawGrid(ctx); if (Lv.mats.includes('ice')) this.drawHeat(ctx); }
     this.drawFlag(ctx);
     if (this.mode === 'build' && Lv.ghost) this.drawGhost(ctx);
     // the bridge: struts behind, roads in front
@@ -288,6 +303,16 @@ class ObsidianBridge {
     ctx.fillStyle = 'rgba(255,237,213,0.16)';
     for (let x = 0; x <= this.L.w; x++) for (let y = 1; y < this.L.lava; y++) if (!inRock(this.L, x, y)) ctx.fillRect(X(x) - 1.5, Y(y) - 1.5, 3, 3);
   }
+  /** Where ice melts: a shimmer over the lava, HEAT metres deep, across the chasm. */
+  drawHeat(ctx) {
+    const L = this.L, x0 = X(L.rock[0][1][0]), x1 = X(L.rock[1][0][0]), y0 = Y(L.lava - HEAT), y1 = Y(L.lava), g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(251,146,60,0)'); g.addColorStop(1, 'rgba(251,146,60,0.32)');
+    ctx.fillStyle = g; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = 'rgba(253,186,116,0.5)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]);
+    ctx.beginPath(); for (let x = x0; x <= x1; x += 8) ctx.lineTo(x, y0 + Math.sin(x * 0.06 + this.t * 2) * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(254,215,170,0.9)';
+    ctx.fillText('🔥 ice melts down here', (x0 + x1) / 2, y1 - 10);
+  }
   drawGhost(ctx) {
     ctx.setLineDash([7, 5]); ctx.lineCap = 'butt';
     const pulse = 0.55 + 0.25 * Math.sin(this.t * 3);
@@ -300,7 +325,9 @@ class ObsidianBridge {
     ctx.setLineDash([]);
   }
   /** A beam from (x1,y1) to (x2,y2) in metres, its material's look, tinted by strain (null: as built). */
-  drawBeam(ctx, x1, y1, x2, y2, mat, strain) {
+  drawBeam(ctx, x1, y1, x2, y2, mat, strain, melt = 0, slack = false) {
+    if (mat === 'rope') return this.drawRope(ctx, x1, y1, x2, y2, strain, slack);
+    if (mat === 'ice') return this.drawIce(ctx, x1, y1, x2, y2, strain, melt);
     const road = mat === 'road', w = road ? 8 : 5, ax = X(x1), ay = Y(y1), bx = X(x2), by = Y(y2);
     ctx.lineCap = 'round';
     ctx.strokeStyle = INK; ctx.lineWidth = w + 4; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
@@ -312,6 +339,25 @@ class ObsidianBridge {
     ctx.lineWidth = road ? 2 : 1.4; const nx = -(by - ay), ny = bx - ax, nl = Math.hypot(nx, ny) || 1, o = (w / 2 - 1.5) * (ny / nl < 0 ? 1 : -1);
     ctx.beginPath(); ctx.moveTo(ax + (nx / nl) * o, ay + (ny / nl) * o); ctx.lineTo(bx + (nx / nl) * o, by + (ny / nl) * o); ctx.stroke();
   }
+  /** An ice strut: pale and glassy, thinner and orange as it melts. */
+  drawIce(ctx, x1, y1, x2, y2, strain, melt) {
+    const ax = X(x1), ay = Y(y1), bx = X(x2), by = Y(y2), w = 6 * (1 - 0.45 * melt);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK; ctx.lineWidth = w + 3.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = strain != null ? strainColour(strain) : melt > 0 ? mixCol([165, 243, 252], [251, 146, 60], melt) : '#a5f3fc';
+    ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = `rgba(240,253,255,${0.85 - 0.6 * melt})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(ax, ay - w * 0.2); ctx.lineTo(bx, by - w * 0.2); ctx.stroke();
+    if (strain != null) { ctx.strokeStyle = 'rgba(207,250,254,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ax, ay + w * 0.25); ctx.lineTo(bx, by + w * 0.25); ctx.stroke(); }
+  }
+  /** A rope: thin and tan; slack, it sags. */
+  drawRope(ctx, x1, y1, x2, y2, strain, slack) {
+    const ax = X(x1), ay = Y(y1), bx = X(x2), by = Y(y2), sag = slack ? 10 : 0;
+    const path = () => { ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + sag, bx, by); };
+    ctx.lineCap = 'round';
+    path(); ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
+    path(); ctx.strokeStyle = strain != null && !slack ? strainColour(strain) : '#d6a76c'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.setLineDash([2, 4]); path(); ctx.strokeStyle = 'rgba(92,52,20,0.7)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+  }
   drawDesign(ctx) {
     const d = this.design;
     for (const pass of ['beam', 'road']) for (const b of d.beams) if ((b.mat === 'road') === (pass === 'road')) this.drawBeam(ctx, b.a[0], b.a[1], b.b[0], b.b[1], b.mat, null);
@@ -320,12 +366,14 @@ class ObsidianBridge {
   }
   drawSimBridge(ctx) {
     const sim = this.sim, J = sim.joints;
-    for (const pass of ['beam', 'road']) for (const b of sim.beams) if (!b.broken && (b.mat === 'road') === (pass === 'road')) this.drawBeam(ctx, J[b.i].x, J[b.i].y, J[b.j].x, J[b.j].y, b.mat, b.strain);
+    for (const pass of ['beam', 'road']) for (const b of sim.beams) if (!b.broken && (b.mat === 'road') === (pass === 'road')) this.drawBeam(ctx, J[b.i].x, J[b.i].y, J[b.j].x, J[b.j].y, b.mat, b.strain, b.melt, b.slack);
+    // drips off melting ice
+    for (const b of sim.beams) if (!b.broken && b.melt > 0.05 && Math.random() < 0.08) { const k = Math.random(); this.sparks.push({ x: J[b.i].x + (J[b.j].x - J[b.i].x) * k, y: J[b.i].y + (J[b.j].y - J[b.i].y) * k, vx: 0, vy: 0.5, life: 0.6, col: '#a5f3fc' }); }
     for (const q of J) if (!q.anchor) this.drawJoint(ctx, q.x, q.y, false);
   }
   drawPiece(ctx, q) {
     const dx = Math.cos(q.a) * q.l / 2, dy = Math.sin(q.a) * q.l / 2;
-    this.drawBeam(ctx, q.x - dx, q.y - dy, q.x + dx, q.y + dy, q.mat, 1.2);
+    this.drawBeam(ctx, q.x - dx, q.y - dy, q.x + dx, q.y + dy, q.mat, q.mat === 'ice' || q.mat === 'rope' ? null : 1.2, q.mat === 'ice' ? 1 : 0);
   }
   drawJoint(ctx, x, y, picked) {
     ctx.fillStyle = picked ? '#fde047' : '#d6d3d1'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
@@ -388,14 +436,14 @@ class ObsidianBridge {
     // the beam being dragged, or the joint picked and where the pointer is
     const from = this.drag ? this.drag.a : this.sel, to = this.drag ? this.drag.b : this.hover;
     if (!from) return;
-    ctx.strokeStyle = 'rgba(253,230,138,0.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(from[0]), Y(from[1]), MAX_LEN * S, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(253,230,138,0.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(from[0]), Y(from[1]), maxLen(this.tool === 'erase' ? 'beam' : this.tool) * S, 0, TAU); ctx.stroke();
     if (!to || (to[0] === from[0] && to[1] === from[1])) return;
     const c = this.design.check(from, to, this.tool === 'erase' ? 'beam' : this.tool);
     ctx.globalAlpha = 0.85; this.drawBeam(ctx, from[0], from[1], to[0], to[1], this.tool, null); ctx.globalAlpha = 1;
     ctx.strokeStyle = c.ok ? '#86efac' : '#f87171'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(X(from[0]), Y(from[1])); ctx.lineTo(X(to[0]), Y(to[1])); ctx.stroke(); ctx.setLineDash([]);
     const mx = (X(from[0]) + X(to[0])) / 2, my = (Y(from[1]) + Y(to[1])) / 2 - 14;
-    const text = c.ok ? `$${fmt(beamCost(from, to, this.tool))} · ${len(from, to).toFixed(1)} m` : REFUSED[c.why] || c.why;
+    const text = c.ok ? `$${fmt(beamCost(from, to, this.tool))} · ${len(from, to).toFixed(1)} m` : c.why === 'too long' ? `Too long: ${this.tool === 'rope' ? '4.5' : '2.2'} m at most` : REFUSED[c.why] || c.why;
     ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; const tw = ctx.measureText(text).width + 12; roundRect(ctx, mx - tw / 2, my - 10, tw, 20, 8); ctx.fill();
     ctx.fillStyle = c.ok ? '#dcfce7' : '#fecaca'; ctx.fillText(text, mx, my);
@@ -437,10 +485,8 @@ class ObsidianBridge {
       roundRect(ctx, b.x, b.y, b.w, b.h, 12); ctx.fill();
       ctx.strokeStyle = on || isGo ? '#fdba74' : '#57301f'; ctx.lineWidth = 2; ctx.stroke();
       if (MATS[k]) {                                    // a swatch of the material
-        const sy = b.y + b.h * 0.36; ctx.save(); ctx.translate(0, 0);
-        ctx.strokeStyle = INK; ctx.lineWidth = k === 'road' ? 11 : 8; ctx.beginPath(); ctx.moveTo(b.x + 12, sy); ctx.lineTo(b.x + b.w - 12, sy); ctx.stroke();
-        ctx.strokeStyle = k === 'road' ? '#2b2236' : '#3b3047'; ctx.lineWidth = k === 'road' ? 7 : 4; ctx.beginPath(); ctx.moveTo(b.x + 12, sy); ctx.lineTo(b.x + b.w - 12, sy); ctx.stroke();
-        ctx.restore();
+        const sy = b.y + b.h * 0.34;
+        this.drawBeam(ctx, (b.x + 12) / S, (sy - TOP) / S, (b.x + b.w - 12) / S, (sy - TOP) / S, k, null);
         ctx.fillStyle = '#ffffff'; ctx.font = '800 12px system-ui, sans-serif'; ctx.fillText(MATS[k].name, b.x + b.w / 2, b.y + b.h * 0.66);
         ctx.fillStyle = '#fdba74'; ctx.font = '700 10px system-ui, sans-serif'; ctx.fillText(`$${MATS[k].cost}/m`, b.x + b.w / 2, b.y + b.h * 0.86);
       } else {
@@ -457,7 +503,7 @@ class ObsidianBridge {
 }
 
 const REFUSED = {
-  'too long': 'Too long: 2.2 m at most',
+  'too long': 'Too long',
   'too short': 'Too short',
   'off the grid': 'Off the grid',
   'out of reach': 'Out of reach',

@@ -5,7 +5,7 @@
 // some of the struts the first time round (and puts them in after the bridge fails).
 // The real mistake: build only the road and press GO — a road on its own always snaps.
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { MAX_LEN, len } from './physics.js';
+import { maxLen, len } from './physics.js';
 
 const S = 30, TOP = 40, sx = (x) => x * S, sy = (y) => TOP + y * S;
 const STEP_T = 0.08;                  // one action this often (s)
@@ -54,7 +54,7 @@ export default {
   invariants(g) {
     const d = g.design, L = g.L;
     if (d.cost() > L.budget) return `the bridge costs ${d.cost()}, over the budget of ${L.budget}`;
-    for (const q of d.beams) if (len(q.a, q.b) > MAX_LEN + 1e-9) return `a beam ${len(q.a, q.b).toFixed(2)} m long`;
+    for (const q of d.beams) if (len(q.a, q.b) > maxLen(q.mat) + 1e-9) return `a ${q.mat} ${len(q.a, q.b).toFixed(2)} m long`;
     const sim = g.sim;
     if (sim) {
       for (const q of sim.joints) {

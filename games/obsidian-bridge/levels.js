@@ -12,6 +12,9 @@ const W = 16, LAVA = 15, DEEP = 17;
 const leftCliff = (edge, top) => [[-1, top], [edge, top], [edge, DEEP], [-1, DEEP]];
 const rightCliff = (edge, top) => [[edge, top], [W + 1, top], [W + 1, DEEP], [edge, DEEP]];
 const pillar = (x0, x1, top) => [[x0, top], [x1, top], [x1, DEEP], [x0, DEEP]];
+/** A ledge of rock jutting out over the chasm from the side of the picture, high above the road (the cart drives under it). */
+const ledgeL = (edge, top, bottom) => [[-1, top], [edge, top], [edge, bottom], [-1, bottom]];
+const ledgeR = (edge, top, bottom) => [[edge, top], [W + 1, top], [W + 1, bottom], [edge, bottom]];
 
 const level = (o) => ({
   w: W, lava: LAVA, startX: 0.8, flagX: W - 2.2, cart: { mass: 400 }, mats: ['road', 'beam'], ...o,
@@ -23,6 +26,9 @@ const level = (o) => ({
 const road = (...pts) => pts.slice(1).map((p, i) => [pts[i][0], pts[i][1], p[0], p[1], 'road']);
 /** Struts between each pair of points listed. */
 const struts = (...pairs) => pairs.map(([a, b]) => [a[0], a[1], b[0], b[1], 'beam']);
+const ice = (...pairs) => pairs.map(([a, b]) => [a[0], a[1], b[0], b[1], 'ice']);
+const ropes = (...pairs) => pairs.map(([a, b]) => [a[0], a[1], b[0], b[1], 'rope']);
+const ALL = ['road', 'beam', 'ice', 'rope'];
 
 export const LEVELS = [
   null,
@@ -85,5 +91,71 @@ export const LEVELS = [
         [[4, 7], [6, 7]], [[6, 7], [8, 7]], [[8, 7], [10, 7]], [[10, 7], [12, 7]]),
     ],
   }),
+  // 6 · ice struts: cheap and light, and safe this high above the lava
+  level({
+    name: 'Ice Struts',
+    rock: [leftCliff(4, 7), rightCliff(12, 7)],
+    anchors: [[4, 7], [12, 7], [4, 9], [12, 9]],
+    mats: ['road', 'beam', 'ice'],
+    budget: 1500,
+    ours: [
+      ...road([4, 7], [6, 7], [8, 7], [10, 7], [12, 7]),
+      ...ice([[4, 9], [5, 8]], [[4, 7], [5, 8]], [[5, 8], [6, 7]], [[6, 7], [7, 8]], [[7, 8], [8, 7]], [[8, 7], [9, 8]], [[9, 8], [10, 7]], [[10, 7], [11, 8]], [[11, 8], [12, 7]], [[12, 9], [11, 8]],
+        [[5, 8], [7, 8]], [[7, 8], [9, 8]], [[9, 8], [11, 8]]),
+    ],
+  }),
+  // 7 · the road runs close to the lava: ice underneath would melt, so the truss goes over the top
+  level({
+    name: 'Too Hot',
+    rock: [leftCliff(4, 11), rightCliff(12, 11)],
+    anchors: [[4, 11], [12, 11], [4, 13], [12, 13]],
+    mats: ['road', 'beam', 'ice'],
+    budget: 1650,
+    ours: [
+      ...road([4, 11], [6, 11], [8, 11], [10, 11], [12, 11]),
+      ...ice([[4, 11], [5, 9]], [[5, 9], [6, 11]], [[6, 11], [7, 9]], [[7, 9], [8, 11]], [[8, 11], [9, 9]], [[9, 9], [10, 11]], [[10, 11], [11, 9]], [[11, 9], [12, 11]],
+        [[5, 9], [7, 9]], [[7, 9], [9, 9]], [[9, 9], [11, 9]]),
+    ],
+  }),
+  // 8 · ten metres, and ledges of rock overhead: hang the road from them on ropes
+  level({
+    name: 'Rope Bridge',
+    rock: [leftCliff(3, 8), rightCliff(13, 8), ledgeL(6, 2, 4), ledgeR(10, 2, 4)],
+    anchors: [[3, 8], [13, 8], [6, 4], [10, 4], [5, 4], [11, 4]],
+    mats: ALL,
+    budget: 1700,
+    ours: [
+      ...road([3, 8], [5, 8], [7, 8], [9, 8], [11, 8], [13, 8]),
+      ...ropes([[6, 4], [5, 8]], [[6, 4], [7, 8]], [[10, 4], [9, 8]], [[10, 4], [11, 8]], [[5, 4], [3, 8]], [[11, 4], [13, 8]]),
+    ],
+  }),
+  // 9 · twelve metres: ropes from the ledges, and a pillar to lean on in the middle
+  level({
+    name: 'Long Reach',
+    startX: 0.5,
+    rock: [leftCliff(2, 8), rightCliff(14, 8), ledgeL(5, 2, 4), ledgeR(11, 2, 4), pillar(7.5, 8.5, 11)],
+    anchors: [[2, 8], [14, 8], [5, 4], [11, 4], [8, 11], [2, 10], [14, 10]],
+    mats: ALL,
+    budget: 2200,
+    ours: [
+      ...road([2, 8], [4, 8], [6, 8], [8, 8], [10, 8], [12, 8], [14, 8]),
+      ...ropes([[5, 4], [4, 8]], [[5, 4], [6, 8]], [[11, 4], [10, 8]], [[11, 4], [12, 8]]),
+      ...ice([[8, 11], [7, 9]], [[8, 11], [9, 9]], [[7, 9], [6, 8]], [[7, 9], [8, 8]], [[9, 9], [8, 8]], [[9, 9], [10, 8]], [[7, 9], [9, 9]]),
+    ],
+  }),
+  // 10 · low and long, close to the lava: ropes from on high, and the truss over the road
+  level({
+    name: 'Hot and High',
+    rock: [leftCliff(3, 11), rightCliff(13, 11), ledgeL(6, 3, 6), ledgeR(10, 3, 6)],
+    anchors: [[3, 11], [13, 11], [6, 6], [10, 6], [3, 13], [13, 13]],
+    mats: ALL,
+    budget: 2300,
+    ours: [
+      ...road([3, 11], [5, 11], [7, 11], [9, 11], [11, 11], [13, 11]),
+      ...ice([[3, 11], [4, 9]], [[4, 9], [5, 11]], [[5, 11], [6, 9]], [[6, 9], [7, 11]], [[7, 11], [8, 9]], [[8, 9], [9, 11]], [[9, 11], [10, 9]], [[10, 9], [11, 11]], [[11, 11], [12, 9]], [[12, 9], [13, 11]],
+        [[4, 9], [6, 9]], [[6, 9], [8, 9]], [[8, 9], [10, 9]], [[10, 9], [12, 9]]),
+      ...ropes([[6, 6], [6, 9]], [[10, 6], [10, 9]], [[6, 6], [8, 9]], [[10, 6], [8, 9]]),
+    ],
+  }),
 ];
-export const FINAL_LEVEL = 5;
+export const FINAL_LEVEL = 10;
