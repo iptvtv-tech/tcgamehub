@@ -1,0 +1,321 @@
+// ─────────────────────────────────────────────────────────────
+//  DUNE SKIFF — the rules (pure: no drawing, no sound, no engine). Shared by game.js, the level
+//  checker (check.mjs), the game test (test.mjs) and the benchmark bot (bench.mjs).
+//
+//  The course is a strip of hard-packed sand 22 m wide, marked by posts, across the desert. x runs
+//  across it (−HALF … +HALF, 0 = the middle), z runs along it in metres from the start line (0) to
+//  the finish (len), and y is height. The skiff (a land yacht with a sail) speeds up by itself;
+//  you steer, TUCK under the boom for more speed and less steering, and JUMP a short hop.
+//
+//  BEAT THE CLOCK: the clock starts with the time for the first stretch; every checkpoint gate
+//  adds the time for the next one (what is left over is kept). If it runs out you lose a life, and
+//  you start again at the last gate you passed with that gate's time (and a few seconds more for
+//  every life the course has cost you).
+//
+//  DUNES: each dune is a long gentle rise into the wind and a steep slip face behind its crest. Hit
+//  one fast and you fly off the crest: the longer the flight, the more points.
+//
+//  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round and loses its speed, so the clock
+//  gains on you, but it never costs a life. Beyond the posts the sand is soft and holds you back.
+//
+//  Every course has a SAFE LINE that the course maker keeps clear, gentle enough to steer at full
+//  tuck. check.mjs proves every course can be finished in time without knowing that line.
+// ─────────────────────────────────────────────────────────────
+export const HALF = 11;              // half the width of the course (m): the posts stand here
+export const EDGE = HALF + 6;        // the dunes at either side: the skiff can go no further out
+export const SOFT = 0.55;            // beyond the posts the soft sand holds the skiff to this share of its speed
+export const PR = 0.6;               // the skiff's half-width for bumping into things (m)
+export const STEER = 12;             // sideways speed at full steer (m/s)
+export const STEER_TUCK = 7.5;       // … while tucked
+export const STEER_ACC = 60;         // how fast the skiff answers the steering (m/s²)
+export const AIR_STEER = 0.5;        // in the air the steering answers this much
+export const TUCK = 1.25;            // tucked under the boom: this much faster
+export const SPIN_T = 0.8;           // seconds of a spin-out (no steering)
+export const SPIN_V = 5;             // the speed a spin-out leaves you (m/s)
+export const SAFE_T = 1.5;           // seconds after a spin-out in which nothing else can hit you
+export const GRAV = 16;              // gravity on the skiff in the air (m/s²)
+export const HOP_VY = 6;             // a jump's lift-off speed: 0.75 s in the air
+export const ROCK_H = 0.9;           // a rock: this high (a jump clears it) …
+export const CACTUS_H = 3.4;         // … a cactus: too tall to jump
+export const CLEAR_START = 45;       // metres after the start line, and after each gate, with nothing in the way
+export const GATE_CLEAR = 30;
+export const SAFE_SLOPE = 0.16;      // the safe line never moves sideways faster than this (m per m)
+export const MERCY_T = 4;            // each life lost on a course adds this many seconds at the restart
+export const AIR_PAY = 0.6;          // a flight this long (s) or longer scores
+export const BONUS_LEVELS = [5, 10];
+export const FINAL_LEVEL = 15;
+
+/** The numbers of one course. */
+export function runFor(level) {
+  const n = Math.max(1, level);
+  const cruise = Math.min(36, 22 * Math.pow(1.035, n - 1));          // m/s without tucking (79 km/h on course 1, 130 on course 15)
+  return {
+    level: n,
+    cruise,
+    top: cruise * TUCK,                                               // the fastest the skiff goes
+    acc: cruise * 0.6,                                                // picking up speed again takes as long on every course
+    len: 1300 + 90 * n,                                               // metres to the finish
+    gates: n < 4 ? 2 : n < 9 ? 3 : 4,                                 // checkpoints between the start and the finish
+    pace: Math.min(0.96, 0.78 + 0.0125 * n),                          // the clock allows each stretch at this share of cruising speed (plus a little)
+    dunes: Math.round((1300 + 90 * n) / 1000 * Math.min(9, 4 + n * 0.4)),   // dunes on the course
+    duneH: Math.min(8.5, 4 + n * 0.3),                                // how high the tallest dunes stand (m)
+    perHundred: Math.min(24, 5 + 1.4 * n),                            // rocks and cacti per 100 m
+    cacti: n < 2 ? 1 : Math.max(0.35, 0.8 - 0.03 * n),                // the share of them that are cacti (the rest are rocks, from course 2)
+    corridor: Math.max(1.8, 2.8 - 0.07 * n),                          // clear sand either side of the safe line, beyond the skiff
+  };
+}
+
+// ── The safe line ────────────────────────────────────────────
+/** How steeply the safe line may swing across on a course: never faster than a tucked skiff steers
+ *  at top speed (with a tenth to spare). */
+export const lineSlope = (R) => Math.min(SAFE_SLOPE, STEER_TUCK * 0.9 / (1.5 * R.top));
+/** Knots every 40–70 m, joined by smooth curves no steeper than lineSlope. */
+function safeLine(len, rng, R) {
+  const knots = [{ z: -50, x: 0 }, { z: CLEAR_START, x: 0 }], slope = lineSlope(R);
+  let z = CLEAR_START, x = 0;
+  while (z < len + 120) {
+    const dz = rng.range(40, 70), reach = dz * slope * 0.62;        // (a smooth-step curve is 1.5× as steep in its middle)
+    x = Math.max(-HALF + 3.5, Math.min(HALF - 3.5, x + rng.range(-reach, reach)));
+    z += dz; knots.push({ z, x });
+  }
+  return knots;
+}
+/** Where the safe line is at z. */
+export function lineAt(knots, z) {
+  if (z <= knots[0].z) return knots[0].x;
+  let i = 1; while (i < knots.length - 1 && knots[i].z < z) i++;
+  const a = knots[i - 1], b = knots[i], t = Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z || 1)));
+  return a.x + (b.x - a.x) * t * t * (3 - 2 * t);
+}
+
+// ── The ground ───────────────────────────────────────────────
+const STEP = 0.5;                    // the ground is kept every half metre
+const BACK = 60;                     // … from 60 m before the start line
+/** Height of the sand at z. */
+export function groundAt(c, z) {
+  const f = Math.max(0, Math.min(c.G.length - 1.001, (z + BACK) / STEP)), i = Math.floor(f);
+  return c.G[i] + (c.G[i + 1] - c.G[i]) * (f - i);
+}
+/** Its slope at z (rise per metre). */
+export function slopeAt(c, z) {
+  const f = Math.max(0, Math.min(c.G.length - 1.001, (z + BACK) / STEP)), i = Math.floor(f);
+  return (c.G[i + 1] - c.G[i]) / STEP;
+}
+/** One dune's shape: a gentle rise of `up` metres to its crest, then the slip face, `down` metres. */
+function duneHeight(d, z) {
+  const u = z - d.z;
+  if (u <= 0 || u >= d.up + d.down) return 0;
+  if (u < d.up) { const t = u / d.up; return d.h * t * t; }                                   // (steepest at the crest: it throws you)
+  const t = (u - d.up) / d.down; return d.h * (1 - t) * (1 - t);                           // (the slip face: steep, then easing out)
+}
+/** How far a skiff leaving the crest at v m/s with an upward speed vy flies before it meets the sand again. */
+export function flightFrom(c, z, y, v, vy) {
+  const dt = 1 / 120; let t = 0;
+  while (t < 6) { vy -= GRAV * dt; y += vy * dt; z += v * dt; t += dt; if (y <= groundAt(c, z)) return { z, t }; }
+  return { z, t };
+}
+
+/** How the course winds across the desert (for the eye only: the rules never read it). */
+export function bendFor(rng) { return { a: rng.range(6, 10), b: rng.range(2, 4), p: rng.range(0, 6.28), q: rng.range(0, 6.28), k: rng.range(0.009, 0.014), j: rng.range(0.03, 0.042) }; }
+export const bendAt = (bend, z) => bend.a * Math.sin(z * bend.k + bend.p) + bend.b * Math.sin(z * bend.j + bend.q);
+
+/** Build one course from the seeded dice. */
+export function makeCourse(level, rng, bonus = false) {
+  const R = runFor(level), bend = bendFor(rng);
+  if (bonus) return mirageRush(level, rng, R, bend);
+  const len = R.len, knots = safeLine(len, rng, R);
+  // ── the checkpoint gates, spread evenly along the course; then the dunes, clear of them (a gate
+  //    stands on flat sand, never on a dune or where a flight comes down)
+  const gates = [];
+  for (let k = 1; k <= R.gates; k++) gates.push({ z: Math.round(len * k / (R.gates + 1)) });
+  const dunes = [], roll = [rng.range(0, 6.28), rng.range(0, 6.28)];
+  for (let i = 0, tries = 0; i < R.dunes && tries < 400; tries++) {
+    const h = rng.range(R.duneH * 0.45, R.duneH), up = h * rng.range(9, 13), down = h * rng.range(2.2, 3.2), z = rng.range(CLEAR_START + 20, len - 120);
+    if (dunes.some((d) => z < d.z + d.up + d.down + 70 && z + up + down + 70 > d.z)) continue;
+    if (gates.some((g) => z < g.z + GATE_CLEAR + 10 && z + up + down + 70 > g.z - 25)) continue;
+    dunes.push({ z, h, up, down }); i++;
+  }
+  dunes.sort((a, b) => a.z - b.z);
+  const n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const z = i * STEP - BACK;
+    let y = 0.5 * Math.sin(z * 0.021 + roll[0]) + 0.35 * Math.sin(z * 0.047 + roll[1]);
+    for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z);
+    G[i] = y;
+  }
+  const c = { level, bonus: false, R, len, knots, dunes, G, bend };
+  // where a flight off each crest comes down, at a crawl and flat out: nothing stands in between
+  for (const d of dunes) {
+    const zc = d.z + d.up, y = groundAt(c, zc), far = flightFrom(c, zc, y, R.top * 1.05, R.top * 1.05 * slopeAt(c, zc - 1));
+    d.crest = zc; d.land = Math.max(far.z, zc + d.down) + 8;
+  }
+  // ── the clock
+  const stops = [0, ...gates.map((g) => g.z), len];
+  // the time each stretch is allowed: at R.pace of cruising speed, plus 2 s
+  c.start = allow(R, stops[1] - stops[0]);
+  gates.forEach((g, k) => { g.t = allow(R, stops[k + 2] - stops[k + 1]); });
+  c.gates = gates;
+  // ── what stands on the sand: rocks and cacti, never on the safe line, after the start or a gate, or where a flight comes down
+  const clearAt = (z) => z < CLEAR_START || z > len - 20 || gates.some((g) => z > g.z - 8 && z < g.z + GATE_CLEAR) || dunes.some((d) => z > d.crest - 4 && z < d.land);
+  const obstacles = [], count = Math.round((len - CLEAR_START) / 100 * R.perHundred);
+  for (let i = 0; i < count; i++) {
+    const cactus = rng.chance(R.cacti), r = cactus ? rng.range(0.45, 0.7) : rng.range(0.8, 1.25);
+    const z = rng.range(CLEAR_START, len - 20), x = rng.range(-HALF + 0.6, HALF - 0.6);
+    let free = !clearAt(z);
+    for (let dz = -3; dz <= 3 && free; dz += 1.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + r) free = false;
+    if (free) for (const o of obstacles) if (Math.abs(o.z - z) < 2.6 && Math.abs(o.x - x) < o.r + r + 0.4) { free = false; break; }
+    if (free) obstacles.push({ x, z, r, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0 });
+  }
+  // a few more in the soft sand beyond the posts (scenery you can still hit)
+  for (let i = 0; i < count / 3; i++) {
+    const side = rng.chance(0.5) ? 1 : -1, z = rng.range(0, len + 200), x = side * rng.range(HALF + 1.5, EDGE + 8), cactus = rng.chance(0.6);
+    obstacles.push({ x, z, r: cactus ? 0.55 : 1.1, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0, out: true });
+  }
+  obstacles.sort((a, b) => a.z - b.z);
+  // ── crystals: a line of seven on the safe line every 110 m or so, and an arc over each crest
+  const crystals = [];
+  for (let z = CLEAR_START + 20; z < len - 40; z += rng.range(90, 130)) {
+    if (dunes.some((d) => z + 20 > d.z && z < d.land)) continue;
+    for (let k = 0; k < 7; k++) crystals.push({ x: lineAt(knots, z + k * 3), z: z + k * 3, y: groundAt(c, z + k * 3) + 0.9, got: false });
+  }
+  for (const d of dunes) {
+    const v = R.cruise, zc = d.crest, y0 = groundAt(c, zc), vy = v * slopeAt(c, zc - 1), f = flightFrom(c, zc, y0, v, vy);
+    for (let k = 1; k <= 5; k++) { const t = f.t * k / 6; crystals.push({ x: lineAt(knots, zc + v * t), z: zc + v * t, y: y0 + vy * t - GRAV / 2 * t * t + 0.9, got: false, arc: true }); }
+  }
+  crystals.sort((a, b) => a.z - b.z);
+  Object.assign(c, { obstacles, crystals });
+  return c;
+}
+/** The seconds a stretch of `m` metres is allowed. */
+export const allow = (R, m) => Math.round((m / (R.cruise * R.pace) + 2) * 10) / 10;
+
+/** A mirage rush (courses 5 and 10): no clock, nothing to hit, lines of crystals weaving over the dunes. */
+function mirageRush(level, rng, R, bend) {
+  const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
+  for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
+  for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [] };
+  for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
+  const crystals = []; let x = 0;
+  for (let k = 0; k < 600; k++) {
+    const i = k % 14, z = 30 + k * 3.4;
+    if (i === 0) x = Math.max(-HALF + 3, Math.min(HALF - 3, x + rng.range(-7, 7)));
+    if (i < 10) crystals.push({ x: x + Math.sin(i * 0.6) * 1.2, z, y: groundAt(c, z) + 0.9, got: false });
+  }
+  c.crystals = crystals;
+  return c;
+}
+
+/** One course in play. step() moves it by one engine step and returns what happened. */
+export class CourseSim {
+  constructor(course) {
+    this.c = course; this.R = course.R;
+    this.gate = -1;                    // the last gate passed (−1: the start line)
+    this.spins = 0; this.lost = -1; this.airTime = 0;
+    this.reset();
+  }
+  /** Back to the start line, or to the last gate passed, with the time for the stretch ahead. */
+  reset() {
+    const c = this.c, g = c.gates[this.gate], z = g ? g.z : 0;
+    this.lost++;                       // lives lost on this course so far
+    this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
+      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false };
+    this.clock = (g ? g.t : c.start) + (this.lost > 0 ? MERCY_T * this.lost : 0);
+    this.jumpWas = false; this.done = false; this.t = 0;
+    this.i0 = 0;                       // first obstacle not yet passed
+    while (this.i0 < c.obstacles.length && c.obstacles[this.i0].z < z - 3) this.i0++;
+    for (const o of c.obstacles) { o.passed = o.z < z; o.over = false; }
+  }
+  step(inp, dt) {
+    const ev = [], c = this.c, R = this.R, p = this.p;
+    if (this.done) return ev;
+    this.t += dt;
+    if (!c.bonus) this.clock -= dt;
+    p.safe = Math.max(0, p.safe - dt);
+    const jump = !!inp.jump && !this.jumpWas; this.jumpWas = !!inp.jump;
+    // ── the skiff: steering, speed
+    if (p.spinT > 0) {
+      p.spinT -= dt; p.spin += dt * 10;
+      p.vx *= 1 - 3 * dt; p.v += (SPIN_V - p.v) * Math.min(1, 12 * dt);
+      p.tuck = false;
+    } else {
+      p.tuck = !!inp.tuck;
+      const grip = p.air ? AIR_STEER : 1, want = (inp.dir || 0) * (p.tuck ? STEER_TUCK : STEER) * grip, d = want - p.vx, lim = STEER_ACC * grip * dt;
+      p.vx += Math.max(-lim, Math.min(lim, d));
+      if (!p.air) {
+        const soft = Math.abs(p.x) > HALF;
+        if (soft !== p.soft) { p.soft = soft; if (soft) ev.push({ type: 'soft' }); }
+        const top = (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1);
+        p.v += Math.max(-R.acc * (soft ? 3 : 1.5) * dt, Math.min(R.acc * dt, top - p.v));
+      }
+    }
+    p.x += p.vx * dt;
+    if (p.x > EDGE - PR) { p.x = EDGE - PR; p.vx = Math.min(0, p.vx); }
+    if (p.x < -EDGE + PR) { p.x = -EDGE + PR; p.vx = Math.max(0, p.vx); }
+    // ── along, and up and down the dunes
+    const z0 = p.z;
+    if (!p.air) {
+      const s0 = slopeAt(c, p.z), nz = p.z + p.v * dt, g1 = groundAt(c, nz);
+      if (jump && p.spinT <= 0) {
+        p.air = 'hop'; p.vy = p.v * s0 + HOP_VY; p.airT = 0; ev.push({ type: 'hop' });
+        p.z = nz; p.y += p.vy * dt;
+      } else if (g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) {
+        // the sand falls away faster than the skiff can follow it: off the crest and into the air
+        p.air = 'crest'; p.vy = p.v * s0; p.airT = 0; p.z = nz; p.y += p.vy * dt;
+        if (p.v * s0 > 2) ev.push({ type: 'launch' });
+      } else { p.z = nz; p.y = g1; }
+    } else p.z += p.v * dt;
+    if (p.air) {
+      p.airT += dt; p.vy -= GRAV * dt; p.y += p.vy * dt;
+      const g = groundAt(c, p.z);
+      if (p.y <= g) {
+        p.y = g; p.vy = 0;
+        if (p.airT >= AIR_PAY) { this.airTime += p.airT; ev.push({ type: 'air', t: p.airT }); }
+        else if (p.airT > 0.25) ev.push({ type: 'land', t: p.airT });
+        p.air = ''; p.airT = 0;
+      }
+    }
+    // ── rocks and cacti
+    const obs = c.obstacles;
+    while (this.i0 < obs.length && obs[this.i0].z < p.z - 3) this.i0++;
+    for (let i = this.i0; i < obs.length; i++) {
+      const o = obs[i];
+      if (o.z > p.z + 3) break;
+      if (o.hit) continue;                                 // knocked over: it stays down for the rest of the course
+      const dx = p.x - o.x, dz = p.z - o.z, up = p.y - groundAt(c, o.z);
+      if (Math.abs(dz) < 0.9 && Math.abs(dx) < o.r + PR) {
+        if (up > o.h) o.over = true;                       // flying over it
+        else if (p.safe <= 0 && p.spinT <= 0) { this.spinOut(ev, o); p.vx = (dx >= 0 ? 1 : -1) * 5; o.hit = 1; continue; }
+      }
+      if (!o.passed && dz > 0.9) {
+        o.passed = true;
+        if (o.over) ev.push({ type: 'cleared', o });
+        else if (!o.out && p.spinT <= 0 && Math.abs(dx) < o.r + PR + 1.1) ev.push({ type: 'near', o });
+      }
+    }
+    // ── crystals
+    for (const k of c.crystals) {
+      if (k.z < z0 - 1.5) continue;
+      if (k.z > p.z + 1.5) break;
+      if (!k.got && Math.abs(k.x - p.x) < 1.4 && Math.abs(k.y - (p.y + 0.9)) < 1.6) { k.got = true; ev.push({ type: 'crystal', k }); }
+    }
+    if (c.bonus) return ev;
+    // ── checkpoint gates, the finish, and the clock
+    for (let k = this.gate + 1; k < c.gates.length; k++) {
+      const g = c.gates[k];
+      if (g.z > p.z) break;
+      this.gate = k; const left = this.clock; this.clock += g.t;
+      ev.push({ type: 'gate', g, k, left, added: g.t });
+    }
+    if (p.z >= c.len) { this.done = true; ev.push({ type: 'finish', left: this.clock }); return ev; }
+    if (this.clock <= 0) { this.clock = 0; this.done = true; ev.push({ type: 'timeout' }); }
+    return ev;
+  }
+  /** A spin-out: speed lost, no steering for a moment, never a life. */
+  spinOut(ev, by) {
+    const p = this.p;
+    p.spinT = SPIN_T; p.safe = SAFE_T + SPIN_T; p.spin = 0; this.spins++;
+    if (p.air) { p.air = ''; p.airT = 0; p.vy = 0; p.y = groundAt(this.c, p.z); }
+    ev.push({ type: 'spin', by });
+  }
+}

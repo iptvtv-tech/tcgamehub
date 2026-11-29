@@ -25,6 +25,16 @@ insert into public.games (id, title, max_points_per_second)
 values ('avalanche-run', 'Avalanche Run', 25000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Game 33 · Dune Skiff joins the leaderboard.
+-- Points scale with the course: a crystal 10 × course, a near miss 5, a rock jumped 8, a flight
+-- off a dune (60 + 80 × seconds) × course, all in the x5 combo; a checkpoint (50 + 10 per second
+-- left) × course; 10 × course per 100 m; at the finish (100 + 20 per second left) × course, plus
+-- 300 × course for no spin-outs. Course 15 with every crystal, every crest flown flat out and the
+-- combo held at x5 pays about 7,000 points a second, so 15,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('dune-skiff', 'Dune Skiff', 15000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Game 36 · Inferno Vault joins the leaderboard (Zone 6's Legends game).
 -- Points scale with the level: a fire opal 40 × level, a frost shard 25 × level, a guard put out
 -- or an ice statue shattered 150 × level (a brute 300 × level), a fireball smashed 20 × level (all
@@ -51,4 +61,4 @@ alter table public.flair_catalog enable row level security;
 insert into public.flair_catalog (id) values ('flair-icecrown') on conflict (id) do nothing;
 
 -- Check: three rows should come back (Inferno Vault with has_legend = true).
-select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'inferno-vault');
+select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'dune-skiff', 'inferno-vault');

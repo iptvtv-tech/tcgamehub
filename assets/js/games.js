@@ -705,6 +705,25 @@ export const GAMES = [
     ],
   },
   {
+    id: 'dune-skiff',
+    genres: ['racing', 'action'],
+    is3d: true,                     // seen from behind the skiff — shows the 3D chip on the home page
+    gold: 'Golden Iceman',          // golden character, unlocked by the Zone 6 crystal (won in Inferno Vault) — never sold
+    title: 'Dune Skiff',
+    tagline: 'The Iceman has come down into the desert in a sand skiff. Race across the dunes against the clock: steer between the rocks and the cacti, fly off the crests, and reach every checkpoint before your time runs out.',
+    controls: '← → steer · ↓ tuck for speed · ↑ or Space jump (touch: ◀ ▶, TUCK and JUMP)',
+    color: '#f59e0b',
+    isNew: true,
+    achievements: [
+      { id: 'first',    icon: '⛵', title: 'First Crossing', desc: 'Reach the finish of course 1 in time' },
+      { id: 'clean',    icon: '🌵', title: 'Clean Sailing',  desc: 'Finish a course without a single spin-out' },
+      { id: 'airtime',  icon: '🏜️', title: 'Hang Time',      desc: 'Fly for two seconds off one dune' },
+      { id: 'crossed',  icon: '🌴', title: 'Desert Crossed', desc: 'Finish course 15' },
+      { id: 'level10',  icon: '🐪', title: 'Deep Desert',    desc: 'Reach course 10' },
+      { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
     id: 'inferno-vault',
     genres: ['stealth', 'action'],
     noDaily: true,                  // hand-drawn vault floors: the Daily seed changes nothing, so no Daily mode
@@ -795,9 +814,9 @@ export const ZONES = [
   { n: 5, name: 'Zone 5 · Beyond', blurb: 'Ultra difficulty, out past the Earth. Vault of Stars is this zone\'s Legends game.',
     legendGame: 'vault-of-stars',
     slots: ['lunar-delivery', 'orbit-hopper', 'station-defense', 'dock-master', 'astro-explorer', 'vault-of-stars'] },
-  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice. Inferno Vault is this zone\'s Legends game. Magma Escape, Avalanche Run and Inferno Vault are open now; three more games are on their way.',
+  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice. Inferno Vault is this zone\'s Legends game. Magma Escape, Avalanche Run, Dune Skiff and Inferno Vault are open now; two more games are on their way.',
     legendGame: 'inferno-vault',
-    slots: ['magma-escape', 'avalanche-run', null, null, null, 'inferno-vault'] },
+    slots: ['magma-escape', 'avalanche-run', 'dune-skiff', null, null, 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Coming soon', blurb: 'A whole new zone is being built. Check back soon!',
     slots: [null, null, null, null, null, null] },
 ];

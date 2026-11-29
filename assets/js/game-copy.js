@@ -198,6 +198,13 @@ export const COPY = {
     tip: 'On the later runs the avalanche is faster than a sled that only cruises. Tuck, and land tricks for the burst of speed.',
     levels: ['Fifteen runs down the mountain. Each one is steeper and faster, and so is the avalanche behind you.', 'Runs 5 and 10 are crystal rushes: no avalanche, just kickers and crystals for 20 seconds.', 'Points grow with the run: crystals, flips and tricks (a double flip is worth far more than two singles), grinds along the walls, yetis and boulders smashed, and a bonus at the hut, bigger if you never tumbled.', 'Reach run 6 or 11 and you can start from there next time.'],
   },
+  'dune-skiff': {
+    kind: 'desert racing game',
+    blurb: 'Race a sand skiff across the desert against the clock. Steer between the rocks and the cacti, fly off the dune crests, and reach every checkpoint before your time runs out.',
+    how: ['You see the course from behind the skiff. It speeds up by itself: steer left and right, and keep between the posts, because the soft sand beyond them holds you back.', 'The clock at the top counts down. Every checkpoint gate adds the time for the next stretch, and whatever time you had left is kept.', 'Hold tuck to go faster. You steer less while you are tucked.', 'Jump hops over a rock. A cactus is too tall to jump, so steer round it.', 'Hit a rock or a cactus and the skiff spins out: you lose your speed and some time, but never a life.', 'Dunes rise gently and drop away steeply behind the crest. Hit a crest fast and you fly: the longer the flight, the more points.', 'Pick up the crystals along the course and over the dunes. Near misses with rocks and cacti score too.', 'If the clock runs out you lose a life and start again at the last checkpoint you passed, with a few seconds more for every life the course has cost you.'],
+    tip: 'Tuck on the straights and let go of it to steer round the cacti. Every spin-out costs a couple of seconds.',
+    levels: ['Fifteen courses across the desert. Each one is longer and faster, with more in the way and a tighter clock.', 'Courses 5 and 10 are mirage rushes: no clock, just dunes and crystals for 20 seconds.', 'Points grow with the course: crystals, near misses, long flights off the dunes, time left at every checkpoint, and a bonus at the finish, bigger if you never spun out.', 'Reach course 6 or 11 and you can start from there next time.'],
+  },
   'inferno-vault': {
     kind: 'stealth platform game',
     blurb: 'Sneak down through the Fire King\'s vault as a man made of ice. Stay out of the lantern light, hide in the dark, and put the fire guards out from behind.',

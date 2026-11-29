@@ -1,0 +1,47 @@
+// ─────────────────────────────────────────────────────────────
+//  DUNE SKIFF — its own music and sounds (the Zone 3+ rule: nothing borrowed).
+//
+//  MUSIC (chord runs 'dunes', 'sirocco' and 'mirage' in assets/js/audio.js):
+//    dunes    E Phrygian dominant over a loping bass: hot wind over the sand (courses 1–9)
+//    sirocco  A Phrygian dominant on the synth kit with a hook: the deep desert (courses 11–15)
+//    mirage   a bright quick run for the mirage rushes
+//  The tempo climbs a little each course and, on top of that, as the clock runs down.
+//
+//  SOUNDS are all made here from tones and filtered noise: the wheels hissing on the sand, the
+//  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
+//  the checkpoint chime, the clock ticking down, the finish.
+// ─────────────────────────────────────────────────────────────
+export const MUSIC = {
+  dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
+  sirocco: { bpm: 134, style: 'sirocco', lead: 'sawtooth', kit: 'synth', arp: [0, 2, 1, 2, 0, 2, 1, 0], oct: [12, 12, 12, 12, 24, 12, 12, 12],
+    hook: [3, null, 2, 1, 0, null, 1, null, 3, null, 4, 3, 2, null, 1, null] },
+  mirage: { bpm: 150, style: 'mirage', lead: 'square', arp: [0, 1, 2, 1, 2, 1, 0, 1], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
+};
+/** Which tune a course plays. */
+export const tuneFor = (level, bonus) => (bonus ? MUSIC.mirage : level >= 11 ? MUSIC.sirocco : MUSIC.dunes);
+
+/** All the game's sounds, made on the shell's sound object (which does nothing when muted or headless). */
+export function makeSfx(S) {
+  const on = () => !S.muted, n = (o) => S.noise(o), t = (o) => S.tone(o), note = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const play = (fn) => (...a) => { if (on()) try { fn(...a); } catch { /* audio not ready */ } };
+  return {
+    // ── the skiff
+    wheels: play((k) => n({ dur: 0.16, vol: 0.01 + 0.025 * k, freq: 500 + 1800 * k, to: 400 + 1000 * k, type: 'bandpass' })),          // the hiss of the sand under the wheels, by speed (0..1)
+    sail: play((k) => n({ dur: 0.34, vol: 0.02 + 0.03 * k, freq: 300 + 500 * k, to: 900 + 900 * k, type: 'bandpass' })),               // the wind in the sail
+    carve: play((pan) => n({ dur: 0.12, vol: 0.05, freq: 1900, to: 700, type: 'bandpass', pan })),
+    hop: play(() => { t({ freq: 280, to: 560, dur: 0.1, type: 'sine', vol: 0.07 }); n({ dur: 0.07, vol: 0.05, freq: 1800, to: 700 }); }),
+    launch: play(() => { n({ dur: 0.4, vol: 0.12, freq: 500, to: 2600, type: 'bandpass' }); t({ freq: 196, to: 523, dur: 0.34, type: 'triangle', vol: 0.06 }); }),
+    land: play(() => { n({ dur: 0.18, vol: 0.16, freq: 900, to: 180 }); t({ freq: 130, to: 60, dur: 0.14, type: 'sine', vol: 0.11 }); }),
+    air: play((secs) => [0, 3, 7, 10].slice(0, 2 + Math.min(2, Math.floor(secs))).forEach((s, i) => t({ freq: note(76 + s), dur: 0.12, type: 'triangle', vol: 0.1, delay: i * 0.06 }))),
+    spin: play(() => { n({ dur: 0.34, vol: 0.22, freq: 1300, to: 150 }); t({ freq: 220, to: 70, dur: 0.3, type: 'square', vol: 0.08 }); n({ dur: 0.2, vol: 0.08, freq: 3000, to: 900, type: 'bandpass', delay: 0.12 }); }),
+    soft: play(() => { n({ dur: 0.32, vol: 0.16, freq: 420, to: 120 }); n({ dur: 0.2, vol: 0.06, freq: 1600, to: 700, type: 'bandpass', delay: 0.04 }); }),
+    near: play((pan) => n({ dur: 0.16, vol: 0.08, freq: 1000, to: 3000, type: 'bandpass', pan })),
+    cleared: play(() => t({ freq: 494, to: 831, dur: 0.09, type: 'sine', vol: 0.08 })),
+    crystal: play((combo = 0) => { const p = Math.min(14, combo); t({ freq: note(83 + p), dur: 0.09, type: 'sine', vol: 0.1 }); t({ freq: note(90 + p), dur: 0.14, type: 'triangle', vol: 0.06, delay: 0.04 }); }),
+    // ── the clock
+    gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
+    tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),
+    timeout: play(() => { [0, -1, -3, -5].forEach((s, i) => t({ freq: note(64 + s), dur: 0.26, type: 'sawtooth', vol: 0.09, delay: i * 0.18 })); n({ dur: 0.6, vol: 0.12, freq: 600, to: 90, delay: 0.6 }); }),
+    finish: play(() => { [0, 4, 7, 12, 7, 12, 16].forEach((s, i) => t({ freq: note(69 + s), dur: 0.2, type: 'triangle', vol: 0.13, delay: i * 0.1 })); n({ dur: 0.3, vol: 0.08, freq: 3000, to: 6000, type: 'highpass', delay: 0.72 }); }),
+  };
+}

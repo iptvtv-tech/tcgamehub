@@ -1,0 +1,75 @@
+// Benchmark contract for Dune Skiff (see tools/bench.mjs). Try it: node tools/bench.mjs --games=dune-skiff
+// The bot steers by eye: it looks a little way ahead for the nearest rock or cactus in its path and
+// steers round it (or jumps a rock it is too late to miss), keeps between the posts, and tucks when
+// nothing is close. A less skilled rider looks less far ahead, steers later, and tucks less.
+import { groundAt, HALF, PR, EDGE } from './world.js';
+
+/** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
+function plan(g, b) {
+  const sim = g.sim, p = sim.p, c = g.course, look = (0.45 + 0.4 * b.skill) * p.v + 6;
+  let goal = p.x, jump = false, busy = false;
+  // the nearest thing in the way within `look` metres
+  let hit = null;
+  for (let i = sim.i0; i < c.obstacles.length; i++) {
+    const o = c.obstacles[i];
+    if (o.z > p.z + look) break;
+    if (o.hit || o.z < p.z - 0.5 || o.out) continue;
+    const ahead = o.z - p.z, drift = p.vx * ahead / Math.max(1, p.v);
+    if (Math.abs(p.x + drift - o.x) < o.r + PR + 1.2) { hit = o; break; }
+  }
+  if (hit) {
+    busy = true;
+    const ahead = hit.z - p.z;
+    // steer to whichever side of it is nearer and inside the posts
+    const left = hit.x - hit.r - PR - 1.6, right = hit.x + hit.r + PR + 1.6;
+    const okL = left > -HALF + 0.8, okR = right < HALF - 0.8;
+    goal = okL && (!okR || Math.abs(left - p.x) < Math.abs(right - p.x)) ? left : right;
+    // too close to get round a rock: jump it
+    if (hit.kind === 'rock' && ahead < Math.max(3, p.v * 0.35) && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
+  } else {
+    // nothing near: drift back towards the middle of the course
+    goal = Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
+  }
+  return { goal, jump, busy };
+}
+
+function bot(g, s, b) {
+  const sim = g.sim, p = sim.p, m = b.mem, keys = [];
+  const { goal, jump, busy } = plan(g, b), late = (1 - b.skill) * 0.6;
+  const d = goal - p.x;
+  if (Math.abs(d) > 0.35 + late) keys.push(d > 0 ? 'right' : 'left');
+  if (!busy && b.skill > 0.4 && Math.abs(d) < 2) keys.push('down');
+  if (jump && !m.pressed) { keys.push('up'); m.pressed = true; } else if (!jump) m.pressed = false;
+  s.hold(keys);
+}
+
+export default {
+  levels: 15,
+  limit: (level) => 120 + level * 8,
+  stuck: 20,                          // the skiff always moves: 20 s without getting further is stuck
+  progress: (g) => (g.bonus ? g.course.crystals.filter((k) => k.got).length + g.sim.p.z : g.sim.p.z),
+  invariants(g) {
+    const sim = g.sim, p = sim.p, R = sim.R, c = g.course;
+    if (![p.x, p.y, p.z, p.v, p.vx, p.vy, sim.clock].every((v) => Number.isFinite(v) || v === Infinity)) return 'the skiff or the clock is at NaN';
+    if (p.v > R.top + 1e-6 || p.v < 0) return `the skiff rides at ${p.v.toFixed(1)} m/s (top speed ${R.top.toFixed(1)})`;
+    if (Math.abs(p.x) > EDGE + 1e-6) return `the skiff is ${p.x.toFixed(1)} m across (the dunes stop it at ${EDGE})`;
+    const ground = groundAt(c, p.z);
+    if (!p.air && Math.abs(p.y - ground) > 1e-6) return 'the skiff is off the sand but not in the air';
+    if (p.y < ground - 0.5) return `the skiff is ${(ground - p.y).toFixed(1)} m under the sand`;
+    if (!c.bonus && sim.clock < -1e-6) return 'the clock went below zero';
+    if (!c.bonus && p.z > c.len + 200) return 'the skiff rode on past the finish';
+    return null;
+  },
+  bot,
+  // one real mistake: ride straight into the next cactus or rock if one is near
+  mistake(g, s) {
+    const sim = g.sim, p = sim.p, c = g.course;
+    if (g.bonus) return false;
+    if (p.spinT > 0) return true;
+    const o = c.obstacles.find((q) => !q.hit && !q.out && q.z > p.z + 4 && q.z - p.z < 60);
+    if (!o) { bot(g, s, { skill: 1, mem: {} }); return false; }
+    const d = o.x - p.x;
+    s.hold(Math.abs(d) > 0.2 ? [d > 0 ? 'right' : 'left'] : []);
+    return false;
+  },
+};
