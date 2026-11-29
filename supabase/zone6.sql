@@ -35,6 +35,15 @@ insert into public.games (id, title, max_points_per_second)
 values ('dune-skiff', 'Dune Skiff', 15000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Game 34 · Obsidian Bridge joins the leaderboard.
+-- Points come only when the cart gets across: (200 + budget left ÷ 5) × bridge, plus 100 × bridge
+-- for three stars. A crossing takes at least 5 s of physics after some building, and the richest
+-- bridge pays a few thousand points, so even a quick player stays far below 1,000 points a second;
+-- 2,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('obsidian-bridge', 'Obsidian Bridge', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Game 36 · Inferno Vault joins the leaderboard (Zone 6's Legends game).
 -- Points scale with the level: a fire opal 40 × level, a frost shard 25 × level, a guard put out
 -- or an ice statue shattered 150 × level (a brute 300 × level), a fireball smashed 20 × level (all
@@ -61,4 +70,4 @@ alter table public.flair_catalog enable row level security;
 insert into public.flair_catalog (id) values ('flair-icecrown') on conflict (id) do nothing;
 
 -- Check: three rows should come back (Inferno Vault with has_legend = true).
-select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'dune-skiff', 'inferno-vault');
+select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'inferno-vault');

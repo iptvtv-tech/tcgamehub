@@ -205,6 +205,13 @@ export const COPY = {
     tip: 'Tuck on the straights and let go of it to steer round the cacti. Every spin-out costs a couple of seconds, and so does melting: grab the ice before you get too hot.',
     levels: ['Fifteen courses across the desert. Each one is longer and faster, with more in the way and a tighter clock: quicksand from course 3, ruins from course 4, scorpions from course 7, quicksand right across the course from course 9, and sand worms from course 11.', 'Courses 5 and 10 are mirage rushes: no clock, just dunes and crystals for 20 seconds.', 'Points grow with the course: crystals, ice blocks, oases, arches, sand worms dodged, scorpions jumped, near misses, long flights off the dunes, time left at every checkpoint, and a bonus at the finish, bigger if you never spun out.', 'Reach course 6 or 11 and you can start from there next time.'],
   },
+  'obsidian-bridge': {
+    kind: 'bridge building game',
+    blurb: 'Build a bridge over the lava in this free bridge building game: lay beams on a budget, press GO, and watch the Iceman\'s cart cross as every beam strains.',
+    how: ['Drag from a joint, or from a red anchor on the rock, to another point on the grid to lay a beam. A beam can be at most 2.2 metres long, and its far end becomes a new joint.', 'ROAD is what the cart drives on. BEAM struts hold the road up: build triangles, because a triangle cannot fold.', 'Every beam costs money, and the budget at the top is the limit. ERASE takes a beam away and UNDO takes back your last change.', 'Press GO: the bridge takes its weight, then the cart sets off. Beams glow green, then yellow, then red as they strain, and a beam pushed too hard snaps.', 'If the cart falls into the lava or gets stuck, you lose a life and go back to the workshop with your bridge as you left it. Press STOP to go back without losing one.'],
+    tip: 'Triangles, always triangles: a road with nothing under it snaps, but a road on a row of triangles holds. Then see what you can take away and stay under par.',
+    levels: ['Bridges 1 to 5: obsidian road and struts. A short gap, a wider one, a pillar of rock in the lava, a climb to a higher cliff, and a ten-metre chasm with the truss over the road.', 'Points come when the cart gets across: more for every coin of budget you did not spend, and a bonus for three stars (at or under par).', 'More chasms, ice beams that melt near the lava, rope, and heavier carts are on the way.'],
+  },
   'inferno-vault': {
     kind: 'stealth platform game',
     blurb: 'Sneak down through the Fire King\'s vault as a man made of ice. Stay out of the lantern light, hide in the dark, and put the fire guards out from behind.',

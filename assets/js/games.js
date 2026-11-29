@@ -622,7 +622,7 @@ export const GAMES = [
     tagline: 'Explore alien planets as a lone astronaut. Fight with an energy blade and a blaster, find double jump, dash and wall-cling, buy upgrades at rest beacons, and beat the guardian on every fifth planet.',
     controls: 'A / D or ← → run · Space / W jump · J or X blade · K or C blaster · L, Shift or V dash · ↑ ↓ aim · hold ↓ to heal · on touch: stick + JUMP, BLADE, BLAST, DASH',
     color: '#a78bfa',
-    isNew: true,
+    isNew: false,
     achievements: [
       { id: 'landing',   icon: '🚀', title: 'Touchdown',     desc: 'Clear the first planet' },
       { id: 'contact',   icon: '👽', title: 'First Contact', desc: 'Defeat your first alien' },
@@ -670,7 +670,7 @@ export const GAMES = [
     tagline: 'You are made of ice, deep inside an erupting volcano. Climb out before the rising lava gets you — every burn melts you smaller. Slash the magma creatures and beat three bosses on the way up.',
     controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash (touch: ◀ ▶, JUMP and SLASH)',
     color: '#8fd3f0',
-    isNew: true,
+    isNew: false,
     achievements: [
       { id: 'golem',    icon: '🪨', title: 'Golem Breaker',   desc: 'Defeat the Magma Golem' },
       { id: 'drake',    icon: '🐉', title: 'Drake Downed',    desc: 'Defeat the Cinder Drake' },
@@ -724,6 +724,22 @@ export const GAMES = [
       { id: 'crossed',  icon: '🌴', title: 'Desert Crossed', desc: 'Finish course 15' },
       { id: 'level10',  icon: '🐪', title: 'Deep Desert',    desc: 'Reach course 10' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
+    id: 'obsidian-bridge',
+    genres: ['puzzle'],
+    gold: 'Golden Iceman',          // golden character, unlocked by the Zone 6 crystal (won in Inferno Vault) — never sold
+    title: 'Obsidian Bridge',
+    tagline: 'Build a bridge across the lava and get the Iceman\'s ice cart to the other side. Lay beams on a budget, press GO, and watch every beam strain. Too much, and it snaps!',
+    controls: 'Drag from a joint to lay a beam · 1/2 material · E erase · Z undo · Space GO (touch: drag, and the buttons below)',
+    color: '#a78bfa',
+    isNew: true,
+    noDaily: true,                  // hand-made chasms: the Daily seed changes nothing, so no Daily mode
+    achievements: [
+      { id: 'first',    icon: '🌉', title: 'First Crossing', desc: 'Get the cart across your first chasm' },
+      { id: 'thrifty',  icon: '⭐', title: 'Under Par',      desc: 'Cross a chasm for no more than par (three stars)' },
+      { id: 'level5',   icon: '🌋', title: 'Through Truss',  desc: 'Reach bridge 5' },
     ],
   },
   {
@@ -817,9 +833,9 @@ export const ZONES = [
   { n: 5, name: 'Zone 5 · Beyond', blurb: 'Ultra difficulty, out past the Earth. Vault of Stars is this zone\'s Legends game.',
     legendGame: 'vault-of-stars',
     slots: ['lunar-delivery', 'orbit-hopper', 'station-defense', 'dock-master', 'astro-explorer', 'vault-of-stars'] },
-  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice. Inferno Vault is this zone\'s Legends game. Magma Escape, Avalanche Run, Dune Skiff and Inferno Vault are open now; two more games are on their way.',
+  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice. Inferno Vault is this zone\'s Legends game. Magma Escape, Avalanche Run, Dune Skiff, Obsidian Bridge and Inferno Vault are open now; one more game is on its way.',
     legendGame: 'inferno-vault',
-    slots: ['magma-escape', 'avalanche-run', 'dune-skiff', null, null, 'inferno-vault'] },
+    slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', null, 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Coming soon', blurb: 'A whole new zone is being built. Check back soon!',
     slots: [null, null, null, null, null, null] },
 ];
