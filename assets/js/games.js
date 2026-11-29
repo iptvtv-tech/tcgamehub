@@ -741,7 +741,11 @@ export const GAMES = [
       { id: 'thrifty',  icon: '⭐', title: 'Under Par',      desc: 'Cross a chasm for no more than par (three stars)' },
       { id: 'level5',   icon: '🌋', title: 'Through Truss',  desc: 'Reach bridge 5' },
       { id: 'level10',  icon: '🧊', title: 'Hot and High',   desc: 'Reach bridge 10' },
+      { id: 'firsttry', icon: '🎯', title: 'First Try',      desc: 'Get across a bridge (from bridge 2 on) with your first GO' },
+      { id: 'master',   icon: '🏆', title: 'Master Builder', desc: 'Three stars on five bridges in one game' },
+      { id: 'ropewalker', icon: '🪢', title: 'Rope Walker',  desc: 'Get across on a bridge hung from six ropes or more' },
       { id: 'crossed',  icon: '👑', title: 'The Fire King\'s Gate', desc: 'Get both carts across bridge 15' },
+      { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
     ],
   },
   {

@@ -94,9 +94,11 @@ class ObsidianBridge {
     this.mode = 'build'; this.sim = null; this.drag = null; this.sel = null; this.hover = null;
     this.par = this.L.ours.reduce((s, b) => s + beamCost(b.a, b.b, b.mat), 0);
     this.sparks = []; this.pieces = []; this.msg = null; this.watch = 0; this.rollT = 0; this.creakT = 0;
+    this.tries = 0; this.lastBroken = [];
     this.layout();
   }
-  onLifeLost() { this.toBuild(); }
+  reset() { this.threeStars = 0; }
+  onLifeLost() { this.toBuild(); if (this.lastBroken.length) this.say('The beams that broke are marked in red'); }
   toBuild() { this.mode = 'build'; this.sim = null; this.drag = null; this.pieces = []; this.watch = 0; }
 
   // ── Layout ───────────────────────────────────────────────────
@@ -186,7 +188,7 @@ class ObsidianBridge {
     if (this.mode !== 'build') return;
     if (!this.design.beams.length) { this.say('Build a bridge first!'); this.sfx.refuse(); return; }
     this.sim = new BridgeSim(this.L, this.design);
-    this.mode = 'run'; this.sel = null; this.drag = null; this.pieces = []; this.rollT = 0;
+    this.mode = 'run'; this.sel = null; this.drag = null; this.pieces = []; this.rollT = 0; this.tries++;
   }
   stop() { if (this.mode === 'run') { this.toBuild(); this.sfx.erase(); } }
 
@@ -210,6 +212,7 @@ class ObsidianBridge {
       else if (e.type === 'across') this.across();
       else if (e.type === 'splash' || e.type === 'stuck' || e.type === 'timeout') {
         this.mode = 'fail'; this.watch = FAIL_WATCH; s.resetCombo();
+        this.lastBroken = sim.beams.map((b, i) => (b.broken ? this.design.beams[i] : null)).filter(Boolean).map((b) => ({ a: [...b.a], b: [...b.b] }));
         if (e.type === 'splash') { this.sfx.splash(); this.burst(e.x, this.L.lava, 40, ['#fde047', '#fb923c', '#ef4444']); s.fx.shake(8, 0.4); }
         else this.sfx.stuck();
         this.say(e.type === 'splash' ? 'INTO THE LAVA!' : e.type === 'stuck' ? 'STUCK!' : 'TOO SLOW!');
@@ -233,7 +236,9 @@ class ObsidianBridge {
     const stars = cost <= this.par ? 3 : cost <= this.par * 1.25 ? 2 : 1;
     this.mode = 'done'; this.watch = CLEAR_WATCH; this.stars = stars;
     s.award(Math.round((200 + left / 5) * L), W / 2, 260, { color: '#86efac', size: 24 });
-    if (stars === 3) { s.award(100 * L, W / 2, 300, { color: '#fde047', size: 22 }); s.unlock('thrifty'); }
+    if (stars === 3) { s.award(100 * L, W / 2, 300, { color: '#fde047', size: 22 }); s.unlock('thrifty'); if ((this.threeStars = (this.threeStars || 0) + 1) >= 5) s.unlock('master'); }
+    if (this.tries === 1 && L >= 2) s.unlock('firsttry');
+    if (this.design.beams.filter((b) => b.mat === 'rope').length >= 6) s.unlock('ropewalker');
     s.fx.text(W / 2, 200, '★'.repeat(stars) + '☆'.repeat(3 - stars), { color: '#fde047', size: 36, life: 1.6 });
     this.sfx.stars(stars);
     s.unlock('first');
@@ -366,7 +371,17 @@ class ObsidianBridge {
   }
   drawDesign(ctx) {
     const d = this.design;
+
     for (const pass of ['beam', 'road']) for (const b of d.beams) if ((b.mat === 'road') === (pass === 'road')) this.drawBeam(ctx, b.a[0], b.a[1], b.b[0], b.b[1], b.mat, null);
+    // the beams that broke last time, marked in red until you change them
+    for (const q of this.lastBroken) {
+      if (d.find(q.a, q.b) < 0) continue;
+      const k = 0.55 + 0.35 * Math.sin(this.t * 6), mx = X((q.a[0] + q.b[0]) / 2), my = Y((q.a[1] + q.b[1]) / 2);
+      ctx.strokeStyle = `rgba(239,68,68,${k})`; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(X(q.a[0]), Y(q.a[1])); ctx.lineTo(X(q.b[0]), Y(q.b[1])); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ef4444'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx, my, 8, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(mx - 3.5, my - 3.5); ctx.lineTo(mx + 3.5, my + 3.5); ctx.moveTo(mx + 3.5, my - 3.5); ctx.lineTo(mx - 3.5, my + 3.5); ctx.stroke();
+    }
     const seen = new Set();
     for (const b of d.beams) for (const p of [b.a, b.b]) { const k = p.join(); if (seen.has(k) || d.isAnchor(p)) continue; seen.add(k); this.drawJoint(ctx, p[0], p[1], this.sel && p[0] === this.sel[0] && p[1] === this.sel[1]); }
   }

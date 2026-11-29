@@ -19,6 +19,9 @@
 //       more), loses its strength as it melts and snaps when it is gone, so ice under a road close to
 //       the lava fails; a rope can be 4.5 m long (a strut 2.25), only ever pulls, and pushed it goes
 //       slack and holds nothing
+//  10 · POLISH (section 4): after a failed crossing the beams that broke are marked; the badges
+//       First Try (across with the first GO, from bridge 2), Master Builder (three stars on five
+//       bridges in one game) and Rope Walker (across on six ropes or more)
 //   9 · HEAVY LOADS (section 3): a loaded cart is heavier and strains the bridge more; with two carts
 //       the second sets off 1.2 s after the first, never runs into it, and the crossing is only
 //       across when both are; the first parks past the flag to make room
@@ -203,6 +206,32 @@ for (const level of [1, 6, 8]) {
   t.check(Math.min(...sim.carts[0].wheels.map((w) => w.x)) > L12.flagX + 1, 'bridge 12: the first cart did not drive on past the flag to make room');
 }
 
+// ── 10 · polish ──
+{
+  // the beams that broke are marked after a failed crossing
+  const s = G.start({ seed: 1, level: 2 }), g = s.game;
+  buildOurs(g.design, g.L, (b) => b.mat === 'road'); tapBtn(s, 'go');
+  run(s, 25, () => s.state === 'playing' && g.mode === 'build' && s.livesLost > 0);
+  t.check(g.lastBroken.length > 0 && g.lastBroken.every((q) => g.design.find(q.a, q.b) >= 0 && g.design.beams[g.design.find(q.a, q.b)].mat === 'road'), `bridge 2: after the road snapped, ${g.lastBroken.length} beams marked`);
+  // badges
+  const badges = (level, build, goes = 1) => {
+    const s2 = G.start({ seed: 1, level }), g2 = s2.game, got = [];
+    s2.unlock = (id) => got.push(id);
+    build(g2);
+    for (let k = 1; k < goes; k++) { tapBtn(s2, 'go'); s2.tick(); tapBtn(s2, 'go'); }   // (GO, then STOP straight away: a try that did not cross)
+    tapBtn(s2, 'go'); run(s2, 25, () => s2.cleared > 0);
+    return { got, g: g2 };
+  };
+  const ours = (g2) => buildOurs(g2.design, g2.L);
+  t.check(badges(3, ours).got.includes('firsttry'), 'bridge 3 crossed with the first GO: no First Try');
+  t.check(!badges(1, ours).got.includes('firsttry'), 'bridge 1 gave First Try');
+  t.check(!badges(3, (g2) => { buildOurs(g2.design, g2.L); }, 2).got.includes('firsttry'), 'a second GO still gave First Try');
+  t.check(badges(8, ours).got.includes('ropewalker') && !badges(9, ours).got.includes('ropewalker'), 'Rope Walker went to the wrong bridges (six ropes on 8, four on 9)');
+  { const s3 = G.start({ seed: 1, level: 1 }), g3 = s3.game, got = []; s3.unlock = (id) => got.push(id); g3.reset();
+    for (let level = 1; level <= 5; level++) { g3.startLevel(level); s3.level = level; buildOurs(g3.design, g3.L); tapBtn(s3, 'go'); run(s3, 25, () => g3.mode === 'done'); }
+    t.check(got.includes('master') && got.filter((x) => x === 'thrifty').length === 5, `five bridges at par did not give Master Builder (${got.join(', ')})`); }
+}
+
 // ── 8 · ice and rope ──
 {
   const L7 = LEVELS[7];
@@ -232,4 +261,4 @@ for (const level of [1, 6, 8]) {
   t.check(pushed === 0 && s8.state === 'across', `bridge 8: its ropes pushed ${pushed} times (or the cart did not get across: ${s8.state})`);
 }
 
-t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges; ice melts near the lava and snaps, ropes only pull; loaded carts weigh more, and two carts keep their distance and both have to get across`);
+t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges; ice melts near the lava and snaps, ropes only pull; loaded carts weigh more, and two carts keep their distance and both have to get across; broken beams are marked, and the badges come when they should`);
