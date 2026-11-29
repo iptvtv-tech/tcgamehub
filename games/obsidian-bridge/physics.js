@@ -21,6 +21,9 @@
 //  on the cliffs and on ROAD beams only (struts stand behind the road). The cart is across when its
 //  back wheel passes the flag; a wheel in the lava, or a cart that gets no further for STUCK_T s,
 //  is a failed crossing (a life).
+//
+//  HEAVY LOADS (section 3): a level can send a cart loaded with ice blocks (heavier), and a second
+//  cart (a wagon of ice blocks) close behind; every cart has to get across.
 // ─────────────────────────────────────────────────────────────
 
 export const MAX_LEN = 2.25;          // the longest beam (m): a 2 × 1 diagonal, never a 2 × 2
@@ -34,6 +37,8 @@ export const WHEEL_R = 0.32;          // wheel radius (m)
 export const AXLE = 1.3;              // between the wheels (m)
 export const STUCK_T = 4;             // no further for this long: stuck
 export const CROSS_T = 40;            // and no crossing takes longer than this
+export const GAP = 2 * 0.32 + 0.05;   // the closest one cart's front wheel comes to the back wheel of the cart in front (m)
+export const PARK = 2.2;              // a cart that is across drives on this far past the flag, then stops
 export const SNAP_SHOW = 1.2;         // a snapped beam's pieces fall for this long (for the eye)
 export const DAMP = 0.25;             // each substep, this share of the stretching speed along every beam dies away
 export const HEAT = 4;                // ice melts within this many metres of the lava …
@@ -137,8 +142,8 @@ const same = (p, q) => p[0] === q[0] && p[1] === q[1];
 
 // ── The crossing ──────────────────────────────────────────────
 export class BridgeSim {
-  /** cart: { mass (kg, the whole cart), carts: how many } */
-  constructor(L, design, { cartMass = null } = {}) {
+  /** massScale: every cart this much heavier (the checker's margin). */
+  constructor(L, design, { massScale = 1 } = {}) {
     this.L = L; this.t = 0; this.state = 'settle'; this.events = [];
     // joints: the anchors first, then every beam end
     const idx = new Map(); this.joints = [];
@@ -155,10 +160,15 @@ export class BridgeSim {
     for (const b of this.beams) { const m = b.M.mass * b.l / 2; this.joints[b.i].m += m; this.joints[b.j].m += m; }
     for (const q of this.joints) q.w = q.anchor ? 0 : 1 / q.m;
     this.rock = rockSegments(L);
-    // the cart: two wheels on the left cliff, the back one at x = startX
-    const mass = cartMass ?? L.cart.mass, y0 = L.startY - WHEEL_R, x0 = L.startX;
-    const wheel = (x) => ({ x, y: y0, px: x, py: y0, m: mass / 2, w: 2 / mass, touch: false, nx: 0, ny: -1 });
-    this.cart = { wheels: [wheel(x0), wheel(x0 + AXLE)], best: x0, bestT: 0, mass, tilt: 0 };
+    // the carts: two wheels each on the left cliff, the first one's back wheel at x = startX, any others
+    // behind it (each sets off `delay` s after the first)
+    const y0 = L.startY - WHEEL_R;
+    this.carts = cartsOf(L).map((c) => {
+      const mass = c.mass * massScale, x0 = c.x;
+      const wheel = (x) => ({ x, y: y0, px: x, py: y0, m: mass / 2, w: 2 / mass, touch: false, nx: 0, ny: -1 });
+      return { wheels: [wheel(x0), wheel(x0 + AXLE)], best: x0, bestT: 0, mass, tilt: 0, go: CART_GO + c.delay, load: c.load, driver: c.driver };
+    });
+    this.cart = this.carts[0];
     this.debris = [];
     this.maxStrain = 0;
   }
@@ -186,15 +196,17 @@ export class BridgeSim {
       if (b.strain > this.maxStrain) this.maxStrain = b.strain;
       if (b.strain > 1 && this.t > 0.05) { b.broken = true; b.brokeAt = this.t; ev.push({ type: 'snap', b, x: (this.joints[b.i].x + this.joints[b.j].x) / 2, y: (this.joints[b.i].y + this.joints[b.j].y) / 2 }); }
     }
-    // the cart: across, in the lava, or stuck
-    const [w0, w1] = this.cart.wheels, c = this.cart;
-    c.tilt = Math.atan2(w1.y - w0.y, w1.x - w0.x);
+    // the carts: across, in the lava, or stuck
+    for (const c of this.carts) { const [w0, w1] = c.wheels; c.tilt = Math.atan2(w1.y - w0.y, w1.x - w0.x); }
     if (this.state === 'cross') {
-      if (Math.min(w0.x, w1.x) > this.L.flagX) { this.state = 'across'; ev.push({ type: 'across' }); return ev; }
-      if (Math.max(w0.y, w1.y) > this.L.lava - WHEEL_R * 0.3) { this.state = 'fail'; ev.push({ type: 'splash', x: (w0.x + w1.x) / 2 }); return ev; }
-      const ahead = Math.max(w0.x, w1.x);
-      if (ahead > c.best + 0.1) { c.best = ahead; c.bestT = this.t; }
-      if (this.t - Math.max(c.bestT, CART_GO) > STUCK_T) { this.state = 'fail'; ev.push({ type: 'stuck' }); return ev; }
+      if (this.carts.every((c) => Math.min(c.wheels[0].x, c.wheels[1].x) > this.L.flagX)) { this.state = 'across'; ev.push({ type: 'across' }); return ev; }
+      for (const c of this.carts) {
+        const [w0, w1] = c.wheels;
+        if (Math.max(w0.y, w1.y) > this.L.lava - WHEEL_R * 0.3) { this.state = 'fail'; ev.push({ type: 'splash', x: (w0.x + w1.x) / 2 }); return ev; }
+        const ahead = Math.max(w0.x, w1.x);
+        if (ahead > c.best + 0.1) { c.best = ahead; c.bestT = this.t; }
+        if (Math.min(w0.x, w1.x) <= this.L.flagX && this.t - Math.max(c.bestT, c.go) > STUCK_T) { this.state = 'fail'; ev.push({ type: 'stuck' }); return ev; }
+      }
       if (this.t > CROSS_T) { this.state = 'fail'; ev.push({ type: 'timeout' }); return ev; }
     }
     for (const d of this.debris) { d.vy += GRAV * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.a += d.va * dt; d.t += dt; }
@@ -202,14 +214,14 @@ export class BridgeSim {
     return ev;
   }
   substep(h, g, driving, ev) {
-    const J = this.joints, c = this.cart;
+    const J = this.joints;
     // move: gravity, then a little air drag
     for (const q of J) {
       if (q.anchor) continue;
       const vx = (q.x - q.px) * 0.9995, vy = (q.y - q.py) * 0.9995;
       q.px = q.x; q.py = q.y; q.x += vx; q.y += vy + g * h * h;
     }
-    for (const w of c.wheels) {
+    for (const c of this.carts) for (const w of c.wheels) {
       const vx = (w.x - w.px), vy = (w.y - w.py);
       w.px = w.x; w.py = w.y; w.x += vx; w.y += vy + g * h * h;
     }
@@ -229,23 +241,37 @@ export class BridgeSim {
         p.px -= nx * k * p.w; p.py -= ny * k * p.w; q.px += nx * k * q.w; q.py += ny * k * q.w;
       }
     }
-    // the cart: the axle, then the wheels on the rock and on the road
-    const [w0, w1] = c.wheels;
-    {
-      const dx = w1.x - w0.x, dy = w1.y - w0.y, d = Math.hypot(dx, dy) || 1e-9, C = d - AXLE, k = C / (w0.w + w1.w) / d;
-      w0.x += dx * k * w0.w; w0.y += dy * k * w0.w; w1.x -= dx * k * w1.w; w1.y -= dy * k * w1.w;
+    for (const c of this.carts) {
+      // the axle, then the wheels on the rock and on the road
+      const [w0, w1] = c.wheels;
+      {
+        const dx = w1.x - w0.x, dy = w1.y - w0.y, d = Math.hypot(dx, dy) || 1e-9, C = d - AXLE, k = C / (w0.w + w1.w) / d;
+        w0.x += dx * k * w0.w; w0.y += dy * k * w0.w; w1.x -= dx * k * w1.w; w1.y -= dy * k * w1.w;
+      }
+      for (const w of c.wheels) {
+        w.touch = false;
+        for (const [a, b] of this.rock) this.contact(w, a[0], a[1], b[0], b[1], null, null);
+        for (const b of this.beams) if (!b.broken && b.M.road) this.contact(w, J[b.i].x, J[b.i].y, J[b.j].x, J[b.j].y, J[b.i], J[b.j]);
+      }
+      // the motor: along the road the wheel touches, towards CART_V (until it is well past the flag)
+      if (driving && this.t >= c.go) this.motor(c, h, Math.min(w0.x, w1.x) > this.L.flagX + PARK ? 0 : CART_V);
     }
+    // a cart never runs into the one in front: it is held back, and slowed to its speed
+    for (let k = 1; k < this.carts.length; k++) {
+      const p = this.carts[k - 1], back = p.wheels[0].x < p.wheels[1].x ? p.wheels[0] : p.wheels[1], c = this.carts[k];
+      const over = Math.max(c.wheels[0].x, c.wheels[1].x) - (back.x - GAP);
+      if (over > 0) {
+        const vf = back.x - back.px;
+        for (const w of c.wheels) { w.x -= over; w.px -= over; if (w.x - w.px > vf) w.px = w.x - vf; }
+      }
+    }
+  }
+  motor(c, h, target) {
     for (const w of c.wheels) {
-      w.touch = false;
-      for (const [a, b] of this.rock) this.contact(w, a[0], a[1], b[0], b[1], null, null);
-      for (const b of this.beams) if (!b.broken && b.M.road) this.contact(w, J[b.i].x, J[b.i].y, J[b.j].x, J[b.j].y, J[b.i], J[b.j]);
-    }
-    // the motor: along the road the wheel touches, towards CART_V
-    if (driving) for (const w of c.wheels) {
       if (!w.touch) continue;
       let tx = -w.ny, ty = w.nx; if (tx < 0) { tx = -tx; ty = -ty; }
       const vx = (w.x - w.px) / h, vy = (w.y - w.py) / h, vt = vx * tx + vy * ty;
-      const dv = Math.max(-CART_A * h, Math.min(CART_A * h, CART_V - vt));
+      const dv = Math.max(-CART_A * h, Math.min(CART_A * h, target - vt));
       w.px -= tx * dv * h; w.py -= ty * dv * h;
     }
   }
@@ -263,9 +289,18 @@ export class BridgeSim {
     if (q) { q.x -= nx * k * q.w * t; q.y -= ny * k * q.w * t; }
     if (ny < -0.3) { w.touch = true; w.nx = nx; w.ny = ny; }   // (rolling on top of it)
   }
-  /** Where the cart is (the middle of its axle) and how far across (0..1). */
-  cartAt() { const [a, b] = this.cart.wheels; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tilt: this.cart.tilt }; }
-  progress() { return Math.max(0, Math.min(1, (this.cartAt().x - this.L.startX) / (this.L.flagX - this.L.startX))); }
+  /** Where a cart is (the middle of its axle) and how far across they all are (0..1). */
+  cartAt(k = 0) { const c = this.carts[k], [a, b] = c.wheels; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tilt: c.tilt }; }
+  progress() {
+    const L = this.L, k = (c) => Math.max(0, Math.min(1, (Math.min(c.wheels[0].x, c.wheels[1].x) - L.startX + 2.5) / (L.flagX - L.startX + 2.5)));
+    return this.carts.reduce((s, c) => s + k(c), 0) / this.carts.length;
+  }
+}
+
+/** The carts a level sends: [{ mass, x (the back wheel at the start), delay (s after the first), load, driver }]. */
+export function cartsOf(L) {
+  const list = L.carts || [{ mass: L.cart.mass }];
+  return list.map((c, k) => ({ mass: c.mass, load: !!c.load, driver: k === 0, delay: k === 0 ? 0 : c.delay ?? 1.2, x: L.startX - k * (AXLE + GAP + 0.1) }));
 }
 
 /** Run a design to the end: { ok, why, t, snapped, maxStrain }. */

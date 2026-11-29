@@ -61,8 +61,9 @@ export default {
         if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) return 'a joint at NaN';
         if (q.anchor && (q.x !== q.px || q.y !== q.py)) return `an anchor moved (${q.x}, ${q.y})`;
       }
-      for (const w of sim.cart.wheels) if (!Number.isFinite(w.x) || !Number.isFinite(w.y)) return 'a wheel at NaN';
-      if (sim.state === 'cross' && sim.cart.wheels.some((w) => w.x < -2 || w.x > L.w + 2)) return 'the cart left the picture';
+      for (const c of sim.carts) for (const w of c.wheels) if (!Number.isFinite(w.x) || !Number.isFinite(w.y)) return 'a wheel at NaN';
+      if (sim.state === 'cross' && sim.carts.some((c) => c.wheels.some((w) => w.x < -2 || w.x > L.w + 3))) return 'a cart left the picture';
+      for (let k = 1; k < sim.carts.length; k++) if (Math.max(...sim.carts[k].wheels.map((w) => w.x)) > Math.min(...sim.carts[k - 1].wheels.map((w) => w.x)) - 0.5) return 'a cart ran into the one in front';
     }
     return null;
   },

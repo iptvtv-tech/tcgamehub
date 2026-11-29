@@ -741,6 +741,7 @@ export const GAMES = [
       { id: 'thrifty',  icon: '⭐', title: 'Under Par',      desc: 'Cross a chasm for no more than par (three stars)' },
       { id: 'level5',   icon: '🌋', title: 'Through Truss',  desc: 'Reach bridge 5' },
       { id: 'level10',  icon: '🧊', title: 'Hot and High',   desc: 'Reach bridge 10' },
+      { id: 'crossed',  icon: '👑', title: 'The Fire King\'s Gate', desc: 'Get both carts across bridge 15' },
     ],
   },
   {

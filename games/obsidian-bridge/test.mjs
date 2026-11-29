@@ -19,10 +19,13 @@
 //       more), loses its strength as it melts and snaps when it is gone, so ice under a road close to
 //       the lava fails; a rope can be 4.5 m long (a strut 2.25), only ever pulls, and pushed it goes
 //       slack and holds nothing
+//   9 · HEAVY LOADS (section 3): a loaded cart is heavier and strains the bridge more; with two carts
+//       the second sets off 1.2 s after the first, never runs into it, and the crossing is only
+//       across when both are; the first parks past the flag to make room
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { Design, cross, BridgeSim, MAX_LEN, MATS, beamCost, meltRate, HEAT, MELT, maxLen } from './physics.js';
+import { Design, cross, BridgeSim, MAX_LEN, MATS, beamCost, meltRate, HEAT, MELT, maxLen, cartsOf, CART_GO, AXLE } from './physics.js';
 
 const G = await loadGame('obsidian-bridge');
 const B = (await import('./bench.mjs')).default;
@@ -100,7 +103,7 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
   t.check(!road.ok && road.snapped > 0, `bridge ${level}: a road on its own ${road.ok ? 'held' : 'failed without snapping'}`);
   const ours = cross(L, buildOurs(new Design(L), L));
   t.check(ours.ok && ours.snapped === 0, `bridge ${level}: its own bridge ${ours.ok ? `snapped ${ours.snapped} beams` : `failed (${ours.why})`}`);
-  const heavy = cross(L, buildOurs(new Design(L), L), { cartMass: L.cart.mass * 1.25 });
+  const heavy = cross(L, buildOurs(new Design(L), L), { massScale: 1.25 });
   t.check(heavy.ok, `bridge ${level}: its own bridge failed under a cart a quarter heavier (${heavy.why})`);
   // anchors never move, and a snapped beam stays snapped
   const sim = new BridgeSim(L, buildOurs(new Design(L), L, (b) => b.mat === 'road')), at = sim.joints.filter((q) => q.anchor).map((q) => [q.x, q.y]);
@@ -176,6 +179,30 @@ for (const level of [1, 6, 8]) {
   }
 }
 
+// ── 9 · heavy loads ──
+{
+  // a loaded cart strains bridge 11 more than an empty one
+  const L11 = LEVELS[11], light = cross({ ...L11, carts: [{ mass: 400 }] }, buildOurs(new Design(L11), L11)), loaded = cross(L11, buildOurs(new Design(L11), L11));
+  t.check(light.ok && loaded.ok && loaded.maxStrain > light.maxStrain * 1.15, `bridge 11: the loaded cart strained it ${loaded.maxStrain.toFixed(2)}, an empty one ${light.maxStrain.toFixed(2)}`);
+  // two carts: the second sets off later, keeps its distance, and the crossing waits for both
+  const L12 = LEVELS[12], sim = new BridgeSim(L12, buildOurs(new Design(L12), L12));
+  t.check(sim.carts.length === 2 && cartsOf(L12)[1].x >= 0, `bridge 12: ${sim.carts.length} carts, the second starting at ${cartsOf(L12)[1].x}`);
+  let moved1 = null, moved2 = null, close = 9, firstAcross = null, done = null;
+  for (let i = 0; i < 30 * 120 && !done; i++) {
+    for (const e of sim.step(1 / 120)) if (e.type === 'across' || e.type === 'splash' || e.type === 'stuck') done = e.type;
+    const [a, b] = sim.carts;
+    if (moved1 == null && a.wheels[0].x > cartsOf(L12)[0].x + 0.05) moved1 = sim.t;
+    if (moved2 == null && b.wheels[0].x > cartsOf(L12)[1].x + 0.05) moved2 = sim.t;
+    close = Math.min(close, Math.min(a.wheels[0].x, a.wheels[1].x) - Math.max(b.wheels[0].x, b.wheels[1].x));
+    if (firstAcross == null && Math.min(a.wheels[0].x, a.wheels[1].x) > L12.flagX) firstAcross = { t: sim.t, state: sim.state };
+  }
+  t.check(done === 'across', `bridge 12: two carts on our own bridge: ${done}`);
+  t.check(moved1 != null && moved2 != null && moved2 - moved1 > 1, `bridge 12: the carts set off at ${moved1?.toFixed(2)} and ${moved2?.toFixed(2)} s`);
+  t.check(close > 0.5, `bridge 12: the second cart came within ${close.toFixed(2)} m of the first`);
+  t.check(firstAcross && firstAcross.state === 'cross', 'bridge 12: the crossing ended when only the first cart was across');
+  t.check(Math.min(...sim.carts[0].wheels.map((w) => w.x)) > L12.flagX + 1, 'bridge 12: the first cart did not drive on past the flag to make room');
+}
+
 // ── 8 · ice and rope ──
 {
   const L7 = LEVELS[7];
@@ -205,4 +232,4 @@ for (const level of [1, 6, 8]) {
   t.check(pushed === 0 && s8.state === 'across', `bridge 8: its ropes pushed ${pushed} times (or the cart did not get across: ${s8.state})`);
 }
 
-t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges; ice melts near the lava and snaps, ropes only pull`);
+t.done(`${runs} bridges finished after a real mistake (a road on its own, then the rest); beams start from joints, stay short, keep out of the rock and inside the budget; ERASE, UNDO and tap-tap building work; with no bridge or a road alone the cart ends in the lava, every level's own bridge crosses (${crossings} levels, a heavier cart too), anchors never move and snapped beams stay snapped; a failed crossing costs one life and keeps the bridge, STOP costs none; stars and points add up; every frame draws; phone buttons sit clear of the edges; ice melts near the lava and snaps, ropes only pull; loaded carts weigh more, and two carts keep their distance and both have to get across`);

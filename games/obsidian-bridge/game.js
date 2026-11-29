@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { Design, BridgeSim, MATS, WHEEL_R, AXLE, HEAT, len, beamCost, inRock, maxLen } from './physics.js';
+import { Design, BridgeSim, MATS, WHEEL_R, AXLE, HEAT, len, beamCost, inRock, maxLen, cartsOf } from './physics.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import { makeSfx, MUSIC } from './sfx.js';
 
@@ -44,6 +44,11 @@ const LEVEL_INFO = {
   8: 'ROPE: long, cheap, and it only pulls. Hang the road from the ledges above.',
   9: 'Twelve metres: ropes from the ledges, and a pillar in the middle.',
   10: 'Low and long, near the lava: hang it from above, truss over the road.',
+  11: 'A cart full of ice blocks: much heavier. Build a deeper truss.',
+  12: 'Two carts, one close behind the other: both have to get across.',
+  13: 'A deep drop and a heavy load. Hang it from the ledges.',
+  14: 'Two pillars, two carts, and the second one is loaded.',
+  15: 'The Fire King\'s gate: low over the lava, two loaded carts. Everything you have!',
 };
 
 runGame({
@@ -233,7 +238,8 @@ class ObsidianBridge {
     this.sfx.stars(stars);
     s.unlock('first');
     this.sfx.across(); s.fx.flash('#fef3c7', 0.15);
-    const c = this.sim.cartAt(); this.burst(c.x, c.y - 1, 30, ['#bae6fd', '#ffffff', '#fde047']);
+    const c = this.sim.cartAt(0); this.burst(c.x, c.y - 1, 30, ['#bae6fd', '#ffffff', '#fde047']);
+    if (L >= FINAL_LEVEL) s.unlock('crossed');
   }
   burst(x, y, n, cols) {
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 2 + Math.random() * 6; this.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, life: 0.5 + Math.random() * 0.6, col: cols[i % cols.length] }); }
@@ -394,30 +400,40 @@ class ObsidianBridge {
     ctx.fillStyle = '#7dd3fc'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x, y - 54); ctx.quadraticCurveTo(x + 18, y - 50 + wave, x + 34, y - 46); ctx.lineTo(x, y - 34); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
-  /** The ice cart, with the Iceman riding in it. */
+  /** The carts: the Iceman's ice cart first, and a wagon of ice blocks behind on the levels that send one. */
   drawCart(ctx) {
-    const L = this.L;
-    let cx, cy, tilt = 0, wheels;
-    if (this.sim) { const c = this.sim.cartAt(); cx = c.x; cy = c.y; tilt = c.tilt; wheels = this.sim.cart.wheels; }
-    else { cx = L.startX + AXLE / 2; cy = L.startY - WHEEL_R; wheels = [{ x: L.startX, y: cy }, { x: L.startX + AXLE, y: cy }]; }
     if (this.mode === 'gone' && this.sim && this.sim.state === 'fail') return;
+    const L = this.L, list = cartsOf(L);
+    list.forEach((info, k) => {
+      let cx, cy, tilt = 0, wheels;
+      if (this.sim) { const c = this.sim.cartAt(k); cx = c.x; cy = c.y; tilt = c.tilt; wheels = this.sim.carts[k].wheels; }
+      else { const y = L.startY - WHEEL_R; cx = info.x + AXLE / 2; cy = y; wheels = [{ x: info.x, y }, { x: info.x + AXLE, y }]; }
+      this.drawOneCart(ctx, cx, cy, tilt, wheels, info);
+    });
+  }
+  drawOneCart(ctx, cx, cy, tilt, wheels, info) {
     const gold = this.s.gold, pal = gold ? PAL.gold : PAL.ice;
     ctx.save(); ctx.translate(X(cx), Y(cy)); ctx.rotate(tilt);
-    // the Iceman, sitting up in the cart
-    drawIceman(ctx, { x: -2, y: -12, k: 0.8, stage: 3, face: 1, mode: 'idle', phase: 0, t: this.t, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 }, pal, null);
-    // the cart: a box of ice
     const w = X(AXLE) + 18, h = 22;
-    ctx.fillStyle = gold ? 'rgba(253,224,71,0.85)' : 'rgba(186,230,253,0.85)'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    // the load: ice blocks piled up
+    if (info.load) {
+      const blocks = info.driver ? [[-w / 2 + 8, -h - 14], [-w / 2 + 22, -h - 14]] : [[-w / 2 + 6, -h - 14], [-w / 2 + 21, -h - 14], [-w / 2 + 36, -h - 14], [-w / 2 + 13, -h - 27], [-w / 2 + 28, -h - 27]];
+      for (const [bx, by] of blocks) { ctx.fillStyle = '#cffafe'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.fillRect(bx, by, 14, 14); ctx.strokeRect(bx, by, 14, 14); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(bx + 2, by + 2, 5, 3); }
+    }
+    // the Iceman, sitting up in the first cart (behind his load, if it has one)
+    if (info.driver) drawIceman(ctx, { x: info.load ? 10 : -2, y: -12, k: 0.8, stage: 3, face: 1, mode: 'idle', phase: 0, t: this.t, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 }, pal, null);
+    // the cart: a box of ice
+    ctx.fillStyle = gold && info.driver ? 'rgba(253,224,71,0.85)' : 'rgba(186,230,253,0.85)'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
     roundRect(ctx, -w / 2, -h - 2, w, h, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = gold ? 'rgba(255,251,235,0.7)' : 'rgba(255,255,255,0.65)'; ctx.fillRect(-w / 2 + 5, -h + 2, w - 10, 3);
-    ctx.strokeStyle = gold ? '#b7791f' : '#38bdf8'; ctx.lineWidth = 1.5; for (const k of [-0.25, 0.1, 0.35]) { ctx.beginPath(); ctx.moveTo(w * k, -h); ctx.lineTo(w * k + 4, -6); ctx.stroke(); }
+    ctx.fillStyle = gold && info.driver ? 'rgba(255,251,235,0.7)' : 'rgba(255,255,255,0.65)'; ctx.fillRect(-w / 2 + 5, -h + 2, w - 10, 3);
+    ctx.strokeStyle = gold && info.driver ? '#b7791f' : '#38bdf8'; ctx.lineWidth = 1.5; for (const k of [-0.25, 0.1, 0.35]) { ctx.beginPath(); ctx.moveTo(w * k, -h); ctx.lineTo(w * k + 4, -6); ctx.stroke(); }
     ctx.restore();
     // the wheels
     for (const q of wheels) {
       ctx.fillStyle = '#1c1917'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(X(q.x), Y(q.y), WHEEL_R * S, 0, TAU); ctx.fill(); ctx.stroke();
       const a = (q.x / WHEEL_R) % TAU;
-      ctx.strokeStyle = gold ? '#fcd34d' : '#7dd3fc'; ctx.lineWidth = 2;
+      ctx.strokeStyle = gold && info.driver ? '#fcd34d' : '#7dd3fc'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(X(q.x), Y(q.y)); ctx.lineTo(X(q.x) + Math.cos(a) * WHEEL_R * S * 0.8, Y(q.y) + Math.sin(a) * WHEEL_R * S * 0.8); ctx.stroke();
     }
   }

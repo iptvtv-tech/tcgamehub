@@ -14,7 +14,7 @@
 //       instead goes over the budget (ice), and without its ropes it fails (rope); and our own bridge
 //       never puts ice where it melts away before the cart is across
 import { LEVELS, FINAL_LEVEL } from './levels.js';
-import { Design, cross, inRock, rockSegments, maxLen, meltRate, len } from './physics.js';
+import { Design, cross, inRock, rockSegments, maxLen, meltRate, len, cartsOf, AXLE } from './physics.js';
 
 const problems = [];
 const fail = (m) => problems.push(m);
@@ -28,7 +28,7 @@ for (let n = 1; n <= FINAL_LEVEL; n++) {
   if (!L) { fail(`bridge ${n}: missing`); continue; }
   // 1
   for (const a of L.anchors) if (!onRock(L, a)) fail(`${tag}: the anchor at (${a}) is not on the rock's surface`);
-  if (!onRock(L, [L.startX, L.startY]) || !onRock(L, [L.startX + 1.3, L.startY])) fail(`${tag}: the cart does not start on the left cliff`);
+  for (const c of cartsOf(L)) if (!onRock(L, [c.x, L.startY]) || !onRock(L, [c.x + AXLE, L.startY]) || c.x < 0) fail(`${tag}: a cart does not start on the left cliff, in the picture`);
   const flagTop = L.rock[1][0][1];
   if (!onRock(L, [L.flagX + 1.2, flagTop])) fail(`${tag}: the flag is not on the right cliff`);
   if (L.anchors.some((a) => a[1] >= L.lava) || L.startY >= L.lava) fail(`${tag}: something is in the lava`);
@@ -45,7 +45,7 @@ for (let n = 1; n <= FINAL_LEVEL; n++) {
   beams += d.beams.length;
   if (d.cost() > L.budget * 0.95) fail(`${tag}: its own bridge costs ${d.cost()} of a budget of ${L.budget} (less than 5% to spare)`);
   // 3
-  const r = cross(L, d), h = cross(L, d, { cartMass: L.cart.mass * 1.25 });
+  const r = cross(L, d), h = cross(L, d, { massScale: 1.25 });
   if (!r.ok) fail(`${tag}: its own bridge does not get the cart across (${r.why})`);
   else if (r.snapped) fail(`${tag}: ${r.snapped} beams of its own bridge snap`);
   else if (r.maxStrain > 0.95) fail(`${tag}: a beam of its own bridge takes ${Math.round(r.maxStrain * 100)}% of its strength`);
