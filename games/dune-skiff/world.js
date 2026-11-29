@@ -84,6 +84,7 @@ export const WORM_R = 1.7;            // a sand worm's body is this thick (m), a
 export const WORM_STIR = 3.2;         // a ripple races across the sand this many seconds before the skiff gets there …
 export const WORM_RISE = 1.4;         // … and the worm bursts out this many seconds before
 export const WORM_UP = 5;             // it dives again once the skiff is past, or after this long
+export const NO_TUCK_PACE = 0.96;    // up to this pace (courses 1–9) a skiff that never tucks can beat the clock; after it you must tuck
 export const BONUS_LEVELS = [5, 10];
 export const FINAL_LEVEL = 15;
 
@@ -98,13 +99,13 @@ export function runFor(level) {
     acc: cruise * 0.6,                                                // picking up speed again takes as long on every course
     len: 1300 + 90 * n,                                               // metres to the finish
     gates: n < 4 ? 2 : n < 9 ? 3 : 4,                                 // checkpoints between the start and the finish
-    pace: Math.min(0.96, 0.78 + 0.0125 * n),                          // the clock allows each stretch at this share of cruising speed (plus a little)
+    pace: n <= 9 ? Math.min(NO_TUCK_PACE, 0.78 + 0.02 * n) : Math.min(1.1, NO_TUCK_PACE + 0.025 * (n - 9)),   // the clock allows each stretch at this share of cruising speed (plus a little): from course 11 you must tuck to beat it
     dunes: Math.round((1300 + 90 * n) / 1000 * Math.min(9, 4 + n * 0.4)),   // dunes on the course
     duneH: Math.min(8.5, 4 + n * 0.3),                                // how high the tallest dunes stand (m)
     perHundred: Math.min(24, 5 + 1.4 * n),                            // rocks and cacti per 100 m
     cacti: n < 2 ? 1 : Math.max(0.35, 0.8 - 0.03 * n),                // the share of them that are cacti (the rest are rocks, from course 2)
     corridor: Math.max(1.8, 2.8 - 0.07 * n),                          // clear sand either side of the safe line, beyond the skiff
-    heat: n >= 15 ? 0.017 : n >= 11 ? 0.026 : n >= 6 ? 0.032 : 0.016 + 0.002 * n,   // how fast the sun heats him (a second), by the time of day
+    heat: 1.25 * (n >= 15 ? 0.017 : n >= 11 ? 0.026 : n >= 6 ? 0.032 : 0.016 + 0.002 * n),   // how fast the sun heats him (a second), by the time of day
     oases: n < 3 ? 1 : 2,                                             // pools of water beside the safe line
     spires: n < 2 ? 1 : n < 7 ? 2 : 3,                                // rock spires whose shadows cross the course
     pits: n < 3 ? 0 : Math.min(4, 1 + Math.floor((n - 3) / 3)),       // quicksand pits beside the safe line …

@@ -61,7 +61,8 @@ const LEVEL_INFO = {
   6: 'Noon: the sun is at its fiercest. Too hot and you melt, and the skiff slows down. JUMP the fallen columns.',
   7: 'Scorpions! They pop out of the sand and scuttle across the course: JUMP them, or steer round.',
   9: 'Quicksand right across the course! JUMP it. Four checkpoints now.',
-  11: 'Sand worms! When the sand ripples, a worm is coming up on that side: ride on the other side.',
+  12: 'The clock gets tighter on every course from here: tuck on every straight.',
+  11: 'Sand worms! When the sand ripples, one is coming up on that side: ride on the other. And tuck: the clock is tight now.',
   13: 'Two sand worms lie in wait on this course. Faster still, and the dunes stand taller.',
   15: 'The last course, at dusk. Everything the desert has.',
 };
@@ -107,7 +108,7 @@ class DuneSkiff {
     this.course = makeCourse(level, this.s.rng, bonus);
     this.sim = new CourseSim(this.course);
     this.sky = skyFor(level, bonus);
-    this.paid = 0; this.dust = []; this.livesAtStart = this.s.lives; this.arrive = 0; this.arrived = false; this.lastTick = 99;
+    this.paid = 0; this.dust = []; this.livesAtStart = this.s.lives; this.wormHit = false; this.scorpJumps = 0; this.arrive = 0; this.arrived = false; this.lastTick = 99;
     this.snapCamera();
     tune = tuneFor(level, bonus); this.bpm = 0; this.loopT = 0; this.lastDir = 0;
     if (!this.boot && this.s.sound.musicOn) this.s.sound.startMusic(tune);
@@ -164,7 +165,7 @@ class DuneSkiff {
         this.puff(36, '#f3d19a');
         if (e.by && e.by.kind === 'wall') { this.sfx.crumble(); this.puff(30, '#d9a066'); s.fx.shake(10, 0.3); }
         if (e.by && e.by.kind === 'scorpion') this.sfx.sting();
-        if (e.by && e.by.kind === 'worm') { this.sfx.chomp(); s.fx.shake(12, 0.35); }
+        if (e.by && e.by.kind === 'worm') { this.sfx.chomp(); s.fx.shake(12, 0.35); this.wormHit = true; }
       } else if (e.type === 'near') {
         s.award(5 * L, sx + (e.o.x > p.x ? 60 : -60), sy, { chain: true, color: '#fde68a', size: 18 });
         this.sfx.near(e.o.x > p.x ? 0.8 : -0.8);
@@ -185,6 +186,7 @@ class DuneSkiff {
         this.sfx.land(); this.puff(14, '#f6dcae');
       } else if (e.type === 'cleared') {
         this.sfx.cleared(); s.award(8 * L, sx, sy - 10, { chain: true, color: '#fde68a', size: 18 });
+        if (e.o.kind === 'scorpion' && ++this.scorpJumps >= 3) s.unlock('scorpions');
       } else if (e.type === 'soft') {
         this.sfx.soft(); s.fx.text(sx, sy - 40, 'SOFT SAND!', { color: '#fed7aa', size: 20, life: 0.9 });
       } else if (e.type === 'ice') {
@@ -226,6 +228,7 @@ class DuneSkiff {
         s.fx.text(W / 2, 220, `${left.toFixed(1)} s to spare`, { color: '#fef3c7', size: 20, life: 1.4 });
         if (sim.spins === 0 && s.lives >= this.livesAtStart) { s.award(300 * L, W / 2, 310, { color: '#fde047', size: 22 }); s.unlock('clean'); }
         if (sim.peak <= HOT) s.unlock('cool');
+        if (this.course.worms.length && !this.wormHit) s.unlock('worms');
         s.unlock('first');
         if (L >= FINAL_LEVEL) s.unlock('crossed');
         this.sfx.finish();

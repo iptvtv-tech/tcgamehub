@@ -31,6 +31,8 @@
 //       bursts out WORM_RISE seconds ahead, on its side of the course only; riding into it is a
 //       spin-out even in a jump; on the other side you get past (and score), and it dives again;
 //       a lost life puts the creatures ahead back under the sand; no creatures on a mirage rush
+//  15 · the badges for the creatures: Scorpion Hopper for three scorpions jumped on one course,
+//       Worm Dodger for finishing a course with sand worms without one ever hitting you
 //  13 · the picture: a frame draws without an error anywhere along every course, from the start
 //       line to the oasis past the finish, and in the quicksand
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
@@ -179,7 +181,12 @@ for (const level of [2, 9, 14]) {
 for (const level of BONUS_LEVELS) {
   const r = begin(level), { s, sim } = r;
   t.check(r.c.bonus && !r.c.obstacles.length, `course ${level}: the mirage rush has things to hit`);
-  s.hold(['down']); s.run(25);
+  // (a rider who steers for the next crystal)
+  for (let i = 0; i < 25 / STEP && s.state === 'playing'; i++) {
+    const k = r.c.crystals.find((q) => !q.got && q.z > r.p.z + 2), d = k ? k.x - r.p.x : 0;
+    s.hold(Math.abs(d) > 0.3 ? ['down', d > 0 ? 'right' : 'left'] : ['down']); s.tick();
+  }
+  s.hold([]); s.run(2);
   t.check(s.livesLost === 0 && !r.saw('timeout').length, `course ${level}: the mirage rush cost a life`);
   t.check(s.cleared === 1, `course ${level}: the mirage rush did not end on its timer`);
   t.check(r.saw('crystal').length > 5, `course ${level}: a rider through the mirage rush picked up only ${r.saw('crystal').length} crystals`);
@@ -265,7 +272,7 @@ for (const level of BONUS_LEVELS) {
       t.check(p.v <= QS_V + 1e-6 && !p.tuck, `course 6 seed ${seed}: in the quicksand the skiff goes ${p.v.toFixed(1)} m/s${p.tuck ? ', tucked' : ''} (it should crawl at ${QS_V})`);
       s.hold(['up']); s.tick(); s.hold([]); s.tick();
       t.check(!p.air, `course 6 seed ${seed}: the skiff jumped out of the quicksand`);
-      s.run((q.l + 2) / QS_V + 1);
+      for (let i = 0; i < ((q.l + 2) / QS_V + 1) / STEP && !r.saw('free').length; i++) s.tick();      // (until it is out: there may be more quicksand further on)
       t.check(r.saw('free').length === 1 && !p.sand && p.z > q.z + q.l && s.livesLost === 0, `course 6 seed ${seed}: the skiff did not crawl out of the quicksand (${s.livesLost} lives lost)`);
       break;
     }
@@ -309,12 +316,15 @@ for (const level of BONUS_LEVELS) {
       t.check(r2.saw('spin').length === 1, 'course 4: a jump cleared a standing pillar');
     } }
   { let tried = 0;
-    for (const level of [6, 8, 11]) {
-      const r0 = begin(level), o = r0.c.obstacles.find((k) => k.kind === 'column' && k.z > 80);
+    for (const level of [6, 7, 8, 9, 11, 12, 13, 14, 15]) {
+      if (tried >= 3) break;
+      // (a column on flat sand with no quicksand or creature near it, so the test is about it alone)
+      const r0 = begin(level), o = r0.c.obstacles.find((k) => k.kind === 'column' && k.z > 80 && !r0.c.dunes.some((d) => k.z > d.z - 5 && k.z < d.land + 5) && !r0.c.pits.some((q) => k.z > q.z - 25 && k.z < q.z + q.l + 5) && !r0.c.scorpions.some((q) => Math.abs(q.z - k.z) < 25));
       if (!o) continue;
       tried++;
       const v = r0.sim.R.cruise;
-      const r = at(level, o.x, o.z - 6, v); r.s.hold([]); r.s.run(0.5);
+      const r = at(level, o.x, o.z - 6, v); for (const q of r.c.obstacles) q.hit = q.z === o.z ? 0 : 1;
+      r.s.hold([]); r.s.run(0.5);
       t.check(r.saw('spin').length === 1 && r.saw('spin')[0].by.kind === 'column', `course ${level}: riding into a fallen column was not a spin-out`);
       const r2 = at(level, o.x, o.z - 14, v); for (const q of r2.c.obstacles) if (q.z !== o.z) q.hit = 1;
       jumpAt(r2, o.z - v * 0.375); r2.s.run(0.8);
@@ -330,7 +340,7 @@ for (const level of BONUS_LEVELS) {
     const r = begin(level, seed); r.sim.clock = 99; r.sim.R = { ...r.sim.R, heat: 0 };
     Object.assign(r.p, { x, z, y: groundAt(r.c, z), v, vx: 0, vy: 0, air: '', tuck: false }); r.sim.i0 = 0;
     for (const o of r.c.obstacles) o.hit = 1;
-    if (wormsOnly) for (const q of r.c.scorpions) q.state = 'gone';
+    if (wormsOnly) { for (const q of r.c.scorpions) q.state = 'gone'; r.c.walls.length = 0; r.c.pits.length = 0; }
     return r;
   };
   const cruise = (r, secs, x = null) => { const { s, p } = r; for (let i = 0; i < secs / STEP && s.state === 'playing'; i++) { const d = x == null ? 0 : x - p.x; s.hold(Math.abs(d) > 0.25 ? [d > 0 ? 'right' : 'left'] : []); s.tick(); } };
@@ -399,6 +409,22 @@ for (const level of BONUS_LEVELS) {
     t.check(r.s.livesLost === 1 && (w.z < r.g.sim.p.z || w.state === 'hidden') && (q.z < r.g.sim.p.z || (q.state === 'hidden' && q.x === q.from)), `course 13: after a lost life the worm is "${w.state}" and the scorpion "${q.state}"`); }
   // none on a mirage rush
   for (const level of BONUS_LEVELS) { const r = begin(level); t.check(r.c.worms.length === 0 && r.c.scorpions.length === 0, `course ${level}: creatures on a mirage rush`); }
+}
+
+// ── 15 · the creature badges ──
+{
+  const badges = (level, script) => {
+    const s = G.start({ seed: 3, level }), g = s.game, got = [];
+    s.unlock = (id) => got.push(id);
+    for (const evs of script(g)) { g.sim.step = () => evs; s.tick(); }
+    return got;
+  };
+  const scorp = { kind: 'scorpion' }, rock = { kind: 'rock' };
+  t.check(badges(9, () => [[{ type: 'cleared', o: scorp }], [{ type: 'cleared', o: rock }], [{ type: 'cleared', o: scorp }]]).indexOf('scorpions') < 0, 'two scorpions jumped gave Scorpion Hopper');
+  t.check(badges(9, () => [[{ type: 'cleared', o: scorp }], [{ type: 'cleared', o: scorp }], [{ type: 'cleared', o: scorp }]]).includes('scorpions'), 'three scorpions jumped on a course did not give Scorpion Hopper');
+  t.check(badges(11, () => [[{ type: 'dodge', w: { side: 1 } }], [{ type: 'finish', left: 3 }]]).includes('worms'), 'a course with sand worms finished without a hit did not give Worm Dodger');
+  t.check(!badges(11, () => [[{ type: 'spin', by: { kind: 'worm', w: {} } }], [{ type: 'finish', left: 3 }]]).includes('worms'), 'a worm hit still gave Worm Dodger');
+  t.check(!badges(4, () => [[{ type: 'finish', left: 3 }]]).includes('worms'), 'a course with no sand worms gave Worm Dodger');
 }
 
 // ── 13 · the picture: every frame draws, all along every course ──

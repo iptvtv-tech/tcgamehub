@@ -719,6 +719,8 @@ export const GAMES = [
       { id: 'clean',    icon: '🌵', title: 'Clean Sailing',  desc: 'Finish a course without a single spin-out' },
       { id: 'airtime',  icon: '🏜️', title: 'Hang Time',      desc: 'Fly for two seconds off one dune' },
       { id: 'cool',     icon: '🧊', title: 'Keep Your Cool', desc: 'Finish a course without ever getting too hot' },
+      { id: 'scorpions', icon: '🦂', title: 'Scorpion Hopper', desc: 'Jump three scorpions on one course' },
+      { id: 'worms',    icon: '🐛', title: 'Worm Dodger',    desc: 'Finish a course with sand worms without one ever hitting you' },
       { id: 'crossed',  icon: '🌴', title: 'Desert Crossed', desc: 'Finish course 15' },
       { id: 'level10',  icon: '🐪', title: 'Deep Desert',    desc: 'Reach course 10' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
