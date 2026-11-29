@@ -9,7 +9,8 @@
 //
 //  SOUNDS are all made here from tones and filtered noise: the wheels hissing on the sand, the
 //  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
-//  the checkpoint chime, the clock ticking down, the finish.
+//  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the checkpoint
+//  chime, the clock ticking down, the finish.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -38,6 +39,11 @@ export function makeSfx(S) {
     near: play((pan) => n({ dur: 0.16, vol: 0.08, freq: 1000, to: 3000, type: 'bandpass', pan })),
     cleared: play(() => t({ freq: 494, to: 831, dur: 0.09, type: 'sine', vol: 0.08 })),
     crystal: play((combo = 0) => { const p = Math.min(14, combo); t({ freq: note(83 + p), dur: 0.09, type: 'sine', vol: 0.1 }); t({ freq: note(90 + p), dur: 0.14, type: 'triangle', vol: 0.06, delay: 0.04 }); }),
+    // ── the sun (section 2)
+    chill: play(() => { n({ dur: 0.12, vol: 0.12, freq: 5200, to: 2600, type: 'highpass' }); t({ freq: note(88), to: note(95), dur: 0.14, type: 'sine', vol: 0.08 }); t({ freq: note(100), dur: 0.1, type: 'triangle', vol: 0.04, delay: 0.06 }); }),   // an ice block, crunched
+    splash: play(() => { n({ dur: 0.5, vol: 0.2, freq: 1800, to: 300 }); n({ dur: 0.3, vol: 0.08, freq: 4000, to: 1200, type: 'bandpass', delay: 0.08 }); [0, 5, 9].forEach((s, i) => t({ freq: note(79 + s), dur: 0.12, type: 'sine', vol: 0.06, delay: 0.1 + i * 0.05 })); }),
+    sizzle: play(() => { n({ dur: 0.6, vol: 0.07, freq: 6000, to: 4000, type: 'highpass' }); t({ freq: 330, to: 220, dur: 0.4, type: 'sawtooth', vol: 0.03 }); }),     // too hot
+    shade: play(() => n({ dur: 0.35, vol: 0.05, freq: 600, to: 250, type: 'bandpass' })),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),

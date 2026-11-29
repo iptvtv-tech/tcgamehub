@@ -1,7 +1,7 @@
 // Benchmark contract for Dune Skiff (see tools/bench.mjs). Try it: node tools/bench.mjs --games=dune-skiff
 // The bot steers by eye: it looks a little way ahead for the nearest rock or cactus in its path and
-// steers round it (or jumps a rock it is too late to miss), keeps between the posts, and tucks when
-// nothing is close. A less skilled rider looks less far ahead, steers later, and tucks less.
+// steers round it (or jumps a rock it is too late to miss), keeps between the posts, steers for the
+// ice blocks when it is warm (and for an oasis when it is hot), and tucks when nothing is close. A less skilled rider looks less far ahead, steers later, and tucks less.
 import { groundAt, HALF, PR, EDGE } from './world.js';
 
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
@@ -27,8 +27,11 @@ function plan(g, b) {
     // too close to get round a rock: jump it
     if (hit.kind === 'rock' && ahead < Math.max(3, p.v * 0.35) && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
   } else {
-    // nothing near: drift back towards the middle of the course
-    goal = Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
+    // nothing near: when warm, steer for the next ice block (or an oasis when hot); otherwise drift
+    // back towards the middle of the course
+    const block = p.heat > 0.3 && c.ice.find((q) => !q.got && q.z > p.z + 2 && q.z < p.z + look * 1.6 && Math.abs(q.x) < HALF - 1);
+    const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
+    goal = pool ? pool.x : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
   return { goal, jump, busy };
 }

@@ -15,6 +15,12 @@
 //  DUNES: each dune is a long gentle rise into the wind and a steep slip face behind its crest. Hit
 //  one fast and you fly off the crest: the longer the flight, the more points.
 //
+//  THE SUN (section 2): the Iceman is made of ice, and the desert melts him. His heat climbs all the
+//  time in the sun (faster at noon). Ride through the shadow of a rock spire and it falls; pick up
+//  an ice block and it drops; splash through an oasis and it drops a lot (the water slows you while
+//  you are in it). Over HOT he starts to melt and the skiff slows (down to three quarters of its speed
+//  at the boiling point), so the clock gains on you, but the heat itself never costs a life.
+//
 //  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round and loses its speed, so the clock
 //  gains on you, but it never costs a life. Beyond the posts the sand is soft and holds you back.
 //
@@ -42,6 +48,15 @@ export const GATE_CLEAR = 30;
 export const SAFE_SLOPE = 0.16;      // the safe line never moves sideways faster than this (m per m)
 export const MERCY_T = 4;            // each life lost on a course adds this many seconds at the restart
 export const AIR_PAY = 0.6;          // a flight this long (s) or longer scores
+// ── the sun (section 2)
+export const HOT = 0.7;              // over this the Iceman melts, and the skiff slows …
+export const MELT_SLOW = 0.25;       // … by up to this much at the boiling point (heat 1)
+export const ICE_COOL = 0.25;        // an ice block takes this much heat off
+export const OASIS_COOL = 0.6;       // a splash through an oasis takes this much off …
+export const WATER_SLOW = 0.8;       // … and the water holds the skiff to this share of its speed while it is in it
+export const SHADE_COOL = 0.15;      // in a spire's shadow the heat falls this much a second
+export const GATE_COOL = 0.15;       // a checkpoint's water barrels take this much off
+export const RESTART_HEAT = 0.2;     // the heat you start again with after a lost life
 export const BONUS_LEVELS = [5, 10];
 export const FINAL_LEVEL = 15;
 
@@ -62,6 +77,9 @@ export function runFor(level) {
     perHundred: Math.min(24, 5 + 1.4 * n),                            // rocks and cacti per 100 m
     cacti: n < 2 ? 1 : Math.max(0.35, 0.8 - 0.03 * n),                // the share of them that are cacti (the rest are rocks, from course 2)
     corridor: Math.max(1.8, 2.8 - 0.07 * n),                          // clear sand either side of the safe line, beyond the skiff
+    heat: n >= 15 ? 0.017 : n >= 11 ? 0.026 : n >= 6 ? 0.032 : 0.016 + 0.002 * n,   // how fast the sun heats him (a second), by the time of day
+    oases: n < 3 ? 1 : 2,                                             // pools of water beside the safe line
+    spires: n < 2 ? 1 : n < 7 ? 2 : 3,                                // rock spires whose shadows cross the course
   };
 }
 
@@ -172,6 +190,42 @@ export function makeCourse(level, rng, bonus = false) {
     obstacles.push({ x, z, r: cactus ? 0.55 : 1.1, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0, out: true });
   }
   obstacles.sort((a, b) => a.z - b.z);
+  // ── the sun (section 2): rock spires beside the course whose shadows lie across it, oases beside the
+  //    safe line (nothing stands in or right around one), and ice blocks: on the safe line often
+  //    enough that a skiff riding it never gets too hot, and more off it
+  const spires = [], oases = [], ice = [];
+  for (let i = 0, tries = 0; i < R.spires && tries < 300; tries++) {
+    const z = rng.range(CLEAR_START + 60, len - 80), side = rng.chance(0.5) ? 1 : -1, w = rng.range(6, 11);
+    if (spires.some((q) => Math.abs(q.z - z) < 160) || gates.some((g) => Math.abs(g.z - z) < 30) || dunes.some((d) => z + 14 > d.z && z - 10 < d.land)) continue;
+    spires.push({ z, side, x: side * (HALF + rng.range(3, 5.5)), w, z0: z - 6, z1: z + 10 }); i++;
+  }
+  for (let i = 0, tries = 0; i < R.oases && tries < 300; tries++) {
+    const z = rng.range(CLEAR_START + 120, len - 100), l = rng.range(10, 15), side = rng.chance(0.5) ? 1 : -1;
+    const x = Math.max(-HALF + 3, Math.min(HALF - 3, lineAt(knots, z + l / 2) + side * rng.range(4.5, 6.5)));
+    if (oases.some((q) => Math.abs(q.z - z) < 300) || gates.some((g) => z + l > g.z - 20 && z < g.z + 20) || dunes.some((d) => z + l + 10 > d.z && z - 10 < d.land)) continue;
+    let fine = true;
+    for (let dz = 0; dz <= l && fine; dz += 0.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + 2.2 + 0.05) fine = false;
+    if (!fine) continue;
+    oases.push({ z, l, x, w: 2.2 }); i++;
+  }
+  for (const q of oases) for (let k = obstacles.length - 1; k >= 0; k--) { const o = obstacles[k]; if (!o.out && o.z > q.z - 6 && o.z < q.z + q.l + 6 && Math.abs(o.x - q.x) < q.w + o.r + 2.5) obstacles.splice(k, 1); }
+  // on the safe line: a block every so often (three tenths of a full heat between them at cruising
+  // speed, a little more than a block takes off: the checkpoints' water, the shade, the oases and the
+  // blocks off the line make up the rest, and check.mjs proves a skiff on the safe line never melts)
+  const every = 0.3 / R.heat * R.cruise;
+  for (let z = CLEAR_START + 40; z < len - 30; z += every * rng.range(0.85, 1)) {
+    let at = z;
+    while (dunes.some((d) => at > d.crest - 6 && at < d.land) || gates.some((g) => Math.abs(g.z - at) < 6)) at += 4;      // (not in a flight, where it could be missed)
+    if (at < len - 30) ice.push({ x: lineAt(knots, at), z: at, y: groundAt(c, at) + 0.7, got: false, line: true });
+  }
+  // and off it, for a rider who goes looking
+  for (let i = 0, tries = 0; i < Math.round(len / 280) && tries < 200; tries++) {
+    const z = rng.range(CLEAR_START + 30, len - 40), x = lineAt(knots, z) + (rng.chance(0.5) ? 1 : -1) * rng.range(4, 8);
+    if (Math.abs(x) > HALF - 1 || dunes.some((d) => z > d.crest - 6 && z < d.land) || obstacles.some((o) => !o.out && Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + 1.5)) continue;
+    ice.push({ x, z, y: groundAt(c, z) + 0.7, got: false, line: false }); i++;
+  }
+  ice.sort((a, b) => a.z - b.z); spires.sort((a, b) => a.z - b.z); oases.sort((a, b) => a.z - b.z);
+  Object.assign(c, { spires, oases, ice });
   // ── crystals: a line of seven on the safe line every 110 m or so, and an arc over each crest
   const crystals = [];
   for (let z = CLEAR_START + 20; z < len - 40; z += rng.range(90, 130)) {
@@ -186,6 +240,8 @@ export function makeCourse(level, rng, bonus = false) {
   Object.assign(c, { obstacles, crystals });
   return c;
 }
+/** How much of its speed the skiff keeps at heat h: all of it up to HOT, then less, down to 1 − MELT_SLOW at the boiling point. */
+export const meltK = (h) => (h > HOT ? 1 - MELT_SLOW * (h - HOT) / (1 - HOT) : 1);
 /** The seconds a stretch of `m` metres is allowed. */
 export const allow = (R, m) => Math.round((m / (R.cruise * R.pace) + 2) * 10) / 10;
 
@@ -194,7 +250,7 @@ function mirageRush(level, rng, R, bend) {
   const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
   for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
   for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
-  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [] };
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [] };
   for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
   const crystals = []; let x = 0;
   for (let k = 0; k < 600; k++) {
@@ -219,12 +275,13 @@ export class CourseSim {
     const c = this.c, g = c.gates[this.gate], z = g ? g.z : 0;
     this.lost++;                       // lives lost on this course so far
     this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
-      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false };
+      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null };
     this.clock = (g ? g.t : c.start) + (this.lost > 0 ? MERCY_T * this.lost : 0);
     this.jumpWas = false; this.done = false; this.t = 0;
     this.i0 = 0;                       // first obstacle not yet passed
     while (this.i0 < c.obstacles.length && c.obstacles[this.i0].z < z - 3) this.i0++;
     for (const o of c.obstacles) { o.passed = o.z < z; o.over = false; }
+    if (this.lost === 0) this.peak = 0;                // (the hottest he has been on this course)
   }
   step(inp, dt) {
     const ev = [], c = this.c, R = this.R, p = this.p;
@@ -245,7 +302,7 @@ export class CourseSim {
       if (!p.air) {
         const soft = Math.abs(p.x) > HALF;
         if (soft !== p.soft) { p.soft = soft; if (soft) ev.push({ type: 'soft' }); }
-        const top = (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1);
+        const top = (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1) * (p.wet ? WATER_SLOW : 1) * meltK(p.heat);
         p.v += Math.max(-R.acc * (soft ? 3 : 1.5) * dt, Math.min(R.acc * dt, top - p.v));
       }
     }
@@ -293,6 +350,8 @@ export class CourseSim {
         else if (!o.out && p.spinT <= 0 && Math.abs(dx) < o.r + PR + 1.1) ev.push({ type: 'near', o });
       }
     }
+    // ── the sun: the heat climbs, the shade and the ice and the water take it off
+    if (!c.bonus) this.sun(ev, dt, z0);
     // ── crystals
     for (const k of c.crystals) {
       if (k.z < z0 - 1.5) continue;
@@ -305,11 +364,31 @@ export class CourseSim {
       const g = c.gates[k];
       if (g.z > p.z) break;
       this.gate = k; const left = this.clock; this.clock += g.t;
+      p.heat = Math.max(0, p.heat - GATE_COOL);
       ev.push({ type: 'gate', g, k, left, added: g.t });
     }
     if (p.z >= c.len) { this.done = true; ev.push({ type: 'finish', left: this.clock }); return ev; }
     if (this.clock <= 0) { this.clock = 0; this.done = true; ev.push({ type: 'timeout' }); }
     return ev;
+  }
+  /** The sun on the Iceman (section 2). */
+  sun(ev, dt, z0) {
+    const c = this.c, p = this.p, R = this.R;
+    const shade = !p.air && c.spires.some((q) => p.z > q.z0 && p.z < q.z1 && (q.side > 0 ? p.x > HALF - q.w : p.x < -HALF + q.w));
+    if (shade !== p.shade) { p.shade = shade; if (shade) ev.push({ type: 'shade' }); }
+    p.heat = Math.max(0, Math.min(1, p.heat + (shade ? -SHADE_COOL : R.heat) * dt));
+    // an oasis: a splash as you ride into it (once a visit), and the water holds you back while you are in it
+    const pool = !p.air ? c.oases.find((q) => p.z > q.z && p.z < q.z + q.l && Math.abs(p.x - q.x) < q.w) : null;
+    if (pool && pool !== p.wet) { p.heat = Math.max(0, p.heat - OASIS_COOL); ev.push({ type: 'splash', q: pool }); }
+    p.wet = pool || null;
+    for (const b of c.ice) {
+      if (b.z < z0 - 1.5) continue;
+      if (b.z > p.z + 1.5) break;
+      if (!b.got && Math.abs(b.x - p.x) < 1.5 && Math.abs(b.y - (p.y + 0.7)) < 1.6) { b.got = true; p.heat = Math.max(0, p.heat - ICE_COOL); ev.push({ type: 'ice', b }); }
+    }
+    this.peak = Math.max(this.peak, p.heat);
+    const hot = p.heat > HOT;
+    if (hot !== p.hot) { p.hot = hot; ev.push({ type: hot ? 'hot' : 'cooled' }); }
   }
   /** A spin-out: speed lost, no steering for a moment, never a life. */
   spinOut(ev, by) {

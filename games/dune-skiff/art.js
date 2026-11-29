@@ -159,3 +159,27 @@ export function palmSprite(v) {
   g.fillStyle = '#78350f'; for (const [x, y] of [[hx - 6, hy + 6], [hx + 5, hy + 8], [hx, hy + 12]]) { g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); }
   return c;
 }
+/** A sandstone spire (a hoodoo), painted once (canvas units: 120 × 320, its foot at the bottom middle). */
+export function spireSprite(v) {
+  const c = document.createElement('canvas'); c.width = 120; c.height = 320;
+  const g = c.getContext('2d');
+  const body = v % 2 ? [[24, 318], [30, 220], [22, 150], [34, 70], [48, 26], [72, 22], [86, 64], [96, 150], [88, 230], [98, 318]] : [[18, 318], [26, 240], [36, 160], [30, 96], [42, 40], [60, 18], [80, 36], [90, 100], [84, 170], [96, 250], [104, 318]];
+  g.fillStyle = '#c2703d'; g.beginPath(); body.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
+  g.fillStyle = '#9a4f26'; g.beginPath(); g.moveTo(60, 20); body.slice(Math.floor(body.length / 2)).forEach(([x, y]) => g.lineTo(x, y)); g.lineTo(60, 318); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(255,214,170,0.5)'; g.lineWidth = 4;                 // its layers
+  for (const y of [90, 140, 200, 260]) { g.beginPath(); g.moveTo(20, y); g.lineTo(100, y + 6); g.stroke(); }
+  g.fillStyle = '#e8a46b'; g.beginPath(); g.ellipse(60, 22, 30, 9, 0, 0, Math.PI * 2); g.fill();      // a cap of harder rock
+  g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); body.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
+  return c;
+}
+/** A block of ice to pick up (canvas units: 80 × 80). */
+export function iceSprite() {
+  const c = document.createElement('canvas'); c.width = 80; c.height = 80;
+  const g = c.getContext('2d');
+  const face = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke(); };
+  face([[10, 26], [40, 12], [70, 26], [40, 40]], '#e0f7ff');                 // the top
+  face([[10, 26], [40, 40], [40, 74], [10, 60]], '#7dd3fc');                 // the left side
+  face([[70, 26], [40, 40], [40, 74], [70, 60]], '#38bdf8');                 // the right side
+  g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3; g.beginPath(); g.moveTo(16, 34); g.lineTo(16, 52); g.moveTo(46, 50); g.lineTo(60, 44); g.stroke();
+  return c;
+}

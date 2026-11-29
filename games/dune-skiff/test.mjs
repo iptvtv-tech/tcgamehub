@@ -15,11 +15,16 @@
 //   7 · TUCK is faster and steers less
 //   8 · the mirage rushes (courses 5 and 10) cannot be lost and end on their timer
 //   9 · the finish ends the course (after the roll into the oasis), with time to spare
+//  11 · THE SUN (section 2): the heat climbs at the course's rate in the sun and falls in a spire's
+//       shadow; an ice block takes ICE_COOL off, an oasis OASIS_COOL (once a visit) and slows the
+//       skiff while it is in the water, a gate GATE_COOL; too hot the skiff slows (to 1 − MELT_SLOW at
+//       the boiling point), and it never costs a life by itself; a lost life restarts you at
+//       RESTART_HEAT; the mirage rushes have no sun
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -109,7 +114,8 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // ── 4 · rocks and cacti ──
 for (const level of [2, 9, 14]) {
   const at = (kind, jump) => {
-    const r = begin(level), { s, sim, p, c } = r, o = c.obstacles.find((q) => q.kind === kind && !q.out && q.z > 200);
+    // (one standing alone, so the test is about it and nothing else)
+    const r = begin(level), { s, sim, p, c } = r, o = c.obstacles.find((q) => q.kind === kind && !q.out && q.z > 200 && !c.obstacles.some((w) => w !== q && Math.abs(w.z - q.z) < 16 && Math.abs(w.x - q.x) < w.r + q.r + 2.5));
     Object.assign(p, { x: o.x, z: o.z - 12, y: groundAt(c, o.z - 12), v: sim.R.cruise, vx: 0 }); sim.i0 = 0;
     let pressed = false;
     for (let i = 0; i < 1.5 / STEP && p.z < o.z + 4; i++) {
@@ -177,6 +183,53 @@ for (const level of BONUS_LEVELS) {
   void c;
 }
 
+// ── 11 · the sun ──
+{
+  // it climbs in the sun at the course's rate
+  const r = begin(7), { s, sim, p, c } = r;
+  sim.clock = 99; for (const b of c.ice) b.got = true; c.spires = []; c.oases = [];
+  p.heat = 0.1; rideLine(r, 2);
+  t.check(Math.abs(p.heat - (0.1 + sim.R.heat * 2)) < 0.01, `course 7: after 2 s in the sun the heat is ${p.heat.toFixed(3)} (it should be ${(0.1 + sim.R.heat * 2).toFixed(3)})`);
+  // in a spire's shadow it falls
+  { const r2 = begin(7), q = r2.c.spires[0]; r2.sim.clock = 99; r2.p.heat = 0.5;
+    Object.assign(r2.p, { z: q.z0 + 1, x: q.side * (HALF - 1), y: groundAt(r2.c, q.z0 + 1), v: 4 }); r2.sim.i0 = 0; for (const o of r2.c.obstacles) o.hit = 1;
+    r2.s.hold([]); r2.s.run(1);
+    t.check(r2.saw('shade').length >= 1 && r2.p.heat < 0.5 - SHADE_COOL * 0.8 + 0.02, `course 7: a second in a spire's shadow left the heat at ${r2.p.heat.toFixed(2)} (from 0.5)`); }
+  // an ice block
+  { const r3 = begin(7), b = r3.c.ice.find((q) => q.z > 200); r3.sim.clock = 99; r3.p.heat = 0.6;
+    Object.assign(r3.p, { z: b.z - 3, x: b.x, y: groundAt(r3.c, b.z - 3) }); r3.sim.i0 = 0; for (const o of r3.c.obstacles) o.hit = 1;
+    r3.s.hold([]); r3.s.run(0.3);
+    t.check(b.got && r3.saw('ice').length === 1 && Math.abs(r3.p.heat - (0.6 - ICE_COOL + r3.sim.R.heat * 0.3)) < 0.02, `course 7: an ice block left the heat at ${r3.p.heat.toFixed(3)} (from 0.6)`); }
+  // an oasis: a splash, once a visit, and the water slows the skiff
+  { const r4 = begin(7), q = r4.c.oases[0]; r4.sim.clock = 99; r4.p.heat = 0.9;
+    Object.assign(r4.p, { z: q.z - 2, x: q.x, y: groundAt(r4.c, q.z - 2), v: r4.sim.R.cruise }); r4.sim.i0 = 0; for (const o of r4.c.obstacles) o.hit = 1;
+    r4.s.hold([]); let vMin = 99;
+    for (let i = 0; i < 2 / STEP && r4.p.z < q.z + q.l; i++) { r4.s.tick(); if (r4.p.wet) vMin = Math.min(vMin, r4.p.v); }
+    t.check(r4.saw('splash').length === 1, `course 7: riding through the oasis splashed ${r4.saw('splash').length} times`);
+    t.check(r4.p.heat < 0.9 - OASIS_COOL + 0.05, `course 7: the oasis left the heat at ${r4.p.heat.toFixed(2)} (from 0.9)`);
+    t.check(vMin < r4.sim.R.cruise * (WATER_SLOW + 0.05), `course 7: in the oasis the skiff still went ${vMin.toFixed(1)} m/s (the water holds it to ${(r4.sim.R.cruise * WATER_SLOW).toFixed(1)})`); }
+  // a gate cools
+  { const r5 = begin(7); r5.sim.clock = 99; r5.p.heat = 0.5; for (const b of r5.c.ice) b.got = true; r5.c.spires = []; r5.c.oases = [];
+    const g = r5.c.gates[0]; Object.assign(r5.p, { z: g.z - 1, x: 0, y: groundAt(r5.c, g.z - 1) }); r5.sim.i0 = 0; for (const o of r5.c.obstacles) o.hit = 1;
+    r5.s.hold([]); r5.s.run(0.1);
+    t.check(r5.saw('gate').length === 1 && Math.abs(r5.p.heat - (0.5 - GATE_COOL + r5.sim.R.heat * 0.1)) < 0.01, `course 7: a gate left the heat at ${r5.p.heat.toFixed(3)} (from 0.5)`); }
+  // too hot: slower — but never a life by itself
+  const speed = (heat) => { const r6 = begin(9); r6.sim.clock = 99; for (const b of r6.c.ice) b.got = true; r6.c.spires = []; r6.c.oases = []; r6.p.heat = heat; r6.sim.R = { ...r6.sim.R, heat: 0 };
+    rideLine(r6, 4, () => false, false); return { v: r6.p.v, r6 }; };
+  const cool = speed(0.2), boiling = speed(1);
+  t.check(Math.abs(boiling.v - cool.v * meltK(1)) < 0.6 && meltK(1) === 1 - MELT_SLOW && meltK(HOT) === 1, `course 9: at the boiling point the skiff goes ${boiling.v.toFixed(1)} m/s (cool: ${cool.v.toFixed(1)}; it should keep ${1 - MELT_SLOW} of it)`);
+  { const r7 = begin(9); r7.sim.clock = 99; for (const b of r7.c.ice) b.got = true; r7.c.spires = []; r7.c.oases = []; r7.p.heat = 1;
+    rideLine(r7, 20, () => false, false);
+    t.check(r7.s.livesLost === 0 && r7.sim.peak > 0.99, `course 9: 20 s at the boiling point cost ${r7.s.livesLost} lives`); }
+  // a lost life restarts you at RESTART_HEAT
+  { const r8 = begin(6); r8.p.heat = 0.95; r8.sim.clock = 0.05; r8.s.hold([]); r8.s.run(0.2);
+    for (let i = 0; i < 5 / STEP && r8.s.state !== 'playing'; i++) r8.s.tick();
+    t.check(Math.abs(r8.g.sim.p.heat - RESTART_HEAT) < 0.01, `course 6: after a lost life the heat restarts at ${r8.g.sim.p.heat.toFixed(2)} (it should be ${RESTART_HEAT})`); }
+  // no sun on a mirage rush
+  { const r9 = begin(5); r9.s.hold(['down']); r9.s.run(10); t.check((r9.p.heat || 0) === 0, `course 5: the mirage rush heated the Iceman to ${r9.p.heat}`); }
+  void s;
+}
+
 // ── 10 · phone buttons ──
 {
   const s = G.start({ seed: 1, level: 1 }), g = s.game;
@@ -188,4 +241,4 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
-t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the mirage rushes cannot be lost; the finish ends the course; phone buttons read each finger`);
+t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; phone buttons read each finger`);
