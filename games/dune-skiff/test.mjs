@@ -20,11 +20,18 @@
 //       skiff while it is in the water, a gate GATE_COOL; too hot the skiff slows (to 1 − MELT_SLOW at
 //       the boiling point), and it never costs a life by itself; a lost life restarts you at
 //       RESTART_HEAT; the mirage rushes have no sun
+//  12 · QUICKSAND AND RUINS (section 3): quicksand holds the skiff to QS_V with no tuck and no jump,
+//       and costs no life; a jump timed right clears the quicksand right across the course (and
+//       riding in sinks you); through a wall's arch is clean (and scores), into its stone is a
+//       spin-out that leaves a hole, and no jump clears a wall; a standing pillar spins you even
+//       in a jump; a fallen column spins you, but a jump clears it
+//  13 · the picture: a frame draws without an error anywhere along every course, from the start
+//       line to the oasis past the finish, and in the quicksand
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -230,6 +237,105 @@ for (const level of BONUS_LEVELS) {
   void s;
 }
 
+// ── 12 · quicksand and ruins ──
+{
+  /** A course with the clock and the sun out of the way, the skiff put at (x, z) going `v`. */
+  const at = (level, x, z, v, seed = 3) => {
+    const r = begin(level, seed); r.sim.clock = 99; r.sim.R = { ...r.sim.R, heat: 0 };
+    Object.assign(r.p, { x, z, y: groundAt(r.c, z), v, vx: 0, vy: 0, air: false, tuck: false }); r.sim.i0 = 0;
+    return r;
+  };
+  const jumpAt = (r, z) => { const { s, p } = r; for (let i = 0; i < 4 / STEP && p.z < z && s.state === 'playing'; i++) { s.hold([]); s.tick(); } s.hold(['up']); s.tick(); s.hold([]); };
+  // quicksand beside the course: a crawl, no tuck, no jump, and no life
+  { let found = 0;
+    for (const seed of [3, 4, 5, 6]) {
+      const r0 = begin(6, seed), q = r0.c.pits.find((k) => !k.wide);
+      if (!q) continue;
+      found++;
+      const r = at(6, (q.x0 + q.x1) / 2, q.z - 3, r0.sim.R.cruise, seed), { s, p } = r;
+      for (const o of r.c.obstacles) o.hit = 1;
+      s.hold(['down']); s.run(0.6);
+      t.check(r.saw('sink').length === 1 && p.sand, `course 6 seed ${seed}: riding into the quicksand did not sink the skiff`);
+      t.check(p.v <= QS_V + 1e-6 && !p.tuck, `course 6 seed ${seed}: in the quicksand the skiff goes ${p.v.toFixed(1)} m/s${p.tuck ? ', tucked' : ''} (it should crawl at ${QS_V})`);
+      s.hold(['up']); s.tick(); s.hold([]); s.tick();
+      t.check(!p.air, `course 6 seed ${seed}: the skiff jumped out of the quicksand`);
+      s.run((q.l + 2) / QS_V + 1);
+      t.check(r.saw('free').length === 1 && !p.sand && p.z > q.z + q.l && s.livesLost === 0, `course 6 seed ${seed}: the skiff did not crawl out of the quicksand (${s.livesLost} lives lost)`);
+      break;
+    }
+    t.check(found > 0, 'course 6: no quicksand beside the course to test'); }
+  // quicksand right across: a jump clears it, riding in sinks you
+  for (const level of [9, 13]) {
+    const r0 = begin(level), q = r0.c.pits.find((k) => k.wide);
+    if (!t.check(!!q, `course ${level}: no quicksand right across the course`)) continue;
+    const v = r0.sim.R.cruise, x = lineAt(r0.c.knots, q.z), far = v * 2 * HOP_VY / GRAV;
+    t.check(far > q.l + 1, `course ${level}: a jump at cruising speed flies ${far.toFixed(1)} m, too short for ${q.l} m of quicksand`);
+    const r = at(level, x, q.z - 25, v); for (const o of r.c.obstacles) o.hit = 1;
+    jumpAt(r, q.z - (far - q.l) / 2); r.s.run(2);
+    t.check(r.saw('sink').length === 0 && r.p.z > q.z + q.l, `course ${level}: a jump timed right still came down in the quicksand`);
+    const r2 = at(level, x, q.z - 25, v); for (const o of r2.c.obstacles) o.hit = 1;
+    r2.s.hold([]); r2.s.run(1.5);
+    t.check(r2.saw('sink').length === 1 && r2.s.livesLost === 0, `course ${level}: riding into the quicksand right across did not sink the skiff`);
+  }
+  // a ruined wall: the arch is clean and scores; the stone is a spin-out and leaves a hole; no jump clears it
+  { const r0 = begin(4), w = r0.c.walls[0];
+    if (t.check(!!w, 'course 4: no ruined wall')) {
+      const v = r0.sim.R.cruise;
+      const r = at(4, w.x, w.z - 6, v); const sc0 = r.s.score; r.s.hold([]); r.s.run(0.5);
+      t.check(r.saw('arch').length === 1 && r.saw('spin').length === 0 && r.s.score > sc0, `course 4: through the arch: ${r.saw('arch').length} arches, ${r.saw('spin').length} spin-outs, ${r.s.score - sc0} points`);
+      for (const side of [-1, 1]) {
+        const x = w.x + side * (w.half + 1.5);
+        if (Math.abs(x) > HALF + 3) continue;
+        const r2 = at(4, x, w.z - 6, v); r2.s.hold([]); r2.s.run(0.5);
+        const sp = r2.saw('spin');
+        t.check(sp.length === 1 && sp[0].by.kind === 'wall' && r2.c.walls[0].broken.length === 1 && r2.s.livesLost === 0, `course 4: into the wall's stone ${side < 0 ? 'left' : 'right'} of the arch: ${sp.length} spin-outs`);
+        const r3 = at(4, x, w.z - 8, v); jumpAt(r3, w.z - v * 0.375); r3.s.run(0.6);
+        t.check(r3.saw('spin').length === 1, `course 4: a jump cleared the ${WALL_H} m wall`);
+      }
+    } }
+  // standing pillars spin you, even in a jump; a fallen column spins you, but a jump clears it
+  { const r0 = begin(4), o = r0.c.obstacles.find((k) => k.kind === 'pillar');
+    if (t.check(!!o, 'course 4: no pillars')) {
+      const v = r0.sim.R.cruise;
+      const r = at(4, o.x, o.z - 6, v); r.s.hold([]); r.s.run(0.5);
+      t.check(r.saw('spin').length === 1 && r.saw('spin')[0].by.kind === 'pillar', 'course 4: riding into a pillar was not a spin-out');
+      const r2 = at(4, o.x, o.z - 14, v); jumpAt(r2, o.z - v * 0.375); r2.s.run(0.6);
+      t.check(r2.saw('spin').length === 1, 'course 4: a jump cleared a standing pillar');
+    } }
+  { let tried = 0;
+    for (const level of [6, 8, 11]) {
+      const r0 = begin(level), o = r0.c.obstacles.find((k) => k.kind === 'column' && k.z > 80);
+      if (!o) continue;
+      tried++;
+      const v = r0.sim.R.cruise;
+      const r = at(level, o.x, o.z - 6, v); r.s.hold([]); r.s.run(0.5);
+      t.check(r.saw('spin').length === 1 && r.saw('spin')[0].by.kind === 'column', `course ${level}: riding into a fallen column was not a spin-out`);
+      const r2 = at(level, o.x, o.z - 14, v); for (const q of r2.c.obstacles) if (q.z !== o.z) q.hit = 1;
+      jumpAt(r2, o.z - v * 0.375); r2.s.run(0.8);
+      t.check(r2.saw('spin').length === 0 && r2.saw('cleared').length >= 1, `course ${level}: a jump timed right did not clear a fallen column (${r2.saw('spin').length} spin-outs)`);
+    }
+    t.check(tried >= 2, `only ${tried} courses with fallen columns to test`); }
+}
+
+// ── 13 · the picture: every frame draws, all along every course ──
+{
+  const CTX = new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : CTX), apply: () => CTX, set: () => true });   // (a canvas that draws nothing)
+  let frames = 0;
+  for (let level = 1; level <= FINAL_LEVEL; level++) {
+    const s = G.start({ seed: 7, level }), g = s.game, c = g.course, p = g.sim.p, end = c.bonus ? 1500 : c.len + 40;
+    const spots = [];
+    for (let z = 0; z <= end; z += 15) spots.push([z, 0]);
+    for (const q of c.pits) spots.push([q.z + 1, (q.x0 + q.x1) / 2]);
+    for (const w of c.walls) { w.broken.push(w.x + w.half + 2); spots.push([w.z - 10, w.x], [w.z + 1, w.x]); }
+    for (const [z, x] of spots) {
+      Object.assign(p, { z, x: Math.max(-HALF, Math.min(HALF, x)), y: groundAt(c, z), sand: c.pits.find((q) => z > q.z && z < q.z + q.l && x > q.x0 && x < q.x1) || null, sink: 0.4 });
+      g.snapCamera();
+      try { g.render(CTX); frames++; } catch (e) { t.check(false, `course ${level}: drawing at ${z.toFixed(0)} m failed: ${e.message}`); break; }
+    }
+  }
+  t.check(frames > 1000, `only ${frames} frames drawn`);
+}
+
 // ── 10 · phone buttons ──
 {
   const s = G.start({ seed: 1, level: 1 }), g = s.game;
@@ -241,4 +347,4 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
-t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; phone buttons read each finger`);
+t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; every frame draws all along every course; phone buttons read each finger`);

@@ -9,8 +9,9 @@
 //
 //  SOUNDS are all made here from tones and filtered noise: the wheels hissing on the sand, the
 //  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
-//  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the checkpoint
-//  chime, the clock ticking down, the finish.
+//  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the quicksand's
+//  pull, an arch rushing past, an old wall crumbling, the checkpoint chime, the clock ticking down,
+//  the finish.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -44,6 +45,11 @@ export function makeSfx(S) {
     splash: play(() => { n({ dur: 0.5, vol: 0.2, freq: 1800, to: 300 }); n({ dur: 0.3, vol: 0.08, freq: 4000, to: 1200, type: 'bandpass', delay: 0.08 }); [0, 5, 9].forEach((s, i) => t({ freq: note(79 + s), dur: 0.12, type: 'sine', vol: 0.06, delay: 0.1 + i * 0.05 })); }),
     sizzle: play(() => { n({ dur: 0.6, vol: 0.07, freq: 6000, to: 4000, type: 'highpass' }); t({ freq: 330, to: 220, dur: 0.4, type: 'sawtooth', vol: 0.03 }); }),     // too hot
     shade: play(() => n({ dur: 0.35, vol: 0.05, freq: 600, to: 250, type: 'bandpass' })),
+    // ── quicksand and ruins (section 3)
+    sink: play(() => { for (let i = 0; i < 4; i++) t({ freq: 140 - i * 15, to: 70, dur: 0.16, type: 'sine', vol: 0.09, delay: i * 0.12 }); n({ dur: 0.5, vol: 0.1, freq: 400, to: 120 }); }),   // the sand sucking at the wheels
+    free: play(() => { n({ dur: 0.18, vol: 0.08, freq: 700, to: 1800, type: 'bandpass' }); t({ freq: 220, to: 440, dur: 0.12, type: 'triangle', vol: 0.05 }); }),
+    arch: play(() => { n({ dur: 0.3, vol: 0.08, freq: 300, to: 1400, type: 'bandpass' }); [0, 7].forEach((s, i) => t({ freq: note(74 + s), dur: 0.14, type: 'triangle', vol: 0.08, delay: 0.05 + i * 0.07 })); }),
+    crumble: play(() => { n({ dur: 0.5, vol: 0.26, freq: 900, to: 80 }); for (let i = 0; i < 5; i++) n({ dur: 0.08, vol: 0.08, freq: 1400 - i * 150, to: 300, delay: 0.08 + i * 0.07 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),

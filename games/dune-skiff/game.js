@@ -10,14 +10,17 @@
 //  The sun melts him (section 2): pick up the ice blocks, ride through the shadows of the rock
 //  spires, splash through an oasis. Too hot, he melts and the skiff slows.
 //
+//  Quicksand and ruins (section 3): steer round the quicksand (JUMP the pits right across the
+//  course), ride through the arch in each ruined wall, and between the pillars.
+//
 //  Fifteen courses; courses 5 and 10 are mirage rushes with no clock.
 //
 //  The rules live in world.js (pure, shared with check.mjs, test.mjs and bench.mjs). This file is
 //  input, camera, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { CourseSim, makeCourse, groundAt, bendAt, HALF, HOT, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
-import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, PAL } from './art.js';
+import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, WALL_H, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, STONE, PAL } from './art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
 
 const ID = 'dune-skiff';
@@ -31,6 +34,7 @@ const FAR = 230;                     // how far ahead the sand is drawn (m)
 const ARRIVE_T = 1.4;                // seconds rolling into the oasis after the finish line
 const PANEL = 96;                    // height of the touch buttons when they sit on the picture
 const TAU = Math.PI * 2;
+const INK = '#05050a';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
@@ -49,10 +53,11 @@ const skyFor = (level, bonus) => (bonus ? SKIES.mirage : level >= 15 ? SKIES.dus
 const LEVEL_INFO = {
   1: 'Beat the clock: every checkpoint gives you time for the next stretch. The sun melts you, so grab the ice blocks.',
   2: 'Rocks too: JUMP hops over a rock (a cactus is too tall). Ride through a spire\'s shadow to cool off.',
-  3: 'Dunes! Hit a crest fast and fly. An oasis cools you right down, but the water slows you.',
-  4: 'Three checkpoints now. TUCK for speed, but you steer less.',
-  6: 'Noon: the sun is at its fiercest. Too hot and you melt, and the skiff slows down.',
-  9: 'Four checkpoints. Keep off the soft sand beyond the posts.',
+  3: 'Dunes! Hit a crest fast and fly. Steer round the quicksand: it holds you to a crawl.',
+  4: 'Ruins! Ride through the arch in the old wall, and between the pillars. Three checkpoints now.',
+  6: 'Noon: the sun is at its fiercest. Too hot and you melt, and the skiff slows down. JUMP the fallen columns.',
+  7: 'An oasis cools you right down, but the water slows you while you are in it.',
+  9: 'Quicksand right across the course! JUMP it. Four checkpoints now.',
   11: 'Sunset in the deep desert. Faster, and the dunes stand taller.',
   15: 'The last course, at dusk. Everything the desert has.',
 };
@@ -85,7 +90,7 @@ class DuneSkiff {
     this.s = s;
     this.t = 0; this.camX = 0; this.camY = CAM_H; this.dust = []; this.clips = [];
     this.cactusArt = [0, 1, 2].map(cactusSprite); this.rockArt = [0, 1, 2].map(rockSprite); this.palmArt = [0, 1].map(palmSprite);
-    this.spireArt = [0, 1].map(spireSprite); this.iceArt = iceSprite();
+    this.spireArt = [0, 1].map(spireSprite); this.iceArt = iceSprite(); this.pillarArt = [0, 1, 2].map(pillarSprite);
     this.touchSeen = false; this.btnOn = { left: false, right: false, tuck: false, jump: false };
     this.layout();
     s.canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.touchSeen) { this.touchSeen = true; this.layout(); } });
@@ -150,8 +155,10 @@ class DuneSkiff {
     for (const e of events) {
       if (e.type === 'spin') {
         s.resetCombo(); this.sfx.spin(); s.fx.shake(7, 0.25);
-        s.fx.text(sx, sy - 40, e.by && e.by.kind === 'cactus' ? 'CACTUS!' : e.by && e.by.kind === 'rock' ? 'ROCK!' : 'SPIN-OUT!', { color: '#fca5a5', size: 26 });
+        const what = { cactus: 'CACTUS!', rock: 'ROCK!', pillar: 'PILLAR!', column: 'COLUMN!', wall: 'THE WALL!' }[e.by && e.by.kind] || 'SPIN-OUT!';
+        s.fx.text(sx, sy - 40, what, { color: '#fca5a5', size: 26 });
         this.puff(36, '#f3d19a');
+        if (e.by && e.by.kind === 'wall') { this.sfx.crumble(); this.puff(30, '#d9a066'); s.fx.shake(10, 0.3); }
       } else if (e.type === 'near') {
         s.award(5 * L, sx + (e.o.x > p.x ? 60 : -60), sy, { chain: true, color: '#fde68a', size: 18 });
         this.sfx.near(e.o.x > p.x ? 0.8 : -0.8);
@@ -184,6 +191,13 @@ class DuneSkiff {
         this.sfx.shade();
       } else if (e.type === 'hot') {
         s.fx.text(W / 2, 250, 'TOO HOT!  Find ice or shade', { color: '#fed7aa', size: 20, life: 1.4 }); this.sfx.sizzle();
+      } else if (e.type === 'sink') {
+        s.resetCombo(); this.sfx.sink(); s.fx.text(sx, sy - 40, 'QUICKSAND!', { color: '#fed7aa', size: 24, life: 1 });
+      } else if (e.type === 'free') {
+        this.sfx.free();
+      } else if (e.type === 'arch') {
+        s.award(30 * L, sx, sy - 20, { chain: true, color: '#fde68a', size: 20 });
+        s.fx.text(W / 2, 250, 'THROUGH THE ARCH!', { color: '#fef3c7', size: 20, life: 1 }); this.sfx.arch();
       } else if (e.type === 'gate') {
         const left = Math.max(0, e.left);
         s.award(Math.round((50 + 10 * left) * L), W / 2, 230, { color: '#86efac', size: 22 });
@@ -279,6 +293,8 @@ class DuneSkiff {
     for (const k of c.crystals) { if (k.z < z0) continue; if (k.z > z1) break; if (!k.got) list.push({ z: k.z, kind: 'crystal', k }); }
     for (const b of c.ice) { if (b.z < z0) continue; if (b.z > z1) break; if (!b.got) list.push({ z: b.z, kind: 'ice', b }); }
     for (const q of c.spires) if (q.z1 > z0 && q.z0 < z1) { list.push({ z: q.z1, kind: 'shadow', q }); if (q.z > z0) list.push({ z: q.z, kind: 'spire', q }); }
+    for (const q of c.pits) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pit', q });
+    for (const w of c.walls) if (w.z > z0 && w.z < z1) list.push({ z: w.z, kind: 'wall', w });
     for (const q of c.oases) if (q.z + q.l > z0 && q.z < z1) {
       list.push({ z: Math.min(q.z + q.l, z1), kind: 'pool', q });
       for (let i = 0; i < 3; i++) { const z = q.z + q.l * (0.15 + 0.35 * i); if (z > z0) list.push({ z, kind: 'palm', x: q.x + (q.x > 0 ? 1 : -1) * (q.w + 1.4 + (i % 2) * 1.2), v: i % 2, small: true }); }
@@ -287,7 +303,7 @@ class DuneSkiff {
       for (const g of c.gates) if (g.z > z0 && g.z < z1) list.push({ z: g.z, kind: 'gate', g, done: sim.gate >= c.gates.indexOf(g) });
       if (c.len > z0 && c.len < z1) list.push({ z: c.len, kind: 'finish' });
       for (let i = 0; i < 10; i++) { const z = c.len + 18 + i * 9; if (z > z0 && z < z1) list.push({ z, kind: 'palm', x: (i % 2 ? 1 : -1) * (5 + hash(i * 7) * 6), v: i % 2 }); }
-      if (c.len + 30 > z0 && c.len + 30 < z1) list.push({ z: c.len + 30, kind: 'pool' });
+      if (c.len + 30 > z0 && c.len + 30 < z1) list.push({ z: c.len + 30, kind: 'finishPool' });
     }
     list.push({ z: p.z, kind: 'skiff' });
     list.sort((a, b) => b.z - a.z);
@@ -299,6 +315,7 @@ class DuneSkiff {
       if (hidden) { ctx.save(); ctx.beginPath(); ctx.rect(0, -2000, W, clip + 2000); ctx.clip(); }
       ctx.globalAlpha = clamp((FAR - q[3]) / 50, 0, 1);
       if (it.kind === 'rock' || it.kind === 'cactus') this.drawThing(ctx, it.o, q);
+      else if (it.kind === 'pillar' || it.kind === 'column') this.drawRuin(ctx, it.o, q);
       else if (it.kind === 'post') this.drawPost(ctx, q, it.k);
       else if (it.kind === 'crystal') this.drawCrystal(ctx, it.k);
       else if (it.kind === 'gate') this.drawGate(ctx, it.z, it.done ? '#86efac' : '#fde047', it.done ? '✓' : 'CHECKPOINT');
@@ -308,7 +325,9 @@ class DuneSkiff {
       else if (it.kind === 'spire') { const [x, y, sc] = this.project(it.q.x, groundAt(c, it.q.z), it.q.z) || q; const hh = 15 * sc, w = hh * 0.375; if (x > -w && x < W + w) ctx.drawImage(this.spireArt[Math.floor(it.q.z) % 2], x - w / 2, y - hh, w, hh); }
       else if (it.kind === 'shadow') this.drawShadow(ctx, it.q, z0);
       else if (it.kind === 'pool') this.drawPool(ctx, it.q, z0);
-      else if (it.kind === 'pool') { const [x, y, sc] = q; ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(x, y, 9 * sc, 1.6 * sc, 0, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(x - 2 * sc, y - 0.3 * sc, 4 * sc, 0.4 * sc, 0, 0, TAU); ctx.fill(); }
+      else if (it.kind === 'pit') this.drawPit(ctx, it.q, z0);
+      else if (it.kind === 'wall') this.drawWall(ctx, it.w);
+      else if (it.kind === 'finishPool') { const [x, y, sc] = q; ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(x, y, 9 * sc, 1.6 * sc, 0, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(x - 2 * sc, y - 0.3 * sc, 4 * sc, 0.4 * sc, 0, 0, TAU); ctx.fill(); }
       ctx.globalAlpha = 1;
       if (hidden) ctx.restore();
     }
@@ -434,6 +453,109 @@ class DuneSkiff {
     shape(1, '#38bdf8');
     shape(0.55, 'rgba(186,230,253,0.55)');
   }
+  /** A quicksand pit: dark wet sand with a paler rim, slow rings turning in it and bubbles popping. */
+  drawPit(ctx, q, zNear) {
+    const za = Math.max(q.z, zNear + 0.2), zb = q.z + q.l;
+    if (za >= zb) return;
+    const c = this.course, x0 = Math.max(q.x0, -EDGE - 8), x1 = Math.min(q.x1, EDGE + 8);
+    const layer = (inset, col) => {
+      ctx.fillStyle = col;
+      for (let z = za; z < zb; z += 1) {
+        const z2 = Math.min(zb, z + 1), e = (t) => inset + 0.9 * (1 - Math.sin(Math.PI * clamp((t - q.z) / q.l, 0, 1)));
+        if (this.groundQuad(ctx, z, z2, x0 + e(z), x1 - e(z), x0 + e(z2), x1 - e(z2))) ctx.fill();
+      }
+    };
+    layer(-0.5, 'rgba(160,104,52,0.5)'); layer(0.4, 'rgba(104,62,28,0.78)'); layer(1.6, 'rgba(132,84,40,0.6)');
+    if (q.z + q.l / 2 < zNear + 1) return;
+    const n = Math.max(1, Math.round((x1 - x0) / 7)), cz = q.z + q.l / 2;
+    ctx.strokeStyle = 'rgba(58,32,12,0.6)'; ctx.lineWidth = 1.5;
+    for (let k = 0; k < n; k++) {
+      const x = x0 + (k + 0.5) * (x1 - x0) / n, p = this.project(x, groundAt(c, cz), cz);
+      if (!p || p[0] < -60 || p[0] > W + 60) continue;
+      for (let r = 0; r < 2; r++) { const rr = (0.6 + r + (this.t * 0.5 + k * 0.37) % 1) * 0.8 * p[2]; ctx.beginPath(); ctx.ellipse(p[0], p[1], rr, rr * 0.2, 0, 0, TAU); ctx.stroke(); }
+    }
+    ctx.fillStyle = 'rgba(186,140,90,0.9)';                 // bubbles
+    for (let k = 0; k < 2 * n + 1; k++) {
+      const ph = (this.t * 0.8 + hash(k * 13 + (q.z | 0))) % 1, x = x0 + 1.5 + hash(k * 7 + (q.z | 0)) * (x1 - x0 - 3), z = q.z + 1.5 + hash(k * 29 + (q.z | 0)) * (q.l - 3), p = this.project(x, groundAt(c, z), z);
+      if (!p || z < zNear + 1) continue;
+      ctx.beginPath(); ctx.ellipse(p[0], p[1], ph * 0.25 * p[2], ph * 0.12 * p[2], 0, 0, TAU); ctx.fill();
+    }
+    if (q.wide && this.level <= 11) { const p = this.project(this.sim.p.x, groundAt(c, q.z), q.z); if (p && p[3] < 60 && p[3] > 6) this.jumpSign(ctx, p[0], p[1] - 3 * p[2]); }
+  }
+  /** A ruined wall right across the course, with an arch on the safe line (and a hole wherever a skiff burst through). */
+  drawWall(ctx, w) {
+    const c = this.course, g = groundAt(c, w.z), a = this.project(w.x - w.half, g, w.z), b = this.project(w.x + w.half, g, w.z);
+    if (!a || !b) return;
+    const sc = a[2], h = WALL_H * sc, y0 = a[1], top = (x) => h * (0.72 + 0.28 * hash(Math.floor(x * 1.3) + 911)), ink = Math.max(1.5, 0.08 * sc);
+    const piece = (xa, xb) => {
+      const pa = this.project(xa, g, w.z), pb = this.project(xb, g, w.z);
+      if (!pa || !pb || pb[0] < -10 || pa[0] > W + 10) return;
+      const outline = () => {
+        ctx.beginPath(); ctx.moveTo(pa[0], y0);
+        for (let x = xa; x < xb; x += 0.75) { const p = this.project(x, g, w.z); ctx.lineTo(p[0], y0 - top(x)); }
+        ctx.lineTo(pb[0], y0 - top(xb)); ctx.lineTo(pb[0], y0); ctx.closePath();
+      };
+      outline(); ctx.fillStyle = STONE.lit; ctx.fill();
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = 'rgba(214,160,100,0.6)'; ctx.fillRect(pa[0], y0 - h * 0.16, pb[0] - pa[0], h * 0.16);    // sand blown up against it
+      ctx.strokeStyle = STONE.line; ctx.lineWidth = Math.max(1, 0.05 * sc);
+      const rows = 6;
+      for (let k = 1; k < rows; k++) { ctx.beginPath(); ctx.moveTo(pa[0], y0 - h * k / rows); ctx.lineTo(pb[0], y0 - h * k / rows); ctx.stroke(); }
+      for (let k = 0; k < rows; k++) for (let x = Math.ceil(xa / 1.5) * 1.5 + (k % 2) * 0.75; x < xb; x += 1.5) {
+        const p = this.project(x, g, w.z); ctx.beginPath(); ctx.moveTo(p[0], y0 - h * k / rows); ctx.lineTo(p[0], y0 - h * (k + 1) / rows); ctx.stroke();
+      }
+      ctx.restore();
+      outline(); ctx.strokeStyle = INK; ctx.lineWidth = ink; ctx.stroke();
+    };
+    // the old stone either side of the arch, with holes where skiffs have burst through
+    const holes = [...w.broken].sort((p, q) => p - q), spans = [];
+    let from = -EDGE - 8;
+    for (const x of holes) if (x < w.x) { spans.push([from, Math.min(x - 1.2, w.x - w.half)]); from = x + 1.2; }
+    spans.push([from, w.x - w.half]);
+    from = w.x + w.half;
+    for (const x of holes) if (x > w.x) { spans.push([from, x - 1.2]); from = x + 1.2; }
+    spans.push([from, EDGE + 8]);
+    for (const [xa, xb] of spans) if (xb > xa + 0.3) piece(xa, xb);
+    for (const x of holes) for (let k = 0; k < 4; k++) {               // the rubble where it burst
+      const p = this.project(x - 1.3 + k * 0.9, g, w.z - 0.6 + (k % 2) * 1.1);
+      if (!p) continue;
+      ctx.fillStyle = k % 2 ? STONE.shade : STONE.lit; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 0.15 * p[2], 0.42 * p[2], 0.28 * p[2], 0.3 * k, 0, TAU); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, 0.05 * p[2]); ctx.stroke();
+    }
+    // the arch: two posts and a round top
+    const pw = 0.9 * sc, ah = (WALL_H + 1.2) * sc;
+    const mx = (a[0] + b[0]) / 2 - pw / 2, rx = (b[0] - a[0]) / 2 + pw / 2;
+    ctx.beginPath(); ctx.ellipse(mx, y0 - ah, rx, rx * 0.45, 0, Math.PI, TAU); ctx.lineWidth = pw * 0.9 + 2 * ink; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.lineWidth = pw * 0.9; ctx.strokeStyle = STONE.base; ctx.stroke();
+    for (const p of [a, b]) { ctx.fillStyle = STONE.base; ctx.fillRect(p[0] - pw, y0 - ah, pw, ah); ctx.fillStyle = STONE.shade; ctx.fillRect(p[0] - pw * 0.35, y0 - ah, pw * 0.35, ah); ctx.strokeStyle = INK; ctx.lineWidth = ink; ctx.strokeRect(p[0] - pw, y0 - ah, pw, ah); }
+    ctx.fillStyle = STONE.dark; ctx.beginPath(); ctx.moveTo(mx - pw * 0.3, y0 - ah - rx * 0.45 - pw * 0.3); ctx.lineTo(mx + pw * 0.3, y0 - ah - rx * 0.45 - pw * 0.3); ctx.lineTo(mx + pw * 0.22, y0 - ah - rx * 0.45 + pw * 0.4); ctx.lineTo(mx - pw * 0.22, y0 - ah - rx * 0.45 + pw * 0.4); ctx.closePath(); ctx.fill();   // the keystone
+    ctx.strokeStyle = INK; ctx.lineWidth = ink; ctx.stroke();
+  }
+  /** A standing pillar, or a fallen column lying on the sand. */
+  drawRuin(ctx, o, q) {
+    const [x, y, sc] = q;
+    if (x < -200 || x > W + 200) return;
+    if (o.kind === 'pillar' && !o.hit) {
+      ctx.fillStyle = 'rgba(90,50,20,0.25)'; ctx.beginPath(); ctx.ellipse(x + o.r * sc * 0.6, y, o.r * sc * 1.8, o.r * sc * 0.4, 0, 0, TAU); ctx.fill();
+      const hh = 5.8 * sc, w = hh * 0.27; ctx.drawImage(this.pillarArt[o.v], x - w / 2, y - hh, w, hh); return;
+    }
+    // lying down: a column across the sand (or a pillar knocked flat)
+    const c = this.course, g = groundAt(c, o.z), half = o.kind === 'pillar' ? 2.6 : o.r, a = this.project(o.x - half, g, o.z), b = this.project(o.x + half, g, o.z);
+    if (!a || !b) return;
+    const r = 0.45 * sc;
+    ctx.fillStyle = 'rgba(90,50,20,0.25)'; ctx.fillRect(a[0], a[1] - r * 0.3, b[0] - a[0], r * 0.6);
+    ctx.fillStyle = STONE.lit; ctx.fillRect(a[0], a[1] - 2 * r, b[0] - a[0], 2 * r);
+    ctx.fillStyle = STONE.shade; ctx.fillRect(a[0], a[1] - r * 0.8, b[0] - a[0], r * 0.8);
+    ctx.strokeStyle = STONE.line; ctx.lineWidth = Math.max(1, 0.05 * sc); for (const k of [0.45, 1.1, 1.55]) { ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * k); ctx.lineTo(b[0], b[1] - r * k); ctx.stroke(); }
+    ctx.strokeStyle = '#05050a'; ctx.lineWidth = Math.max(1.5, 0.08 * sc); ctx.strokeRect(a[0], a[1] - 2 * r, b[0] - a[0], 2 * r);
+    ctx.fillStyle = STONE.base; ctx.beginPath(); ctx.ellipse(b[0], b[1] - r, r * 0.35, r, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    if (o.kind === 'column' && !o.hit && this.level <= 8) { const d = o.z - this.sim.p.z; if (d > 4 && d < 30) this.jumpSign(ctx, (a[0] + b[0]) / 2, a[1] - 2 * r - 14); }
+  }
+  /** A red JUMP! (for the first few courses). */
+  jumpSign(ctx, x, y, word = 'JUMP!') {
+    ctx.font = '900 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.strokeText(word, x, y);
+    ctx.fillStyle = '#dc2626'; ctx.fillText(word, x, y);
+  }
   drawIce(ctx, b) {
     const q = this.project(b.x, b.y, b.z);
     if (!q) return;
@@ -492,13 +614,19 @@ class DuneSkiff {
     const u = 1.45 * q[2] / 100;
     const up = Math.max(0, g[1] - q[1]);
     ctx.fillStyle = 'rgba(90,50,20,0.3)'; ctx.beginPath(); ctx.ellipse(g[0], g[1] + 2, 60 * u / (1 + up / 120), 9 * u / (1 + up / 120), 0, 0, TAU); ctx.fill();
-    ctx.save(); ctx.translate(q[0], q[1]);
+    ctx.save(); ctx.translate(q[0], q[1] + (p.sink || 0) * q[2] * 0.6);
+    if (p.sand) { ctx.save(); ctx.beginPath(); ctx.rect(-400, -600, 800, 600 - (p.sink || 0) * q[2] * 0.1); ctx.clip(); }
     if (p.spinT > 0) { ctx.translate(0, -30 * u); ctx.rotate(Math.sin(p.spin) * 0.6); ctx.translate(0, 30 * u); }
     else ctx.rotate(clamp(p.vx * 0.02, -0.25, 0.25));
     if (p.safe > 0 && p.spinT <= 0 && Math.floor(this.t * 14) % 2) ctx.globalAlpha = 0.5;
     ctx.scale(u, u);
     drawSkiff(ctx, { t: this.t, lean: clamp(p.vx / 12, -1, 1), tuck: p.tuck, air: !!p.air, boost: false, heat: p.heat || 0 }, this.s.gold ? PAL.gold : PAL.ice);
+    if (p.sand) ctx.restore();
     ctx.restore();
+    if (p.sand) {                                         // the sand churning round the wheels
+      ctx.strokeStyle = 'rgba(90,50,20,0.6)'; ctx.lineWidth = 2;
+      for (let r = 1; r <= 2; r++) { const rr = (40 + r * 18 + (this.t * 30) % 18) * u; ctx.beginPath(); ctx.ellipse(g[0], g[1], rr, rr * 0.2, 0, 0, TAU); ctx.stroke(); }
+    }
   }
   /** Heat shimmer over the far sand (for the eye only). */
   drawHaze(ctx) {

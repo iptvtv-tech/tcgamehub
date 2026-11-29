@@ -21,6 +21,12 @@
 //  you are in it). Over HOT he starts to melt and the skiff slows (down to three quarters of its speed
 //  at the boiling point), so the clock gains on you, but the heat itself never costs a life.
 //
+//  QUICKSAND AND RUINS (section 3): a QUICKSAND pit holds the skiff to a crawl while it is in it (no
+//  tuck) — steer round the ones beside the safe line, and JUMP the ones right across the course
+//  (from course 9). A ruined WALL stands right across the course with one arch on the safe line:
+//  ride through the arch; into the wall is a spin-out (and you burst through the old stone). Avenues
+//  of standing PILLARS line the safe line, and FALLEN COLUMNS lie off it (low enough to jump).
+//
 //  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round and loses its speed, so the clock
 //  gains on you, but it never costs a life. Beyond the posts the sand is soft and holds you back.
 //
@@ -57,6 +63,12 @@ export const WATER_SLOW = 0.8;       // … and the water holds the skiff to thi
 export const SHADE_COOL = 0.15;      // in a spire's shadow the heat falls this much a second
 export const GATE_COOL = 0.15;       // a checkpoint's water barrels take this much off
 export const RESTART_HEAT = 0.2;     // the heat you start again with after a lost life
+// ── quicksand and ruins (section 3)
+export const QS_V = 4;               // in quicksand the skiff crawls at this (m/s)
+export const WALL_H = 4.5;           // a ruined wall: this high (no jump clears it)
+export const ARCH_SPARE = 1.6;       // its arch is the safe line's clear sand, the skiff, and this much more either side (m)
+export const PILLAR_H = 5.5;         // a standing pillar
+export const COLUMN_H = 0.8;         // a fallen column: low enough to jump
 export const BONUS_LEVELS = [5, 10];
 export const FINAL_LEVEL = 15;
 
@@ -80,6 +92,11 @@ export function runFor(level) {
     heat: n >= 15 ? 0.017 : n >= 11 ? 0.026 : n >= 6 ? 0.032 : 0.016 + 0.002 * n,   // how fast the sun heats him (a second), by the time of day
     oases: n < 3 ? 1 : 2,                                             // pools of water beside the safe line
     spires: n < 2 ? 1 : n < 7 ? 2 : 3,                                // rock spires whose shadows cross the course
+    pits: n < 3 ? 0 : Math.min(4, 1 + Math.floor((n - 3) / 3)),       // quicksand pits beside the safe line …
+    wide: n >= 13 ? 2 : n >= 9 ? 1 : 0,                               // … and right across the course: jump them
+    walls: n < 4 ? 0 : n < 8 ? 1 : 2,                                 // ruined walls with an arch
+    avenues: n < 4 ? 0 : n < 10 ? 1 : 2,                              // pillars lining the safe line
+    columns: n < 6 ? 0 : Math.min(3, 1 + Math.floor((n - 6) / 3)),    // fallen columns
   };
 }
 
@@ -146,11 +163,26 @@ export function makeCourse(level, rng, bonus = false) {
   //    stands on flat sand, never on a dune or where a flight comes down)
   const gates = [];
   for (let k = 1; k <= R.gates; k++) gates.push({ z: Math.round(len * k / (R.gates + 1)) });
+  // ── (section 3) the ruined walls and the pits right across the course come next: they want flat
+  //    sand around them, so the dunes keep away from them
+  const walls = [], pits = [], taken = [];
+  const early = (a, b) => a < CLEAR_START + 30 || b > len - 40 || gates.some((g) => b > g.z - 25 && a < g.z + GATE_CLEAR + 10) || taken.some(([x, y]) => b > x && a < y);
+  for (let i = 0, tries = 0; i < R.walls && tries < 400; tries++) {
+    const z = Math.round(rng.range(CLEAR_START + 60, len - 80));
+    if (early(z - 22, z + 14)) continue;
+    walls.push({ z, x: lineAt(knots, z), half: R.corridor + PR + ARCH_SPARE, broken: [] }); taken.push([z - 22, z + 14]); i++;
+  }
+  for (let i = 0, tries = 0; i < R.wide && tries < 400; tries++) {
+    const l = Math.round(rng.range(7, 10)), z = Math.round(rng.range(CLEAR_START + 80, len - 80));
+    if (early(z - 45, z + l + 30)) continue;
+    pits.push({ z, l, x0: -EDGE - 2, x1: EDGE + 2, wide: true }); taken.push([z - 45, z + l + 30]); i++;
+  }
   const dunes = [], roll = [rng.range(0, 6.28), rng.range(0, 6.28)];
   for (let i = 0, tries = 0; i < R.dunes && tries < 400; tries++) {
     const h = rng.range(R.duneH * 0.45, R.duneH), up = h * rng.range(9, 13), down = h * rng.range(2.2, 3.2), z = rng.range(CLEAR_START + 20, len - 120);
     if (dunes.some((d) => z < d.z + d.up + d.down + 70 && z + up + down + 70 > d.z)) continue;
     if (gates.some((g) => z < g.z + GATE_CLEAR + 10 && z + up + down + 70 > g.z - 25)) continue;
+    if (taken.some(([a, b]) => z - 10 < b && z + up + down + 100 > a)) continue;      // (a flight flat out can carry 80 m past the crest)
     dunes.push({ z, h, up, down }); i++;
   }
   dunes.sort((a, b) => a.z - b.z);
@@ -174,15 +206,57 @@ export function makeCourse(level, rng, bonus = false) {
   gates.forEach((g, k) => { g.t = allow(R, stops[k + 2] - stops[k + 1]); });
   c.gates = gates;
   // ── what stands on the sand: rocks and cacti, never on the safe line, after the start or a gate, or where a flight comes down
-  const clearAt = (z) => z < CLEAR_START || z > len - 20 || gates.some((g) => z > g.z - 8 && z < g.z + GATE_CLEAR) || dunes.some((d) => z > d.crest - 4 && z < d.land);
-  const obstacles = [], count = Math.round((len - CLEAR_START) / 100 * R.perHundred);
+  // ── quicksand and ruins (section 3), before the rocks and cacti: each keeps its own stretch clear
+  // (a dune's long gentle rise is fine; its crest, slip face and the flight off it are not)
+  const busy = (a, b) => a < CLEAR_START + 30 || b > len - 40 || gates.some((g) => b > g.z - 25 && a < g.z + GATE_CLEAR + 10) || dunes.some((d) => b > d.crest - 12 && a < d.land + 6);
+  const free = (a, b) => !busy(a, b) && !taken.some(([x, y]) => b > x && a < y);
+  for (let i = 0, tries = 0; i < R.pits && tries < 400; tries++) {
+    const l = Math.round(rng.range(7, 11)), z = Math.round(rng.range(CLEAR_START + 40, len - 60)), side = rng.chance(0.5) ? 1 : -1;
+    if (!free(z - 10, z + l + 10)) continue;
+    let gap = -1e9;                                                    // (the pit's near edge: clear of the safe line all along it)
+    for (let dz = 0; dz <= l; dz += 0.5) gap = Math.max(gap, side * lineAt(knots, z + dz) + R.corridor + PR + 0.3);
+    const w = rng.range(6, 9), x0 = side > 0 ? gap : -gap - w, x1 = side > 0 ? gap + w : -gap;
+    if (Math.max(Math.abs(x0), Math.abs(x1)) > HALF + 2 || Math.min(Math.abs(x0), Math.abs(x1)) > HALF - 3) continue;
+    pits.push({ z, l, x0: Math.max(-HALF - 2, x0), x1: Math.min(HALF + 2, x1), wide: false }); taken.push([z - 6, z + l + 6]); i++;
+  }
+  walls.sort((a, b) => a.z - b.z); pits.sort((a, b) => a.z - b.z);
+  const clearAt = (z) => z < CLEAR_START || z > len - 20 || gates.some((g) => z > g.z - 8 && z < g.z + GATE_CLEAR) || dunes.some((d) => z > d.crest - 4 && z < d.land)
+    || walls.some((w) => z > w.z - 18 && z < w.z + 10) || pits.some((q) => q.wide && z > q.z - 45 && z < q.z + q.l + 30);
+  const inPit = (x, z, r) => pits.some((q) => z > q.z - r - 2 && z < q.z + q.l + r + 2 && x + r + 1 > q.x0 && x - r - 1 < q.x1);
+  // avenues of standing pillars either side of the safe line (ride between them)
+  const avenues = [], pillars = [];
+  for (let i = 0, tries = 0; i < R.avenues && tries < 800; tries++) {
+    const z = Math.round(rng.range(CLEAR_START + 40, len - 90)), l = Math.round(rng.range(26, 40));
+    if (!free(z - 6, z + l + 6) || clearAt(z) || clearAt(z + l)) continue;
+    taken.push([z - 6, z + l + 6]); avenues.push({ z, l }); i++;
+    for (let k = 0; z + k * 7.5 <= z + l; k++) for (const side of [-1, 1]) {
+      const pz = z + k * 7.5;
+      let x = lineAt(knots, pz) + side * (R.corridor + PR + 0.75 + 0.1);        // (as close to the line as the clear sand allows, all along the pillar)
+      for (let dz = -3; dz <= 3; dz += 0.5) { const need = lineAt(knots, pz + dz) + side * (R.corridor + PR + 0.75 + 0.1); if (side * (need - x) > 0) x = need; }
+      if (Math.abs(x) < HALF - 0.4) pillars.push({ x, z: pz, r: 0.75, kind: 'pillar', h: PILLAR_H, v: rng.int(0, 2), hit: 0 });
+    }
+  }
+
+  // fallen columns (they are few), off the safe line
+  const columns = [];
+  for (let i = 0, tries = 0; i < R.columns && tries < 1200; tries++) {
+    const z = rng.range(CLEAR_START + 30, len - 30), hw = rng.range(2.2, 3.2), side = rng.chance(0.5) ? 1 : -1;
+    const x = lineAt(knots, z) + side * (R.corridor + PR + hw + rng.range(0.4, 2.5));
+    if (clearAt(z) || inPit(x, z, hw) || Math.abs(x) + hw > HALF || [...pillars, ...columns].some((o) => Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + hw + 0.4)) continue;
+    let ok = true;
+    for (let dz = -3; dz <= 3 && ok; dz += 1.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + hw) ok = false;
+    if (!ok) continue;
+    columns.push({ x, z, r: hw, kind: 'column', h: COLUMN_H, v: rng.int(0, 2), hit: 0 }); i++;
+  }
+  // then the rocks and cacti
+  const obstacles = [...pillars, ...columns], count = Math.round((len - CLEAR_START) / 100 * R.perHundred);
   for (let i = 0; i < count; i++) {
     const cactus = rng.chance(R.cacti), r = cactus ? rng.range(0.45, 0.7) : rng.range(0.8, 1.25);
     const z = rng.range(CLEAR_START, len - 20), x = rng.range(-HALF + 0.6, HALF - 0.6);
-    let free = !clearAt(z);
-    for (let dz = -3; dz <= 3 && free; dz += 1.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + r) free = false;
-    if (free) for (const o of obstacles) if (Math.abs(o.z - z) < 2.6 && Math.abs(o.x - x) < o.r + r + 0.4) { free = false; break; }
-    if (free) obstacles.push({ x, z, r, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0 });
+    let ok = !clearAt(z) && !inPit(x, z, r);
+    for (let dz = -3; dz <= 3 && ok; dz += 1.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + r) ok = false;
+    if (ok) for (const o of obstacles) if (Math.abs(o.z - z) < 2.6 && Math.abs(o.x - x) < o.r + r + 0.4) { ok = false; break; }
+    if (ok) obstacles.push({ x, z, r, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0 });
   }
   // a few more in the soft sand beyond the posts (scenery you can still hit)
   for (let i = 0; i < count / 3; i++) {
@@ -190,6 +264,8 @@ export function makeCourse(level, rng, bonus = false) {
     obstacles.push({ x, z, r: cactus ? 0.55 : 1.1, kind: cactus ? 'cactus' : 'rock', h: cactus ? CACTUS_H : ROCK_H, v: rng.int(0, 2), hit: 0, out: true });
   }
   obstacles.sort((a, b) => a.z - b.z);
+
+  Object.assign(c, { walls, pits, avenues });
   // ── the sun (section 2): rock spires beside the course whose shadows lie across it, oases beside the
   //    safe line (nothing stands in or right around one), and ice blocks: on the safe line often
   //    enough that a skiff riding it never gets too hot, and more off it
@@ -203,9 +279,10 @@ export function makeCourse(level, rng, bonus = false) {
     const z = rng.range(CLEAR_START + 120, len - 100), l = rng.range(10, 15), side = rng.chance(0.5) ? 1 : -1;
     const x = Math.max(-HALF + 3, Math.min(HALF - 3, lineAt(knots, z + l / 2) + side * rng.range(4.5, 6.5)));
     if (oases.some((q) => Math.abs(q.z - z) < 300) || gates.some((g) => z + l > g.z - 20 && z < g.z + 20) || dunes.some((d) => z + l + 10 > d.z && z - 10 < d.land)) continue;
+    if (taken.some(([a, b]) => z + l + 8 > a && z - 8 < b)) continue;
     let fine = true;
     for (let dz = 0; dz <= l && fine; dz += 0.5) if (Math.abs(x - lineAt(knots, z + dz)) < R.corridor + PR + 2.2 + 0.05) fine = false;
-    if (!fine) continue;
+    if (!fine || obstacles.some((o) => (o.kind === 'column' || o.kind === 'pillar') && o.z > z - 6 && o.z < z + l + 6 && Math.abs(o.x - x) < 2.2 + o.r + 2.5)) continue;      // (the ruins stay where they fell)
     oases.push({ z, l, x, w: 2.2 }); i++;
   }
   for (const q of oases) for (let k = obstacles.length - 1; k >= 0; k--) { const o = obstacles[k]; if (!o.out && o.z > q.z - 6 && o.z < q.z + q.l + 6 && Math.abs(o.x - q.x) < q.w + o.r + 2.5) obstacles.splice(k, 1); }
@@ -215,13 +292,13 @@ export function makeCourse(level, rng, bonus = false) {
   const every = 0.3 / R.heat * R.cruise;
   for (let z = CLEAR_START + 40; z < len - 30; z += every * rng.range(0.85, 1)) {
     let at = z;
-    while (dunes.some((d) => at > d.crest - 6 && at < d.land) || gates.some((g) => Math.abs(g.z - at) < 6)) at += 4;      // (not in a flight, where it could be missed)
+    while (dunes.some((d) => at > d.crest - 6 && at < d.land) || gates.some((g) => Math.abs(g.z - at) < 6) || pits.some((q) => q.wide && at > q.z - 30 && at < q.z + q.l + 25) || walls.some((w) => Math.abs(w.z - at) < 4)) at += 4;      // (not in a flight or a jump, where it could be missed)
     if (at < len - 30) ice.push({ x: lineAt(knots, at), z: at, y: groundAt(c, at) + 0.7, got: false, line: true });
   }
   // and off it, for a rider who goes looking
   for (let i = 0, tries = 0; i < Math.round(len / 280) && tries < 200; tries++) {
     const z = rng.range(CLEAR_START + 30, len - 40), x = lineAt(knots, z) + (rng.chance(0.5) ? 1 : -1) * rng.range(4, 8);
-    if (Math.abs(x) > HALF - 1 || dunes.some((d) => z > d.crest - 6 && z < d.land) || obstacles.some((o) => !o.out && Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + 1.5)) continue;
+    if (Math.abs(x) > HALF - 1 || dunes.some((d) => z > d.crest - 6 && z < d.land) || inPit(x, z, 1) || walls.some((w) => Math.abs(w.z - z) < 4) || obstacles.some((o) => !o.out && Math.abs(o.z - z) < 3 && Math.abs(o.x - x) < o.r + 1.5)) continue;
     ice.push({ x, z, y: groundAt(c, z) + 0.7, got: false, line: false }); i++;
   }
   ice.sort((a, b) => a.z - b.z); spires.sort((a, b) => a.z - b.z); oases.sort((a, b) => a.z - b.z);
@@ -250,7 +327,7 @@ function mirageRush(level, rng, R, bend) {
   const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
   for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
   for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
-  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [] };
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [] };
   for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
   const crystals = []; let x = 0;
   for (let k = 0; k < 600; k++) {
@@ -275,7 +352,8 @@ export class CourseSim {
     const c = this.c, g = c.gates[this.gate], z = g ? g.z : 0;
     this.lost++;                       // lives lost on this course so far
     this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
-      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null };
+      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
+    for (const w of c.walls) if (w.z >= z) w.passed = false;
     this.clock = (g ? g.t : c.start) + (this.lost > 0 ? MERCY_T * this.lost : 0);
     this.jumpWas = false; this.done = false; this.t = 0;
     this.i0 = 0;                       // first obstacle not yet passed
@@ -296,14 +374,14 @@ export class CourseSim {
       p.vx *= 1 - 3 * dt; p.v += (SPIN_V - p.v) * Math.min(1, 12 * dt);
       p.tuck = false;
     } else {
-      p.tuck = !!inp.tuck;
+      p.tuck = !!inp.tuck && !p.sand;
       const grip = p.air ? AIR_STEER : 1, want = (inp.dir || 0) * (p.tuck ? STEER_TUCK : STEER) * grip, d = want - p.vx, lim = STEER_ACC * grip * dt;
       p.vx += Math.max(-lim, Math.min(lim, d));
       if (!p.air) {
         const soft = Math.abs(p.x) > HALF;
         if (soft !== p.soft) { p.soft = soft; if (soft) ev.push({ type: 'soft' }); }
-        const top = (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1) * (p.wet ? WATER_SLOW : 1) * meltK(p.heat);
-        p.v += Math.max(-R.acc * (soft ? 3 : 1.5) * dt, Math.min(R.acc * dt, top - p.v));
+        const top = p.sand ? QS_V : (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1) * (p.wet ? WATER_SLOW : 1) * meltK(p.heat);
+        p.v += Math.max(-R.acc * (p.sand ? 6 : soft ? 3 : 1.5) * dt, Math.min(R.acc * dt, top - p.v));
       }
     }
     p.x += p.vx * dt;
@@ -313,7 +391,7 @@ export class CourseSim {
     const z0 = p.z;
     if (!p.air) {
       const s0 = slopeAt(c, p.z), nz = p.z + p.v * dt, g1 = groundAt(c, nz);
-      if (jump && p.spinT <= 0) {
+      if (jump && p.spinT <= 0 && !p.sand) {
         p.air = 'hop'; p.vy = p.v * s0 + HOP_VY; p.airT = 0; ev.push({ type: 'hop' });
         p.z = nz; p.y += p.vy * dt;
       } else if (g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) {
@@ -331,6 +409,19 @@ export class CourseSim {
         else if (p.airT > 0.25) ev.push({ type: 'land', t: p.airT });
         p.air = ''; p.airT = 0;
       }
+    }
+    // ── quicksand: it holds you while you are in it (flying over it, it cannot)
+    const pit = !p.air ? c.pits.find((q) => p.z > q.z && p.z < q.z + q.l && p.x > q.x0 && p.x < q.x1) : null;
+    if (pit !== p.sand) { if (pit) ev.push({ type: 'sink', q: pit }); else if (p.sand) ev.push({ type: 'free' }); p.sand = pit || null; }
+    p.sink = p.sand ? Math.min(0.7, p.sink + dt * 0.8) : Math.max(0, p.sink - dt * 2);
+    // ── ruined walls: through the arch, or into the old stone (a spin-out, and you burst through it)
+    for (const w of c.walls) {
+      if (w.passed || w.z > p.z) continue;
+      if (w.z < z0 - 0.5) { w.passed = true; continue; }
+      w.passed = true;
+      const off = Math.abs(p.x - w.x), up = p.y - groundAt(c, w.z);
+      if (off < w.half - PR || up > WALL_H) ev.push({ type: 'arch', w });
+      else if (p.safe <= 0 && p.spinT <= 0) { w.broken.push(p.x); this.spinOut(ev, { kind: 'wall', w }); }
     }
     // ── rocks and cacti
     const obs = c.obstacles;

@@ -21,14 +21,30 @@
 //       away from the gates; ice blocks float over the sand (on the safe line, never where a flight
 //       would carry you over them); and a careful rider on the safe line never gets too hot — from
 //       the start, cruising or tucked, and from every gate after a lost life
+//   9 · QUICKSAND AND RUINS (section 3): every course has the pits, walls, avenues and fallen columns
+//       its number calls for; a pit beside the safe line never reaches it; a pit right across the
+//       course has 45 m of clear sand before it and 30 m after, and a jump taken in time carries a
+//       skiff over it at a crawl after a spin-out (70% of cruising), cruising and flat out, with at
+//       least a fifth of a second to time it; a wall's arch is on the safe line, with nothing else
+//       within 18 m before it or 10 m after; pillars line the safe line without standing on it;
+//       fallen columns are low enough to jump; and the careful rider (who jumps the wide pits)
+//       never sinks and never hits the wall
 import { makeRng } from '../../assets/js/rng.js';
-import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const arg = process.argv.find((a) => a.startsWith('--seeds='));
 const SEEDS = arg ? +arg.slice(8) : 40;
 const problems = [];
 const fail = (m) => { if (problems.length < 30) problems.push(m); else if (problems.length === 30) problems.push('… and more'); };
 const DT = 1 / 120;
+/** The careful rider's jump: over a pit right across the course, timed to come down in the middle of the clear sand past it. */
+function jumpNow(c, p) {
+  if (p.air || p.sand) return false;
+  const q = c.pits.find((k) => k.wide && k.z + k.l > p.z);
+  if (!q) return false;
+  const d = q.z - p.z, far = p.v * 2 * HOP_VY / GRAV;
+  return d > 0 && d <= (far - q.l) / 2;
+}
 
 /** A careful rider from gate k (−1: the start line) to the next gate or the finish: steers the safe
  *  line, tucks (or not), and spins out at once if `spin`. Returns the seconds to spare, or why not.
@@ -41,7 +57,8 @@ function stretch(c, k, { tuck = true, spin = false, lost = 0, peak = null } = {}
   if (spin) sim.spinOut([], null);
   for (let i = 0; i < 200 / DT && !sim.done; i++) {
     const want = lineAt(c.knots, p.z + Math.max(6, p.v * 0.35)), d = want - p.x;
-    for (const e of sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: false }, DT)) {
+    for (const e of sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: jumpNow(c, p) }, DT)) {
+      if (e.type === 'sink') return { why: `sank in quicksand at z=${Math.round(p.z)}` };
       if (e.type === 'gate' && e.k === k + 1) { if (peak) peak.v = Math.max(peak.v, sim.peak); return { left: e.left }; }
       if (e.type === 'finish') { if (peak) peak.v = Math.max(peak.v, sim.peak); return { left: e.left }; }
       if (e.type === 'spin') return { why: `a spin-out at z=${Math.round(p.z)} (by a ${e.by?.kind})` };
@@ -51,14 +68,14 @@ function stretch(c, k, { tuck = true, spin = false, lost = 0, peak = null } = {}
   return { why: 'never got there' };
 }
 
-let courses = 0, gates = 0, rocks = 0, cacti = 0, dunes = 0, crystals = 0, tightest = 99, tightCruise = 99, flights = 0, oases = 0, spires = 0, blocks = 0, hottest = 0;
+let courses = 0, gates = 0, rocks = 0, cacti = 0, dunes = 0, crystals = 0, tightest = 99, tightCruise = 99, flights = 0, oases = 0, spires = 0, blocks = 0, hottest = 0, pitsN = 0, wallsN = 0, pillarsN = 0, columnsN = 0, jumpWin = 9;
 /** A careful rider over the whole course from the start (picking up the ice on the safe line): its peak heat. */
 function wholeCourse(c, tuck) {
   for (const b of c.ice) b.got = false;
   const sim = new CourseSim(c), p = sim.p;
   for (let i = 0; i < 300 / DT && !sim.done; i++) {
     const d = lineAt(c.knots, p.z + Math.max(6, p.v * 0.35)) - p.x;
-    sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: false }, DT);
+    for (const e of sim.step({ dir: Math.abs(d) < 0.25 ? 0 : Math.sign(d), tuck, jump: jumpNow(c, p) }, DT)) if (e.type === 'sink' || e.type === 'spin') return e.type === 'sink' ? 9 : 8;
   }
   return sim.peak;
 }
@@ -95,7 +112,7 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
     const inFlight = (z) => c.dunes.some((d) => z > d.crest - 4 && z < d.land);
     for (const o of c.obstacles) {
       if (o.out) continue;
-      if (o.kind === 'rock') rocks++; else cacti++;
+      if (o.kind === 'rock') rocks++; else if (o.kind === 'cactus') cacti++;
       if (o.z < CLEAR_START) fail(`${tag}: a ${o.kind} at z=${Math.round(o.z)}, on the clear sand after the start line`);
       if (c.gates.some((g) => o.z > g.z - 8 && o.z < g.z + GATE_CLEAR)) fail(`${tag}: a ${o.kind} at z=${Math.round(o.z)}, by a gate`);
       if (o.z > c.len - 20) fail(`${tag}: a ${o.kind} at z=${Math.round(o.z)}, just before the finish`);
@@ -136,7 +153,44 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
       if (b.y - groundAt(c, b.z) < 0.4) fail(`${tag}: an ice block at z=${Math.round(b.z)} is under the sand`);
       if (b.line && inFlight(b.z)) fail(`${tag}: the ice block at z=${Math.round(b.z)} on the safe line is where a flight would carry you over it`);
     }
-    for (const tuck of [false, true]) { const h = wholeCourse(c, tuck); hottest = Math.max(hottest, h); if (h > HOT) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line gets too hot (${h.toFixed(2)})`); }
+    for (const tuck of [false, true]) {
+      const h = wholeCourse(c, tuck);
+      if (h === 9) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line sinks in quicksand`);
+      else if (h === 8) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line spins out`);
+      else { hottest = Math.max(hottest, h); if (h > HOT) fail(`${tag}: a careful ${tuck ? 'tucked' : 'cruising'} rider on the safe line gets too hot (${h.toFixed(2)})`); }
+    }
+    // 9
+    const wide = c.pits.filter((q) => q.wide), side = c.pits.filter((q) => !q.wide);
+    if (wide.length !== R.wide) fail(`${tag}: ${wide.length} pits right across (the course calls for ${R.wide})`);
+    if (side.length !== R.pits) fail(`${tag}: ${side.length} pits beside the line (the course calls for ${R.pits})`);
+    if (c.walls.length !== R.walls) fail(`${tag}: ${c.walls.length} walls (the course calls for ${R.walls})`);
+    const pillars = c.obstacles.filter((o) => o.kind === 'pillar'), columns = c.obstacles.filter((o) => o.kind === 'column');
+    if (c.avenues.length !== R.avenues) fail(`${tag}: ${c.avenues.length} avenues of pillars (the course calls for ${R.avenues})`);
+    for (const a of c.avenues) { const n = pillars.filter((o) => o.z >= a.z && o.z <= a.z + a.l).length; if (n < 3) fail(`${tag}: the avenue at z=${a.z} has only ${n} pillars`); }
+    if (columns.length !== R.columns) fail(`${tag}: ${columns.length} fallen columns (the course calls for ${R.columns})`);
+    for (const o of columns) if (o.h > COLUMN_H || o.h > 1) fail(`${tag}: a fallen column at z=${Math.round(o.z)} is too tall to jump`);
+    pitsN += c.pits.length; wallsN += c.walls.length; pillarsN += pillars.length; columnsN += columns.length;
+    for (const q of side) for (let dz = 0; dz <= q.l; dz += 0.5) {
+      const x = lineAt(c.knots, q.z + dz);
+      if (x + R.corridor + PR > q.x0 && x - R.corridor - PR < q.x1) { fail(`${tag}: the pit at z=${q.z} reaches the safe line`); break; }
+    }
+    for (const q of wide) {
+      const near = c.obstacles.find((o) => !o.out && o.z > q.z - 45 && o.z < q.z + q.l + 30);
+      if (near) fail(`${tag}: a ${near.kind} stands in the clear sand around the pit at z=${q.z}`);
+      if (c.dunes.some((d) => q.z + q.l + 30 > d.z - 10 && q.z - 45 < d.land + 6)) fail(`${tag}: the pit at z=${q.z} is too near a dune`);
+      // a jump carries a skiff over it: at a crawl after a spin-out, cruising, and flat out
+      for (const v of [R.cruise * 0.7, R.cruise, R.top]) {
+        const T = 2 * HOP_VY / GRAV, far = v * T, win = (far - q.l) / v;
+        if (win < 0.2) fail(`${tag}: at ${v.toFixed(0)} m/s a jump gives only ${win.toFixed(2)} s to clear the pit at z=${q.z} (${q.l} m)`);
+        else jumpWin = Math.min(jumpWin, win);
+      }
+    }
+    for (const w of c.walls) {
+      if (Math.abs(w.x - lineAt(c.knots, w.z)) > 1e-6 || w.half < R.corridor + PR + ARCH_SPARE - 1e-9) fail(`${tag}: the arch in the wall at z=${w.z} is not on the safe line, or too narrow`);
+      const near = c.obstacles.find((o) => !o.out && o.z > w.z - 18 && o.z < w.z + 10);
+      if (near) fail(`${tag}: a ${near.kind} stands within 18 m before or 10 m after the wall at z=${w.z}`);
+    }
+    for (const o of pillars) for (let dz = -3; dz <= 3; dz += 1.5) if (Math.abs(o.x - lineAt(c.knots, o.z + dz)) < R.corridor + PR + o.r - 1e-9) { fail(`${tag}: a pillar at z=${Math.round(o.z)} stands on the safe line`); break; }
     // 6
     for (let k = -1; k < c.gates.length; k++) {
       const peak = { v: 0 };
@@ -152,4 +206,4 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // (the pace itself, course by course)
 for (let level = 1; level <= FINAL_LEVEL; level++) if (runFor(level).pace > runFor(level + 1).pace + 1e-9 && level < FINAL_LEVEL) fail(`course ${level + 1}: the clock is kinder than on course ${level}`);
 if (problems.length) { console.log(`✗ dune-skiff courses: ${problems.length} problem(s)`); for (const p of problems) console.log('    ' + p); process.exit(1); }
-console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling)`);
+console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump`);

@@ -2,12 +2,26 @@
 // The bot steers by eye: it looks a little way ahead for the nearest rock or cactus in its path and
 // steers round it (or jumps a rock it is too late to miss), keeps between the posts, steers for the
 // ice blocks when it is warm (and for an oasis when it is hot), and tucks when nothing is close. A less skilled rider looks less far ahead, steers later, and tucks less.
-import { groundAt, HALF, PR, EDGE } from './world.js';
+// In the ruins it lines up with each wall's arch, steers round the quicksand beside the course,
+// jumps the quicksand right across it, and jumps a fallen column it is too late to miss.
+import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV } from './world.js';
 
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
 function plan(g, b) {
   const sim = g.sim, p = sim.p, c = g.course, look = (0.45 + 0.4 * b.skill) * p.v + 6;
   let goal = p.x, jump = false, busy = false;
+  // a pit right across the course: jump it, timed to come down past it
+  const wide = c.pits.find((q) => q.wide && q.z + q.l > p.z);
+  if (wide && !p.air && !p.sand) { const d = wide.z - p.z, far = p.v * 2 * HOP_VY / GRAV; if (d > 0 && d <= (far - wide.l) / 2) jump = true; }
+  // a wall ahead: line up with its arch (nothing else stands near a wall)
+  const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + look * 1.6 + 10);
+  if (wall) return { goal: wall.x, jump, busy: Math.abs(wall.x - p.x) > 1.5 };
+  // quicksand beside the course in the way: steer to the side of it nearer the middle
+  const pit = c.pits.find((q) => !q.wide && q.z + q.l > p.z && q.z < p.z + look && p.x > q.x0 - PR - 0.8 && p.x < q.x1 + PR + 0.8);
+  if (pit) {
+    const l = pit.x0 - PR - 1.4, r = pit.x1 + PR + 1.4;
+    return { goal: Math.abs(l) < Math.abs(r) ? l : r, jump, busy: true };
+  }
   // the nearest thing in the way within `look` metres
   let hit = null;
   for (let i = sim.i0; i < c.obstacles.length; i++) {
@@ -24,8 +38,8 @@ function plan(g, b) {
     const left = hit.x - hit.r - PR - 1.6, right = hit.x + hit.r + PR + 1.6;
     const okL = left > -HALF + 0.8, okR = right < HALF - 0.8;
     goal = okL && (!okR || Math.abs(left - p.x) < Math.abs(right - p.x)) ? left : right;
-    // too close to get round a rock: jump it
-    if (hit.kind === 'rock' && ahead < Math.max(3, p.v * 0.35) && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
+    // too close to get round a rock or a fallen column: jump it
+    if ((hit.kind === 'rock' || hit.kind === 'column') && ahead < Math.max(3, p.v * 0.37) && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
   } else {
     // nothing near: when warm, steer for the next ice block (or an oasis when hot); otherwise drift
     // back towards the middle of the course

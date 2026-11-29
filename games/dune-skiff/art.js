@@ -183,3 +183,17 @@ export function iceSprite() {
   g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3; g.beginPath(); g.moveTo(16, 34); g.lineTo(16, 52); g.moveTo(46, 50); g.lineTo(60, 44); g.stroke();
   return c;
 }
+/** A standing pillar of an old colonnade, broken off at the top (canvas units: 80 × 300). */
+/** The ruins' pale old stone (pillars, columns and walls), so they stand out from the sand and the cliffs. */
+export const STONE = { lit: '#ecdab2', shade: '#cdb185', base: '#f4e6c6', line: 'rgba(130,100,62,0.5)', dark: '#b39467' };
+export function pillarSprite(v) {
+  const c = document.createElement('canvas'); c.width = 80; c.height = 300;
+  const g = c.getContext('2d'), top = [26, 40, 18][v % 3];
+  g.fillStyle = STONE.lit; g.fillRect(14, top, 52, 280 - top);
+  g.fillStyle = STONE.shade; g.fillRect(44, top, 22, 280 - top);
+  g.strokeStyle = STONE.line; g.lineWidth = 3; for (const x of [24, 34, 46, 56]) { g.beginPath(); g.moveTo(x, top + 6); g.lineTo(x, 276); g.stroke(); }     // its fluting
+  g.fillStyle = STONE.base; g.fillRect(6, 276, 68, 22); g.fillRect(10, 268, 60, 10);                  // the base
+  g.fillStyle = STONE.lit; g.beginPath(); g.moveTo(14, top); g.lineTo(26, top - 14); g.lineTo(38, top - 4); g.lineTo(50, top - 18); g.lineTo(66, top); g.closePath(); g.fill();      // the broken top
+  g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(14, top); g.lineTo(26, top - 14); g.lineTo(38, top - 4); g.lineTo(50, top - 18); g.lineTo(66, top); g.lineTo(66, 268); g.lineTo(70, 268); g.lineTo(70, 276); g.lineTo(74, 276); g.lineTo(74, 298); g.lineTo(6, 298); g.lineTo(6, 276); g.lineTo(10, 276); g.lineTo(10, 268); g.lineTo(14, 268); g.closePath(); g.stroke();
+  return c;
+}
