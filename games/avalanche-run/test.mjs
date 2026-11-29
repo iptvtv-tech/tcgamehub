@@ -39,9 +39,21 @@
 //       two thumbs work together; and no button sits in the strips at the screen's side edges
 //       where iPhones start their own swipes. (A finger whose lift was never reported is let go
 //       by the engine for every game: tools/check-touch.mjs.)
+//  16 · ice (from run 6; owner, 29 Nov 2026): on a patch the sled runs faster than on the snow, TUCK
+//       does nothing, and a landing tilted more than ICE_LAND is a tumble that the snow would forgive
+//  17 · ruined walls to grind (from run 3): JUMP by one pops the sled up onto its top; it grinds along
+//       at the speed it came, picking up the crystals there; off the end it flies on, and a grind of
+//       GRIND_MIN m or more scores with a boost; JUMP pops it off early; a crooked landing on the top
+//       is a tumble down to the snow; knocked down there, it drops to the snow; ridden past it is
+//       never in the way
+//  18 · rolling boulders (runs 7–14): at its mark one breaks loose ahead; riding into it is a tumble,
+//       never a life; the sword smashes it; a jump clears it; coming down on it shatters it with a
+//       bounce; one met does not come back after a lost life; one held back past its mark by a
+//       snowball stays put; one that meets a crevasse falls in; and no snowball, lunge or giant
+//       comes while one is rolling
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { snowAt, START_GAP, MAX_GAP, MERCY_GAP, SAFE_T, TUMBLE_T, TUMBLE_V, SPIN, TAU, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { snowAt, START_GAP, MAX_GAP, MERCY_GAP, SAFE_T, TUMBLE_T, TUMBLE_V, SPIN, TAU, BONUS_LEVELS, FINAL_LEVEL, RAIL_H, GRIND_MIN, ICE_LAND, LAND_OK, STOMP_UP, BOULDER_R, BOULDER_AHEAD, pitchAt, lieAt, gradeAt } from './world.js';
 
 const G = await loadGame('avalanche-run');
 const B = (await import('./bench.mjs')).default;
@@ -479,4 +491,161 @@ for (const level of [8, 14]) {
   } else t.check(false, 'run 15: the giant never stood for the head-landing test');
 }
 
-t.done(`${runs} runs finished after a real tumble (${tumbles} tumbles in all); a tumble costs ground, not a life; the avalanche costs one life and restarts you on plain snow ahead of it; it is never more than ${MAX_GAP} m behind and always in the picture, on every run; caught, it covers the whole picture before you are put back; crystal rushes cannot be lost; flips and grabs land clean with a burst of speed, upside down is a tumble; kickers come in sizes and a big one has room for a double; crevasses, cracks and rocks do what the rules say; a yeti is a tumble to ride into, is cut down by the sword in reach or flattened from above, and its snowballs can be cut out of the air; an ice wolf's bite bleeds speed but never costs a tumble or a life, the sword cuts it down, a jump dodges its lunge, top speed shakes it off, and a pack met once stays away; the giant yeti leaps where the ring warns, tumbles an upright sled but never costs a life, lets a tucked sled shoot the gap under its stamp, and is dazed for good by a landing on its head; phone buttons read each finger; bigger tricks give bigger boosts, three kickers of tricks running is a rush, sword spins and supermen count, rockets and letters can be picked up`);
+// ── 16 · ice (from run 6) ──
+for (const level of [6, 13]) {
+  const r0 = begin(level), ice = r0.sl.ice[0];
+  /** Ride over the patch from its start, tucked or not, with or without the ice: the speed at its end. */
+  const over = (tuck, noIce = false) => {
+    const r = begin(level), { s, sim, p } = r;
+    if (noIce) sim.sl.ice = [];
+    sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.5 };
+    sim.place(ice.x + 0.5); sim.quiet = 9; p.v = sim.R.cruise;
+    s.hold(tuck ? ['down'] : []);
+    for (let i = 0; i < 3 / STEP && p.x < ice.x + ice.w - 1; i++) s.tick();
+    return { v: p.v, r };
+  };
+  const tucked = over(true), upright = over(false), snow = over(false, true);
+  t.check(tucked.r.saw('ice').length === 1, `run ${level}: riding onto the ice at ${ice.x} did not say so`);
+  t.check(Math.abs(tucked.v - upright.v) < 1e-6, `run ${level}: on ice TUCK changed the speed (${tucked.v.toFixed(2)} tucked, ${upright.v.toFixed(2)} upright)`);
+  t.check(upright.v > snow.v + 0.5, `run ${level}: the ice is not faster than the snow (${upright.v.toFixed(2)} on ice, ${snow.v.toFixed(2)} on the snow there)`);
+  // a landing tilted 0.65 rad (between ICE_LAND and LAND_OK): a tumble on the ice, forgiven on the snow
+  const landing = (noIce) => {
+    const r = begin(level), { s, sim, p, sl } = r;
+    if (noIce) sim.sl.ice = [];
+    sim.place(ice.x + ice.w / 2); sim.quiet = 9;
+    const x = ice.x + ice.w / 2, ang = Math.atan(pitchAt(sl, x));
+    const vx = sim.R.cruise * 0.9;      // (coming down onto the snow: faster than it falls away)
+    Object.assign(p, { air: true, y: snowAt(sl, x) + 0.01, vx, vy: vx * gradeAt(sl, x) - 3, airT: 0.5, from: 'hop', rot: ang - 0.69, turned: 0 });      // (it rights itself a little before it lands)
+    s.hold([]); s.run(0.3);
+    return r;
+  };
+  const onIce = landing(false), onSnow = landing(true);
+  t.check(ICE_LAND < 0.65 && LAND_OK > 0.65, `ice wants a landing within ${ICE_LAND} rad and the snow within ${LAND_OK}: a 0.65 rad landing should split them`);
+  t.check(onIce.saw('tumble').some((e) => e.bad), `run ${level}: a landing tilted 0.65 rad on ice did not tumble`);
+  t.check(!onSnow.saw('tumble').length, `run ${level}: the same landing on the snow tumbled`);
+  t.check(onIce.s.livesLost === 0, `run ${level}: a tumble on ice cost a life`);
+}
+
+// ── 17 · ruined walls to grind (from run 3) ──
+for (const level of [3, 9, 14]) {
+  /** Ride at the first wall, pressing JUMP when the sled reaches x = jumpAt (and again at popAt). */
+  const atWall = (jumpAt, popAt = null, secs = 4) => {
+    const r = begin(level), { s, sim, p, sl } = r, w = sl.ruins[0];
+    sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.5 };
+    sim.place(w.x - 8); sim.quiet = 9;
+    for (const q of sl.yetis) q.down = true;
+    let held = 0, sawTop = true, v0 = null, vMin = 1e9, vMax = 0;
+    for (let i = 0; i < secs / STEP; i++) {
+      const press = (jumpAt != null && held === 0 && !p.air && p.x >= jumpAt) || (popAt != null && held === 1 && p.grind && p.x >= popAt);
+      if (press) held++;
+      s.hold(press ? ['up'] : []); s.tick();
+      if (p.grind) { if (Math.abs(p.y - snowAt(sl, p.x) - RAIL_H) > 1e-6) sawTop = false; v0 ??= p.v; vMin = Math.min(vMin, p.v); vMax = Math.max(vMax, p.v); }
+      if (p.x > w.x + w.w + 40) break;
+    }
+    return { ...r, w, sawTop, v0, vMin, vMax };
+  };
+  const g1 = atWall(begin(level).sl.ruins[0].x - 1);
+  const on = g1.saw('grindOn'), done = g1.saw('grind');
+  t.check(on.length === 1 && on[0].r === g1.w, `run ${level}: JUMP by the wall at ${g1.w.x} did not pop the sled onto it`);
+  t.check(g1.sawTop, `run ${level}: grinding, the sled left the top of the wall`);
+  t.check(g1.v0 != null && g1.vMax - g1.vMin < 1e-6, `run ${level}: grinding changed the sled's speed`);
+  t.check(done.length === 1 && done[0].len >= GRIND_MIN, `run ${level}: grinding the wall to its end did not count (${done.map((e) => e.len.toFixed(1)).join(', ')})`);
+  t.check(g1.sim.grinds === 1 && g1.sim.tumbles === 0 && g1.s.livesLost === 0, `run ${level}: a grind ended with ${g1.sim.tumbles} tumbles, ${g1.s.livesLost} lives lost`);
+  t.check(g1.sl.crystals.filter((c) => c.x > g1.w.x && c.x < g1.w.x + g1.w.w && c.y - snowAt(g1.sl, c.x) > RAIL_H).every((c) => c.got), `run ${level}: grinding the wall missed crystals along its top`);
+  // a grind gives a boost (seen straight after the end)
+  { const r = begin(level), { s, sim, p, sl } = r, w = sl.ruins[0]; sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.5 }; sim.place(w.x - 8); sim.quiet = 9; for (const q of sl.yetis) q.down = true;
+    let pressed = false, boosted = false;
+    for (let i = 0; i < 4 / STEP && !boosted; i++) { const press = !pressed && p.x >= w.x - 1; if (press) pressed = true; s.hold(press ? ['up'] : []); s.tick(); if (r.saw('grind').length) boosted = p.boost > 0; }
+    t.check(boosted, `run ${level}: a grind gave no boost`); }
+  // JUMP pops off early: the grind counts for what was ground
+  const g2 = atWall(begin(level).sl.ruins[0].x - 1, begin(level).sl.ruins[0].x + 8);
+  t.check(g2.saw('grindOn').length === 1 && g2.saw('grind').length === 1 && g2.saw('grind')[0].len < g2.w.w - 2, `run ${level}: JUMP did not pop the sled off the wall early`);
+  t.check(g2.sim.tumbles === 0, `run ${level}: popping off the wall was a tumble`);
+  // ridden past on the snow, it is never in the way
+  const g3 = atWall(null);
+  t.check(!g3.saw('grindOn').length && g3.sim.tumbles === 0, `run ${level}: riding past the wall without a jump: ${g3.sim.tumbles} tumbles`);
+  // a crooked landing on its top: a tumble, down to the snow, no life lost
+  { const r = begin(level), { s, sim, p, sl } = r, w = sl.ruins[0], x = w.x + 3;
+    sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.5 }; sim.place(x); sim.quiet = 9;
+    const vx = sim.R.cruise * 0.9;
+    Object.assign(p, { air: true, y: snowAt(sl, x) + RAIL_H + 0.02, vx, vy: vx * gradeAt(sl, x) - 3, airT: 0.5, from: 'hop', rot: Math.atan(gradeAt(sl, x)) - 1.2, turned: 0 });
+    s.hold([]); s.run(1.2);
+    t.check(r.saw('tumble').some((e) => e.bad) && !r.saw('grindOn').length, `run ${level}: a crooked landing on the wall did not tumble`);
+    t.check(!p.grind && !p.air && Math.abs(p.y - snowAt(sl, p.x)) < 1e-6 && s.livesLost === 0, `run ${level}: after a crooked landing on the wall the sled is not back on the snow`); }
+  // knocked down while grinding: it drops to the snow
+  { const r = atWall(begin(level).sl.ruins[0].x - 1, null, 0.9), { s, sim, p, sl } = r;
+    if (p.grind) { sim.tumbleNow([], { by: 'test' }); s.hold([]); s.run(1); t.check(!p.grind && !p.air && Math.abs(p.y - snowAt(sl, p.x)) < 1e-6 && s.livesLost === 0, `run ${level}: knocked down on the wall, the sled did not drop to the snow`); }
+    else t.check(false, `run ${level}: the sled was not grinding for the knock-down test`); }
+}
+
+// ── 18 · rolling boulders (runs 7–14) ──
+for (const level of [7, 12]) {
+  /** The run, made plain snow at its own pitch with one boulder (its mark at 200 m) and nothing
+   *  else on it, so the meeting is only about the boulder. */
+  const plainRun = (seed = 3) => {
+    const r = begin(level, seed), R = r.sl.R;
+    const sl = { ...r.sl, H: r.sl.H.map((_, i) => -R.grade * i), P: r.sl.P.map(() => -R.grade), kickers: [], gaps: [], rocks: [], yetis: [], wolves: [], items: [], crystals: [], ice: [], ruins: [], boulders: [{ at: 200 }], flagX: 1e9 };
+    r.sim.sl = sl; r.g.slope = sl; r.sl = sl;
+    return r;
+  };
+  /** Ride at the boulder's mark; act(p, b, sim) returns keys and may swing. */
+  const meet = (act = () => ({}), secs = 6, setup = () => {}) => {
+    const r = plainRun(), { s, g, sim, p, sl } = r, b = sl.boulders[0];
+    sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.5 };
+    sim.place(b.at - 3); sim.quiet = 0;
+    setup(r, b);
+    for (let i = 0; i < secs / STEP && !sim.done; i++) {
+      const out = act(p, b, sim) || {};
+      if (out.swing) g.swing = true;
+      s.hold(out.keys || []); s.tick();
+      if (b.gone) { s.hold([]); s.run(0.3); break; }
+    }
+    return { ...r, b };
+  };
+  const into = meet();
+  t.check(into.saw('boulder').length === 1, `run ${level}: no boulder broke loose at the mark ${into.b.at}`);
+  t.check(into.saw('tumble').some((e) => e.by === 'boulder') && into.s.livesLost === 0, `run ${level}: riding into a boulder: ${into.sim.tumbles} tumbles, ${into.s.livesLost} lives lost`);
+  const cut = meet((p, b) => ({ swing: b.joined && !b.gone && b.bx - p.x < 4.5 }));
+  t.check(cut.saw('smash').length === 1 && !cut.saw('smash')[0].stomp && cut.sim.tumbles === 0, `run ${level}: the sword did not smash the boulder (${cut.sim.tumbles} tumbles)`);
+  let pressed = false;
+  const hop = meet((p, b, sim) => { const want = !p.air && b.joined && !b.gone && (b.bx - p.x - BOULDER_R) / (p.v - sim.R.cruise * 0.3) < 0.4, jump = want && !pressed; pressed = want; return { keys: jump ? ['up'] : [] }; });
+  t.check((hop.saw('boulderOver').length === 1 || hop.saw('smash').some((e) => e.stomp)) && hop.sim.tumbles === 0, `run ${level}: a jump did not clear the boulder (${hop.sim.tumbles} tumbles)`);
+  // coming down on top of it shatters it, with a bounce
+  { const r = plainRun(), { s, sim, p, sl } = r, b = sl.boulders[0];
+    sim.place(b.at - 3); sim.quiet = 0;
+    s.hold([]); for (let i = 0; i < 1 / STEP && !b.joined; i++) s.tick();
+    const top = b.by + 2 * BOULDER_R;
+    Object.assign(p, { air: true, x: b.bx - 0.2, y: top - 0.6, vx: 1, vy: -1, airT: 0.6, from: 'kicker', rot: Math.atan(pitchAt(sl, b.bx)) });
+    s.run(0.05);
+    const st = r.saw('smash').find((e) => e.stomp);
+    t.check(!!st && sim.tumbles === 0, `run ${level}: coming down on a boulder did not shatter it`);
+    t.check(!st || p.vy > STOMP_UP - 2, `run ${level}: coming down on a boulder did not bounce the sled`); }
+  // met once (crashed into), it does not come back after a lost life
+  { into.sim.place(into.b.at - 30); into.sim.quiet = 0; const n = into.saw('boulder').length; into.s.hold(['down']); into.s.run(4);
+    t.check(into.saw('boulder').length === n, `run ${level}: a boulder already met broke loose again`); }
+  // held back past its mark by a snowball in the air: it stays put
+  const held = meet(() => ({}), 2, (r) => { r.sim.balls.push({ x: 1e9, y: 1e9, vx: 0, vy: 0 }); });
+  t.check(!held.saw('boulder').length && held.b.gone, `run ${level}: a boulder held back past its mark still broke loose`);
+  // one that meets a crevasse falls in
+  const drop = meet((p, b, sim) => { if (b.joined && !b.fake) { b.fake = true; sim.sl.gaps = [...sim.sl.gaps, { x: b.bx + 3, w: 8, crack: false }]; } return { keys: ['down'] }; }, 2);
+  t.check(drop.saw('boulderGone').length === 1, `run ${level}: a boulder rolled across a crevasse`);
+}
+// one thing at a time: no snowball thrown, no wolf crouching or lunging, while a boulder rolls
+{
+  let busy = 0, clash = 0;
+  for (let level = 7; level <= 14; level++) {
+    if (BONUS_LEVELS.includes(level)) continue;
+    for (const seed of [1, 2, 3]) {
+      const { s, g, sim, events } = begin(level, seed), b = expert(level);
+      for (let i = 0; i < 200 / STEP && !s.cleared; i++) {
+        if (s.state === 'playing') B.bot(g, s, b);
+        const n = events.length; s.tick();
+        if (sim.boulderBusy) { busy++; if (events.slice(n).some((e) => e.type === 'throw' || e.type === 'growl')) clash++; }
+      }
+    }
+  }
+  t.check(busy > 0, 'no boulder ever rolled in the bot runs (runs 7–14)');
+  t.check(clash === 0, `a snowball or a wolf came while a boulder was rolling (${clash} times)`);
+}
+
+t.done(`${runs} runs finished after a real tumble (${tumbles} tumbles in all); a tumble costs ground, not a life; the avalanche costs one life and restarts you on plain snow ahead of it; it is never more than ${MAX_GAP} m behind and always in the picture, on every run; caught, it covers the whole picture before you are put back; crystal rushes cannot be lost; flips and grabs land clean with a burst of speed, upside down is a tumble; kickers come in sizes and a big one has room for a double; crevasses, cracks and rocks do what the rules say; a yeti is a tumble to ride into, is cut down by the sword in reach or flattened from above, and its snowballs can be cut out of the air; an ice wolf's bite bleeds speed but never costs a tumble or a life, the sword cuts it down, a jump dodges its lunge, top speed shakes it off, and a pack met once stays away; the giant yeti leaps where the ring warns, tumbles an upright sled but never costs a life, lets a tucked sled shoot the gap under its stamp, and is dazed for good by a landing on its head; phone buttons read each finger; bigger tricks give bigger boosts, three kickers of tricks running is a rush, sword spins and supermen count, rockets and letters can be picked up; ice is faster, ignores TUCK and wants a level landing; JUMP by a wall grinds it at speed for points and a boost, never a fall; a boulder is a tumble to ride into, never a life, and the sword, a jump or a landing on top deals with it`);

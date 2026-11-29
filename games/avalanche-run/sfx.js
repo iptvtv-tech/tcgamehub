@@ -59,6 +59,9 @@ export function makeSfx(S) {
     thud: play(() => { n({ dur: 0.18, vol: 0.16, freq: 700, to: 120 }); t({ freq: 110, to: 55, dur: 0.14, type: 'sine', vol: 0.1 }); }),
     stomp: play(() => { n({ dur: 0.22, vol: 0.22, freq: 800, to: 110 }); t({ freq: 300, to: 620, dur: 0.14, type: 'triangle', vol: 0.1, delay: 0.05 }); t({ freq: 180, to: 60, dur: 0.3, type: 'sawtooth', vol: 0.07 }); }),
     roller: play((pan) => { for (let i = 0; i < 4; i++) n({ dur: 0.16, vol: 0.1, freq: 240, to: 110, delay: i * 0.16, pan }); }),
+    // ── wave 5: boulders, ruined walls, ice
+    grind: play((k) => { n({ dur: 0.15, vol: 0.05 + 0.03 * k, freq: 3600, to: 2400, type: 'bandpass' }); t({ freq: 1150 + 500 * k, to: 1050 + 450 * k, dur: 0.12, type: 'square', vol: 0.014 }); }),     // the runners scraping along stone
+    smash: play(() => { n({ dur: 0.32, vol: 0.28, freq: 1500, to: 90 }); t({ freq: 150, to: 48, dur: 0.3, type: 'sawtooth', vol: 0.09 }); n({ dur: 0.12, vol: 0.1, freq: 4200, to: 1600, type: 'bandpass', delay: 0.05 }); }),   // a boulder in pieces
     slam: play(() => { n({ dur: 0.7, vol: 0.34, freq: 600, to: 50 }); t({ freq: 70, to: 28, dur: 0.6, type: 'sine', vol: 0.2 }); }),
     dazed: play(() => [12, 7, 3, 0, -5].forEach((s, i) => t({ freq: note(72 + s), dur: 0.16, type: 'triangle', vol: 0.1, delay: i * 0.09 }))),
   };

@@ -1,10 +1,11 @@
 // Benchmark contract for Avalanche Run (see tools/bench.mjs). Try it: node tools/bench.mjs --games=avalanche-run
 // The bot rides by eye: it jumps a rock or a crack when it is about a third of a second away, swings
-// its sword at a yeti within reach and at a snowball about to arrive, rides
+// its sword at a yeti within reach, at a snowball about to arrive and at a boulder bounding in, pops
+// up onto a ruined wall as it comes to one (to grind it), rides
 // the kickers as they come (a wide crevasse always has one at its edge), sits still in the air so
 // the sled levels itself, and tucks when the avalanche is close. A less skilled rider jumps late,
 // and now and then tries a flip and lets go at the wrong moment.
-import { snowAt, gradeAt, gapAt, wrap, MAX_GAP, START_GAP, SLASH_REACH } from './world.js';
+import { snowAt, gradeAt, gapAt, wrap, MAX_GAP, START_GAP, SLASH_REACH, RAIL_H } from './world.js';
 
 function bot(g, s, b) {
   const sim = g.sim, p = sim.p, sl = g.slope, m = b.mem;
@@ -23,6 +24,9 @@ function bot(g, s, b) {
   let jump = false;
   if (rock && rock.x - p.x < Math.max(2.4, p.v * 0.3) - late) jump = true;
   if (crack && crack.x - p.x < Math.max(1.2, p.v * 0.1) - late * 0.25) jump = true;
+  // a wall: JUMP as the sled comes level with its start pops it up onto the top (a late rider misses it)
+  const wall = !p.grind && (sl.ruins || []).find((r) => p.x > r.x - 1.5 && p.x < r.x + 2);
+  if (wall && late < 3) jump = true;
   // the giant (run 15): tuck through its stamp, and skip only a jump whose flight would
   // carry into it (the run keeps rocks clear of the giant's ground, so this is rare)
   const gi = sim.giant;
@@ -43,7 +47,8 @@ function swing(g, b, late = 0) {
   const wolf = g.slope.wolves.find((w) => w.joined && !w.gone && (w.state === 'crouch' || w.state === 'lunge') && w.wx > p.x - 1 && w.wx - p.x < SLASH_REACH + 1 - late * 0.5);
   // (the sword has a cooldown: never spend it on a wolf when a yeti is nearly in reach)
   const yetiSoon = yeti && yeti.x - p.x < SLASH_REACH + p.v * 0.55;
-  if (((yeti && yeti.x - p.x < SLASH_REACH + p.v * 0.12 - late) || ball || (wolf && !yetiSoon)) && p.cool <= 0) g.swing = true;
+  const boulder = (g.slope.boulders || []).find((q) => q.joined && !q.gone && q.bx > p.x - 1 && q.bx - p.x < SLASH_REACH + p.v * 0.08 - late * 0.5);
+  if (((yeti && yeti.x - p.x < SLASH_REACH + p.v * 0.12 - late) || ball || boulder || (wolf && !yetiSoon)) && p.cool <= 0) g.swing = true;
 }
 
 export default {
@@ -57,7 +62,8 @@ export default {
     if (![p.x, p.y, p.v, p.vx, p.vy, p.rot, sim.az].every(Number.isFinite)) return 'the sled or the avalanche is at NaN';
     if (p.v > R.top + 1e-6 || p.v < 0) return `the sled rides at ${p.v.toFixed(1)} m/s (top speed ${R.top.toFixed(1)})`;
     const snow = snowAt(sl, p.x);
-    if (!p.air && Math.abs(p.y - snow) > 1e-6) return 'the sled is off the snow but not in the air';
+    if (!p.air && Math.abs(p.y - snow - (p.grind ? RAIL_H : 0)) > 1e-6) return p.grind ? 'the sled is grinding off the top of the wall' : 'the sled is off the snow but not in the air';
+    if (p.grind && (p.x < p.grind.x - 1e-6 || p.x > p.grind.x + p.grind.w + 1e-6)) return 'the sled is grinding past the end of its wall';
     if (!gapAt(sl, p.x) && !sim.done && p.y < snow - 0.5) return `the sled is ${(snow - p.y).toFixed(1)} m under the snow`;
     if (p.y > snow + 80) return `the sled is ${(p.y - snow).toFixed(0)} m above the snow`;
     if (!g.bonus && sim.az > p.x + 1e-6 && !sim.done) return 'the avalanche is ahead of the sled';

@@ -18,7 +18,7 @@
 //  input, camera, drawing, sound and points. Tunes and sounds are in sfx.js.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { SlopeSim, makeSlope, snowAt, gradeAt, MAX_GAP, SLASH_T, YETI_H, GIANT_H, GIANT_WARN, LETTERS, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { SlopeSim, makeSlope, snowAt, gradeAt, MAX_GAP, SLASH_T, YETI_H, GIANT_H, GIANT_WARN, LETTERS, BONUS_LEVELS, FINAL_LEVEL, RAIL_H, BOULDER_R } from './world.js';
 import { drawIcemanFront, drawYeti, drawWolf, PAL } from './art.js';
 import { drawIceman, drawSlashArc } from '../magma-escape/art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
@@ -49,13 +49,13 @@ const skyFor = (level) => (level === 13 || level === 14 ? SKIES.storm : level >=
 const LEVEL_INFO = {
   1: 'Ride the kickers into the air. Hold ◀ to backflip, and let go before you land.',
   2: 'Rocks: JUMP hops over them. Grab a rocket for a burst of top speed, and look for the letters S, L, E, D.',
-  3: 'A crevasse! The kicker at its edge carries you over. In the air, TUCK + JUMP is a superman: let go before you land.',
+  3: 'A crevasse! The kicker at its edge carries you over. Ruined walls: JUMP by one to grind along its top for points and a boost.',
   4: 'A yeti! Swing your sword at it (SWORD, or X), or land on its head. Cut its snowballs out of the air too.',
-  6: 'Cracks in the snow: JUMP them, or you are gone.',
-  7: 'Land tricks off three kickers in a row for a BLIZZARD RUSH. Swing the sword in the air for a sword spin.',
+  6: 'Cracks in the snow: JUMP them, or you are gone. Ice: faster, TUCK does nothing, and land it level.',
+  7: 'A boulder bounds down ahead! JUMP it, smash it with the SWORD, or come down on top of it.',
   8: 'An ice wolf hunts with you! When it crouches, red-eyed, cut it down (SWORD) — or JUMP its lunge.',
-  9: 'Rocks come in pairs now: jump, land, jump.',
-  11: 'Night run. The avalanche is faster than ever.',
+  9: 'Rocks come in pairs now: jump, land, jump. In the air, TUCK + JUMP is a superman: let go before you land.',
+  11: 'Night run, and the avalanche is faster than ever. Tricks off three kickers in a row: a BLIZZARD RUSH.',
   13: 'Storm on the mountain. Land your tricks for speed.',
   15: 'The last run. The GIANT hunts you: TUCK under its stamp — or come down on its head off a kicker.',
 };
@@ -194,7 +194,7 @@ class AvalancheRun {
     for (const e of events) {
       if (e.type === 'tumble') {
         s.resetCombo(); this.sfx.tumble(); s.fx.shake(7, 0.25);
-        s.fx.text(sx + 40, sy - 50, e.sup ? 'LET GO BEFORE YOU LAND!' : e.bad ? 'BAD LANDING!' : e.by === 'ball' ? 'SNOWBALL!' : e.by === 'yeti' ? 'YETI!' : e.by === 'giant' ? 'THE GIANT!' : 'TUMBLE!', { color: '#fca5a5', size: 26 });
+        s.fx.text(sx + 40, sy - 50, e.sup ? 'LET GO BEFORE YOU LAND!' : e.bad ? (sim.p.ice || this.iceAt(sim.p.x) ? 'LAND LEVEL ON ICE!' : 'BAD LANDING!') : e.by === 'ball' ? 'SNOWBALL!' : e.by === 'yeti' ? 'YETI!' : e.by === 'giant' ? 'THE GIANT!' : e.by === 'boulder' ? 'BOULDER!' : 'TUMBLE!', { color: '#fca5a5', size: e.bad ? 22 : 26 });
         s.fx.burst(sx, sy + 20, { colors: ['#ffffff', '#dbeafe'], count: 22, speed: 220 });
       } else if (e.type === 'crystal') {
         if (e.c.gold) { s.award(60 * L, this.X(e.c.x), this.Y(e.c.y) - 14, { chain: true, color: '#fde047', size: 22 }); s.fx.burst(this.X(e.c.x), this.Y(e.c.y), { colors: ['#fde047', '#fff7c2'], count: 18, speed: 220 }); this.sfx.crystal(12); this.sfx.crystal(s.comboCount); }
@@ -256,6 +256,32 @@ class AvalancheRun {
         s.award(500 * L, sx, sy - 40, { color: '#fde047', size: 28 });
         s.fx.text(W / 2, 230, 'THE GIANT IS DAZED!', { color: '#fef9c3', size: 26, life: 1.6 });
         this.sfx.dazed(); this.sfx.slam(); s.fx.shake(8, 0.3);
+      } else if (e.type === 'ice') {
+        this.sfx.ice();
+        if (L <= 8) s.fx.text(sx + 40, sy - 50, 'ICE!', { color: '#a5f3fc', size: 22, life: 0.9 });
+      } else if (e.type === 'grindOn') {
+        this.sfx.land(); this.sparks(16);
+        s.fx.text(sx + 40, sy - 50, 'GRIND!', { color: '#fde68a', size: 22, life: 0.8 });
+      } else if (e.type === 'grind') {
+        const m = Math.round(e.len);
+        s.award(Math.round((15 * e.len + 60) * L), sx, sy - 40, { chain: true, color: '#fde047', size: 22 });
+        s.fx.text(W / 2, 230, `${m} M GRIND!`, { color: '#fef9c3', size: 24, life: 1.2 });
+        s.fx.text(W / 2, 258, 'BOOST', { color: '#a5f3fc', size: 15, life: 1.1 });
+        this.sfx.trick(0); this.sparks(20);
+      } else if (e.type === 'boulder') {
+        this.sfx.roller(0.6); s.fx.shake(3, 0.3);
+        s.fx.text(W / 2, 230, 'A BOULDER!', { color: '#fed7aa', size: 24, life: 1.2 });
+      } else if (e.type === 'boulderLand') {
+        if (e.b.bx - p.x < 30) { this.sfx.thud(); s.fx.shake(2, 0.12); }
+      } else if (e.type === 'smash') {
+        const bx = this.X(e.b.bx), by = this.Y(e.b.by) - BOULDER_R * 1.45 * this.zoom;
+        s.award((e.stomp ? 150 : 100) * L, bx, by - 30, { chain: true, color: '#fde047', size: 24 });
+        s.fx.text(W / 2, 230, e.stomp ? 'BOULDER CRUSHED!' : 'BOULDER SMASHED!', { color: '#fef9c3', size: 24, life: 1.2 });
+        s.fx.burst(bx, by, { colors: ['#6b7280', '#9ca3af', '#4b5563', '#ffffff'], count: 34, speed: 300 });
+        this.sfx.smash(); s.fx.shake(6, 0.25);
+        if (e.stomp) this.sfx.stomp();
+      } else if (e.type === 'boulderOver') {
+        if (e.air) { this.sfx.cleared(); s.award(40 * L, sx, sy - 30, { chain: true, color: '#7dd3fc', size: 18 }); }
       } else if (e.type === 'thud') {
         this.sfx.thud(); s.fx.burst(this.X(e.b.x), this.Y(e.b.y), { colors: ['#ffffff', '#dbeafe'], count: 10, speed: 120 });
       } else if (e.type === 'launch') {
@@ -306,7 +332,8 @@ class AvalancheRun {
     if (hundreds > this.paid) { this.paid = hundreds; s.award(10 * L, W - 70, 120, { color: '#e0f2fe', size: 16 }); }
     this.soundscape(dt);
     // snow off the runners, and the avalanche's breath on your neck
-    if (!p.air && p.tumble <= 0 && Math.random() < 0.6) this.spray.push({ x: p.x - 1.2, y: p.y + 0.1, vx: -2 - Math.random() * 5, vy: 1.5 + Math.random() * 4, r: 0.12 + Math.random() * 0.22, life: 0.5 });
+    if (p.grind) { if (Math.random() < 0.7) this.sparks(1); }
+    else if (!p.air && p.tumble <= 0 && Math.random() < 0.6) this.spray.push({ x: p.x - 1.2, y: p.y + 0.1, vx: -2 - Math.random() * 5, vy: 1.5 + Math.random() * 4, r: 0.12 + Math.random() * 0.22, life: 0.5 });
     if (!this.bonus) {
       const near = clamp(1 - sim.gap / 12, 0, 1);
       if (near > 0.3 && Math.random() < 0.1) s.fx.shake(1 + near * 4, 0.15);
@@ -320,7 +347,9 @@ class AvalancheRun {
     this.loopT += dt;
     const beat = Math.floor(this.loopT / 0.13), was = Math.floor((this.loopT - dt) / 0.13);
     if (beat === was) return;
-    if (!p.air && p.tumble <= 0) this.sfx.runners(k);
+    if (p.grind) this.sfx.grind(k);
+    else if (!p.air && p.tumble <= 0) this.sfx.runners(k);
+    if (beat % 5 === 0) { const b = (this.slope.boulders || []).find((q) => q.joined && !q.gone); if (b) this.sfx.roller(clamp((b.bx - p.x) / 30, -1, 1)); }      // (a boulder bounding down)
     if (beat % 2 === 0 && (p.tuck || p.boost > 0 || p.air)) this.sfx.wind(k);
     if (beat % 3 === 0 && near > 0.05) this.sfx.rumble(near);
     if (this.storm && beat % 9 === 0) this.sfx.blizzard();
@@ -334,6 +363,13 @@ class AvalancheRun {
     if (this.clearing > 0) this.clearing -= dt * 2.2;
     this.drift(dt);
   }
+  /** Sparks off the runners on stone (for the eye only). */
+  sparks(n) {
+    const p = this.sim.p;
+    for (let i = 0; i < n; i++) this.spray.push({ x: p.x - 1 + Math.random() * 0.8, y: p.y + 0.05, vx: -3 - Math.random() * 7, vy: 1 + Math.random() * 5, r: 0.06 + Math.random() * 0.1, life: 0.25 + Math.random() * 0.2, col: Math.random() < 0.5 ? '#fde047' : '#fb923c' });
+  }
+  /** The patch of ice at x, or null. */
+  iceAt(x) { return (this.slope.ice || []).find((i) => x >= i.x && x <= i.x + i.w) || null; }
   /** Falling snow and flying spray (for the eye only). */
   drift(dt) {
     const v = this.sim.p.v;
@@ -403,22 +439,25 @@ class AvalancheRun {
         ctx.beginPath(); ctx.moveTo(this.X(a), this.Y(snowAt(sl, a) - depth)); ctx.lineTo(this.X(b), this.Y(snowAt(sl, b) - depth)); ctx.stroke();
       }
     }
+    // ice: glassy, over the snow
+    for (const i of sl.ice || []) if (i.x + i.w > x0 && i.x < x1) this.drawIce(ctx, i, x0, x1);
     // the sled's track in the snow behind it
-    if (!p.air) { ctx.strokeStyle = 'rgba(120,150,190,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); for (let x = Math.max(x0, p.x - 14); x <= p.x; x += 1) { const X = this.X(x), Y = this.Y(snowAt(sl, x)) + 3; if (x <= Math.max(x0, p.x - 14)) ctx.moveTo(X, Y); else ctx.lineTo(X, Y); } ctx.stroke(); }
+    if (!p.air && !p.grind) { ctx.strokeStyle = 'rgba(120,150,190,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); for (let x = Math.max(x0, p.x - 14); x <= p.x; x += 1) { const X = this.X(x), Y = this.Y(snowAt(sl, x)) + 3; if (x <= Math.max(x0, p.x - 14)) ctx.moveTo(X, Y); else ctx.lineTo(X, Y); } ctx.stroke(); }
 
     for (const k of sl.kickers) if (k.x > x0 - 2 && k.x - k.L < x1) this.drawKicker(ctx, k);
+    for (const r of sl.ruins || []) if (r.x + r.w > x0 - 2 && r.x < x1 + 2) this.drawWall(ctx, r);
     if (sl.flagX > x0 && sl.flagX < x1) this.drawFlag(ctx, sl.flagX, sim.flagged);
     if (!this.bonus && sl.len > x0 - 12 && sl.len < x1 + 12) this.drawHut(ctx, sl.len + 5);
     for (const r of sl.rocks) if (r.x > x0 && r.x < x1) this.drawRock(ctx, r);
     for (const y of sl.yetis) if (y.x > x0 - 3 && y.x < x1 + 3) this.drawYetiAt(ctx, y);
     for (const w of sl.wolves) if (w.joined && !w.gone && w.wx > x0 - 3 && w.wx < x1 + 3) this.drawWolfAt(ctx, w);
+    for (const b of sl.boulders || []) if (b.joined && !b.gone) this.drawBoulder(ctx, b, x1, bottom);
     if (sim.giant && sim.giant.state !== 'away') this.drawGiant(ctx, sim.giant, x0, x1);
     for (const b of sim.balls) { const X = this.X(b.x), Y = this.Y(b.y), r = 0.75 * Z; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill(); ctx.fillStyle = '#cfe0f0'; ctx.beginPath(); ctx.arc(X + r * 0.25, Y + r * 0.25, r * 0.55, 0, TAU); ctx.fill(); ctx.strokeStyle = '#7f9cc0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke(); }
     for (const c of sl.crystals) if (!c.got && c.x > x0 && c.x < x1) this.drawCrystal(ctx, c);
     for (const q of sl.items) if (!q.got && q.x > x0 && q.x < x1) this.drawItem(ctx, q);
 
-    ctx.fillStyle = '#ffffff';
-    for (const c of this.spray) { ctx.globalAlpha = clamp(c.life * 2.2, 0, 1); ctx.beginPath(); ctx.arc(this.X(c.x), this.Y(c.y), c.r * Z, 0, TAU); ctx.fill(); }
+    for (const c of this.spray) { ctx.fillStyle = c.col || '#ffffff'; ctx.globalAlpha = clamp(c.life * 2.2, 0, 1); ctx.beginPath(); ctx.arc(this.X(c.x), this.Y(c.y), c.r * Z, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
     this.drawSled(ctx);
     if (!this.bonus) this.drawAvalanche(ctx, bottom);
@@ -580,6 +619,86 @@ class AvalancheRun {
     drawYeti(ctx, { t: this.t * 0.6, arm: g.state === 'dazed' ? 0 : 0.85, flat: g.state === 'dazed' });
     ctx.restore(); ctx.filter = 'none';
     if (g.state === 'standing') { const d = g.x - this.sim.p.x; if (d > 0 && d < 40) this.jumpSign(ctx, X, Y - GIANT_H * 1.62 * Z - 14, 'TUCK!'); }
+  }
+  /** A patch of ice: a glassy skin over the snow, with streaks of shine. */
+  drawIce(ctx, i, x0, x1) {
+    const sl = this.slope, Z = this.zoom, a = Math.max(i.x, x0), b = Math.min(i.x + i.w, x1), d = Math.max(6, 0.75 * Z);
+    if (b <= a) return;
+    ctx.beginPath();
+    for (let x = a; x < b; x += 0.5) ctx.lineTo(this.X(x), this.Y(snowAt(sl, x)) - 1);
+    ctx.lineTo(this.X(b), this.Y(snowAt(sl, b)) - 1);
+    for (let x = b; x > a; x -= 0.5) ctx.lineTo(this.X(x), this.Y(snowAt(sl, x)) + d);
+    ctx.lineTo(this.X(a), this.Y(snowAt(sl, a)) + d); ctx.closePath();
+    const ym = this.Y(snowAt(sl, (a + b) / 2)), g = ctx.createLinearGradient(0, ym - 6, 0, ym + d + 6);
+    g.addColorStop(0, 'rgba(236,252,255,0.95)'); g.addColorStop(0.45, 'rgba(125,211,252,0.85)'); g.addColorStop(1, 'rgba(56,130,200,0.55)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let x = a; x < b; x += 0.5) ctx.lineTo(this.X(x), this.Y(snowAt(sl, x)) - 1);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    for (let k = i.x + 1.5; k < i.x + i.w - 1; k += 3.5) {
+      if (k < a || k > b - 1) continue;
+      const X = this.X(k), Y = this.Y(snowAt(sl, k)), w = (0.5 + hash(Math.floor(k * 7)) * 0.5) * d;
+      ctx.beginPath(); ctx.moveTo(X, Y + d * 0.8); ctx.lineTo(X + w, Y + 1); ctx.stroke();
+    }
+    if (this.level <= 8) { const dx = i.x - this.sim.p.x; if (dx > 0 && dx < 30) this.jumpSign(ctx, this.X(i.x) + 14, this.Y(snowAt(sl, i.x)) - 3 * Z, 'ICE!'); }
+  }
+  /** A ruined wall: old stone with a cap of snow along its top (the line to grind). It stands beside the
+   *  run, so a sled on the snow passes in front of it. */
+  drawWall(ctx, r) {
+    const sl = this.slope, Z = this.zoom, h = RAIL_H * Z, e = r.x + r.w;
+    const top = (x) => this.Y(snowAt(sl, x)) - h, foot = (x) => this.Y(snowAt(sl, x)) + 0.3 * Z;
+    const outline = () => {
+      ctx.beginPath(); ctx.moveTo(this.X(r.x), foot(r.x));
+      ctx.lineTo(this.X(r.x), top(r.x) + h * 0.45); ctx.lineTo(this.X(r.x + 0.4), top(r.x + 0.4) + h * 0.15); ctx.lineTo(this.X(r.x + 0.9), top(r.x + 0.9));
+      for (let x = r.x + 1.5; x < e - 1; x += 1) ctx.lineTo(this.X(x), top(x));
+      ctx.lineTo(this.X(e - 0.7), top(e - 0.7)); ctx.lineTo(this.X(e - 0.3), top(e - 0.3) + h * 0.25); ctx.lineTo(this.X(e), top(e) + h * 0.55);
+      ctx.lineTo(this.X(e), foot(e));
+      for (let x = e - 1; x > r.x; x -= 1) ctx.lineTo(this.X(x), foot(x));
+      ctx.closePath();
+    };
+    outline();
+    const ym = this.Y(snowAt(sl, r.x + r.w / 2)), g = ctx.createLinearGradient(0, ym - h, 0, ym);
+    g.addColorStop(0, '#9aa3b5'); g.addColorStop(1, '#5d6678');
+    ctx.fillStyle = g; ctx.fill();
+    // the courses of stone, with staggered joints
+    ctx.save(); outline(); ctx.clip();
+    ctx.strokeStyle = 'rgba(40,46,60,0.55)'; ctx.lineWidth = 1.5;
+    for (const k of [1 / 3, 2 / 3]) { ctx.beginPath(); for (let x = r.x; x <= e; x += 1) ctx.lineTo(this.X(x), top(x) + h * k); ctx.stroke(); }
+    for (let row = 0; row < 3; row++) {
+      for (let x = r.x + (row % 2 ? 0.8 : 1.6); x < e; x += 1.6) {
+        const y0 = top(x) + h * row / 3, X = this.X(x);
+        ctx.beginPath(); ctx.moveTo(X, y0); ctx.lineTo(X, y0 + h / 3); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    outline(); ctx.strokeStyle = '#2f3644'; ctx.lineWidth = 2; ctx.stroke();
+    // the snow cap along the top
+    ctx.strokeStyle = '#f8fbff'; ctx.lineWidth = Math.max(3, 0.3 * Z); ctx.lineCap = 'round'; ctx.beginPath();
+    for (let x = r.x + 0.9; x < e - 0.7; x += 1) ctx.lineTo(this.X(x), top(x) - 1);
+    ctx.lineTo(this.X(e - 0.7), top(e - 0.7) - 1); ctx.stroke();
+    if (this.level <= 4) { const d = r.x - this.sim.p.x; if (d > 0 && d < 30) this.jumpSign(ctx, this.X(r.x) + 18, top(r.x) - 18, 'JUMP = GRIND!'); }
+  }
+  /** A boulder bounding down the run, turning as it rolls; off the picture ahead, a warning at the edge. */
+  drawBoulder(ctx, b, x1, bottom) {
+    const Z = this.zoom, R = BOULDER_R * Z * 1.45, X = this.X(b.bx), Y = this.Y(b.by) - R, snow = this.Y(snowAt(this.slope, b.bx));      // (drawn a little big, like the rocks)
+    if (b.bx > x1 - 1) {                                  // (still off the picture: an arrow at the edge, pulsing)
+      const y = clamp(Y, 80, bottom - 120), k = 0.6 + 0.4 * Math.sin(this.t * 14);
+      ctx.globalAlpha = k; ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(W - 34, y); ctx.lineTo(W - 14, y - 14); ctx.lineTo(W - 14, y + 14); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      return;
+    }
+    const up = Math.max(0, snow - (Y + R)), sh = 1 / (1 + up / 60);
+    ctx.fillStyle = 'rgba(40,70,120,0.25)'; ctx.beginPath(); ctx.ellipse(X, snow + 2, R * 1.1 * sh, R * 0.25 * sh, 0, 0, TAU); ctx.fill();
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(b.spin);
+    const lumps = [1, 0.9, 1.04, 0.94, 1.02, 0.88, 1.05, 0.96, 0.92];
+    const shape = () => { ctx.beginPath(); lumps.forEach((q, i) => { const a = i / lumps.length * TAU; ctx.lineTo(Math.cos(a) * R * q, Math.sin(a) * R * q); }); ctx.closePath(); };
+    shape(); ctx.fillStyle = '#6b6f7a'; ctx.fill();
+    ctx.fillStyle = '#4b505c'; ctx.beginPath(); ctx.moveTo(0, 0); for (let i = 4; i <= 7; i++) { const a = i / lumps.length * TAU; ctx.lineTo(Math.cos(a) * R * lumps[i], Math.sin(a) * R * lumps[i]); } ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f8fbff'; ctx.beginPath(); ctx.ellipse(-R * 0.25, -R * 0.45, R * 0.35, R * 0.18, -0.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#2f3440'; ctx.lineWidth = 2; shape(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(R * 0.1, -R * 0.1); ctx.lineTo(R * 0.45, R * 0.2); ctx.lineTo(R * 0.4, R * 0.5); ctx.stroke();
+    ctx.restore();
+    if (this.level <= 9) { const d = b.bx - this.sim.p.x; if (d > 0 && d < 28) this.jumpSign(ctx, X, Y - R - 16); }
   }
   jumpSign(ctx, x, y, word = 'JUMP!') {
     ctx.font = '900 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.strokeText(word, x, y);

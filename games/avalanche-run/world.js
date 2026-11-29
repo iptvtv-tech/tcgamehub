@@ -70,6 +70,19 @@ export const GIANT_R = 1.9;          // … half its stance (m)
 export const GIANT_EVERY = 6;        // it leaps down the mountain about this often (s) …
 export const GIANT_WARN = 1.5;       // … and the ring shows where, this long ahead
 export const REACH = 1.7;            // the sled picks up a crystal this close (m)
+// ── wave 5 (owner, 29 Nov 2026: rolling boulders, ice, and ruins to grind) ──
+export const BOULDER_R = 1;          // a boulder: its radius (m)
+export const BOULDER_V = 0.3;        // it bounds down the run at this share of cruising speed …
+export const BOULDER_AHEAD = 30;     // … from this far ahead of the sled when it breaks loose (m)
+export const BOULDER_HOP = 4;        // each bound throws it up off the snow this fast (m/s): about 0.4 m high (and off a kicker it flies)
+export const BOULDER_CLEAR = 0.5;    // a sled this far down into its top half still sails over it (m)
+export const ICE_FAST = 1.12;        // on ice the sled runs this much faster than cruising, and tucking does nothing
+export const ICE_LAND = 0.5;         // … and a landing on ice must be within this of the snow (about 29°)
+export const RAIL_H = 1.1;           // a ruined wall stands this high: come down on its top to grind along it (m)
+export const GRIND_MIN = 3;          // a grind this long (m) or more is a trick: points and a boost
+export const POP = 7.35;             // JUMP by a wall pops the sled up onto it: this fast up off the snow (m/s), about 1.35 m high
+export const POP_FROM = 3;           // … from this far before the wall …
+export const POP_TO = 8;             // … to this far short of its end (later, it is an ordinary jump)
 export const BACK = 90;              // snow behind the start line, for the eye and the avalanche (m)
 export const AHEAD = 140;            // … and past the hut
 
@@ -95,6 +108,9 @@ export function runFor(level) {
     yetis: n < 4 ? 0 : Math.min(4, 1 + Math.floor((n - 4) / 3)),         // swing the sword, or land on its head
     wolves: n < 8 ? 0 : Math.min(3, 1 + Math.floor((n - 8) / 3)),        // it runs with you and lunges: cut it down, or jump the lunge
     crevasses: n < 3 ? 0 : Math.min(3, 1 + Math.floor((n - 3) / 4)),     // wide: a kicker at the edge
+    ruins: n < 3 ? 0 : n < 9 ? 1 : 2,                                       // walls to grind: JUMP onto the top (never in the way)
+    ice: n < 5 ? 0 : Math.min(4, 1 + Math.floor((n - 5) / 3)),           // glassy: faster, no tuck, land level
+    boulders: n < 7 || n >= FINAL_LEVEL ? 0 : n < 10 ? 1 : n < 13 ? 2 : 3,   // one bounds down ahead: JUMP it or smash it (not on the giant's run)
   };
 }
 
@@ -113,6 +129,10 @@ export function gradeAt(sl, x) {
 export function lieAt(sl, x) { return (snowAt(sl, x + 1.5) - snowAt(sl, x - 1.5)) / 3; }
 /** The pitch of the mountainside itself at x: no kickers, no drops. */
 export function pitchAt(sl, x) { return sl.P[Math.floor(clamp(x + BACK, 0, sl.P.length - 1))]; }
+/** The ice patch at x, or null. */
+export function iceAt(sl, x) { for (const i of sl.ice || []) if (x >= i.x && x <= i.x + i.w) return i; return null; }
+/** The ruined wall at x, or null (its top is RAIL_H over the snow). */
+export function ruinAt(sl, x) { for (const r of sl.ruins || []) if (x >= r.x && x <= r.x + r.w) return r; return null; }
 /** The crevasse or crack x is over, or null. */
 export function gapAt(sl, x) {
   for (const c of sl.gaps) if (x > c.x && x < c.x + c.w) return c;
@@ -292,6 +312,46 @@ export function makeSlope(level, dice, bonus = false, squeeze = 0) {
     }
     sl.wolves.sort((a, b) => a.at - b.at);
   }
+  // wave 5: ruined walls to grind, ice, and the marks where boulders break loose — all on open
+  // snow, clear of the kickers' lips, the crevasses and cracks, rocks, yetis, the flag and the hut
+  sl.ice = []; sl.ruins = []; sl.boulders = [];
+  if (!bonus) {
+    const clear = (a, b, kickers = true) => a > CLEAR_START + 6 && b < len - 70 && !(b > sl.flagX - 25 && a < sl.flagX + CLEAR_START + 6)
+      && !(kickers && sl.kickers.some((k) => b > k.x - k.L - 3 && a < k.x + 3))
+      && !sl.gaps.some((c) => b > c.x - 12 && a < c.x + c.w + 8)
+      && !sl.rocks.some((r) => b > r.x - 6 && a < r.x + 6) && !sl.yetis.some((y) => b > y.x - 8 && a < y.x + 8)
+      && !sl.items.some((q) => q.kind === 'rocket' && b > q.x - 6 && a < q.x + 6);
+    // a wall: on snow the sled rides (never under a kicker's flight, cruising or tucked), with nothing to
+    // hit on it or for 22 m after it (room to come down). JUMP by it and the sled pops up onto its top.
+    // (a crowded run that has no room like that gives a wall 12 m after it instead)
+    const flown = sl.kickers.map((k) => { const q = launch(sl, k.x, R.cruise * TUCK); return [k.x - k.L - 3, fly(sl, k.x, snowAt(sl, k.x), q.vx, q.vy, false).x + 4]; });
+    for (const after of [22, 12]) {
+      for (let tries = 0; sl.ruins.length < R.ruins && tries < 1500; tries++) {
+        const w = Math.round(15 + rng() * 6 + Math.max(0, level - 11)), x = Math.round(CLEAR_START + 30 + rng() * (len - CLEAR_START - 140));      // (longer on the fastest runs)
+        if (!clear(x - 8, x + w + after, false) || flown.some(([a, b]) => x + w + 4 > a && x - 8 < b) || sl.ruins.some((r) => x < r.x + r.w + 40 && x + w + 40 > r.x)) continue;
+        sl.ruins.push({ x, w, after });
+        for (let k = 1; k <= 3; k++) { const cx = x + w * (k + 1) / 5; sl.crystals.push({ x: cx, y: snowAt(sl, cx) + RAIL_H + 0.9 }); }
+      }
+    }
+    // a boulder breaks loose BOULDER_AHEAD m in front of the sled at its mark (or up to 10 m on, if a
+    // snowball is in the air: never later), and however fast the sled is going it meets the boulder
+    // 38–58 m on from the mark: around there nothing else is in the way
+    // (kickers are fine: fly over it, or come down on top of it)
+    // (and no yeti for a good way after it: the sword takes a moment to swing again after a boulder)
+    const hard = (a, b) => sl.gaps.some((c) => b > c.x - 4 && a < c.x + c.w + 4) || sl.rocks.some((r) => b > r.x - 4 && a < r.x + 4) || sl.yetis.some((y) => b + 22 > y.x - 8 && a < y.x + 4);
+    for (let n = R.boulders, tries = 0; n > 0 && tries < 400; tries++) {
+      const at = Math.round(CLEAR_START + 40 + rng() * (len - CLEAR_START - 220));
+      if (hard(at + 14, at + 78) || sl.ruins.some((r) => r.x + r.w > at + 10 && r.x < at + 70) || (at + 70 > sl.flagX - 10 && at < sl.flagX + CLEAR_START)) continue;
+      if (sl.boulders.some((b) => Math.abs(b.at - at) < 160) || sl.wolves.some((w) => Math.abs(w.at - at) < 60)) continue;
+      sl.boulders.push({ at }); n--;
+    }
+    for (let n = R.ice, tries = 0; n > 0 && tries < 400; tries++) {
+      const w = Math.round(14 + rng() * 12), x = Math.round(CLEAR_START + 20 + rng() * (len - CLEAR_START - 120));
+      if (!clear(x, x + w) || sl.ruins.some((r) => x < r.x + r.w + 10 && x + w + 10 > r.x - 20) || sl.ice.some((i) => x < i.x + i.w + 30 && x + w + 30 > i.x)) continue;
+      sl.ice.push({ x, w }); n--;
+    }
+    sl.ruins.sort((a, b) => a.x - b.x); sl.ice.sort((a, b) => a.x - b.x); sl.boulders.sort((a, b) => a.at - b.at);
+  }
   sl.crystals.sort((a, b) => a.x - b.x);
   sl.rocks.sort((a, b) => a.x - b.x);
   return sl;
@@ -301,7 +361,7 @@ export function makeSlope(level, dice, bonus = false, squeeze = 0) {
 export class SlopeSim {
   constructor(slope) {
     this.sl = slope; this.R = slope.R; this.bonus = slope.bonus;
-    this.flagged = false; this.lost = 0; this.tumbles = 0; this.flips = 0; this.slain = 0; this.wolvesSlain = 0; this.t = 0; this.balls = [];
+    this.flagged = false; this.lost = 0; this.tumbles = 0; this.flips = 0; this.slain = 0; this.wolvesSlain = 0; this.smashed = 0; this.grinds = 0; this.t = 0; this.balls = [];
     // run 15's set-piece: the giant yeti leaps down the mountain after the sled
     this.giant = slope.level === FINAL_LEVEL && !slope.bonus ? { state: 'away', t: 3.5, x: 0, passed: false } : null;
     this.p = {}; this.place(0);
@@ -310,7 +370,8 @@ export class SlopeSim {
   place(x) {
     const sl = this.sl;
     Object.assign(this.p, { x, y: snowAt(sl, x), v: this.R.cruise, vx: 0, vy: 0, air: false, from: '', airT: 0, rot: Math.atan(gradeAt(sl, x)),
-      turned: 0, grab: 0, sup: 0, swordSpin: false, tumble: 0, safe: 0, boost: 0, boostK: 1, rush: 0, rocket: 0, streak: 0, tuck: false, sunk: false, buf: 0, spin: 0 });
+      turned: 0, grab: 0, sup: 0, swordSpin: false, tumble: 0, safe: 0, boost: 0, boostK: 1, rush: 0, rocket: 0, streak: 0, tuck: false, sunk: false, buf: 0, spin: 0,
+      grind: null, ground: 0, ice: false });
     this.room = Math.min(3, this.lost) * MERCY_GAP;
     this.az = x - START_GAP - this.room; this.gap = START_GAP + this.room;
     this.done = false; this.jumpHeld = false; this.slashHeld = false; this.balls = []; this.quiet = 1.5;
@@ -325,6 +386,12 @@ export class SlopeSim {
       if (w.at < x - 5) { w.gone = true; continue; }
       Object.assign(w, { joined: false, gone: false, state: 'run', wx: 0, wy: 0, t: 0, rest: 0, from: 0 });
     }
+    // a boulder already met (smashed, jumped or crashed into) stays gone; the rest wait at their marks
+    this.boulderBusy = false;
+    for (const b of this.sl.boulders || []) {
+      if (b.met || b.at < x - 5) { b.gone = true; continue; }
+      Object.assign(b, { joined: false, gone: false, bx: 0, by: 0, vy: 0, spin: 0 });
+    }
   }
   /** After a lost life: back to the start line, or the flag once passed. */
   reset() {
@@ -334,6 +401,7 @@ export class SlopeSim {
   tumbleNow(ev, why) {
     const p = this.p;
     p.tumble = TUMBLE_T; p.safe = TUMBLE_T + SAFE_T; p.boost = 0; p.rush = 0; p.rocket = 0; p.streak = 0; p.v = Math.min(p.v, this.R.cruise * TUMBLE_V); p.spin = 0;
+    if (p.grind) { p.grind = null; p.ground = 0; p.air = true; p.from = 'drop'; p.vx = p.v; p.vy = 0; p.airT = 0; }      // (knocked off a wall: down to the snow)
     this.tumbles++; ev.push({ type: 'tumble', ...why });
   }
 
@@ -352,16 +420,17 @@ export class SlopeSim {
       if (p.air || p.tumble > 0 || p.safe > 0 || this.quiet > 0 || this.wolfBusy || this.balls.length) return;   // (not at a sled in the air, nor over another attack)
       // where to land: ahead, close enough that the ring and the landing play out in the
       // picture (the view shows a few seconds of snow) — on clear ground, off every flight
-      const from = p.x + Math.max(26, p.v * (GIANT_WARN + 1));
+      const from = p.x + Math.max(26, p.v * (GIANT_WARN + 1)), hop = Math.max(46, p.v * 1.6);      // (how far a jump flies, at this speed)
       let gx = 0;
       for (let x = from; x < from + 70 && !gx; x += 2) {
         if (x > sl.len - 80 || Math.abs(x - sl.flagX) < 35) continue;
         // (clear of crevasses and cracks AND the jumps over them, of rocks and the jumps over
         //  them, of standing yetis, and of every kicker's whole flight: nobody should be thrown
         //  into the giant by the run itself)
-        if (gapAt(sl, x) || sl.gaps.some((c) => x > c.x - 12 && x < c.x + c.w + 46)) continue;
-        if (sl.rocks.some((r) => r.x > x - 46 && r.x < x + 10) || sl.yetis.some((y) => !y.down && Math.abs(y.x - x) < 8)) continue;
+        if (gapAt(sl, x) || sl.gaps.some((c) => x > c.x - 12 && x < c.x + c.w + hop)) continue;
+        if (sl.rocks.some((r) => r.x > x - hop && r.x < x + 10) || sl.yetis.some((y) => !y.down && Math.abs(y.x - x) < 8)) continue;
         if (sl.kickers.some((k) => x > k.x - k.L - 4 && x < k.x + k.far + 8)) continue;
+        if ((sl.ice || []).some((i) => x > i.x - 12 && x < i.x + i.w + 8) || (sl.ruins || []).some((r) => x > r.x - 10 && x < r.x + r.w + hop)) continue;    // (no TUCK on ice: never there; and not where a jump off a wall comes down)
         gx = x;
       }
       if (!gx) { g.t = 1.2; return; }                     // (no clear ground just there: it waits)
@@ -400,7 +469,7 @@ export class SlopeSim {
     const sl = this.sl, R = this.R, p = this.p, swing = p.atk > 0, up = p.y - snowAt(sl, p.x);
     const sledV = (p.x - x0) / dt;
     if (p.noBite > 0) p.noBite -= dt;
-    let busy = this.balls.length > 0 || sl.wolves.some((w) => !w.gone && w.joined && (w.state === 'crouch' || w.state === 'lunge'));
+    let busy = this.balls.length > 0 || this.boulderBusy || sl.wolves.some((w) => !w.gone && w.joined && (w.state === 'crouch' || w.state === 'lunge'));
     for (const w of sl.wolves) {
       if (w.gone) continue;
       if (!w.joined) {
@@ -453,6 +522,82 @@ export class SlopeSim {
     this.wolfBusy = sl.wolves.some((w) => !w.gone && w.joined && (w.state === 'crouch' || w.state === 'lunge'));
   }
 
+  /** Rolling boulders (runs 7–14): at its mark one breaks loose ahead of the sled and bounds down
+   *  the run, slower than the sled, so the sled catches it. JUMP over it, smash it with the sword, or
+   *  come down on top of it off a kicker; riding into it is a tumble, never a life. It bounds off
+   *  kickers like the sled does, and drops into a crevasse or crack it meets. One thing at a time:
+   *  it waits while a wolf or a snowball is at you, and they wait for it. */
+  boulders(dt, ev) {
+    const sl = this.sl, R = this.R, p = this.p, swing = p.atk > 0;
+    for (const b of sl.boulders || []) {
+      if (b.gone) continue;
+      if (!b.joined) {
+        if (p.x > b.at + 10) { b.gone = true; b.met = true; continue; }       // (held back too long by something else: it stays put)
+        if (p.x < b.at || this.wolfBusy || this.balls.length || this.quiet > 0 || p.tumble > 0) continue;
+        b.joined = true; b.bx = p.x + BOULDER_AHEAD; b.by = snowAt(sl, b.bx); b.vy = 0; b.spin = 0;
+        ev.push({ type: 'boulder', b });
+      }
+      const v = R.cruise * BOULDER_V;
+      b.bx += v * dt; b.spin += v * dt / BOULDER_R;
+      b.vy -= GRAV * dt; b.by += b.vy * dt;
+      const ground = snowAt(sl, b.bx);
+      if (gapAt(sl, b.bx) ? b.by < ground - 4 : b.bx > sl.len - 40) { b.gone = true; b.met = true; ev.push({ type: 'boulderGone', b }); continue; }
+      if (!gapAt(sl, b.bx) && b.by <= ground) { const land = b.vy < -9; b.by = ground; b.vy = v * gradeAt(sl, b.bx) + BOULDER_HOP; if (land) ev.push({ type: 'boulderLand', b }); }
+      const d = b.bx - p.x, top = b.by + 2 * BOULDER_R;
+      if (swing && d > -1 && d < SLASH_REACH + BOULDER_R && p.y < top + 1.5) {
+        b.gone = true; b.met = true; this.smashed++; ev.push({ type: 'smash', b }); continue;
+      }
+      if (Math.abs(d) < BOULDER_R + 0.4 && p.y < top - BOULDER_CLEAR) {
+        if (p.air && p.vy < 0 && p.y > top - 1.1 && p.tumble <= 0) {          // down onto it from above: it shatters, and the sled bounces
+          b.gone = true; b.met = true; this.smashed++; p.vy = STOMP_UP; p.turned = 0; p.grab = 0; p.airT = 0; p.from = 'hop';
+          ev.push({ type: 'smash', b, stomp: true }); continue;
+        }
+        // (the rider stands tall on the sled: on the snow it can never duck a bound)
+        if (p.safe <= 0 && p.tumble <= 0) { b.gone = true; b.met = true; if (p.air) p.vy = Math.max(p.vy, 3); this.tumbleNow(ev, { by: 'boulder', b }); }
+        continue;
+      }
+      if (d < -(BOULDER_R + 0.4)) { b.gone = true; b.met = true; ev.push({ type: 'boulderOver', b, air: p.y - snowAt(sl, p.x) > 0.5 }); }
+    }
+    this.boulderBusy = (sl.boulders || []).some((b) => b.joined && !b.gone);
+  }
+
+  /** A landing (on the snow, or on a wall's top): a trick counts if it was flown well; crooked —
+   *  further off than `ok` — it is a tumble. Returns false for a tumble. */
+  land(ev, ang, near, ok, along) {
+    const p = this.p, R = this.R;
+    const flips = Math.floor((Math.abs(p.turned) + LAND_OK) / TAU), grab = p.grab >= GRAB_T, superman = p.sup >= GRAB_T, off = Math.min(Math.abs(wrap(p.rot - ang)), Math.abs(wrap(p.rot - near)));
+    p.air = false; p.v = clamp(along, R.cruise * TUMBLE_V, R.top);
+    let clean = true;
+    if (p.tumble > 0 || p.airT < 0.12) { /* still tumbling, or only a skip off the snow: it just comes down */ }
+    else if (off > ok) { this.tumbleNow(ev, { bad: true }); clean = false; }
+    else if (this.inp.tuck && this.inp.jump && superman) { this.tumbleNow(ev, { bad: true, sup: true }); clean = false; }      // still stretched out behind the sled
+    else if ((flips > 0 || grab || superman || p.swordSpin) && p.airT > 0.3) {
+      const tier = clamp(flips + (superman || p.swordSpin ? 1 : 0), 1, 3), bst = BOOSTS[tier - 1];
+      p.boost = bst.t; p.boostK = bst.k; this.flips += flips;
+      const trick = { type: 'trick', flips, back: p.turned > 0, grab: grab && !superman, superman, spin: p.swordSpin, tier, airT: p.airT };
+      ev.push(trick);
+      if (p.from === 'kicker' && ++p.streak >= RUSH_AFTER) {              // tricks off three kickers running
+        p.streak = 0; p.rush = RUSH_T; trick.rush = true;
+        if (!this.bonus) this.az = Math.min(this.az, p.x - MAX_GAP - this.room);
+        ev.push({ type: 'rush' });
+      }
+    } else if (p.airT > 0.25) { if (p.from === 'kicker') p.streak = 0; ev.push({ type: 'land', airT: p.airT }); }
+    p.rot = near; p.turned = 0; p.grab = 0; p.sup = 0; p.swordSpin = false;
+    return clean;
+  }
+  /** Off the end of a wall (or jumped off it): into the air, and the grind counts if it was long enough. */
+  leaveWall(ev, hop) {
+    const p = this.p, sl = this.sl, g = gradeAt(sl, p.x), n = Math.hypot(1, g);
+    p.air = true; p.from = hop ? 'hop' : 'drop'; p.vx = p.v / n + (hop ? HOP * -g / n : 0); p.vy = p.v * g / n + (hop ? HOP / n : 0);
+    p.airT = 0; p.turned = 0; p.grab = 0; p.sup = 0; p.swordSpin = false; p.sunk = false;
+    if (p.ground >= GRIND_MIN) {
+      this.grinds++; p.boost = Math.max(p.boost, BOOST_T); p.boostK = Math.max(p.boost > BOOST_T ? p.boostK : 1, BOOST);
+      ev.push({ type: 'grind', len: p.ground });
+    }
+    p.grind = null; p.ground = 0;
+    if (hop) ev.push({ type: 'hop' });
+  }
+
   /** Yetis and their snowballs. */
   creatures(dt, ev, x0) {
     const sl = this.sl, p = this.p, up = p.y - snowAt(sl, p.x), swing = p.atk > 0;
@@ -474,7 +619,7 @@ export class SlopeSim {
       y.arm = Math.max(0, (y.arm || 0) - dt);
       // (never so late that the snowball and the yeti arrive together: the sword needs a moment between swings)
       const soon = (p.x - x0) / dt * (THROW_T + 0.65);
-      if (!nearest || d < soon || d > soon + 36 || this.quiet > 0 || this.balls.length || this.wolfBusy) continue;
+      if (!nearest || d < soon || d > soon + 36 || this.quiet > 0 || this.balls.length || this.wolfBusy || this.boulderBusy) continue;
       y.wait -= dt;
       if (y.wait > 0 || p.air || p.tumble > 0 || p.safe > 0) continue;
       y.wait = THROW_EVERY; y.arm = 0.5;
@@ -496,7 +641,7 @@ export class SlopeSim {
   step(inp, dt) {
     const ev = [], sl = this.sl, R = this.R, p = this.p;
     if (this.done) return ev;
-    this.t += dt;
+    this.t += dt; this.inp = inp;
     if (p.safe > 0) p.safe -= dt;
     if (p.boost > 0) p.boost -= dt;
     if (p.rush > 0) p.rush -= dt;
@@ -512,16 +657,30 @@ export class SlopeSim {
     p.tuck = !!inp.tuck && p.tumble <= 0;
     const x0 = p.x;
 
-    if (!p.air) {
+    if (p.grind) {
+      // grinding along a wall's top: the speed holds; JUMP pops off; at its end the sled flies on
+      const r = p.grind, g = gradeAt(sl, p.x), n = Math.hypot(1, g), nx = p.x + p.v / n * dt;
+      if (p.buf > 0 && p.tumble <= 0) { p.buf = 0; this.leaveWall(ev, true); }
+      else if (nx > r.x + r.w) { p.x = r.x + r.w; this.leaveWall(ev, false); }
+      else { p.ground += nx - p.x; p.x = nx; p.y = snowAt(sl, nx) + RAIL_H; p.rot = Math.atan(g); }
+    } else if (!p.air) {
       // (over a lip the snow turns down sharply: the sled keeps the heading it had on the way up)
       const here = gradeAt(sl, p.x), was = gradeAt(sl, p.x - 0.7), lip = here < was - 0.25, g = lip ? was : here, n = Math.hypot(1, g);
-      let want = R.cruise * (p.tuck ? TUCK : 1) * (p.boost > 0 ? p.boostK : 1) * clamp(1 + 0.5 * (-g - R.grade), 0.9, 1.12);
+      // (on ice: faster, and tucking does nothing)
+      const ice = iceAt(sl, p.x);
+      if (ice && !p.ice) ev.push({ type: 'ice' });
+      p.ice = !!ice;
+      let want = R.cruise * (p.tuck && !ice ? TUCK : 1) * (ice ? ICE_FAST : 1) * (p.boost > 0 ? p.boostK : 1) * clamp(1 + 0.5 * (-g - R.grade), 0.9, 1.12);
       if (p.rush > 0 || p.rocket > 0) want = R.top;
       want = Math.min(want, R.top);
       if (p.tumble > 0) want = R.cruise * TUMBLE_V;
       p.v = p.v < want ? Math.min(want, p.v + R.acc * dt) : Math.max(want, p.v - (p.tumble > 0 ? 40 : 12) * dt);
       const vx = p.v / n, vy = p.v * g / n, nx = p.x + vx * dt, over = gapAt(sl, nx), g1 = snowAt(sl, nx);
-      if (p.buf > 0 && p.tumble <= 0) {                // a jump
+      const wall = p.buf > 0 && (sl.ruins || []).find((r) => p.x > r.x - POP_FROM && p.x < r.x + r.w - POP_TO);
+      if (p.buf > 0 && p.tumble <= 0 && wall) {        // by a wall: a short pop up onto its top
+        p.buf = 0; p.air = true; p.from = 'hop'; p.vx = vx; p.vy = vx * gradeAt(sl, p.x) + POP;
+        ev.push({ type: 'hop', pop: true });
+      } else if (p.buf > 0 && p.tumble <= 0) {         // a jump
         p.buf = 0; p.air = true; p.from = 'hop'; p.vx = vx + HOP * -g / n; p.vy = vy + HOP / n;
         ev.push({ type: 'hop' });
       } else if (lip || over || p.y + vy * dt - GRAV * dt * dt / 2 - g1 > 0.05) {      // the snow drops away faster than the sled falls
@@ -530,9 +689,10 @@ export class SlopeSim {
         p.air = true; p.from = k ? 'kicker' : 'drop'; p.vx = vx * cap; p.vy = vy * cap;
         if (k) ev.push({ type: 'launch', k });
       } else { p.x = nx; p.y = g1; p.rot = Math.atan(gradeAt(sl, nx)); }
-      if (p.air) { p.airT = 0; p.turned = 0; p.grab = 0; p.sup = 0; p.swordSpin = false; p.sunk = false; }
+      if (p.air) { p.airT = 0; p.turned = 0; p.grab = 0; p.sup = 0; p.swordSpin = false; p.sunk = false; p.ice = false; }
     }
     if (p.air) {
+      const ax = p.x, ay = p.y;
       p.vy -= GRAV * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.airT += dt;
       // the sled levels itself to the mountainside as a whole; it may land flat to that, or flat to the snow right under it
       const g = snowAt(sl, p.x), ang = Math.atan(pitchAt(sl, p.x)), near = Math.atan(lieAt(sl, p.x));
@@ -541,31 +701,22 @@ export class SlopeSim {
         else { const off = wrap(p.rot - ang); p.rot -= Math.sign(off) * Math.min(Math.abs(off), RIGHTING * dt); }
         if (inp.tuck && inp.jump && p.from !== 'hop') p.sup += dt; else if (inp.tuck) p.grab += dt;      // (TUCK and JUMP together off a kicker: the superman)
       }
-      const over = gapAt(sl, p.x);
-      if (over) {
+      const over = gapAt(sl, p.x), wall = p.vy < 0 && p.tumble <= 0 && ruinAt(sl, p.x);
+      if (wall && ay >= snowAt(sl, ax) + RAIL_H - 0.05 && p.y <= g + RAIL_H) {
+        // down onto a wall's top: land there (the same rules as the snow) and grind along it
+        const wa = Math.atan(gradeAt(sl, p.x)), n = Math.hypot(1, Math.tan(wa)), along = (p.vx + p.vy * Math.tan(wa)) / n;
+        p.y = g + RAIL_H;
+        if (this.land(ev, wa, wa, LAND_OK, along)) { p.grind = wall; p.ground = 0; p.rot = wa; ev.push({ type: 'grindOn', r: wall }); }
+        else { p.air = true; p.vx = p.v * Math.cos(wa); p.vy = p.vx * Math.tan(wa); }      // (a crooked landing: tumbles off the wall, down to the snow)
+      } else if (over) {
         if (p.y < g - 0.2) p.sunk = true;
         if (p.y < g - 3) { this.done = true; ev.push({ type: 'fell', gap: over }); return ev; }
       } else if (p.y <= g) {
         if (p.sunk) { this.done = true; ev.push({ type: 'fell' }); return ev; }
         // (a skip off the snow keeps its speed; a real landing keeps what runs along the snow it lands on)
         const n = Math.hypot(1, Math.tan(near)), along = p.airT < 0.12 ? Math.hypot(p.vx, p.vy) : (p.vx + p.vy * Math.tan(near)) / n;
-        const flips = Math.floor((Math.abs(p.turned) + LAND_OK) / TAU), grab = p.grab >= GRAB_T, superman = p.sup >= GRAB_T, off = Math.min(Math.abs(wrap(p.rot - ang)), Math.abs(wrap(p.rot - near)));
-        p.air = false; p.y = g; p.v = clamp(along, R.cruise * TUMBLE_V, R.top);
-        if (p.tumble > 0 || p.airT < 0.12) { /* still tumbling, or only a skip off the snow: it just comes down */ }
-        else if (off > LAND_OK) this.tumbleNow(ev, { bad: true });
-        else if (inp.tuck && inp.jump && superman) this.tumbleNow(ev, { bad: true, sup: true });      // still stretched out behind the sled
-        else if ((flips > 0 || grab || superman || p.swordSpin) && p.airT > 0.3) {
-          const tier = clamp(flips + (superman || p.swordSpin ? 1 : 0), 1, 3), bst = BOOSTS[tier - 1];
-          p.boost = bst.t; p.boostK = bst.k; this.flips += flips;
-          const trick = { type: 'trick', flips, back: p.turned > 0, grab: grab && !superman, superman, spin: p.swordSpin, tier, airT: p.airT };
-          ev.push(trick);
-          if (p.from === 'kicker' && ++p.streak >= RUSH_AFTER) {              // tricks off three kickers running
-            p.streak = 0; p.rush = RUSH_T; trick.rush = true;
-            if (!this.bonus) this.az = Math.min(this.az, p.x - MAX_GAP - this.room);
-            ev.push({ type: 'rush' });
-          }
-        } else if (p.airT > 0.25) { if (p.from === 'kicker') p.streak = 0; ev.push({ type: 'land', airT: p.airT }); }
-        p.rot = near; p.turned = 0; p.grab = 0; p.sup = 0; p.swordSpin = false;
+        p.y = g;
+        this.land(ev, ang, near, iceAt(sl, p.x) ? ICE_LAND : LAND_OK, along);       // (on ice, land level: a crooked landing wobbles over)
       }
     }
 
@@ -578,6 +729,7 @@ export class SlopeSim {
       } else if (!r.passed && p.x > r.x + ROCK_R + 0.5) { r.passed = true; if (p.air) ev.push({ type: 'cleared', r }); }
     }
     this.wolves(dt, ev, x0);
+    this.boulders(dt, ev);
     this.creatures(dt, ev, x0);
     this.giantStep(dt, ev);
     for (const c of sl.crystals) {
