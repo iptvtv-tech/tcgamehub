@@ -51,5 +51,11 @@ insert into public.games (id, title, max_points_per_second)
 values ('video-poker', 'Video Poker', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Mini Crossword: the mini of the day only (mode daily), the same time score. A fast solve takes about
+-- 20 seconds, so it allows 2,000 points a second.
+insert into public.games (id, title, max_points_per_second)
+values ('mini-crossword', 'Mini Crossword', 2000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search', 'video-poker');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search', 'video-poker', 'mini-crossword');

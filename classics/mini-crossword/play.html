@@ -1,0 +1,25 @@
+    <div class="classic-bar">
+      <h1>Mini Crossword</h1>
+      <span class="muted" data-label>Mini of the day</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="daily">📅 Mini of the day</button>
+      <button class="btn small" data-act="new">🆕 Practice mini</button>
+      <button class="btn small" data-act="check" title="Mark wrong letters (keeps the game off the board)">✔ Check</button>
+      <button class="btn small" data-act="reveal" title="Fill the chosen square (keeps the game off the board)">💡 Reveal square</button>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="cw-layout">
+      <div class="cw-main">
+        <div class="cw-bar" data-clue aria-live="polite"></div>
+        <div class="cw-grid" data-grid role="grid" aria-label="The crossword grid"></div>
+        <div class="cw-keys" data-keys hidden></div>
+      </div>
+      <div class="cw-lists">
+        <section><h2>Across</h2><ol data-across></ol></section>
+        <section><h2>Down</h2><ol data-down></ol></section>
+      </div>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>

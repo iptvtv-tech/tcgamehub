@@ -1003,8 +1003,19 @@ export const CLASSICS = [
       'This is the classic "9/6" Jacks or Better table: 9 for a full house, 6 for a flush. Our hand reader is checked against every one of the 2,598,960 possible five-card hands, and the Daily 10 deals are fair shuffles, the same for everyone.',
       'No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or the classic green felt.',
     ] },
-  { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, soon: true,
-    tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?' },
+  { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
+    tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?',
+    how: [
+      'Fill the little grid so every across and down answer fits its clue.',
+      'Tap a square and type; tap it again to switch between across and down. The clue for the chosen answer sits above the grid.',
+      'Arrow keys move around, Tab or Enter jumps to the next clue, Backspace rubs out. On a phone a keyboard appears under the grid (⇄ switches direction).',
+      'Stuck? ✔ Check marks wrong letters in red and 💡 Reveal fills the chosen square — but either one keeps that game off the board.',
+      'The clock stops the moment every square is right.',
+    ],
+    about: [
+      'A new mini every day, the same for everyone, with its own board of the fastest times. Every word and every clue is our own, written for TC Arcade — the bank grows over time.',
+      'Want more? A practice mini is a fresh grid from the same bank, as often as you like (kept on your device). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black and white.',
+    ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /** The Classics that are built (not "coming soon"). */

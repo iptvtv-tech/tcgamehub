@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mini Crossword – free online daily mini crossword, no ads</title>
+  <meta name="description" content="Play Mini Crossword free in your browser. A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it? No ads, no sign-up.">
+  <link rel="canonical" href="https://tcgamehub.win/classics/mini-crossword/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TC Arcade">
+  <meta property="og:url" content="https://tcgamehub.win/classics/mini-crossword/">
+  <meta property="og:title" content="Mini Crossword – free online daily mini crossword, no ads">
+  <meta property="og:description" content="Play Mini Crossword free in your browser. A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it? No ads, no sign-up.">
+  <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mini Crossword – free online daily mini crossword, no ads">
+  <meta name="twitter:description" content="Play Mini Crossword free in your browser. A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it? No ads, no sign-up.">
+  <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <script src="../../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../../assets/css/site.css">
+  <link rel="stylesheet" href="../../assets/css/classic.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Mini Crossword",
+  "url": "https://tcgamehub.win/classics/mini-crossword/",
+  "description": "Play Mini Crossword free in your browser. A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it? No ads, no sign-up.",
+  "genre": [
+    "Classic"
+  ],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "isAccessibleForFree": true,
+  "playMode": "SinglePlayer",
+  "publisher": {
+    "@id": "https://tcgamehub.win/#org"
+  },
+  "image": "https://tcgamehub.win/assets/img/og.png"
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "TC Arcade",
+      "item": "https://tcgamehub.win/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Classic games",
+      "item": "https://tcgamehub.win/classics/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "Mini Crossword",
+      "item": "https://tcgamehub.win/classics/mini-crossword/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../../"><img src="../../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../../games/" aria-current="page">Games</a>
+        <a href="../../leaderboard/">Leaderboard</a>
+        <a href="../../about/">About</a>
+        <a class="retro-link" href="../../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap classic-page" id="classic" data-classic="mini-crossword">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Mini Crossword</span></nav>
+    <div class="classic-bar">
+      <h1>Mini Crossword</h1>
+      <span class="muted" data-label>Mini of the day</span>
+      <span class="classic-stats"><span>⏱ <b data-time>0:00</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="daily">📅 Mini of the day</button>
+      <button class="btn small" data-act="new">🆕 Practice mini</button>
+      <button class="btn small" data-act="check" title="Mark wrong letters (keeps the game off the board)">✔ Check</button>
+      <button class="btn small" data-act="reveal" title="Fill the chosen square (keeps the game off the board)">💡 Reveal square</button>
+      <span data-look-slot></span>
+    </div>
+    <p class="classic-tip" data-tip aria-live="polite"></p>
+    <div class="cw-layout">
+      <div class="cw-main">
+        <div class="cw-bar" data-clue aria-live="polite"></div>
+        <div class="cw-grid" data-grid role="grid" aria-label="The crossword grid"></div>
+        <div class="cw-keys" data-keys hidden></div>
+      </div>
+      <div class="cw-lists">
+        <section><h2>Across</h2><ol data-across></ol></section>
+        <section><h2>Down</h2><ol data-down></ol></section>
+      </div>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
+    <section class="classic-info">
+      <h2>How to play Mini Crossword</h2>
+      <ul><li>Fill the little grid so every across and down answer fits its clue.</li><li>Tap a square and type; tap it again to switch between across and down. The clue for the chosen answer sits above the grid.</li><li>Arrow keys move around, Tab or Enter jumps to the next clue, Backspace rubs out. On a phone a keyboard appears under the grid (⇄ switches direction).</li><li>Stuck? ✔ Check marks wrong letters in red and 💡 Reveal fills the chosen square — but either one keeps that game off the board.</li><li>The clock stops the moment every square is right.</li></ul>
+      <p>A new mini every day, the same for everyone, with its own board of the fastest times. Every word and every clue is our own, written for TC Arcade — the bank grows over time.</p>
+      <p>Want more? A practice mini is a fresh grid from the same bank, as often as you like (kept on your device). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black and white.</p>
+      <p><a href="../../classics/">All the classic games</a> · <a href="../../classics/solitaire/">Solitaire</a> · <a href="../../classics/spider-solitaire/">Spider Solitaire</a> · <a href="../../classics/freecell/">FreeCell</a> · <a href="../../classics/minesweeper/">Minesweeper</a> · <a href="../../classics/sudoku/">Sudoku</a> · <a href="../../classics/word-search/">Word Search</a> · <a href="../../classics/checkers/">Checkers</a> · <a href="../../classics/chess/">Chess</a> · <a href="../../classics/video-poker/">Video Poker</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+    <div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../../games/neon-snake/">Neon Snake</a></li><li><a href="../../games/feather-dash/">Feather Dash</a></li><li><a href="../../games/prism-breaker/">Prism Breaker</a></li><li><a href="../../games/astro-blaster/">Astro Blaster</a></li><li><a href="../../games/crazy-putt/">Crazy Putt</a></li><li><a href="../../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../../games/neon-beat/">Neon Beat</a></li><li><a href="../../games/tower-topple/">Tower Topple</a></li><li><a href="../../games/hyper-hex/">Hyper Hex</a></li><li><a href="../../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../../games/star-strike/">Star Strike 3D</a></li><li><a href="../../games/eggspress/">Eggspress 3D</a></li><li><a href="../../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../../games/station-defense/">Station Defense</a></li><li><a href="../../games/dock-master/">Dock Master</a></li><li><a href="../../games/astro-explorer/">Astro Explorer</a></li><li><a href="../../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../../games/magma-escape/">Magma Escape</a></li><li><a href="../../games/avalanche-run/">Avalanche Run</a></li><li><a href="../../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../../classics/solitaire/">Solitaire</a></li><li><a href="../../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../../classics/freecell/">FreeCell</a></li><li><a href="../../classics/minesweeper/">Minesweeper</a></li><li><a href="../../classics/sudoku/">Sudoku</a></li><li><a href="../../classics/word-search/">Word Search</a></li><li><a href="../../classics/checkers/">Checkers</a></li><li><a href="../../classics/chess/">Chess</a></li><li><a href="../../classics/video-poker/">Video Poker</a></li><li><a href="../../classics/mini-crossword/">Mini Crossword</a></li><li><a href="../../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../../games/arcade/">Arcade</a></li><li><a href="../../games/action/">Action</a></li><li><a href="../../games/puzzle/">Puzzle</a></li><li><a href="../../games/shooter/">Shooter</a></li><li><a href="../../games/racing/">Racing &amp; driving</a></li><li><a href="../../games/space/">Space</a></li><li><a href="../../games/stealth/">Stealth</a></li><li><a href="../../games/adventure/">3D adventure</a></li><li><a href="../../games/snake/">Snake</a></li><li><a href="../../games/3d/">3D games</a></li><li><a href="../../games/legends/">Legends games</a></li><li><a href="../../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../../">Home</a></li>
+          <li><a href="../../leaderboard/">Leaderboard</a></li>
+          <li><a href="../../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../../retro-vault/">Retro Vault</a></li>
+          <li><a href="../../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../../shop/">Token Shop</a></li>
+          <li><a href="../../badges/">All badges</a></li>
+          <li><a href="../../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 33 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
