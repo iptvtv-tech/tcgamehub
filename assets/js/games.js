@@ -749,6 +749,23 @@ export const GAMES = [
     ],
   },
   {
+    id: 'sunken-tomb',
+    genres: ['puzzle'],
+    gold: 'Golden Iceman',          // golden character, unlocked by the Zone 6 crystal (won in Inferno Vault) — never sold
+    title: 'Sunken Tomb',
+    tagline: 'The Iceman has fallen into a tomb under the desert, and it is flooding. Push the stone blocks onto the pressure plates to open the doors, freeze the water, slide across the ice, and find the stairs out, move by move.',
+    controls: 'Arrow keys or WASD move · Z undo · R restart (touch: swipe, tap the tile next to him, or the D-pad)',
+    color: '#e0b36a',
+    isNew: true,
+    noDaily: true,                  // hand-made chambers: the Daily seed changes nothing, so no Daily mode
+    achievements: [
+      { id: 'first',    icon: '🏺', title: 'Way Out',        desc: 'Escape your first chamber' },
+      { id: 'par',      icon: '⭐', title: 'Under Par',      desc: 'Escape a chamber in par moves or fewer (three stars)' },
+      { id: 'level5',   icon: '🧊', title: 'Thin Ice',       desc: 'Reach chamber 5' },
+      { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
     id: 'inferno-vault',
     genres: ['stealth', 'action'],
     noDaily: true,                  // hand-drawn vault floors: the Daily seed changes nothing, so no Daily mode
@@ -839,9 +856,9 @@ export const ZONES = [
   { n: 5, name: 'Zone 5 · Beyond', blurb: 'Ultra difficulty, out past the Earth. Vault of Stars is this zone\'s Legends game.',
     legendGame: 'vault-of-stars',
     slots: ['lunar-delivery', 'orbit-hopper', 'station-defense', 'dock-master', 'astro-explorer', 'vault-of-stars'] },
-  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice. Inferno Vault is this zone\'s Legends game. Magma Escape, Avalanche Run, Dune Skiff, Obsidian Bridge and Inferno Vault are open now; one more game is on its way.',
+  { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice: lava, snow and the desert. Inferno Vault is this zone\'s Legends game.',
     legendGame: 'inferno-vault',
-    slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', null, 'inferno-vault'] },
+    slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Coming soon', blurb: 'A whole new zone is being built. Check back soon!',
     slots: [null, null, null, null, null, null] },
 ];

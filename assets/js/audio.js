@@ -188,6 +188,7 @@ const PROGRESSIONS = {
   sirocco: [[45, 49, 52], [46, 50, 53], [45, 49, 52], [43, 46, 50], [41, 45, 48], [46, 50, 53], [44, 48, 51], [45, 49, 52]], // A Bb A Gm F Bb Ab A — Dune Skiff: the deep desert
   mirage: [[57, 61, 64], [58, 62, 65], [57, 61, 64], [55, 58, 62]], // A Bb A Gm — Dune Skiff: the mirage rush
   forge: [[50, 53, 57], [51, 55, 58], [50, 53, 57], [46, 50, 53], [48, 51, 55], [51, 55, 58], [49, 52, 57], [50, 53, 57]], // Dm Eb Dm Bb Cm Eb A Dm — Obsidian Bridge: the Fire King's forge
+  tomb: [[52, 55, 59], [53, 57, 60], [50, 53, 57], [52, 55, 59], [48, 52, 55], [53, 57, 60], [47, 50, 54], [52, 55, 59]], // Em F Dm Em C F Bdim Em — Sunken Tomb: under the sand, by torchlight
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
 const music = { on: false, timer: null, step: 0, nextTime: 0, bpm: 110, prog: PROGRESSIONS.minor, lead: 'square', arp: ARP, oct: OCT, bass: 'half', kit: 'chip', hook: null };

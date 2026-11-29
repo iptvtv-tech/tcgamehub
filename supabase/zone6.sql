@@ -44,6 +44,15 @@ insert into public.games (id, title, max_points_per_second)
 values ('obsidian-bridge', 'Obsidian Bridge', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Game 35 · Sunken Tomb joins the leaderboard.
+-- Points come only when the Iceman escapes a chamber: (300 + 20 × moves under twice par) × chamber,
+-- plus 100 × chamber for three stars (at or under par). Every move takes at least 0.085 s to show and
+-- the chamber ends 1.5 s after the escape, so even played flat out at par a game stays below 2,000
+-- points a second; 5,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('sunken-tomb', 'Sunken Tomb', 5000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Game 36 · Inferno Vault joins the leaderboard (Zone 6's Legends game).
 -- Points scale with the level: a fire opal 40 × level, a frost shard 25 × level, a guard put out
 -- or an ice statue shattered 150 × level (a brute 300 × level), a fireball smashed 20 × level (all
@@ -69,5 +78,5 @@ create table if not exists public.flair_catalog (id text primary key);
 alter table public.flair_catalog enable row level security;
 insert into public.flair_catalog (id) values ('flair-icecrown') on conflict (id) do nothing;
 
--- Check: three rows should come back (Inferno Vault with has_legend = true).
-select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'inferno-vault');
+-- Check: six rows should come back (Inferno Vault with has_legend = true).
+select id, title, max_points_per_second, has_legend, legend_min_ms from public.games where id in ('magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault');

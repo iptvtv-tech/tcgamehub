@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="dark" cx="0.5" cy="0.5" r="0.75"><stop offset="0" stop-color="#2a1c12"/><stop offset="1" stop-color="#0c0705"/></radialGradient>
+    <linearGradient id="stairs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#a16207"/></linearGradient>
+    <radialGradient id="torch" cx="0.35" cy="0.45" r="0.7"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#080402" stop-opacity="0.5"/></radialGradient>
+    <pattern id="floor" width="32" height="32" patternUnits="userSpaceOnUse" x="4" y="4">
+      <rect width="32" height="32" fill="#c29a63"/><rect width="32" height="32" fill="none" stroke="#5a3e22" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+  <rect width="200" height="200" fill="url(#dark)"/>
+  <!-- the chamber: 6 x 6 tiles of 32 px, walls round the edge -->
+  <rect x="4" y="4" width="192" height="192" fill="url(#floor)"/>
+  <g fill="#7a5631" stroke="#05050a" stroke-width="1.5">
+    <rect x="4" y="4" width="192" height="26"/><rect x="4" y="170" width="96" height="26"/><rect x="132" y="170" width="64" height="26"/>
+    <rect x="4" y="4" width="26" height="192"/><rect x="170" y="4" width="26" height="192"/>
+  </g>
+  <g fill="#5a3e22"><rect x="4" y="30" width="192" height="6"/></g>
+  <!-- water, and the ice he froze -->
+  <rect x="100" y="36" width="64" height="96" fill="#0e4f74"/>
+  <g stroke="#7dd3fc" stroke-opacity="0.5" stroke-width="2" fill="none">
+    <path d="M106 52 q12 -5 24 0 q12 5 24 0"><animate attributeName="d" dur="2.6s" repeatCount="indefinite" values="M106 52 q12 -5 24 0 q12 5 24 0;M106 52 q12 5 24 0 q12 -5 24 0;M106 52 q12 -5 24 0 q12 5 24 0"/></path>
+    <path d="M106 116 q12 -5 24 0 q12 5 24 0"/>
+  </g>
+  <rect x="100" y="68" width="32" height="32" fill="#cffafe" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <rect x="100" y="100" width="32" height="32" fill="#cffafe" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <path d="M106 90 l10 -10 M114 96 l12 -12 M106 122 l10 -10" stroke="#fff" stroke-width="1.5"/>
+  <!-- the plate with a stone on it, and its door standing open -->
+  <rect x="41" y="141" width="22" height="22" fill="#6b5236" stroke="#05050a" stroke-width="2"/>
+  <rect x="38" y="134" width="28" height="26" fill="#d4a86a" stroke="#05050a" stroke-width="2"/>
+  <ellipse cx="52" cy="145" rx="7" ry="3.5" fill="none" stroke="#5a3719" stroke-width="1.6"/><circle cx="52" cy="145" r="1.6" fill="#5a3719"/>
+  <rect x="36" y="132" width="32" height="32" fill="none" stroke="#f97316" stroke-width="3" stroke-opacity="0.6"><animate attributeName="stroke-opacity" dur="1.2s" repeatCount="indefinite" values="0.3;0.8;0.3"/></rect>
+  <rect x="100" y="187" width="32" height="6" fill="#3c2814"/><rect x="112" y="188" width="8" height="4" fill="#f97316"/>
+  <!-- the stairs out, through the door -->
+  <rect x="102" y="170" width="28" height="18" fill="url(#stairs)"/>
+  <path d="M102 176 h28 M102 182 h28" stroke="#50280a" stroke-opacity="0.7" stroke-width="2"/>
+  <!-- a second stone -->
+  <rect x="68" y="68" width="28" height="26" fill="#d4a86a" stroke="#05050a" stroke-width="2"/>
+  <circle cx="82" cy="79" r="4" fill="none" stroke="#5a3719" stroke-width="1.6"/>
+  <!-- the Iceman, from above-ish -->
+  <ellipse cx="82" cy="126" rx="10" ry="3.5" fill="#000" fill-opacity="0.3"/>
+  <g stroke="#05050a" stroke-width="2">
+    <path d="M73 124 L74 106 Q82 98 90 106 L91 124 Z" fill="#7ebce6"/>
+    <circle cx="82" cy="100" r="9" fill="#5f9bd0"/>
+    <path d="M76 110 h12" stroke="#eef6fa" stroke-width="3"/>
+  </g>
+  <circle cx="79" cy="99" r="1.6" fill="#05050a"/><circle cx="85" cy="99" r="1.6" fill="#05050a"/>
+  <rect x="4" y="4" width="192" height="192" fill="url(#torch)"/>
+</svg>
