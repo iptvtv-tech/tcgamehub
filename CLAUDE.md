@@ -87,7 +87,8 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
 ## Engine and gameplay rules
 
 - Use the seeded `s.rng` for all gameplay randomness (the Daily Challenge depends on
-  it); `Math.random` only for pure cosmetics like starfields.
+  it); `Math.random` only for pure cosmetics like starfields. `tools/check-seeded.mjs` (in
+  test-all) plays every game's bot with Math.random at 0 and at 0.9999 and fails if the game differs.
 - Scores go only through the server-ticketed `submit_score_v2`. **NEVER put the
   service_role key in the repo.**
 - Zone 3+ games get original sound/music (`assets/js/audio.js` styles with a custom
