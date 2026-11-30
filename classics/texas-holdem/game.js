@@ -10,8 +10,10 @@
 //  No public scores: finishes and wins at each level are kept on the device.
 // ─────────────────────────────────────────────────────────────
 import { newTable, startHand, legal, act, drain, potTotal, rankOf, suitOf, RANK_CH, SUIT_CH, HANDS_PER_LEVEL, blindsAt } from './holdem.js';
+import { potBadges, bountyBadge, endBadges, isLow } from './badges.js';
 import { decide, pickTable, hint as handHint, CHARACTERS } from './bots.js';
-import { classicPage, lookSwitch, esc, records, saveRecords } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, esc, records, saveRecords, classicBadge } from '../../assets/js/classic.js';
+import { CLASSICS } from '../../assets/js/games.js';
 import { whatsappLink, WA_ICON } from '../../assets/js/site.js';
 import { CONFIG } from '../../assets/js/config.js';
 import { Tokens } from '../../assets/js/tokens.js';
@@ -28,6 +30,8 @@ const panel = $('[data-vs-panel]'), summaryEl = $('[data-vs-summary]'), recordEl
 const ME = 0, ID = 'texas-holdem', SAVE = 'arcade:holdem-game', PREF = 'arcade:holdem-vs';
 const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const SUIT_NAME = ['spades', 'hearts', 'diamonds', 'clubs'];
+const BADGES = CLASSICS.find((c) => c.id === ID)?.achievements || [];
+const badge = (id) => classicBadge(ID, id, BADGES);
 const ordinal = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 const fmt = (n) => n.toLocaleString('en-GB');
 /** Pauses (ms), normal and fast. */
@@ -46,12 +50,12 @@ const pace = () => PACE[prefs.speed] || PACE.normal;
 // ── the tournament: { t (the table), level, prof (per seat), hintUsed, over } ──
 let game = null, gen = 0, running = false, view = freshView(), raiseTo = 0, nextResolve = null, hintCache = null;
 function freshView() { return { board: 0, labels: {}, reveal: new Set(), win: null, winShown: false }; }
-const save = () => { if (!game) return; try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, level: game.level, prof: game.prof, hintUsed: game.hintUsed, t: { ...game.t, events: [] } })); } catch { /* private mode */ } };
+const save = () => { if (!game) return; try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, level: game.level, prof: game.prof, hintUsed: game.hintUsed, knockouts: game.knockouts, low: game.low, t: { ...game.t, events: [] } })); } catch { /* private mode */ } };
 const clearSave = () => { try { localStorage.removeItem(SAVE); } catch { /* private mode */ } };
 function load() {
   try {
     const g = JSON.parse(localStorage.getItem(SAVE));
-    if (g?.v === 1 && g.t?.seats?.length === 6 && g.t.phase !== 'over' && !g.t.seats[ME].out) return { ...g, over: false };
+    if (g?.v === 1 && g.t?.seats?.length === 6 && g.t.phase !== 'over' && !g.t.seats[ME].out) return { knockouts: 0, low: false, ...g, over: false };
   } catch { /* none */ }
   return null;
 }
@@ -63,7 +67,7 @@ function newTournament() {
   const bots = pickTable(seed);
   const level = LEVEL_NAME[prefs.level] ? prefs.level : 'easy';
   game = {
-    level, hintUsed: false, over: false,
+    level, hintUsed: false, over: false, knockouts: 0, low: false,
     prof: [{ name: 'You', style: null, level: null }, ...bots.map((b) => ({ name: b.name, style: b.style, level }))],
   };
   game.t = newTable({ names: game.prof.map((p) => p.name), seed });
@@ -240,12 +244,16 @@ async function playEvents(evs, my) {
       case 'blinds':
         if (e.hand > 1) { statusFlash(`Blinds up: ${fmt(e.sb)}/${fmt(e.bb)}`, 2500); Sound.play('levelup'); await wait(p.blinds); }
         break;
-      case 'hand':
+      case 'hand': {
         view = freshView(); boardEl.dataset.n = 0; hintCache = null; raiseTo = 0;
+        const me = game.t.seats[ME];
+        if (!me.out && isLow(me.start, game.t.bb)) game.low = true;
         paint(); Sound.play('bounce'); await wait(p.deal);
         break;
+      }
       case 'act':
         view.labels[e.seat] = sayFor(e, game.t);
+        if (e.seat === ME && (e.act === 'bet' || e.act === 'raise')) view.lastAggrStreet = e.street;
         Sound.play(e.act === 'fold' ? 'pass' : e.act === 'check' ? 'click' : 'coin');
         paint(); await wait(p.act);
         break;
@@ -269,14 +277,17 @@ async function playEvents(evs, my) {
           const sh = e.shown.find((x) => x.seat === +seat);
           view.labels[seat] = `Wins ${fmt(amt)}${sh ? ` · ${sh.name}` : ''}`;
         }
+        view.meWon = !!byS[ME];
         paint();
         Sound.play(byS[ME] ? 'bonus' : 'coin');
+        if (byS[ME]) for (const id of potBadges(e, ME, game.t.seats[ME].cards, view.lastAggrStreet || '')) badge(id);
         await wait(p.win);
         break;
       }
       case 'out':
         view.labels[e.seat] = `Out · ${ordinal(e.place)}`;
         if (e.seat === ME) Sound.play('lose');
+        else if (view.meWon) for (const id of bountyBadge(++game.knockouts)) badge(id);
         paint();
         break;
       default: break;
@@ -336,6 +347,7 @@ function finishTournament() {
   saveRecords(ID, r);
   clearSave();
   const tokens = place === 1 ? Tokens.earn('classic') : 0;
+  for (const id of endBadges({ place, level, hintUsed: game.hintUsed, low: game.low })) badge(id);
   statEvent(place === 1 ? 'won' : 'over', ID);
   if (place === 1) Sound.play('highscore');
   const head = place === 1 ? '🏆 You won the tournament!' : `You finished ${ordinal(place)} of 6`;

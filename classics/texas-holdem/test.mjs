@@ -9,9 +9,12 @@
 //     the same seed plays the same tournament;
 //  4. the computer players: they never fold when a check is free, Hard folds rubbish to a big raise and
 //     never folds the best hand, short stacks go all in or fold, the hint reads hands right;
-//  5. the levels: a steady player finishes lower against Easy, then Medium, then Hard.
+//  5. the badges' rules on set hands; the levels: a steady player finishes lower against Easy, then
+//     Medium, then Hard.
 import { newTable, startHand, legal, act, drain, potTotal, pots, STACK, BLINDS, HANDS_PER_LEVEL, blindsAt, describe, score } from './holdem.js';
 import { decide, pickTable, hint, equity, topShare, STYLES, LEVEL_IDS } from './bots.js';
+import { potBadges, bountyBadge, endBadges, isLow } from './badges.js';
+import { CLASSICS } from '../../assets/js/games.js';
 import { mulberry32 } from '../../assets/js/rng.js';
 
 const fails = [];
@@ -208,6 +211,34 @@ for (let g = 0; g < 300 && fails.length < 5; g++) {
   check(Math.abs(equity(C('Kh Kd'), [], 1, 4000, r) - 0.82) < 0.025, 'Kings win about 82% against one random hand');
   check(topShare(C('As Ah')) < 0.005 && topShare(C('7c 2d')) > 0.9, 'Aces are the best start, 7-2 offsuit near the worst');
   check(describe(score(C('As Ah Ad 9s 4h 5c Kd'))) === 'Three Aces', 'describe three of a kind');
+}
+
+// ── the badges' rules, on set hands ──
+{
+  const ids = new Set(CLASSICS.find((c) => c.id === 'texas-holdem').achievements.map((a) => a.id));
+  const known = (list) => list.every((x) => ids.has(x));
+  // a full house shown down and won
+  let t = table(2); startHand(t); rig(t, { 0: '9s 9h', 1: 'Ks Qd' }, '9d 5c 5s Jh 2c');
+  say(t, 'call'); while (t.phase === 'betting') say(t, 'check');
+  let w = t.results;
+  const fh = potBadges({ ...w, showdown: true }, 0, t.seats[0].cards, '');
+  check(fh.includes('full-house') && known(fh), `a full house shown down: ${fh}`);
+  // nothing at all, a bet on the flop, everyone folds: Poker Face; the same with a pair, or a preflop steal: not
+  t = table(2); startHand(t); rig(t, { 0: '7c 2d', 1: 'Ks Qd' }, '9d 5c 4s Jh Ac');
+  say(t, 'call'); say(t, 'check'); say(t, 'raise', 60); say(t, 'fold');
+  w = t.results;
+  check(potBadges({ ...w, showdown: false }, 0, t.seats[0].cards, 'flop').includes('poker-face'), 'a bluff on the flop that everyone folds to is a Poker Face');
+  check(!potBadges({ ...w, showdown: false }, 0, t.seats[0].cards, 'preflop').includes('poker-face'), 'a steal before the flop is not a Poker Face');
+  check(!potBadges({ ...w, showdown: false }, 0, C('9c 2d'), 'flop').includes('poker-face'), 'a bet with a pair is not a Poker Face');
+  check(bountyBadge(2).length === 0 && bountyBadge(3)[0] === 'bounty' && known(bountyBadge(3)), 'the third knockout is a Bounty Hunter');
+  check(isLow(199, 20) && !isLow(200, 20), 'under 10 big blinds is low');
+  const e = (o) => endBadges({ place: 1, level: 'easy', hintUsed: false, low: false, ...o });
+  check(e({}).join() === 'beat-easy', 'winning on Easy: Ice Breaker only');
+  check(e({ level: 'hard' }).sort().join() === 'beat-hard,heads-up,own-reads', `winning on Hard without the hint: ${e({ level: 'hard' })}`);
+  check(!e({ level: 'medium', hintUsed: true }).includes('own-reads'), 'the hint rules out Own Reads');
+  check(e({ place: 2, level: 'hard' }).join() === 'heads-up' && e({ place: 3, level: 'hard' }).length === 0, 'second on Hard is Heads Up; third is nothing');
+  check(e({ low: true }).includes('comeback') && !endBadges({ place: 2, level: 'easy', low: true }).includes('comeback'), 'a win after being low is a comeback; second place is not');
+  check(known([...e({ level: 'medium' }), ...e({ level: 'hard', low: true })]), 'every badge given is in the list');
 }
 
 // ── 5. the levels ──
