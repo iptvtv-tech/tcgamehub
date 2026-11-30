@@ -11,7 +11,7 @@
 import { deal, clone, play, won, toFound, maxRun, runLen, safe, rankOf, redOf } from './freecell.js';
 import { DEALS } from './deals.js';
 import { CardTable } from '../../assets/js/cardtable.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -22,7 +22,7 @@ const timer = new Timer($('[data-time]'));
 /** The deal of the day walks the bank in a fixed shuffled order (293 and 730 share no factor). */
 const dailyDeal = (i) => DEALS[(i * 293 + 101) % DEALS.length];
 
-let st, undoStack = [], movesN = 0, mode, session, done = false, label = '';
+let st, undoStack = [], movesN = 0, undos = 0, mode, session, done = false, label = '';
 const table = new CardTable(tableEl, {
   pick: (id) => (done ? null : pickCard(id)),
   tap: (where) => smartMove(where),
@@ -32,7 +32,7 @@ const table = new CardTable(tableEl, {
 });
 
 function newGame(opts = {}) {
-  done = false; undoStack = []; movesN = 0; timer.reset(); resultEl.hidden = true; tableEl.classList.remove('won'); tip('');
+  done = false; undoStack = []; movesN = 0; undos = 0; timer.reset(); resultEl.hidden = true; tableEl.classList.remove('won'); tip('');
   let n;
   if (opts.daily) { mode = 'daily'; n = dailyDeal(dayIndex()); label = `Deal of the day #${dayIndex() + 1} (game ${n})`; }
   else {
@@ -127,6 +127,7 @@ function finish() {
     id: 'freecell', title: 'FreeCell', mode, ms, moves: movesN, label, board: true, session, dayNumber: dayIndex() + 1,
     shareLine: mode === 'daily' ? '' : label,
   });
+  classicFacts('freecell', { mode, ms, moves: movesN, undo: undos });
   tableEl.classList.add('won');
 }
 
@@ -182,7 +183,7 @@ function dropAt(where, group, x, y) {
 }
 
 // ── the bar ──
-$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; hud(); layout(); Sound.play('click'); };
+$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; undos++; hud(); layout(); Sound.play('click'); };
 $('[data-act="new"]').onclick = () => { newGame({ fresh: true }); history.replaceState?.(null, '', location.pathname); };
 $('[data-act="daily"]').onclick = () => newGame({ daily: true });
 $('[data-look-slot]').appendChild(lookSwitch());

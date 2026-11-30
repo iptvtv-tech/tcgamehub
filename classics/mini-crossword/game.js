@@ -11,7 +11,7 @@
 import { CLUES } from './clues.js';
 import { makePuzzle, readPuzzle } from './mini.js';
 import { PUZZLES } from './puzzles.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -137,6 +137,7 @@ function win() {
     noBoard: helps ? 'Solved with a check or a reveal — that keeps it off the board. Try tomorrow\'s clean!' : 'Practice minis are kept on this device; the board is for the mini of the day.',
     shareLine: mode === 'daily' ? '' : 'A practice mini',
   });
+  classicFacts('mini-crossword', { mode, ms, helps });
 }
 
 // ── help ──

@@ -12,7 +12,7 @@
 import { deal, clone, play, won, runLen, rankOf, suitIn, faceOf } from './spider.js';
 import { ONE_SUIT, TWO_SUITS } from './deals.js';
 import { CardTable } from '../../assets/js/cardtable.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -26,7 +26,7 @@ const bankOf = (n) => (n === 2 ? TWO_SUITS : ONE_SUIT);
 /** The deal of the day walks the one-suit bank in a fixed shuffled order (151 and 365 share no factor). */
 const dailyDeal = (i) => ONE_SUIT[(i * 151 + 37) % ONE_SUIT.length];
 
-let st, undoStack = [], movesN = 0, mode, session, done = false, label = '';
+let st, undoStack = [], movesN = 0, undos = 0, mode, session, done = false, label = '';
 const table = new CardTable(tableEl, {
   pick: (id) => (done ? null : pickCard(id)),
   tap: (where) => smartMove(where),
@@ -37,7 +37,7 @@ const table = new CardTable(tableEl, {
 });
 
 function newGame(opts = {}) {
-  done = false; undoStack = []; movesN = 0; timer.reset(); resultEl.hidden = true; tableEl.classList.remove('won'); tip('');
+  done = false; undoStack = []; movesN = 0; undos = 0; timer.reset(); resultEl.hidden = true; tableEl.classList.remove('won'); tip('');
   let n;
   if (opts.daily) { mode = 'daily'; suits = 1; n = dailyDeal(dayIndex()); label = `Deal of the day #${dayIndex() + 1}`; }
   else {
@@ -133,6 +133,7 @@ function finish() {
     noBoard: 'Two-suit wins are kept on this device; the boards are for one suit.',
     shareLine: mode === 'daily' ? '' : `${label} · ${suits === 1 ? '1 suit' : '2 suits'}`,
   });
+  classicFacts('spider-solitaire', { mode, suits, ms, moves: movesN, undo: undos });
   tableEl.classList.add('won');
 }
 
@@ -167,7 +168,7 @@ function dropAt({ i }, group, x, y) {
 }
 
 // ── the bar ──
-$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; hud(); layout(); Sound.play('click'); };
+$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; undos++; hud(); layout(); Sound.play('click'); };
 $('[data-act="new"]').onclick = () => { newGame({ fresh: true }); history.replaceState?.(null, '', location.pathname); };
 $('[data-act="daily"]').onclick = () => newGame({ daily: true });
 const suitsBtn = $('[data-act="suits"]');

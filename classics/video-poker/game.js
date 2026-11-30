@@ -9,7 +9,7 @@
 //  doesn't give a second go at a hand).
 // ─────────────────────────────────────────────────────────────
 import { PAYS, payout, evaluate, draw, shuffled, rankOf, suitOf, dailyDeck, DAILY_HANDS, DAILY_BET } from './poker.js';
-import { classicPage, lookSwitch, showScore, ticket, dayIndex, live, records, saveRecords, CLASSICS_FIRST_DAY } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, showScore, ticket, dayIndex, live, records, saveRecords, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -97,7 +97,9 @@ function drawCards() {
     setChips(chips() + won);
     const r = rec();
     if (won > (r.biggest || 0)) { r.biggest = won; saveRecords('video-poker', r); }
+    classicFacts('video-poker', { mode, hand: id || 'none', chips: chips() });
   } else {
+    classicFacts('video-poker', { mode, hand: id || 'none' });
     run.results.push({ id, won }); run.won += won; run.hand++;
     if (run.hand >= DAILY_HANDS) run.done = true;
     if (!run.practice) saveRun();
@@ -109,6 +111,7 @@ function drawCards() {
 function finishDaily() {
   const lines = run.results.map((x) => (x.won ? '🟦' : '⬜')).join('');
   const board = !run.practice && run.won > 0 && !!session, tokens = !run.practice && !run.tokened;
+  if (!run.practice) classicFacts('video-poker', { mode: 'daily', won: run.won });
   if (tokens) { run.tokened = true; saveRun(); }
   showScore(resultEl, {
     id: 'video-poker', title: 'Video Poker', mode: run.practice ? 'normal' : 'daily', score: run.won, unit: 'chips won', label: `Daily 10 #${dayIndex() + 1}${run.practice ? ' · practice' : ''}`,

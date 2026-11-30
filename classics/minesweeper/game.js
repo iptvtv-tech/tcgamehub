@@ -8,7 +8,7 @@
 //  ?daily=1 — the deal of the day (Intermediate). Boards: the deal of the day and Expert free play.
 // ─────────────────────────────────────────────────────────────
 import { LEVELS, makeBoard, dailyBoard, newPlay, open, toggleFlag, chord, flagsLeft } from './mines.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -20,9 +20,9 @@ const timer = new Timer($('[data-time]'));
 const LEVEL_KEY = 'arcade:minesweeper-level';
 let level = LEVELS[params.get('level')] || LEVELS[localStorage.getItem(LEVEL_KEY)] || LEVELS.beginner;
 
-let b, s, mode, session, clicks = 0, started = false, over = false, flagMode = false, label = '', flip = false, cells = [];
+let b, s, mode, session, clicks = 0, flagsPlaced = 0, started = false, over = false, flagMode = false, label = '', flip = false, cells = [];
 function newGame(opts = {}) {
-  over = false; started = false; clicks = 0; timer.reset(); resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
+  over = false; started = false; clicks = 0; flagsPlaced = 0; timer.reset(); resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
   if (opts.daily) {
     mode = 'daily'; level = LEVELS.intermediate;
     b = dailyBoard(live() ? todayKey() : CLASSICS_FIRST_DAY);
@@ -85,7 +85,7 @@ function act(i, flag) {
     if (i !== b.start) { tip('Start on the marked square ❄ — it always opens an area.'); cells[b.start].classList.remove('pulse'); void cells[b.start].offsetWidth; cells[b.start].classList.add('pulse'); return; }
     started = true; timer.start();
   }
-  if (flag) { if (toggleFlag(s, i)) { clicks++; Sound.play('click'); hud(); paint(); } return; }
+  if (flag) { if (toggleFlag(s, i)) { clicks++; if (s.flag[i]) flagsPlaced++; Sound.play('click'); hud(); paint(); } return; }
   const opened = s.open[i] ? chord(s, i) : open(s, i);
   if (!opened.length) return;
   clicks++;
@@ -120,6 +120,7 @@ function win() {
     noBoard: 'Beginner and Intermediate wins are kept on this device; the boards are for the deal of the day and Expert.',
     shareLine: mode === 'daily' ? '' : `${level.name} · ${level.w}×${level.h}, ${level.m} mines`,
   });
+  classicFacts('minesweeper', { mode, level: level.id, ms, flags: flagsPlaced });
 }
 
 // ── pointer: tap opens (or flags in 🚩 mode), a long press or right-click flags; a moving finger scrolls ──

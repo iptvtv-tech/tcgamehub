@@ -14,6 +14,7 @@ import { Legends } from './legends.js';
 import { Sound } from './audio.js';
 import { todayKey } from './rng.js';
 import { event as statEvent } from './stats.js';
+import { CLASSICS, badgeRuleMet } from './games.js';
 
 export { esc };
 /** Deal of the day #1 for every Classic. */
@@ -168,11 +169,21 @@ export function classicBadge(gameId, badgeId, list = []) {
   const tokens = Tokens.earn('badge');
   const el = document.createElement('div');
   el.className = 'classic-toast'; el.setAttribute('role', 'status');
+  el.style.marginTop = `${document.querySelectorAll('.classic-toast:not(.out)').length * 64}px`;   // two at once stack, not overlap
   el.innerHTML = `<span class="toast-icon">${a.icon}</span><span><small>Badge unlocked${tokens ? ` · +${tokens} 🪙` : ''}</small><b>${esc(a.title)}</b></span>`;
   document.body.appendChild(el);
   Sound.play('powerup');
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 4200);
   return true;
+}
+
+/**
+ * A win (or, in Video Poker, a hand) in a Classic: unlock every badge of `gameId` whose rule (`when` in
+ * games.js CLASSICS) these facts meet. tools/check-classic-badges.mjs checks the rules and the facts.
+ */
+export function classicFacts(gameId, facts) {
+  const list = CLASSICS.find((c) => c.id === gameId)?.achievements || [];
+  return list.filter((a) => a.when && badgeRuleMet(a.when, facts) && classicBadge(gameId, a.id, list)).map((a) => a.id);
 }
 
 /** Page start-up for a Classic: the site chrome and the remembered look. */

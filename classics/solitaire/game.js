@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 import { deal, clone, play, won, toFound, toPile, rankOf, suitOf, redOf, RANKS, SUITS } from './klondike.js';
 import { DRAW1, DRAW3 } from './deals.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -20,9 +20,9 @@ const daily = params.get('daily') === '1';
 let draw = Number(localStorage.getItem('arcade:solitaire-draw')) === 3 ? 3 : 1;
 const timer = new Timer($('[data-time]'));
 
-let st, undoStack = [], movesN = 0, seed, mode, session, done = false, dealNo = '';
+let st, undoStack = [], movesN = 0, undos = 0, seed, mode, session, done = false, dealNo = '';
 function newGame(opts = {}) {
-  done = false; undoStack = []; movesN = 0; timer.reset(); resultEl.hidden = true;
+  done = false; undoStack = []; movesN = 0; undos = 0; timer.reset(); resultEl.hidden = true;
   if (opts.daily) { mode = 'daily'; draw = 1; seed = DRAW1[dayIndex() % DRAW1.length]; dealNo = `Deal of the day #${dayIndex() + 1}`; }
   else {
     mode = 'normal';
@@ -133,6 +133,7 @@ function finish() {
     noBoard: 'Draw 3 wins are kept on this device; the boards are for draw 1.',
     shareLine: isDaily ? '' : `${dealNo} · Draw ${draw}`,
   });
+  classicFacts('solitaire', { mode, draw, ms, moves: movesN, undo: undos });
   tableEl.classList.add('won');
 }
 /** Where can this card (and the run on top of it) go? Foundations first, then piles. */
@@ -203,7 +204,7 @@ tableEl.addEventListener('pointerup', (ev) => endDrag(ev, false));
 tableEl.addEventListener('pointercancel', (ev) => endDrag(ev, true));
 
 // ── the bar ──
-$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; hud(); layout(); Sound.play('click'); };
+$('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; st = undoStack.pop(); movesN++; undos++; hud(); layout(); Sound.play('click'); };
 $('[data-act="new"]').onclick = () => { newGame({ fresh: true }); if (daily) history.replaceState?.(null, '', location.pathname); };
 $('[data-act="daily"]').onclick = () => newGame({ daily: true });
 const drawBtn = $('[data-act="draw"]');

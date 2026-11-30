@@ -9,7 +9,7 @@
 //  ?daily=1 — the puzzle of the day (Monday Easy … Sunday Expert). Boards: the puzzle of the day and Expert.
 // ─────────────────────────────────────────────────────────────
 import { LEVELS, makePuzzle, dailyPuzzle, dailyLevel, candidates, PEERS, HOUSES, ROWS, COLS, BOXES, rowOf, colOf, boxOf } from './sudoku.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -21,7 +21,7 @@ const timer = new Timer($('[data-time]'));
 const LEVEL_KEY = 'arcade:sudoku-level';
 let level = LEVELS[params.get('level')] ? params.get('level') : LEVELS[localStorage.getItem(LEVEL_KEY)] ? localStorage.getItem(LEVEL_KEY) : 'easy';
 
-let P = null, vals, notes, sel = -1, notesMode = false, undoStack = [], moves = 0, hints = 0, done = false, mode, session, label = '';
+let P = null, vals, notes, sel = -1, notesMode = false, undoStack = [], moves = 0, hints = 0, notesUsed = 0, done = false, mode, session, label = '';
 const bit = (d) => 1 << d;
 
 // ── the grid: 81 squares, each with a 3×3 of pencil marks ──
@@ -41,7 +41,7 @@ for (let d = 1; d <= 9; d++) {
 }
 
 function newGame(opts = {}) {
-  done = false; undoStack = []; moves = 0; hints = 0; sel = -1; resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
+  done = false; undoStack = []; moves = 0; hints = 0; notesUsed = 0; sel = -1; resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
   $('[data-label]').textContent = 'Making a puzzle…';
   timer.reset();
   setTimeout(() => {
@@ -109,6 +109,7 @@ function enter(d) {
   if (notesMode && d) {
     if (vals[i]) return;
     notes[i] ^= bit(d);
+    if (notes[i] & bit(d)) notesUsed++;
   } else {
     const v = d && vals[i] === d ? 0 : d;             // the same digit again rubs it out
     if (v === vals[i] && !notes[i]) return;
@@ -147,6 +148,7 @@ function finish() {
     noBoard: hints ? 'Solved with hints — they keep a game off the boards. Try the next one without!' : 'Easy, Medium and Hard wins are kept on this device; the boards are for the puzzle of the day and Expert.',
     shareLine: mode === 'daily' ? `${lv.name}${hints ? ` · ${hints} hint${hints === 1 ? '' : 's'}` : ''}` : `${lv.name}${hints ? ` · ${hints} hint${hints === 1 ? '' : 's'}` : ''}`,
   });
+  classicFacts('sudoku', { mode, level, ms, hints, notes: notesUsed });
 }
 
 // ── a hint: a wrong square first; otherwise the next square logic can place, and why ──

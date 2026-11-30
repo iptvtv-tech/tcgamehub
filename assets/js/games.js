@@ -959,7 +959,13 @@ export const CLASSICS = [
       'Every deal here can be won. Before a deal reaches the table, our solver has played it through to the end, and its winning moves have been replayed under the real rules — so a deal that looks stuck has a way out.',
       'The deal of the day is the same for everyone (draw 1) and has its own board of the fastest times. Free-play deals in Draw 1 count for the main board; Draw 3 is harder and stays on your device.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: the TC Arcade frost table or the classic green felt.',
-    ] },
+    ],
+    achievements: [
+      { id: 'draw3', icon: '🎴', title: 'Three at a Time', desc: 'Win a Draw 3 game', when: { draw: 3 } },
+      { id: 'no-undo', icon: '🧊', title: 'Straight Through', desc: 'Win without using Undo', when: { undo: 0 } },
+      { id: 'quick', icon: '⚡', title: 'Quick Deal', desc: 'Win in under 3 minutes', when: { ms: { lt: 180000 } } },
+    ],
+  },
   { id: 'spider-solitaire', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, isNew: true,
     tagline: 'One suit or two: build runs from King down to Ace to clear them off the table. Every deal can be won.',
     how: [
@@ -974,7 +980,13 @@ export const CLASSICS = [
       'Every deal here can be won. Before a deal reaches the table, our solver has played it through to the end, and its winning moves are kept and replayed under the real rules every time the site is tested.',
       'The deal of the day (one suit) is the same for everyone and has its own board of the fastest times. Free-play deals in one suit count for the main board; two-suit wins stay on your device.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: the TC Arcade frost table or the classic green felt.',
-    ] },
+    ],
+    achievements: [
+      { id: 'two-suits', icon: '🕷️', title: 'Two-Tone', desc: 'Win a two-suit game', when: { suits: 2 } },
+      { id: 'no-undo', icon: '🧵', title: 'No Loose Threads', desc: 'Win without using Undo', when: { undo: 0 } },
+      { id: 'quick', icon: '⚡', title: 'Fast Spinner', desc: 'Win a one-suit game in under 6 minutes', when: { suits: 1, ms: { lt: 360000 } } },
+    ],
+  },
   { id: 'freecell',         title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, isNew: true,
     tagline: 'Every card face up and four free cells to work with. Pure skill: every deal is winnable.',
     how: [
@@ -989,7 +1001,13 @@ export const CLASSICS = [
       'These are the classic Microsoft FreeCell deals — the same game numbers as everywhere, so game #1 is the game #1 you may remember. Every deal on the table has been won by our solver first and its winning moves replayed under the real rules.',
       'Every card is face up from the start, so FreeCell is pure skill: no luck after the deal. The deal of the day is the same for everyone and has its own board of the fastest times; free-play wins count for the main board.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: the TC Arcade frost table or the classic green felt.',
-    ] },
+    ],
+    achievements: [
+      { id: 'no-undo', icon: '🧤', title: 'Clean Hands', desc: 'Win without using Undo', when: { undo: 0 } },
+      { id: 'quick', icon: '❄️', title: 'Cool Head', desc: 'Win in under 4 minutes', when: { ms: { lt: 240000 } } },
+      { id: 'lean', icon: '🪶', title: 'Lean Game', desc: 'Win in 75 moves or fewer', when: { moves: { lte: 75 } } },
+    ],
+  },
   { id: 'minesweeper',      title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, isNew: true,
     tagline: 'Clear the field without setting off a mine. Our boards never make you guess.',
     how: [
@@ -1003,7 +1021,14 @@ export const CLASSICS = [
       'No guessing, ever. Before a board reaches you, our solver clears it from the marked square using only what the numbers say — the same steps a careful player takes. If it would have to guess anywhere, the board is thrown away and another is laid. So when you lose, there was a way to know.',
       'The deal of the day (Intermediate) is the same board for everyone and has its own board of the fastest times; Expert free-play wins count for the main board. Beginner and Intermediate free play stay on your device.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or the classic grey.',
-    ] },
+    ],
+    achievements: [
+      { id: 'intermediate', icon: '🟨', title: 'Mine Hunter', desc: 'Clear an Intermediate board', when: { level: 'intermediate' } },
+      { id: 'expert', icon: '💣', title: 'Bomb Squad', desc: 'Clear an Expert board', when: { level: 'expert' } },
+      { id: 'no-flags', icon: '🏳️', title: 'No Flags Needed', desc: 'Clear Intermediate or Expert without placing a flag', when: { level: { in: ['intermediate', 'expert'] }, flags: 0 } },
+      { id: 'quick', icon: '⚡', title: 'Lightning Sweep', desc: 'Clear a Beginner board in under 20 seconds', when: { level: 'beginner', ms: { lt: 20000 } } },
+    ],
+  },
   { id: 'sudoku',           title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, isNew: true,
     tagline: 'Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.',
     how: [
@@ -1017,7 +1042,13 @@ export const CLASSICS = [
       'Every puzzle has exactly one answer and can be solved by reasoning alone — no trial and error. Our solver works each one through the way a person would before you see it, and its level is the hardest step it needs: Easy and Medium need only singles; Hard needs pointing pairs and pairs or triples; Expert needs an X-Wing, Swordfish or XY-Wing.',
       'The puzzle of the day is the same for everyone and climbs through the week: Easy on Monday and Tuesday, Medium on Wednesday and Thursday, Hard on Friday and Saturday, Expert on Sunday. It has its own board of the fastest times; Expert free play counts for the main board.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black on white.',
-    ] },
+    ],
+    achievements: [
+      { id: 'hard', icon: '🔷', title: 'Hard Nut', desc: 'Solve a Hard puzzle without hints', when: { level: 'hard', hints: 0 } },
+      { id: 'expert', icon: '🧩', title: 'Expert Eye', desc: 'Solve an Expert puzzle without hints', when: { level: 'expert', hints: 0 } },
+      { id: 'in-ink', icon: '🖋️', title: 'In Ink', desc: 'Solve a Medium or harder puzzle with no notes and no hints', when: { level: { in: ['medium', 'hard', 'expert'] }, hints: 0, notes: 0 } },
+    ],
+  },
   { id: 'word-search',      title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, isNew: true,
     tagline: 'Find every hidden word, across, down and diagonal, against the clock.',
     how: [
@@ -1030,7 +1061,13 @@ export const CLASSICS = [
       'Every word appears exactly once in its grid, no word hides inside another, and the filler letters are mixed like real English so the words don\'t jump out — our checker proves it for every puzzle of the day for two years ahead. The word lists are our own, written for TC Arcade.',
       'The puzzle of the day (Medium, a new theme from the date) is the same for everyone and has its own board of the fastest times; Hard free play counts for the main board. Easy and Medium free play stay on your device.',
       'Your score is your speed: 30,000 less 10 for every second (never under 1,000). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or a classic paper page.',
-    ] },
+    ],
+    achievements: [
+      { id: 'hard', icon: '🔎', title: 'Eagle Eye', desc: 'Find every word on Hard', when: { level: 'hard' } },
+      { id: 'no-misses', icon: '🎯', title: 'Dead Eye', desc: 'Find every word on Medium or Hard without a miss', when: { level: { in: ['medium', 'hard'] }, misses: 0 } },
+      { id: 'quick', icon: '⚡', title: 'Speed Reader', desc: 'Find every word on Hard in under 4 minutes', when: { level: 'hard', ms: { lt: 240000 } } },
+    ],
+  },
   { id: 'checkers',         title: 'Checkers',          kind: 'checkers game vs the computer',  icon: '⛀', color: '#fb923c', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play checkers against the computer, Easy, Medium or Hard, or against a friend on one screen: jump, crown your pieces, take them all.',
     how: [
@@ -1089,7 +1126,14 @@ export const CLASSICS = [
       'Fun chips only. You start with 1,000 chips on your device and an empty stack refills for free. Chips can\'t be bought, can\'t be cashed out and are never arcade tokens — there is no real money anywhere in this game.',
       'This is the classic "9/6" Jacks or Better table: 9 for a full house, 6 for a flush. Our hand reader is checked against every one of the 2,598,960 possible five-card hands, and the Daily 10 deals are fair shuffles, the same for everyone.',
       'No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or the classic green felt.',
-    ] },
+    ],
+    achievements: [
+      { id: 'royal', icon: '👑', title: 'Royal Flush', desc: 'Draw a royal flush', when: { hand: 'royal' } },
+      { id: 'quads', icon: '🍀', title: 'Four of a Kind', desc: 'Draw four of a kind', when: { hand: 'quads' } },
+      { id: 'high-roller', icon: '💰', title: 'High Roller', desc: 'Reach 5,000 chips in free play', when: { chips: { gte: 5000 } } },
+      { id: 'lucky-ten', icon: '📅', title: 'Lucky Ten', desc: 'Win 100 chips or more in one Daily 10', when: { mode: 'daily', won: { gte: 100 } } },
+    ],
+  },
   { id: 'texas-holdem',     title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
     tagline: 'A Texas Hold\'em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.',
     how: [
@@ -1127,9 +1171,30 @@ export const CLASSICS = [
     about: [
       'A new mini every day, the same for everyone, with its own board of the fastest times. Every word and every clue is our own, written for TC Arcade — the bank grows over time.',
       'Want more? A practice mini is a fresh grid from the same bank, as often as you like (kept on your device). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black and white.',
-    ] },
+    ],
+    achievements: [
+      { id: 'quick', icon: '⏱️', title: 'Quick Fill', desc: 'Solve a mini in under a minute, with no check or reveal', when: { ms: { lt: 60000 }, helps: 0 } },
+      { id: 'lightning', icon: '⚡', title: 'Lightning Grid', desc: 'Solve a mini in under 30 seconds, with no check or reveal', when: { ms: { lt: 30000 }, helps: 0 } },
+      { id: 'no-peeking', icon: '🙈', title: 'No Peeking', desc: 'Solve the mini of the day with no check or reveal', when: { mode: 'daily', helps: 0 } },
+    ],
+  },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
+/**
+ * Does a win meet a Classic badge's rule? when: { fact: value | { in: [...] } | { lt | lte | gt | gte: n } },
+ * every key must hold. facts: what the game reports about the win (or the hand, for Video Poker).
+ */
+export function badgeRuleMet(when, facts) {
+  return Object.entries(when).every(([k, want]) => {
+    const v = facts[k];
+    if (v === undefined) return false;
+    if (want && typeof want === 'object') {
+      if ('in' in want) return want.in.includes(v);
+      return (!('lt' in want) || v < want.lt) && (!('lte' in want) || v <= want.lte) && (!('gt' in want) || v > want.gt) && (!('gte' in want) || v >= want.gte);
+    }
+    return v === want;
+  });
+}
 /** The Classics that are built (not "coming soon"). */
 export const builtClassics = () => CLASSICS.filter((c) => !c.soon);
 

@@ -8,7 +8,7 @@
 //  (Medium, a theme from the date). Boards: the puzzle of the day and Hard.
 // ─────────────────────────────────────────────────────────────
 import { LEVELS, makePuzzle, dailyPuzzle, DAILY_LEVEL, match, line } from './wordsearch.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, esc, CLASSICS_FIRST_DAY } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, esc, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -99,6 +99,7 @@ function finish() {
     noBoard: 'Easy and Medium wins are kept on this device; the boards are for the puzzle of the day and Hard.',
     shareLine: `${P.theme.name} · ${LEVELS[level].name} · ${P.words.length} words`,
   });
+  classicFacts('word-search', { mode, level, ms, misses: tries - found.size });
 }
 
 // ── pointer: drag along a line (it snaps straight), or tap the first letter then the last ──
