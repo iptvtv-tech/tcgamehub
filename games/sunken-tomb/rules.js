@@ -11,68 +11,90 @@
 //  slippery: he and the blocks slide across it until something stops them. A block pushed into
 //  water sinks and fills it: the tile becomes floor.
 //
-//  Moves are turn by turn; UNDO and RESTART are free. The solver (solve) finds the fewest moves: the
-//  chamber's par.
+//  TRAPS (section 2) keep the tomb's BEAT: every third move (moves 3, 6, 9 …) the SPIKES rise, the
+//  DART walls fire along their row (a stone or a boulder stops a dart), and the SPRINGS flood the
+//  open floor next to their water (ice holds the flood back). A BOULDER rolls one tile every move
+//  once it is set going: by a TRIP flagstone he steps on (it rolls the way its map says) or by a
+//  push (it rolls on the way he pushed it, from the next move). It stops against anything solid,
+//  sinks into water like a stone, and crushes him if it rolls into him. Caught by a trap, he loses a
+//  life and goes back to just before that move.
+//
+//  Moves are turn by turn; UNDO and RESTART are free. The solver (solve) finds the fewest moves out
+//  that never get caught: the chamber's par.
 // ─────────────────────────────────────────────────────────────
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 export const DIR_NAMES = ['up', 'down', 'left', 'right'];
+export const BEAT = 3;                // the traps strike every third move
 
-// tiles (the parts that never change are read from the map; water can turn to ice or floor)
+// tiles (the parts that never change are read from the map; water can turn to ice or floor, and
+// floor next to a spring's water can flood)
 export const WALL = '#', FLOOR = '.', WATER = '~', ICE = '_', STAIRS = 'S', SUNK = '=';
+export const SPIKES = '^', TRIP = '!', SPRING = 'w', DART_L = '<', DART_R = '>';
 const PLATES = 'abc', DOORS = 'ABC';
+const BOULDER_DIRS = { 8: 'up', 2: 'down', 4: 'left', 6: 'right' };   // as on a number pad
 
 /** Read a chamber from its map (rows of text): '#' wall, '.' floor, '~' water, '_' ice, 'S' stairs,
  *  'a'–'c' plates, 'A'–'C' doors, '@' the Iceman (on floor), '$' a block (on floor), '*' a block on
- *  a plate 'a', '+' the Iceman on a plate 'a'. */
+ *  a plate 'a', '+' the Iceman on a plate 'a'; '^' spikes, '<' '>' dart walls (they shoot that way),
+ *  '!' a trip flagstone, 'w' a spring, '8' '2' '4' '6' a boulder (on floor) that a trip sets rolling
+ *  up, down, left or right. */
 export function parseRoom(rows) {
-  const h = rows.length, w = Math.max(...rows.map((r) => r.length)), tiles = [], blocks = [];
+  const h = rows.length, w = Math.max(...rows.map((r) => r.length)), tiles = [], blocks = [], boulders = [];
   let start = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let ch = rows[y][x] ?? '#';
     const i = y * w + x;
     if (ch === '@') { start = i; ch = '.'; } else if (ch === '+') { start = i; ch = 'a'; }
     else if (ch === '$') { blocks.push(i); ch = '.'; } else if (ch === '*') { blocks.push(i); ch = 'a'; }
+    else if (BOULDER_DIRS[ch]) { boulders.push({ i, dir: BOULDER_DIRS[ch] }); ch = '.'; }
     tiles.push(ch === ' ' ? '#' : ch);
   }
   if (start < 0) throw new Error('a chamber without the Iceman');
-  return { w, h, tiles, blocks: blocks.sort((a, b) => a - b), start };
+  const springs = tiles.some((t) => t === SPRING);
+  const beat = springs || tiles.some((t) => t === SPIKES || t === DART_L || t === DART_R);
+  return { w, h, tiles, blocks: blocks.sort((a, b) => a - b), boulders, start, springs, beat };
 }
 
-/** The state of a chamber in play: where he is, where the blocks are, and the tiles (water freezes). */
+/** The state of a chamber in play: where he is, the blocks and boulders, the tiles (water freezes,
+ *  floor floods), and the move count (the beat). */
 export function startState(room) {
-  const s = { p: room.start, blocks: [...room.blocks], tiles: [...room.tiles], face: 1 };
+  const s = { p: room.start, blocks: [...room.blocks], tiles: [...room.tiles], face: 1, t: 0,
+    boulders: (room.boulders || []).map((b) => ({ i: b.i, dir: b.dir, roll: false, tripped: false })) };
   freezeAround(room, s, s.p);
   return s;
 }
-export const cloneState = (s) => ({ p: s.p, blocks: [...s.blocks], tiles: [...s.tiles], face: s.face });
+export const cloneState = (s) => ({ p: s.p, blocks: [...s.blocks], tiles: [...s.tiles], face: s.face, t: s.t || 0,
+  boulders: (s.boulders || []).map((b) => ({ ...b })) });
 
 const hasBlock = (s, i) => s.blocks.includes(i);
+const boulderAt = (s, i) => (s.boulders || []).find((b) => b.i === i);
+const solidThing = (s, i) => hasBlock(s, i) || !!boulderAt(s, i);
 /** Is the door at i open in state s? (Every plate of its letter pressed, or something standing in it.) */
 export function doorOpen(room, s, i) {
   const letter = s.tiles[i].toLowerCase();
-  if (s.p === i || hasBlock(s, i)) return true;
+  if (s.p === i || solidThing(s, i)) return true;
   let any = false;
-  for (let j = 0; j < s.tiles.length; j++) if (s.tiles[j] === letter) { any = true; if (s.p !== j && !hasBlock(s, j)) return false; }
+  for (let j = 0; j < s.tiles.length; j++) if (s.tiles[j] === letter) { any = true; if (s.p !== j && !solidThing(s, j)) return false; }
   return any;
 }
 const isDoor = (t) => DOORS.includes(t);
-const isPlate = (t) => PLATES.includes(t);
+const isWallish = (t) => t === WALL || t === DART_L || t === DART_R || t === SPRING;
 /** Can he stand on tile i (ignoring blocks)? */
 function walkable(room, s, i) {
   const t = s.tiles[i];
-  if (t === WALL || t === WATER) return false;
+  if (isWallish(t) || t === WATER) return false;
   if (isDoor(t)) return doorOpen(room, s, i);
   return true;
 }
-/** Can a block go onto tile i (ignoring other blocks)? Water is fine: it sinks there. */
+/** Can a block (or a boulder) go onto tile i (ignoring other blocks)? Water is fine: it sinks there. */
 function blockable(room, s, i) {
   const t = s.tiles[i];
-  if (t === WALL || t === STAIRS) return false;
+  if (isWallish(t) || t === STAIRS) return false;
   if (isDoor(t)) return doorOpen(room, s, i);
   return true;
 }
-function neighbour(room, i, d) {
+export function neighbour(room, i, d) {
   const x = (i % room.w) + d[0], y = Math.floor(i / room.w) + d[1];
   if (x < 0 || y < 0 || x >= room.w || y >= room.h) return -1;
   return y * room.w + x;
@@ -83,61 +105,137 @@ function freezeAround(room, s, i) {
   for (const n of DIR_NAMES) { const j = neighbour(room, i, DIRS[n]); if (j >= 0 && s.tiles[j] === WATER) { s.tiles[j] = ICE; froze.push(j); } }
   return froze;
 }
+/** Are the spikes up in state s? (On the beat: moves 3, 6, 9 …) */
+export const spikesUp = (s) => s.t > 0 && s.t % BEAT === 0;
+/** How many moves until the traps strike (1 = the next move). */
+export const toBeat = (s) => BEAT - (s.t % BEAT);
+
+/** The tiles a dart from the dart wall at i flies over, in state s (up to the first solid thing). */
+export function dartPath(room, s, i) {
+  const d = s.tiles[i] === DART_L ? DIRS.left : DIRS.right, out = [];
+  for (let j = neighbour(room, i, d); j >= 0; j = neighbour(room, j, d)) {
+    const t = s.tiles[j];
+    if (isWallish(t) || t === STAIRS || (isDoor(t) && !doorOpen(room, s, j)) || solidThing(s, j)) break;
+    out.push(j);
+  }
+  return out;
+}
 
 /** Try a move. Returns null if he cannot move that way (a bump: not a move), or
- *  { state, path: [tiles he passed], push: { from, path, sank } | null, froze: [tiles], escaped }. */
+ *  { state, path: [tiles he passed], push: { from, path, sank, to, boulder } | null, froze: [tiles],
+ *    escaped, rolled: [{ from, to, sank, stopped }], tripped, beat, darts: [{ from, path }],
+ *    flooded: [tiles], caught: null | { kind: 'spikes' | 'dart' | 'boulder', at } }.
+ *  A caught move is a real move the player can make (it costs a life); the solver never makes one. */
 export function move(room, s0, dirName) {
   const d = DIRS[dirName], t = neighbour(room, s0.p, d);
   if (t < 0 || !walkable(room, s0, t)) return null;
   const s = cloneState(s0), froze = [];
   if (d[0]) s.face = d[0];
+  s.t = (s0.t || 0) + 1;
+  const rollers = s.boulders.filter((b) => b.roll);       // rolling before this move: they roll after it
   let push = null;
-  if (hasBlock(s, t)) {
+  const bo = boulderAt(s, t);
+  if (bo) {
+    // a resting boulder moves one tile and rolls on from the next move; a rolling one can't be stopped
+    if (bo.roll) return null;
+    const u = neighbour(room, t, d);
+    if (u < 0 || !blockable(room, s, u) || solidThing(s, u)) return null;
+    let sank = false;
+    if (s.tiles[u] === WATER) { sank = true; s.tiles[u] = SUNK; s.boulders = s.boulders.filter((b) => b !== bo); }
+    else { bo.i = u; bo.dir = dirName; bo.roll = 'next'; bo.tripped = true; }
+    push = { from: t, path: [t, u], sank, to: u, boulder: true };
+  } else if (hasBlock(s, t)) {
     // push the block (it slides on ice, and sinks into water)
     let b = t;
     const path = [b];
     let u = neighbour(room, b, d);
-    if (u < 0 || !blockable(room, s, u) || hasBlock(s, u)) return null;
+    if (u < 0 || !blockable(room, s, u) || solidThing(s, u)) return null;
     let sank = false;
     for (;;) {
       b = u; path.push(b);
       if (s.tiles[b] === WATER) { sank = true; break; }
       if (s.tiles[b] !== ICE) break;
       const v = neighbour(room, b, d);
-      if (v < 0 || !blockable(room, s, v) || hasBlock(s, v) || v === s0.p) break;
+      if (v < 0 || !blockable(room, s, v) || solidThing(s, v) || v === s0.p) break;
       u = v;
     }
     s.blocks = s.blocks.filter((q) => q !== t);
     if (sank) s.tiles[b] = SUNK; else s.blocks.push(b);
     s.blocks.sort((a, c) => a - c);
-    push = { from: t, path, sank, to: b };
+    push = { from: t, path, sank, to: b, boulder: false };
   }
   // he steps in (and slides on ice), freezing the water next to every tile he arrives on
   s.p = t; const path = [t];
   froze.push(...freezeAround(room, s, t));
   while (s.tiles[s.p] === ICE) {
     const v = neighbour(room, s.p, d);
-    if (v < 0 || !walkable(room, s, v) || hasBlock(s, v)) break;
+    if (v < 0 || !walkable(room, s, v) || solidThing(s, v)) break;
     s.p = v; path.push(v);
     froze.push(...freezeAround(room, s, v));
   }
-  return { state: s, path, push, froze, escaped: s.tiles[s.p] === STAIRS };
+  const r = { state: s, path, push, froze, escaped: s.tiles[s.p] === STAIRS, rolled: [], tripped: false, beat: false, darts: [], flooded: [], caught: null };
+  if (r.escaped) { for (const b of s.boulders) if (b.roll === 'next') b.roll = true; return r; }
+  // the boulders that were rolling roll one tile
+  for (const b of rollers) {
+    if (!s.boulders.includes(b)) continue;
+    const n = neighbour(room, b.i, DIRS[b.dir]);
+    if (n === s.p) { r.caught = { kind: 'boulder', at: s.p, from: b.i }; r.rolled.push({ from: b.i, to: n, sank: false, stopped: false }); return r; }
+    if (n < 0 || !blockable(room, s, n) || solidThing(s, n)) { b.roll = false; r.rolled.push({ from: b.i, to: b.i, sank: false, stopped: true }); continue; }
+    if (s.tiles[n] === WATER) { s.tiles[n] = SUNK; s.boulders = s.boulders.filter((q) => q !== b); r.rolled.push({ from: b.i, to: n, sank: true, stopped: true }); continue; }
+    r.rolled.push({ from: b.i, to: n, sank: false, stopped: false }); b.i = n;
+  }
+  for (const b of s.boulders) if (b.roll === 'next') b.roll = true;
+  // a trip flagstone sets the waiting boulders rolling (from the next move)
+  if (s.tiles[s.p] === TRIP) for (const b of s.boulders) if (!b.tripped) { b.tripped = true; b.roll = true; r.tripped = true; }
+  // the beat: spikes, darts, the flood
+  if (room.beat && s.t % BEAT === 0) {
+    r.beat = true;
+    if (s.tiles[s.p] === SPIKES) { r.caught = { kind: 'spikes', at: s.p }; return r; }
+    for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i] === DART_L || s.tiles[i] === DART_R) {
+      const p = dartPath(room, s, i);
+      r.darts.push({ from: i, path: p });
+      if (p.includes(s.p)) r.caught = { kind: 'dart', at: s.p, from: i };
+    }
+    if (r.caught) return r;
+    if (room.springs) r.flooded = flood(room, s);
+  }
+  return r;
+}
+
+/** The springs flood: every open floor tile next to a spring or its water turns to water. Ice, and
+ *  anything standing on a tile, holds it back; plates, spikes, flagstones and the raised tops of sunk
+ *  stones never flood. Returns the tiles that flooded. */
+function flood(room, s) {
+  const seen = new Set(), queue = [];
+  s.tiles.forEach((t, i) => { if (t === SPRING) { seen.add(i); queue.push(i); } });
+  for (let k = 0; k < queue.length; k++) for (const n of DIR_NAMES) {
+    const j = neighbour(room, queue[k], DIRS[n]);
+    if (j >= 0 && !seen.has(j) && s.tiles[j] === WATER) { seen.add(j); queue.push(j); }
+  }
+  const out = new Set();
+  for (const i of queue) for (const n of DIR_NAMES) {
+    const j = neighbour(room, i, DIRS[n]);
+    if (j < 0 || out.has(j)) continue;
+    if (s.tiles[j] === FLOOR && j !== s.p && !solidThing(s, j)) out.add(j);
+  }
+  for (const j of out) s.tiles[j] = WATER;
+  return [...out];
 }
 
 /** A key for a state (for the solver). */
-const keyOf = (room, s) => `${s.p}|${s.blocks.join(',')}|${room.mutable.map((i) => s.tiles[i]).join('')}`;
+const keyOf = (room, s) => `${s.p}|${s.blocks.join(',')}|${s.boulders.map((b) => `${b.i}${b.dir[0]}${b.roll ? 1 : 0}${b.tripped ? 1 : 0}`).join(',')}|${room.mutable.map((i) => s.tiles[i]).join('')}|${room.beat ? s.t % BEAT : ''}`;
 
-/** The fewest moves out (breadth-first): { moves: ['up', …], par } or null if there is no way out
- *  within `limit` states. */
+/** The fewest moves out that never get caught (breadth-first): { moves: ['up', …], par, states } or
+ *  null if there is no way out within `limit` states. */
 export function solve(room, s0 = startState(room), limit = 400000) {
-  if (!room.mutable) room.mutable = room.tiles.map((t, i) => (t === WATER ? i : -1)).filter((i) => i >= 0);
+  if (!room.mutable) room.mutable = room.tiles.map((t, i) => (t === WATER || (room.springs && t === FLOOR) ? i : -1)).filter((i) => i >= 0);
   const seen = new Map([[keyOf(room, s0), null]]), queue = [s0], how = [null];
   for (let k = 0; k < queue.length; k++) {
     if (seen.size > limit) return null;
     const s = queue[k];
     for (const dn of DIR_NAMES) {
       const r = move(room, s, dn);
-      if (!r) continue;
+      if (!r || r.caught) continue;
       const key = keyOf(room, r.state);
       if (seen.has(key)) continue;
       seen.set(key, k); queue.push(r.state); how.push([k, dn]);

@@ -1,9 +1,9 @@
 // node games/sunken-tomb/test.mjs
 // Plays the real Sunken Tomb headless (tools/lib/headless.mjs) and proves:
 //   1 · every chamber can be escaped after a real mistake: the benchmark's player takes a few wrong
-//       steps (shoving stones about), presses RESTART, then escapes, with the rules checked after
-//       every step; and an average player who takes wrong steps and UNDOes them escapes too. Nothing
-//       in these chambers costs a life
+//       steps (shoving stones about) and presses RESTART, or walks into a trap (one life), then
+//       escapes, with the rules checked after every step; and an average player who takes wrong
+//       steps and UNDOes them escapes too. Nothing in chambers 1–5 costs a life
 //   2 · walking and pushing: a wall stops him (a bump, not a move); a push moves a stone one tile;
 //       never two stones at once, never a stone into a wall, onto the stairs or into a shut door
 //   3 · plates and doors: a stone (or he) on the plate opens its door, off it the door shuts again,
@@ -22,10 +22,18 @@
 //   9 · phone controls: the D-pad, UNDO and RESTART sit inside the picture, below the chamber and
 //       clear of the screen's side edges, each tap hits its own button; a swipe or a tap on the tile
 //       beside him steps him there; a finger that slides off a D-pad button moves him once only
+//  10 · TRAPS (section 2) on the beat, every third move: spikes are up only then, and catch him only
+//       then; a dart flies along its row to the first wall, closed door, stone or boulder, and a stone
+//       shields him; a boulder set going by a flagstone rolls from the next move, one tile a move,
+//       stops against anything solid, sinks into water, presses a plate it stops on, and crushes him
+//       if it rolls into him; a pushed boulder rolls on that way; a rolling one cannot be pushed; a
+//       spring floods the open floor next to its water, never his tile or a stone's, and ice holds it
+//       back. Caught, he loses exactly one life and steps back to just before that move (it does not
+//       count); UNDO takes back trips, rolls and floods
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
-import { parseRoom, startState, move, solve, doorOpen, WATER, ICE, SUNK } from './rules.js';
+import { parseRoom, startState, move, solve, doorOpen, dartPath, spikesUp, WATER, ICE, SUNK, FLOOR } from './rules.js';
 
 // capture the game's own keyboard listener (Z undo, R restart)
 const keyListeners = [];
@@ -49,7 +57,8 @@ for (let level = 1; level <= FINAL_ROOM; level++) {
     t.check(r.cleared, `chamber ${level} seed ${seed}: not escaped after a real mistake (${why(r)})`);
     t.check(!r.broken, `chamber ${level} seed ${seed}: rule broken: ${r.broken}`);
     t.check(r.mistakeMade, `chamber ${level} seed ${seed}: the mistake was never made`);
-    t.check(r.shell.livesLost === 0, `chamber ${level} seed ${seed}: ${r.shell.livesLost} lives lost (nothing here should cost one)`);
+    const most = ROOMS[level].beat || ROOMS[level].boulders.length ? 1 : 0;
+    t.check(r.shell.livesLost <= most, `chamber ${level} seed ${seed}: ${r.shell.livesLost} lives lost (at most ${most})`);
   }
   const avg = botPlay(G, B, { level, seed: 9, skill: 0.3 });
   t.check(avg.cleared && !avg.broken, `chamber ${level}: a less careful player did not escape (${why(avg)})`);
@@ -275,4 +284,104 @@ for (const band of [0, 180]) for (let level = 1; level <= FINAL_ROOM; level++) {
   t.check(g.moves === 0 && same(g.state, startState(R)), 'the RESTART button did not restart');
 }
 
-t.done(`${runs} escapes after a real mistake (chambers 1–${FINAL_ROOM}), the rules of stones, plates, water and ice, UNDO, RESTART, stars and the phone controls`);
+// ── 10 · traps ──
+{
+  const play = (R, s, ...dirs) => { let r = null; for (const d of dirs) { r = move(R, s, d); if (!r) return null; s = r.state; } return r; };
+  // spikes: down on moves 1 and 2, up on move 3 (and they catch him only then)
+  const S = parseRoom(['#######', '#@^...#', '#######']);
+  let r = play(S, startState(S), 'right');
+  t.check(r && !r.caught && !spikesUp(r.state), 'the spikes were up on move 1');
+  r = play(S, startState(S), 'right', 'right', 'left');
+  t.check(r.state.t === 3 && spikesUp(r.state) && r.caught?.kind === 'spikes', `onto the spikes on move 3: ${r.caught?.kind || 'not caught'}`);
+  // darts: along the row to the first solid thing, and a stone shields him
+  const D = parseRoom(['########', '>.....@#', '#......#', '########']);
+  t.check(dartPath(D, startState(D), at(D, 0, 1)).length === 6, 'a dart did not fly the whole row');
+  r = play(D, startState(D), 'left', 'down', 'up');
+  t.check(r.beat && r.caught?.kind === 'dart', 'in the row on the beat, the dart missed him');
+  const D2 = parseRoom(['########', '>.$...@#', '#......#', '########']);
+  r = play(D2, startState(D2), 'left', 'down', 'up');
+  t.check(r.beat && !r.caught && r.darts[0].path.length === 1, 'a stone in the row did not stop the dart');
+  // a boulder: the flagstone sets it going from the next move; one tile a move; it stops against the wall
+  const B = parseRoom(['#########', '#6....a.#', '#.......#', '#@!.....#', '#########']);
+  r = play(B, startState(B), 'right');
+  t.check(r.tripped && r.state.boulders[0].roll && r.state.boulders[0].i === at(B, 1, 1), 'the flagstone did not set the boulder going (or it moved at once)');
+  r = play(B, startState(B), 'right', 'left');
+  t.check(r.state.boulders[0].i === at(B, 2, 1), 'the boulder did not roll one tile on the next move');
+  r = play(B, startState(B), 'right', 'left', 'right', 'left', 'right');
+  t.check(r.state.boulders[0].i === at(B, 5, 1), `the boulder did not roll one tile a move (at ${r.state.boulders[0].i})`);
+  r = play(B, startState(B), 'right', 'left', 'right', 'left', 'right', 'left', 'right', 'left', 'right');
+  t.check(r.state.boulders[0].i === at(B, 7, 1) && !r.state.boulders[0].roll, 'the boulder did not stop against the wall (past the plate)');
+  const B2 = parseRoom(['########', '#6...a##', '#......#', '#@!....#', '########']);
+  r = play(B2, startState(B2), 'right', 'left', 'right', 'left', 'right', 'left', 'right');
+  t.check(r.state.boulders[0].i === at(B2, 5, 1) && !r.state.boulders[0].roll && doorOpen({ ...B2, tiles: [...B2.tiles, 'A'] }, { ...r.state, tiles: [...r.state.tiles, 'A'] }, B2.tiles.length), 'a boulder stopped on the plate does not press it');
+  // it crushes him if it rolls into the tile he steps into
+  const K = parseRoom(['########', '#6.!...#', '#..@...#', '########']);
+  r = play(K, startState(K), 'up', 'down', 'up');
+  t.check(r?.caught?.kind === 'boulder' && r.caught.at === at(K, 3, 1), `the boulder rolled into him and did not crush him (${r?.caught?.kind})`);
+  r = play(K, startState(K), 'up', 'down', 'right');
+  t.check(r && !r.caught && r.state.boulders[0].i === at(K, 3, 1), 'out of its way, he was caught anyway');
+  r = play(K, startState(K), 'up', 'down', 'right', 'up');      // stepping into its lane just ahead of it
+  t.check(r?.caught?.kind === 'boulder' && r.caught.at === at(K, 4, 1), 'stepping into its path just ahead of it did not get him crushed');
+  // it sinks into water and fills it
+  const Wt = parseRoom(['########', '#6!..~.#', '#.@....#', '########']);
+  r = play(Wt, startState(Wt), 'up', 'down', 'left', 'right', 'left');
+  t.check(r.rolled.some((q) => q.sank) && r.state.boulders.length === 0 && r.state.tiles[at(Wt, 5, 1)] === SUNK, 'a boulder rolling into water did not sink and fill it');
+  // a pushed boulder moves one tile and rolls on that way; while it rolls it can't be pushed
+  const P = parseRoom(['#########', '#@6.....#', '#########']);
+  r = play(P, startState(P), 'right');
+  t.check(r.push?.boulder && r.state.boulders[0].i === at(P, 3, 1) && r.state.boulders[0].roll, 'a pushed boulder did not move and set off');
+  t.check(move(P, r.state, 'right') === null, 'a rolling boulder was pushed');
+  t.check(move(P, r.state, 'left').state.boulders[0].i === at(P, 4, 1), 'a pushed boulder did not roll on');
+  // the flood: the spring's neighbours on the beat, one tile further each beat
+  const F = parseRoom(['########', '#w.....#', '#......#', '#....@.#', '########']);
+  r = play(F, startState(F), 'up', 'down', 'up');
+  t.check(r.beat && r.flooded.length === 2 && r.state.tiles[at(F, 2, 1)] === WATER && r.state.tiles[at(F, 1, 2)] === WATER, `the spring did not flood its neighbours on the beat (${r.flooded})`);
+  r = play(F, startState(F), 'up', 'down', 'up', 'down', 'up', 'down');
+  t.check(r.state.tiles[at(F, 3, 1)] === WATER && r.state.tiles[at(F, 1, 3)] === WATER && r.state.tiles[at(F, 3, 3)] === FLOOR, 'the flood did not spread one tile a beat');
+  // never onto his tile or a stone's; and ice holds it back
+  const F1 = parseRoom(['######', '#w@..#', '#$...#', '######']);
+  r = play(F1, startState(F1), 'right', 'left', 'right');
+  t.check(r.state.tiles[at(F1, 1, 2)] === FLOOR && r.state.tiles[at(F1, 2, 1)] === WATER, 'the flood covered a stone (or missed the open floor)');
+  const F2 = parseRoom(['#######', '#w_...#', '###.###', '###@..#', '#######']), F3 = parseRoom(['#######', '#w....#', '###.###', '###@..#', '#######']);
+  const nine = ['right', 'left', 'right', 'left', 'right', 'left', 'right', 'left', 'right'];
+  t.check(play(F2, startState(F2), ...nine).state.tiles[at(F2, 3, 1)] === FLOOR, 'the flood got past the ice');
+  t.check(play(F3, startState(F3), ...nine).state.tiles[at(F3, 3, 1)] === WATER, 'without the ice the flood did not come');
+}
+{
+  // caught in play: one life, and back to just before that move, which never counts
+  const sh = G.start({ level: 6 }), g = sh.game, R6 = ROOMS[6];
+  // the shortest way to get caught (breadth-first over real moves)
+  const queue = [{ s: startState(R6), path: [] }], seen = new Set();
+  let bad = null;
+  for (let k = 0; k < queue.length && !bad; k++) for (const d of ['up', 'down', 'left', 'right']) {
+    const r = move(R6, queue[k].s, d);
+    if (!r) continue;
+    if (r.caught) { bad = [...queue[k].path, d]; break; }
+    const key = `${r.state.p}|${r.state.blocks}|${r.state.t % 3}`;
+    if (!seen.has(key)) { seen.add(key); queue.push({ s: r.state, path: [...queue[k].path, d] }); }
+  }
+  t.check(!!bad, 'chamber 6: no way to be caught by the spikes');
+  if (bad) {
+    go(sh, ...bad.slice(0, -1));
+    const before = g.state, moves = g.moves;
+    sh.keyDown(bad.at(-1)); sh.keyUp(bad.at(-1));
+    sh.run(3, () => sh.state !== 'playing');
+    t.check(sh.livesLost === 1 && g.caught, `caught on the spikes: ${sh.livesLost} lives lost`);
+    sh.run(3, () => sh.state === 'playing');
+    t.check(sh.state === 'playing' && !g.caught && g.moves === moves && same(g.state, before) && g.state.t === before.t, 'after the life was lost he was not back just before that move');
+    go(sh, ...solve(R6, g.state).moves); sh.run(3, () => sh.cleared);
+    t.check(sh.cleared === 1, 'after being caught the chamber could not be finished');
+  }
+  // UNDO takes back a trip, a roll and a flood
+  const s8 = G.start({ level: 8 }), g8 = s8.game, r8 = solve(ROOMS[8]).moves;
+  go(s8, ...r8.slice(0, 6));
+  const mid = g8.state; go(s8, r8[6]); g8.undo();
+  t.check(same(g8.state, mid) && JSON.stringify(g8.state.boulders) === JSON.stringify(mid.boulders) && g8.state.t === mid.t, 'UNDO did not put the boulder back');
+  const s9 = G.start({ level: 9 }), g9 = s9.game; go(s9, 'up', 'up');
+  const pre = g9.state; go(s9, 'down');
+  t.check(g9.state.tiles.includes(WATER), 'chamber 9: the spring did not flood on move 3');
+  g9.undo();
+  t.check(g9.state.tiles.join('') === pre.tiles.join(''), 'UNDO did not take the flood back');
+}
+
+t.done(`${runs} escapes after a real mistake (chambers 1–${FINAL_ROOM}), the rules of stones, plates, water and ice, the traps on the beat, UNDO, RESTART, stars and the phone controls`);

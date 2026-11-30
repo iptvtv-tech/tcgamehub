@@ -5,14 +5,16 @@
 //  move by move: push the stone blocks onto the pressure plates to open the doors, and reach the
 //  stairs up. Water next to him freezes; ice is slippery, for him and for the stones; a stone
 //  pushed into water sinks and fills it. UNDO and RESTART are free; escape in par moves for three
-//  stars.
+//  stars. Deeper down the tomb keeps a beat: every third move the spikes rise, the darts fly and
+//  the springs flood; a loose flagstone sets a boulder rolling. Caught by a trap, he loses a life
+//  and steps back to just before that move.
 //
 //  The rules live in rules.js and rooms.js (pure, shared with check.mjs, test.mjs and bench.mjs).
 //  This file is input, animation, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
-import { startState, move, doorOpen, DIR_NAMES, WALL, WATER, ICE, STAIRS, SUNK } from './rules.js';
+import { startState, move, doorOpen, dartPath, spikesUp, toBeat, BEAT, DIRS, DIR_NAMES, WALL, WATER, ICE, STAIRS, SUNK, SPIKES, TRIP, SPRING, DART_L, DART_R } from './rules.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import { makeSfx, MUSIC } from './sfx.js';
 
@@ -24,6 +26,7 @@ const MAX_T = 56;                     // the biggest a tile is drawn
 const PAD_H = 196;                    // the controls at the bottom
 const EDGE = 26;                      // keep buttons this far from the screen's side edges
 const STEP_T = 0.085;                 // seconds a tile of movement takes to show
+const CAUGHT_T = 0.6;                 // seconds to see the trap before the life is lost
 const TAU = Math.PI * 2;
 const INK = '#05050a';
 const GEMS = { a: '#f97316', b: '#38bdf8', c: '#4ade80' };
@@ -43,7 +46,7 @@ runGame({
   clearText: 'ESCAPED!',
   winTitle: 'Out of the tomb!',
   levelInfo: (level) => `${ROOMS[level]?.name || ''}. ${ROOMS[level]?.hint || ''}`,
-  titleHint: 'Push the stones onto the plates, freeze the water, slide on the ice, and find the stairs. UNDO and RESTART are free.',
+  titleHint: 'Push the stones onto the plates, freeze the water, slide on the ice, and find the stairs. Mind the traps: they strike every third move. UNDO and RESTART are free.',
   create: (shell) => new SunkenTomb(shell),
 });
 
@@ -63,6 +66,7 @@ class SunkenTomb {
   startLevel(level) {
     this.level = level; this.R = ROOMS[Math.min(level, FINAL_ROOM)];
     this.state = startState(this.R); this.history = []; this.anim = null; this.queue = []; this.done = 0; this.fx = []; this.bumpT = 0; this.acts = 0; this.stars = 0;
+    this.caught = null; this.caughtT = 0; this.spin = {};
     this.layout();
   }
   get moves() { return this.history.length; }
@@ -110,19 +114,39 @@ class SunkenTomb {
     if (Math.abs(dx) >= Math.abs(dy)) this.try(dx > 0 ? 'right' : 'left'); else this.try(dy > 0 ? 'down' : 'up');
   }
   try(dir) {
-    if (this.done) return;
+    if (this.done || this.caught) return;
     if (this.anim) { if (this.queue.length < 2) this.queue.push(dir); return; }
     const r = move(this.R, this.state, dir);
     if (!r) { this.sfx.bump(); this.bumpT = 0.15; this.bumpDir = dir; this.state.face = dir === 'left' ? -1 : dir === 'right' ? 1 : this.state.face; return; }
     const before = this.state;
-    this.history.push(before); this.state = r.state; this.acts++;
-    const steps = Math.max(r.path.length, r.push ? r.push.path.length - 1 : 0);
+    // a move that gets him caught is shown, then taken back when the life is lost (it never counts)
+    if (r.caught) { this.caught = { from: before, r }; this.queue = []; } else this.history.push(before);
+    this.state = r.state; this.acts++;
+    const roll = r.rolled.some((q) => !q.stopped || q.sank) || r.caught?.kind === 'boulder';
+    const steps = Math.max(r.path.length, r.push ? r.push.path.length - 1 : 0, roll ? 1.6 : 0);
     this.anim = { from: before, r, t: 0, dur: STEP_T * steps };
-    // sounds: a push, a slide, the freeze, a sinking stone, plates and doors that change
+    for (const q of r.rolled) if (!q.stopped || q.sank) this.spin[q.to] = (this.spin[q.from] || 0) + 1;
+    if (r.push?.boulder && !r.push.sank) this.spin[r.push.to] = (this.spin[r.push.from] || 0) + 1;
+    // sounds: a push, a slide, the freeze, a sinking stone, plates and doors that change, and the traps
     if (r.push) { this.sfx.push(); if (r.push.sank) this.later(STEP_T * (r.push.path.length - 1), () => { this.sfx.sink(); this.splash(r.push.to); }); }
     else this.sfx.step(this.moves);
     if (r.path.length > 1 || (r.push && r.push.path.length > 2)) this.sfx.slide(r.path.length);
     if (r.froze.length) { this.sfx.freeze(r.froze.length); for (const i of r.froze) this.frost(i); }
+    if (r.tripped) { this.sfx.trip(); this.s.fx.shake(3, 0.25); }
+    if (roll) this.sfx.roll();
+    for (const q of r.rolled) {
+      if (q.sank) this.later(STEP_T * 1.6, () => { this.sfx.sink(); this.splash(q.to); });
+      else if (q.stopped && q.from === q.to && !r.caught) this.sfx.thud();
+    }
+    if (this.R.beat && !r.escaped) {
+      if (r.beat) {
+        this.sfx.beat();
+        for (const q of r.darts) { this.fx.push({ kind: 'dart', from: q.from, to: q.path.length ? q.path[q.path.length - 1] : q.from, life: 0.32 }); }
+        if (r.darts.length) this.sfx.dart();
+        if (spikesUp(r.state) && r.state.tiles.includes(SPIKES)) this.sfx.spikes();
+        if (r.flooded.length) { this.sfx.flood(); for (const i of r.flooded) this.ripple(i); }
+      } else this.sfx.tick(toBeat(r.state));
+    }
     this.platesAndDoors(before, r.state);
   }
   platesAndDoors(a, b) {
@@ -130,40 +154,59 @@ class SunkenTomb {
     let plate = 0, door = 0;
     for (let i = 0; i < b.tiles.length; i++) {
       const t = b.tiles[i];
-      if ('abc'.includes(t)) { const was = a.p === i || a.blocks.includes(i), now = b.p === i || b.blocks.includes(i); if (was !== now) plate = now ? 1 : -1; }
+      if ('abc'.includes(t)) { const on = (q) => q.p === i || q.blocks.includes(i) || (q.boulders || []).some((o) => o.i === i), was = on(a), now = on(b); if (was !== now) plate = now ? 1 : -1; }
       if ('ABC'.includes(t)) { const was = doorOpen(R, a, i), now = doorOpen(R, b, i); if (was !== now) door = now ? 1 : -1; }
     }
     if (plate) this.sfx.plate(plate > 0);
     if (door) this.later(0.05, () => this.sfx.door(door > 0));
   }
   undo() {
-    if (this.done || !this.history.length) return;
+    if (this.done || this.caught || !this.history.length) return;
     this.anim = null; this.queue = [];
     this.state = this.history.pop(); this.acts++; this.sfx.undo();
   }
   restart() {
-    if (this.done) return;
+    if (this.done || this.caught) return;
     this.anim = null; this.queue = [];
     if (this.history.length) { this.state = this.history[0]; this.history = []; this.acts++; this.sfx.restart(); }
   }
   later(t, fn) { this.fx.push({ kind: 'call', t, fn }); }
   frost(i) { const R = this.R; for (let k = 0; k < 6; k++) this.fx.push({ kind: 'spark', x: (i % R.w) + 0.5, y: Math.floor(i / R.w) + 0.5, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, life: 0.5, col: '#e0f2fe' }); }
+  ripple(i) { const R = this.R; this.fx.push({ kind: 'ring', x: (i % R.w) + 0.5, y: Math.floor(i / R.w) + 0.5, life: 0.6 }); }
+  burst(i, col, n = 14) { const R = this.R; for (let k = 0; k < n; k++) this.fx.push({ kind: 'spark', x: (i % R.w) + 0.5, y: Math.floor(i / R.w) + 0.5, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 0.5, col }); }
   splash(i) { const R = this.R; for (let k = 0; k < 12; k++) this.fx.push({ kind: 'spark', x: (i % R.w) + 0.5, y: Math.floor(i / R.w) + 0.5, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 0.6, col: '#7dd3fc' }); }
 
   // ── Play ─────────────────────────────────────────────────────
-  update(dt) {
+  tickFx(dt) {
     this.t += dt; this.bumpT = Math.max(0, this.bumpT - dt);
-    for (const f of this.fx) { if (f.kind === 'call') { f.t -= dt; if (f.t <= 0) { f.fn(); f.done = true; } } else { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; } }
+    for (const f of this.fx) { if (f.kind === 'call') { f.t -= dt; if (f.t <= 0) { f.fn(); f.done = true; } } else { if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; } f.life -= dt; } }
     this.fx = this.fx.filter((f) => !f.done && (f.kind === 'call' || f.life > 0));
+  }
+  update(dt) {
+    this.tickFx(dt);
     if (this.done) { if ((this.done -= dt) <= 0) { this.done = 0; this.s.completeLevel(); } return; }
+    if (this.caughtT > 0) { if ((this.caughtT -= dt) <= 0) { this.caughtT = 0; this.s.hurt(); } return; }
     if (this.anim) {
       this.anim.t += dt;
       if (this.anim.t >= this.anim.dur) {
         const r = this.anim.r; this.anim = null;
+        if (r.caught) { this.caughtBy(r.caught); return; }
         if (r.escaped) { this.escape(); return; }
         if (this.queue.length) this.try(this.queue.shift());
       }
     }
+  }
+  /** The trap strikes: show it, then the engine takes the life (onLifeLost puts him back). */
+  caughtBy(c) {
+    this.caughtT = CAUGHT_T;
+    const col = { spikes: '#e5e7eb', dart: '#f87171', boulder: '#a8a29e' }[c.kind];
+    this.burst(c.at, col, 18);
+    this.sfx.caught(c.kind);
+    this.s.fx.shake(c.kind === 'boulder' ? 9 : 5, 0.3);
+  }
+  onLifeLost() {
+    if (this.caught) { this.state = this.caught.from; this.caught = null; }
+    this.anim = null; this.queue = []; this.caughtT = 0;
   }
   escape() {
     const s = this.s, L = this.level, par = this.R.par, moves = this.moves;
@@ -176,23 +219,32 @@ class SunkenTomb {
     s.unlock('first');
     this.sfx.escape(); this.sfx.stars(stars); s.fx.flash('#fef3c7', 0.15);
   }
-  idle(dt) { this.t += dt; }
+  idle(dt) { this.tickFx(dt); }
 
   // ── Drawing ──────────────────────────────────────────────────
-  /** Where he and each block are drawn (between tiles while a move plays). */
+  /** Where he, the blocks and the boulders are drawn (between tiles while a move plays). */
   positions() {
     const R = this.R, s = this.state, a = this.anim, at = (i) => [(i % R.w), Math.floor(i / R.w)];
-    const out = { p: at(s.p), blocks: s.blocks.map((i) => ({ i, xy: at(i) })), sinking: null };
+    const lerp = (P, Q, f) => [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f];
+    const out = { p: at(s.p), blocks: s.blocks.map((i) => ({ i, xy: at(i) })), boulders: (s.boulders || []).map((b) => ({ b, xy: at(b.i), spin: this.spin[b.i] || 0 })), sinking: [] };
     if (!a) return out;
     const k = a.t / STEP_T, path = [a.from.p, ...a.r.path], seg = Math.min(path.length - 1, Math.floor(k)), f = Math.min(1, k - seg);
-    const A = at(path[seg]), B = at(path[Math.min(path.length - 1, seg + 1)]);
-    out.p = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+    out.p = lerp(at(path[seg]), at(path[Math.min(path.length - 1, seg + 1)]), f);
     const push = a.r.push;
     if (push) {
-      const bp = push.path, bs = Math.min(bp.length - 1, Math.floor(k)), bf = Math.min(1, k - bs), P = at(bp[bs]), Q = at(bp[Math.min(bp.length - 1, bs + 1)]);
-      const xy = [P[0] + (Q[0] - P[0]) * bf, P[1] + (Q[1] - P[1]) * bf];
-      if (push.sank) out.sinking = { xy, k: clamp(k / (bp.length - 1), 0, 1), to: push.to };
+      const bp = push.path, bs = Math.min(bp.length - 1, Math.floor(k)), bf = Math.min(1, k - bs);
+      const xy = lerp(at(bp[bs]), at(bp[Math.min(bp.length - 1, bs + 1)]), bf);
+      if (push.sank) out.sinking.push({ xy, k: clamp(k / (bp.length - 1), 0, 1), to: push.to, boulder: push.boulder });
+      else if (push.boulder) { const q = out.boulders.find((o) => o.b.i === push.to); if (q) { q.xy = xy; q.spin -= 1 - Math.min(1, k); } }
       else { const b = out.blocks.find((q) => q.i === push.to); if (b) b.xy = xy; }
+    }
+    // the boulders roll over the whole move
+    const rf = clamp(a.t / Math.max(STEP_T, a.dur), 0, 1);
+    for (const q of a.r.rolled) {
+      if (q.from === q.to) continue;
+      if (q.sank) { out.sinking.push({ xy: lerp(at(q.from), at(q.to), rf), k: rf, to: q.to, boulder: true }); continue; }
+      if (a.r.caught?.kind === 'boulder' && q.to === a.r.caught.at) { const o = out.boulders.find((b) => b.b.i === q.from); if (o) { o.xy = lerp(at(q.from), at(q.to), rf * 0.55); o.spin += rf * 0.55; } continue; }
+      const o = out.boulders.find((b) => b.b.i === q.to); if (o) { o.xy = lerp(at(q.from), at(q.to), rf); o.spin -= 1 - rf; }
     }
     return out;
   }
@@ -203,23 +255,31 @@ class SunkenTomb {
     g.addColorStop(0, '#2a1c12'); g.addColorStop(1, '#0c0705');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, bottom);
     const pos = this.positions();
-    const sinkingTo = pos.sinking ? pos.sinking.to : -1;
+    const wet = new Set(pos.sinking.filter((q) => q.k < 1).map((q) => q.to));
     // the floor and what lies in it
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
-      const i = y * R.w + x, t = (i === sinkingTo && pos.sinking.k < 1) ? WATER : s.tiles[i], X = this.ox + x * T, Y = this.oy + y * T;
-      if (t === WALL) continue;
+      const i = y * R.w + x, t = wet.has(i) ? WATER : s.tiles[i], X = this.ox + x * T, Y = this.oy + y * T;
+      if (t === WALL || t === DART_L || t === DART_R) continue;
       this.drawFloor(ctx, X, Y, T, i, t);
     }
-    // the walls, raised
-    for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) if (s.tiles[y * R.w + x] === WALL) this.drawWall(ctx, this.ox + x * T, this.oy + y * T, T, x, y);
+    // the walls, raised (and the dart walls)
+    for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
+      const t = s.tiles[y * R.w + x];
+      if (t === WALL || t === DART_L || t === DART_R) this.drawWall(ctx, this.ox + x * T, this.oy + y * T, T, x, y, t);
+    }
     // doors
     for (let i = 0; i < s.tiles.length; i++) if ('ABC'.includes(s.tiles[i])) this.drawDoor(ctx, this.ox + (i % R.w) * T, this.oy + Math.floor(i / R.w) * T, T, s.tiles[i].toLowerCase(), doorOpen(R, s, i));
     // blocks, the Iceman (back to front)
     const items = pos.blocks.map((b) => ({ y: b.xy[1], draw: () => this.drawBlock(ctx, this.ox + b.xy[0] * T, this.oy + b.xy[1] * T, T, b.i) }));
-    if (pos.sinking) { const q = pos.sinking; items.push({ y: q.xy[1], draw: () => { ctx.globalAlpha = 1 - q.k * q.k * 0.6; this.drawBlock(ctx, this.ox + q.xy[0] * T, this.oy + q.xy[1] * T + q.k * 6, T, -1); ctx.globalAlpha = 1; } }); }
+    for (const o of pos.boulders) items.push({ y: o.xy[1], draw: () => this.drawBoulder(ctx, this.ox + o.xy[0] * T, this.oy + o.xy[1] * T, T, o.spin, o.b) });
+    for (const q of pos.sinking) items.push({ y: q.xy[1], draw: () => { ctx.globalAlpha = 1 - q.k * q.k * 0.6; if (q.boulder) this.drawBoulder(ctx, this.ox + q.xy[0] * T, this.oy + q.xy[1] * T + q.k * 6, T, q.k, null); else this.drawBlock(ctx, this.ox + q.xy[0] * T, this.oy + q.xy[1] * T + q.k * 6, T, -1); ctx.globalAlpha = 1; } });
     items.push({ y: pos.p[1] + 0.01, draw: () => this.drawHero(ctx, pos.p) });
     items.sort((a, b) => a.y - b.y).forEach((q) => q.draw());
-    for (const f of this.fx) if (f.kind === 'spark') { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.fillStyle = f.col; ctx.fillRect(this.ox + f.x * T - 2, this.oy + f.y * T - 2, 4, 4); }
+    for (const f of this.fx) {
+      if (f.kind === 'spark') { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.fillStyle = f.col; ctx.fillRect(this.ox + f.x * T - 2, this.oy + f.y * T - 2, 4, 4); }
+      else if (f.kind === 'ring') { ctx.globalAlpha = clamp(f.life * 1.6, 0, 1); ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.ox + f.x * T, this.oy + f.y * T, T * (0.5 - f.life * 0.5), 0, TAU); ctx.stroke(); }
+      else if (f.kind === 'dart') this.drawDart(ctx, f);
+    }
     ctx.globalAlpha = 1;
     // torchlight
     g = ctx.createRadialGradient(this.ox + (pos.p[0] + 0.5) * T, this.oy + (pos.p[1] + 0.5) * T, T * 2, this.ox + (pos.p[0] + 0.5) * T, this.oy + (pos.p[1] + 0.5) * T, T * 9);
@@ -230,6 +290,16 @@ class SunkenTomb {
   }
   drawFloor(ctx, X, Y, T, i, t) {
     const v = hash(i * 7 + this.level);
+    if (t === SPRING) {                 // a spring: water welling up through a ring of stone
+      ctx.fillStyle = '#0e4f74'; ctx.fillRect(X, Y, T, T);
+      ctx.fillStyle = '#7a5631'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * 0.42, 0, TAU); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#1d75a8'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * 0.3, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(186,230,253,0.8)'; ctx.lineWidth = 1.5;
+      for (let k = 0; k < 2; k++) { const ph = (this.t * 0.8 + k / 2) % 1; ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * (0.06 + 0.22 * ph), 0, TAU); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (t === WATER) {
       ctx.fillStyle = '#0e4f74'; ctx.fillRect(X, Y, T, T);
       ctx.strokeStyle = 'rgba(125,211,252,0.45)'; ctx.lineWidth = 1.5;
@@ -254,6 +324,27 @@ class SunkenTomb {
       ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(X + 5, Y + 5, T - 10, T - 10);
       ctx.fillStyle = GEMS[t]; ctx.globalAlpha = on ? 1 : 0.75; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * 0.13, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       if (on) { ctx.strokeStyle = GEMS[t]; ctx.globalAlpha = 0.4 + 0.3 * Math.sin(this.t * 5); ctx.lineWidth = 3; ctx.strokeRect(X + 3, Y + 3, T - 6, T - 6); ctx.globalAlpha = 1; }
+    } else if (t === SPIKES) {
+      // a bronze grate; the spikes come up through it on the beat (their tips show the move before)
+      const up = spikesUp(this.state), soon = !up && toBeat(this.state) === 1;
+      ctx.fillStyle = '#6b5236'; ctx.fillRect(X + 3, Y + 3, T - 6, T - 6);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X + 3, Y + 3, T - 6, T - 6);
+      const n = 3, gap = (T - 6) / n;
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+        const cx = X + 3 + gap * (a + 0.5), cy = Y + 3 + gap * (b + 0.5);
+        if (up || soon) {
+          const h = up ? gap * 0.8 : gap * 0.28;
+          ctx.fillStyle = '#e5e7eb'; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(cx - gap * 0.22, cy + gap * 0.25); ctx.lineTo(cx, cy + gap * 0.25 - h); ctx.lineTo(cx + gap * 0.22, cy + gap * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else { ctx.fillStyle = '#2a1c12'; ctx.beginPath(); ctx.arc(cx, cy, gap * 0.16, 0, TAU); ctx.fill(); }
+      }
+      if (soon) { ctx.strokeStyle = `rgba(248,113,113,${0.5 + 0.4 * Math.sin(this.t * 8)})`; ctx.lineWidth = 2.5; ctx.strokeRect(X + 2, Y + 2, T - 4, T - 4); }
+    } else if (t === TRIP) {
+      // a loose flagstone, a little proud of the floor (sunk once it has been stepped on)
+      const pressed = (this.state.boulders || []).some((b) => b.tripped);
+      ctx.fillStyle = pressed ? '#9a7647' : '#d0a970'; ctx.fillRect(X + 4, Y + (pressed ? 5 : 3), T - 8, T - 8);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X + 4, Y + (pressed ? 5 : 3), T - 8, T - 8);
+      ctx.strokeStyle = 'rgba(60,35,12,0.8)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(X + T * 0.3, Y + T * 0.25); ctx.lineTo(X + T * 0.45, Y + T * 0.55); ctx.lineTo(X + T * 0.7, Y + T * 0.62); ctx.stroke();
     } else if (t === STAIRS) {
       const g = ctx.createLinearGradient(X, Y, X, Y + T); g.addColorStop(0, '#fde68a'); g.addColorStop(1, '#a16207');
       ctx.fillStyle = g; ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
@@ -261,12 +352,47 @@ class SunkenTomb {
       ctx.fillStyle = `rgba(255,251,235,${0.25 + 0.15 * Math.sin(this.t * 3)})`; ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
     }
   }
-  drawWall(ctx, X, Y, T, x, y) {
+  drawWall(ctx, X, Y, T, x, y, kind = WALL) {
     ctx.fillStyle = '#5a3e22'; ctx.fillRect(X, Y, T, T);
     ctx.fillStyle = '#7a5631'; ctx.fillRect(X, Y, T, T - 7);
     ctx.strokeStyle = 'rgba(30,18,8,0.6)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(X, Y + (T - 7) / 2); ctx.lineTo(X + T, Y + (T - 7) / 2); ctx.moveTo(X + ((x + y) % 2 ? T / 2 : T / 4), Y); ctx.lineTo(X + ((x + y) % 2 ? T / 2 : T / 4), Y + (T - 7) / 2); ctx.stroke();
     ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X + 0.5, Y + 0.5, T - 1, T - 1);
+    if (kind === DART_L || kind === DART_R) {
+      // a carved face whose mouth shoots a dart along the row (it glows the move before)
+      const dir = kind === DART_R ? 1 : -1, soon = toBeat(this.state) === 1, mx = X + T / 2 + dir * T * 0.3, my = Y + (T - 7) / 2;
+      ctx.fillStyle = '#5a3e22'; ctx.beginPath(); ctx.arc(X + T / 2, my, T * 0.3, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = INK; ctx.fillRect(X + T / 2 - T * 0.14, my - T * 0.1, T * 0.08, T * 0.06); ctx.fillRect(X + T / 2 + T * 0.06, my - T * 0.1, T * 0.08, T * 0.06);
+      ctx.fillStyle = soon ? `rgba(248,113,113,${0.65 + 0.35 * Math.sin(this.t * 8)})` : '#1a0f07';
+      ctx.beginPath(); ctx.arc(mx, my + T * 0.06, T * 0.09, 0, TAU); ctx.fill();
+    }
+  }
+  drawBoulder(ctx, X, Y, T, spin, b) {
+    const cx = X + T / 2, cy = Y + T / 2, r = T * 0.42;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(cx + 2, cy + r * 0.75, r * 0.9, r * 0.3, 0, 0, TAU); ctx.fill();
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+    g.addColorStop(0, '#d6c7b0'); g.addColorStop(1, '#6e5f4d');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+    // cracks that turn as it rolls
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate((spin || 0) * Math.PI / 2);
+    ctx.strokeStyle = 'rgba(60,45,30,0.75)'; ctx.lineWidth = 1.4; ctx.beginPath();
+    ctx.moveTo(-r * 0.6, -r * 0.2); ctx.lineTo(-r * 0.1, 0); ctx.lineTo(r * 0.2, -r * 0.45); ctx.moveTo(-r * 0.1, 0); ctx.lineTo(r * 0.1, r * 0.55); ctx.moveTo(r * 0.35, r * 0.1); ctx.lineTo(r * 0.65, r * 0.2);
+    ctx.stroke(); ctx.restore();
+    // a waiting boulder shows which way it will roll
+    if (b && !b.tripped) {
+      const d = DIRS[b.dir], ax = cx + d[0] * T * 0.66, ay = cy + d[1] * T * 0.66, a = T * 0.2;
+      ctx.fillStyle = `rgba(248,113,113,${0.55 + 0.3 * Math.sin(this.t * 4)})`; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath();
+      ctx.moveTo(ax + d[0] * a, ay + d[1] * a); ctx.lineTo(ax - d[1] * a - d[0] * a * 0.5, ay + d[0] * a - d[1] * a * 0.5); ctx.lineTo(ax + d[1] * a - d[0] * a * 0.5, ay - d[0] * a - d[1] * a * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  drawDart(ctx, f) {
+    const R = this.R, T = this.tile, k = 1 - f.life / 0.32;
+    const x0 = this.ox + ((f.from % R.w) + 0.5) * T, x1 = this.ox + ((f.to % R.w) + 0.5) * T, y = this.oy + (Math.floor(f.from / R.w) + 0.42) * T;
+    const x = x0 + (x1 - x0) * Math.min(1, k * 1.6), dir = Math.sign(x1 - x0) || 1;
+    ctx.strokeStyle = 'rgba(254,202,202,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + dir * T * 0.4, y); ctx.lineTo(x, y); ctx.stroke();
+    ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - dir * T * 0.35, y); ctx.lineTo(x, y); ctx.stroke();
+    ctx.fillStyle = '#e5e7eb'; ctx.beginPath(); ctx.moveTo(x + dir * T * 0.12, y); ctx.lineTo(x, y - 3); ctx.lineTo(x, y + 3); ctx.closePath(); ctx.fill();
   }
   drawDoor(ctx, X, Y, T, letter, open) {
     if (open) {                         // the slab has slid up into the lintel: a dark doorway with its gem above
@@ -315,6 +441,16 @@ class SunkenTomb {
     ctx.fillStyle = m <= par ? '#86efac' : m <= Math.ceil(par * 4 / 3) ? '#fde047' : '#fdba74';
     ctx.fillText(`${m} moves`, W - 98, 31);
     ctx.fillStyle = '#e7d3b0'; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText(`par ${par}`, W - 22, 31);
+    if (R.beat) {
+      // the tomb's beat: one pip a move; when two are lit, the next move is when the traps strike
+      // (and on that move all three light up red)
+      const struck = spikesUp(this.state), lit = struck ? BEAT : this.state.t % BEAT, bx = W - 216;
+      for (let k = 0; k < BEAT; k++) {
+        const on = k < lit, warn = lit === BEAT - 1 && k === BEAT - 1;
+        ctx.fillStyle = struck ? '#f87171' : warn ? `rgba(248,113,113,${0.6 + 0.4 * Math.sin(this.t * 8)})` : on ? '#fcd34d' : 'rgba(252,211,77,0.18)';
+        ctx.beginPath(); ctx.arc(bx + k * 13, 31, 4.5, 0, TAU); ctx.fill();
+      }
+    }
     // the chamber's hint, under it
     const by = this.oy + R.h * this.tile + 22;
     if (by < this.padY - 6) {
