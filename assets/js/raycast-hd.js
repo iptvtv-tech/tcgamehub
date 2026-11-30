@@ -10,7 +10,9 @@
 //  The picture is built in a small off-screen image (size set by the HIGH/LOW
 //  graphics switch) and scaled up crisply.
 //
-//  Uses: Crypt of Crowns 3D, Crown Heist 3D. Map cells and texture ids are the same as raycast.js.
+//  Uses: Crypt of Crowns 3D, Crown Heist 3D, Dungeon Escape 3D. Map cells and texture ids are the same
+//  as raycast.js. On touch screens the picture starts a quarter smaller and goes full size once the
+//  device shows it can keep up (pace()).
 //  Crown Heist also uses: moving lights (guards' torch cones, the crown's glow — see
 //  moveLights) and a different floor texture per square (opts.floorMap / floorTex).
 // ─────────────────────────────────────────────────────────────
@@ -24,10 +26,18 @@ export function texData(canvas) {
 }
 
 const TOUCH = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+/** Sharp on touch screens: remembered per device — '1' (sharp suits it) or '0:<time>' (it fell back then). */
+const SHARP_KEY = 'arcade:raycast-sharp', RETRY_MS = 7 * 86400000;
+const readSharp = () => { try { return localStorage.getItem(SHARP_KEY); } catch { return null; } };
+const saveSharp = (v) => { try { localStorage.setItem(SHARP_KEY, v); } catch { /* private mode */ } };
 
 export class HDRaycaster {
   constructor({ x = 0, y = 0, w, h }) {
     this.vx = x; this.vy = y; this.vw = w; this.vh = h;
+    const was = readSharp();
+    this.sharp = TOUCH && was === '1';
+    this.noRetry = TOUCH && !!was && was.startsWith('0:') && Date.now() - Number(was.slice(2)) < RETRY_MS;
+    this.pT = this.pN = this.good = this.bad = 0; this.lastT = 0;
     this.setRes(360);
     // player-torch brightness by distance, and haze by distance (lookup tables, 32 steps per cell)
     this.lut = null; this.lutLight = -1;
@@ -35,9 +45,11 @@ export class HDRaycaster {
 
   /** Internal picture width (height follows the view's shape).
    *  Phones and tablets cast a quarter fewer rays (audit P2): each ray is a column of pixels,
-   *  so this cuts the work by ~44% (fewer columns AND fewer rows) while staying sharp enough. */
+   *  so this cuts the work by ~44% (fewer columns AND fewer rows) while staying sharp enough —
+   *  unless the device has shown it can afford the full picture (see pace()). */
   setRes(cols) {
-    if (TOUCH) cols = Math.round(cols * 0.75);
+    this.want = cols;
+    if (TOUCH && !this.sharp) cols = Math.round(cols * 0.75);
     if (cols === this.rw) return;
     this.rw = cols; this.rh = Math.round(cols * this.vh / this.vw);
     this.can = cnv(this.rw, this.rh); this.g = this.can.getContext('2d');
@@ -143,7 +155,30 @@ export class HDRaycaster {
    *   light (torch reach, cells) · fogDist · ambient [r,g,b] (0..1) · torch [r,g,b] (0..1) · flicker (0..1 multiplier for wall lights)
    *   fogCol [r,g,b] (0..255) · sprites [{x, y, data, glow?, scale, lift, minLight, alpha, wide}]
    */
+  /** SHARP on touch screens (Oct 2026 review): a phone that holds over 50 fps for three seconds
+   *  at the reduced picture gets the full one; one that then drops under 40 fps for two seconds goes
+   *  back and doesn't try again for a week. The choice is kept on the device. dt in seconds; gaps
+   *  over a quarter of a second (a pause, a tab switch) don't count. */
+  pace(dt) {
+    if (!TOUCH || !(dt > 0) || dt > 0.25) return;
+    this.pT += dt; this.pN++;
+    if (this.pT < 1 - 1e-6) return;                                // (sixty 1/60 s frames add up to a hair under 1)
+    const fps = this.pN / this.pT;
+    this.pT = this.pN = 0;
+    if (!this.sharp) {
+      if (this.noRetry) return;
+      this.good = fps > 50 ? this.good + 1 : 0;
+      if (this.good >= 3) { this.good = 0; this.sharp = true; this.setRes(this.want); saveSharp('1'); }
+    } else {
+      this.bad = fps < 40 ? this.bad + 1 : 0;
+      if (this.bad >= 2) { this.bad = 0; this.sharp = false; this.noRetry = true; this.setRes(this.want); saveSharp(`0:${Date.now()}`); }
+    }
+  }
+
   render(ctx, cam, o) {
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (this.lastT) this.pace((now - this.lastT) / 1000);
+    this.lastT = now;
     const rw = this.rw, rh = this.rh, buf = this.buf;
     if (this.lutLight !== o.light + o.fogDist * 1000) this.makeLut(o.light, o.fogDist);
     const { bright, fog } = this.lut;
