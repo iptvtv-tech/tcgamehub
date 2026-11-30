@@ -9,8 +9,8 @@ import { Tokens } from './tokens.js';
 siteChrome();
 
 const params = new URLSearchParams(location.search);
-// the Classics that post best times have boards too (not the two-player ones)
-const BOARD_CLASSICS = builtClassics().filter((c) => c.players !== 2);
+// the Classics that post best times have boards too (not the two-player ones, nor Hold'em's tournaments)
+const BOARD_CLASSICS = builtClassics().filter((c) => c.players !== 2 && !c.noBoard);
 const isClassic = (id) => BOARD_CLASSICS.some((c) => c.id === id);
 const anyGame = (id) => gameById(id) || BOARD_CLASSICS.find((c) => c.id === id) || null;
 let game = anyGame(params.get('game'))?.id || (params.get('period') === 'daily' ? dailyGame().id : GAMES[0].id);

@@ -518,7 +518,7 @@ function badgesPage() {
 // Outside the zones: card, puzzle, word and board games found by name. A classic still "coming soon"
 // shows on /classics/ only; the home bar, footer column and sitemap wait for the first built one.
 function classicCard(c, rel) {
-  const what = c.vs ? 'Vs the computer · or two players' : c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
+  const what = c.vs ? (c.players === 2 ? 'Vs the computer · or two players' : 'Vs computer players') : c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
   if (c.soon) return `
       <div class="game-card classic-card soon" style="--c:${c.color}">
         <div class="thumb"><span style="font-size:3.2em" aria-hidden="true">${c.icon}</span></div>
@@ -551,11 +551,11 @@ function classicsPage() {
   <main class="wrap genre-page classics-page">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="${rel}">${SITE_NAME}</a> › <span>Classic games</span></nav>
     <h1>Classic games</h1>
-    <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess and Checkers — free in your browser. No ads, no sign-up, no downloads.</p>
+    <p class="lead">The games everyone knows — Solitaire, Spider Solitaire, FreeCell, Minesweeper, Sudoku, Word Search, Chess, Checkers and Texas Hold'em — free in your browser. No ads, no sign-up, no downloads.</p>
     <ul class="classics-why">
       <li><b>Always fair:</b> every Solitaire, Spider and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
       <li><b>A deal of the day</b> in each game, the same for everyone, with a streak and a board of the fastest times.</li>
-      <li><b>Vs the computer, or a friend:</b> Chess and Checkers against our own engine at Easy, Medium or Hard, or two players on one phone or keyboard.</li>
+      <li><b>Vs the computer, or a friend:</b> Chess and Checkers against our own engine at Easy, Medium or Hard, or two players on one phone or keyboard; Texas Hold'em against five computer players, each with a style to read.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
     </ul>
     <div class="game-grid" id="classics-grid">${CLASSICS.map((c) => classicCard(c, rel)).join('')}
@@ -589,7 +589,7 @@ function classicGamePage(c) {
   const description = fitDesc(`Play ${c.title} free in your browser. ${c.tagline}`, ' No ads, no sign-up.', c.daily ? ' New deal every day.' : '');
   const schema = [
     { '@context': 'https://schema.org', '@type': 'VideoGame', name: c.title, url, description, genre: ['Classic', 'Card game'].slice(0, /card/i.test(c.kind) ? 2 : 1), gamePlatform: 'Web Browser',
-      applicationCategory: 'Game', operatingSystem: 'Any', isAccessibleForFree: true, playMode: c.vs ? ['SinglePlayer', 'MultiPlayer'] : c.players === 2 ? 'MultiPlayer' : 'SinglePlayer', publisher: { '@id': SITE + '#org' }, image: `${SITE}assets/img/og.png` },
+      applicationCategory: 'Game', operatingSystem: 'Any', isAccessibleForFree: true, playMode: c.vs && c.players === 2 ? ['SinglePlayer', 'MultiPlayer'] : c.players === 2 ? 'MultiPlayer' : 'SinglePlayer', publisher: { '@id': SITE + '#org' }, image: `${SITE}assets/img/og.png` },
     breadcrumb([[SITE_NAME, SITE], ['Classic games', `${SITE}classics/`], [c.title, url]]),
   ];
   const others = builtClassics().filter((x) => x.id !== c.id);

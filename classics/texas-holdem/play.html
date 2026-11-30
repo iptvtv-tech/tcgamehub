@@ -1,0 +1,47 @@
+    <div class="classic-bar">
+      <h1>Texas Hold'em</h1>
+      <span class="muted" data-sub>Tournament · vs 5 computer players · fun chips</span>
+    </div>
+    <details class="vs-panel" data-vs-panel>
+      <summary><b data-vs-summary>🤖 Easy table</b> <span class="vs-record" data-record></span></summary>
+      <div class="vs-body">
+        <span class="chips" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips" role="group" aria-label="Speed"><button class="chip" data-pref="speed" data-v="normal">Normal speed</button><button class="chip" data-pref="speed" data-v="fast">⏩ Fast</button></span>
+      </div>
+    </details>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">♻️ New tournament</button>
+      <button class="btn small" data-act="hint" aria-pressed="false" title="Show what you hold and how often it wins">💡 Hint</button>
+      <span data-look-slot></span>
+    </div>
+    <p class="he-status" data-status aria-live="polite"></p>
+    <div class="he-layout">
+      <div class="he-table" data-table>
+        <div class="he-felt" aria-hidden="true"></div>
+        <div class="he-center">
+          <div class="he-board" data-board aria-label="The shared cards"></div>
+          <div class="he-pot" data-pot></div>
+        </div>
+      </div>
+      <div class="he-side">
+        <p class="he-hint" data-hint hidden></p>
+        <p class="he-wait" data-wait></p>
+        <div class="he-controls" data-controls hidden>
+          <div class="he-sizer" data-sizer>
+            <button class="btn small" data-size="min">Min</button>
+            <button class="btn small" data-size="half">½ pot</button>
+            <button class="btn small" data-size="pot">Pot</button>
+            <button class="btn small" data-size="all">All in</button>
+            <input type="range" data-slider aria-label="Raise to" step="1">
+          </div>
+          <div class="he-acts">
+            <button class="btn he-fold" data-act="fold" title="Fold (F)">Fold</button>
+            <button class="btn he-call" data-act="call" title="Check or call (C)">Check</button>
+            <button class="btn primary he-raise" data-act="raise" title="Raise (R)">Raise</button>
+          </div>
+        </div>
+        <p class="he-next" data-next hidden><button class="btn primary" data-act="next">Next hand ▶</button></p>
+      </div>
+    </div>
+    <p class="vp-note muted small">Fun chips only — never real money. Chips can't be bought, cashed out or spent on anything, and they're never arcade tokens.</p>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>

@@ -942,7 +942,8 @@ for (const ch of chapters()) {
 // best times on the public boards (supabase/classics.sql); two-player games post none.
 // soon: planned, not built yet — shown as "coming soon" on /classics/, kept off the home page, footer
 // and sitemap until the first one is built (as a zone with no game yet is). kind: what it is, for titles.
-// daily: has a deal of the day. players: 2 for pass-and-play on one device. Order = build order.
+// daily: has a deal of the day. players: 2 for pass-and-play on one device. vs: plays the computer.
+// noBoard: posts no scores (no public board). Order = build order.
 export const CLASSICS = [
   { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
     tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.',
@@ -1088,6 +1089,20 @@ export const CLASSICS = [
       'Fun chips only. You start with 1,000 chips on your device and an empty stack refills for free. Chips can\'t be bought, can\'t be cashed out and are never arcade tokens — there is no real money anywhere in this game.',
       'This is the classic "9/6" Jacks or Better table: 9 for a full house, 6 for a flush. Our hand reader is checked against every one of the 2,598,960 possible five-card hands, and the Daily 10 deals are fair shuffles, the same for everyone.',
       'No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or the classic green felt.',
+    ] },
+  { id: 'texas-holdem',     title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
+    tagline: 'A Texas Hold\'em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.',
+    how: [
+      'Pick Easy, Medium or Hard and start a tournament. You and five computer players each start with 1,500 chips; the blinds rise every 8 hands, and whoever runs out of chips is out. Last one with chips wins.',
+      'You get two cards; five shared cards come in the middle — three (the flop), one (the turn), one more (the river). Your best five of the seven make your hand.',
+      'On your turn: Fold, Check (when nothing is owed), Call, or Raise — pick the size with the slider or Min, ½ pot, Pot and All in (on a phone, tap Raise to see the sizes). Keys: F fold, C check or call, R raise.',
+      'Each player has a style: careful, loose, aggressive, bluffer or tricky. Tap a player to see theirs — then use it. A careful player\'s bet means a good hand; a bluffer\'s often doesn\'t.',
+      '💡 Hint shows what you hold and roughly how often it wins against the players still in, if they could be holding any two cards. A tournament is saved as you play, so you can come back to it.',
+    ],
+    about: [
+      'Fun chips only. The chips can\'t be bought, can\'t be cashed out and are never arcade tokens — there is no real money anywhere in this game.',
+      'The computer players are our own. Easy plays too many hands and calls too much; Medium weighs the price of every call and goes all in or folds when short of chips; Hard also works out what you might hold from how you bet and remembers your habits. They decide by dealing the rest of the hand out hundreds of times, and every deal is a fair shuffle.',
+      'Our hand reader is checked against every one of the 2,598,960 possible five-card hands, and the rules — side pots, split pots, the minimum raise, all-ins for less — are tested on thousands of hands. No ads, no sign-up, and two looks: TC Arcade ice or the classic green felt.',
     ] },
   { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
     tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?',

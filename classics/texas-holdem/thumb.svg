@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient>
+  <radialGradient id="f" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#12425f"/><stop offset="1" stop-color="#071a28"/></radialGradient>
+  <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeefa"/></linearGradient></defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <ellipse cx="60" cy="62" rx="52" ry="34" fill="url(#f)" stroke="#1b4a66" stroke-width="5"/>
+  <ellipse cx="60" cy="62" rx="54.5" ry="36.5" fill="none" stroke="#7dd3fc" stroke-opacity=".45" stroke-width="1"/>
+  <g stroke="#7dd3fc" stroke-width="1" fill="url(#c)">
+    <rect x="20" y="49" width="15" height="21" rx="2.5"/><rect x="37" y="49" width="15" height="21" rx="2.5"/><rect x="54" y="49" width="15" height="21" rx="2.5"/>
+    <rect x="71" y="49" width="15" height="21" rx="2.5" fill="#0c4a6e"/><rect x="88" y="49" width="15" height="21" rx="2.5" fill="#0c4a6e"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="800" text-anchor="middle">
+    <text x="27.5" y="59" font-size="8" fill="#0f172a">A</text><text x="27.5" y="67.5" font-size="9" fill="#0f172a">♠</text>
+    <text x="44.5" y="59" font-size="8" fill="#dc2626">K</text><text x="44.5" y="67.5" font-size="9" fill="#dc2626">♥</text>
+    <text x="61.5" y="59" font-size="8" fill="#0f172a">Q</text><text x="61.5" y="67.5" font-size="9" fill="#0f172a">♣</text>
+  </g>
+  <g>
+    <circle cx="36" cy="88" r="6" fill="#fde047" stroke="#a16207" stroke-width="1.5" stroke-dasharray="2 2"/>
+    <circle cx="48" cy="90" r="6" fill="#f472b6" stroke="#9d174d" stroke-width="1.5" stroke-dasharray="2 2"/>
+    <circle cx="60" cy="88" r="6" fill="#38bdf8" stroke="#075985" stroke-width="1.5" stroke-dasharray="2 2"/>
+    <circle cx="72" cy="90" r="6" fill="#4ade80" stroke="#166534" stroke-width="1.5" stroke-dasharray="2 2"/>
+    <circle cx="84" cy="88" r="6" fill="#fde047" stroke="#a16207" stroke-width="1.5" stroke-dasharray="2 2"/>
+  </g>
+  <text x="60" y="22" font-family="system-ui,sans-serif" font-weight="800" font-size="10" fill="#e0f2fe" text-anchor="middle">TEXAS HOLD'EM</text>
+  <text x="60" y="112" font-family="system-ui,sans-serif" font-weight="700" font-size="7.5" fill="#7dd3fc" text-anchor="middle" letter-spacing=".5">YOU VS 5 COMPUTERS</text>
+</svg>
