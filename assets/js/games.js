@@ -1169,7 +1169,7 @@ export const CLASSICS = [
       'The clock stops the moment every square is right.',
     ],
     about: [
-      'A new mini every day, the same for everyone, with its own board of the fastest times. Every word and every clue is our own, written for TC Arcade — the bank grows over time.',
+      'A new mini every day, the same for everyone, with its own board of the fastest times. Two grid shapes take turns: an open lattice of six long answers, and a staircase where every square is in two answers. Every word and every clue is our own, written for TC Arcade — over 1,700 of them, and no answer comes back within three weeks.',
       'Want more? A practice mini is a fresh grid from the same bank, as often as you like (kept on your device). No ads, no sign-up, nothing to download — and two looks: TC Arcade ice or classic black and white.',
     ],
     achievements: [

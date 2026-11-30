@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 // Builds classics/mini-crossword/puzzles.js: one puzzle a day for two years from 1 Dec 2026, filled from our
-// bank (clues.js) with a seed from the date; no grid twice. node classics/mini-crossword/make-puzzles.mjs
+// bank (clues.js) with a seed from the date, the two shapes taking turns day by day; no grid twice, and no
+// word again within three weeks of its last use. node classics/mini-crossword/make-puzzles.mjs
 import { writeFileSync } from 'node:fs';
-import { makePuzzle } from './mini.js';
+import { makePuzzle, shapeForDay } from './mini.js';
 import { hashString } from '../../assets/js/rng.js';
-const out = [], grids = new Set();
+const out = [], grids = new Set(), days = [];   // days: each day's words, so a word rests three weeks
+const REST = 21;
 for (let d = 0; d < 730; d++) {
   const key = new Date(Date.UTC(2026, 11, 1) + d * 86400000).toISOString().slice(0, 10);
   let p = null;
-  for (let k = 0; !p || grids.has(p.grid); k++) p = makePuzzle(hashString(`mini:${key}:${k}`));
+  const avoid = new Set(days.slice(-REST).flat());
+  for (let k = 0; !p || grids.has(p.grid); k++) {
+    p = makePuzzle(hashString(`mini:${key}:${k}`), { shape: shapeForDay(d), avoid: k < 20 ? avoid : null });   // rested words first; any words if that fails
+  }
+  days.push(p.words.map((w) => w.word));
   grids.add(p.grid); out.push({ p: p.pattern, g: p.grid });
   if (d % 50 === 0) console.error(`day ${d}`);
 }

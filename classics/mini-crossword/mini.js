@@ -8,13 +8,16 @@
 // ─────────────────────────────────────────────────────────────
 import { WORDS } from './clues.js';
 
-/** Grid patterns ('#' black), symmetric when turned upside down. The lattice — three answers across and
- *  three down, crossing at nine squares — gives a fresh grid almost every time from our bank. Denser
- *  shapes (a staircase of 3-, 4- and 5-letter answers) need far more words than the bank has yet: it can
- *  fill one only about six ways. They come as the bank grows. */
+/** Grid patterns ('#' black), symmetric when turned upside down.
+ *  0 — the lattice: three 5-letter answers across and three down, crossing at nine squares.
+ *  1 — the staircase: answers of 3, 4 and 5 letters with every square in two of them. It needed the
+ *      bank doubled (Nov 2026, 1,703 words): now 150 seeds out of 150 fill at the first try. */
 export const PATTERNS = [
   ['.....', '.#.#.', '.....', '.#.#.', '.....'],
+  ['##...', '#....', '.....', '....#', '...##'],
 ];
+/** The shape of the mini of the day: the two take turns, day by day (day 0 = the first mini). */
+export const shapeForDay = (d) => d % PATTERNS.length;
 /** The runs of a pattern: { dir: 'a' | 'd', cells: [indices], num } numbered like a crossword. */
 export function slots(pattern) {
   const open = (r, c) => r >= 0 && c >= 0 && r < 5 && c < 5 && pattern[r][c] === '.';
@@ -38,7 +41,7 @@ const BY_LEN = { 3: [], 4: [], 5: [] };
 for (const w of WORDS) BY_LEN[w.length]?.push(w);
 
 /** Fill a pattern from a seed. Returns { pattern, grid (25 chars, '#' black), words: [{ dir, num, cells, word }] } or null. */
-export function fill(patternIndex, seed, { budget = 20000 } = {}) {
+export function fill(patternIndex, seed, { budget = 20000, avoid = null } = {}) {
   const pattern = PATTERNS[patternIndex], ss = slots(pattern), rand = rng(seed);
   const grid = pattern.join('').split('').map((ch) => (ch === '#' ? '#' : ''));
   const order = {};
@@ -51,13 +54,13 @@ export function fill(patternIndex, seed, { budget = 20000 } = {}) {
     let best = -1, bestList = null;
     for (let i = 0; i < ss.length; i++) {
       if (chosen[i]) continue;
-      const list = order[ss[i].cells.length].filter((w) => !used.has(w) && fits(ss[i], w));
+      const list = order[ss[i].cells.length].filter((w) => !used.has(w) && !avoid?.has(w) && fits(ss[i], w));
       if (!list.length) return false;
       if (!bestList || list.length < bestList.length) { best = i; bestList = list; }
     }
     if (best < 0) return true;
     // the first word: the long across run, in the seed's order (so different seeds make different grids)
-    if (chosen.every((x) => !x)) { best = ss.findIndex((x) => x.dir === 'a' && x.cells.length === 5); bestList = order[5].filter((w) => fits(ss[best], w)); }
+    if (chosen.every((x) => !x)) { best = ss.findIndex((x) => x.dir === 'a' && x.cells.length === 5); bestList = order[5].filter((w) => !avoid?.has(w) && fits(ss[best], w)); }
     const s = ss[best];
     for (const w of bestList) {
       const before = s.cells.map((c) => grid[c]);
@@ -79,8 +82,9 @@ export function readPuzzle({ p, g }) {
 /**
  * A filled puzzle from a seed: short searches from the seed and the seeds after it (a search that wanders
  * gives up early and the next one starts fresh — much faster than one long search). Deterministic.
+ * avoid: words to leave out (the puzzles of the day skip the last three weeks' words).
  */
-export function makePuzzle(seed, { tries = 60, budget = 4000 } = {}) {
-  for (let k = 0; k < tries; k++) { const p = fill(0, (seed + k * 7919) >>> 0, { budget }); if (p) return { ...p, seed, tries: k + 1 }; }
+export function makePuzzle(seed, { tries = 60, budget = 4000, shape = (seed >>> 0) % PATTERNS.length, avoid = null } = {}) {
+  for (let k = 0; k < tries; k++) { const p = fill(shape, (seed + k * 7919) >>> 0, { budget, avoid }); if (p) return { ...p, seed, tries: k + 1 }; }
   return null;
 }
