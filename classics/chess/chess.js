@@ -64,7 +64,7 @@ export function attacked(s, t, by) {
 }
 export const inCheck = (s, side = s.turn) => attacked(s, s.king[side], -side);
 
-function pseudo(s) {
+export function pseudo(s) {
   const out = [], b = s.b, me = s.turn;
   const add = (from, to, piece, cap, flag = '') => {
     if (Math.abs(piece) === P && (to >> 4) === (me > 0 ? 0 : 7)) for (const pr of [Q, R, B, N]) out.push({ from, to, piece, cap, promo: me * pr, flag });
