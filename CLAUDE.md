@@ -49,6 +49,9 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   `node tools/brand/render.mjs` (re-run it after changing his art or the site address).
 - Phone header is a top bar with a ☰ menu (`assets/js/site.js`); nav links live in the
   sheet under 600px.
+- What's new: `assets/js/news.js` (dated entries, newest first) builds `/new/` and the home page's
+  latest three. Every game or Classic flagged NEW needs an entry linking it (`tools/check-news.mjs`).
+  Work not live yet is dated `RELEASE_DAY`, a placeholder kept equal to `CROWN_OF_FIVE_UNTIL`.
 
 ## Moving to tcarcade.com (Nov 2026)
 
@@ -78,7 +81,7 @@ generated.
 
 ## Generated files — never hand-edit
 
-`games/<id>/index.html`, `games/index.html`, `games/<genre>/`, `badges/index.html`,
+`games/<id>/index.html`, `games/index.html`, `games/<genre>/`, `badges/index.html`, `new/index.html`,
 `sitemap.xml`, `games/<id>/og.jpg`, the `build:*` blocks in `index.html` and other
 pages, and the "N free browser games" counts in the home page title/meta. Change
 `games.js`, `game-copy.js` or `tools/build-pages.mjs` and rebuild;

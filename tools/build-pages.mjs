@@ -37,6 +37,7 @@ const CHECK = args.has('--check');
 const IMAGES = args.has('--images');
 
 const { GAMES, ZONES, SLOTS, GENRES, GLOBAL_ACHIEVEMENTS, genreById, CHAPTER_ZONES, chapterOf, crownOf, CLASSICS, builtClassics } = await import(pathToFileURL(join(ROOT, 'assets/js/games.js')).href);
+const { NEWS } = await import(pathToFileURL(join(ROOT, 'assets/js/news.js')).href);
 const { COPY } = await import(pathToFileURL(join(ROOT, 'assets/js/game-copy.js')).href);
 const { ICE_CROWN } = await import(pathToFileURL(join(ROOT, 'assets/js/eggs.js')).href);   // the ice crown (in place of 👑)
 
@@ -158,6 +159,7 @@ function footer(rel) {
         <div><b>By genre</b><ul>${genres}<li><a href="${rel}games/">All games</a></li></ul></div>
         <div><b>Site</b><ul>
           <li><a href="${rel}">Home</a></li>
+          <li><a href="${rel}new/">What's new</a></li>
           <li><a href="${rel}leaderboard/">Leaderboard</a></li>
           <li><a href="${rel}hall-of-legends/">Hall of Legends</a></li>
           <li><a href="${rel}retro-vault/">Retro Vault</a></li>
@@ -616,6 +618,55 @@ ${play}
   return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema, extraCss: ['assets/css/classic.css'] }) + body;
 }
 
+// ── what's new (/new/ and the home page strip) ───────────────
+const newsDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const newsItem = (n, rel, h = 'h2') => `
+      <article class="news-item">
+        <span class="news-icon" aria-hidden="true">${n.icon}</span>
+        <div><p class="news-date"><time datetime="${n.date}">${newsDate(n.date)}</time></p>
+          <${h}><a href="${rel}${n.href}">${esc(n.title)}</a></${h}>
+          <p>${esc(n.text)}</p></div>
+      </article>`;
+function newsPage() {
+  const rel = '../', url = `${SITE}new/`;
+  const title = withSite('What\'s new – new games and features');
+  const description = fitDesc(`What's new at ${SITE_NAME}: ${NEWS.slice(0, 3).map((n) => n.title).join(', ')}.`, ' New free browser games and features, newest first.');
+  const schema = [
+    { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'What\'s new', url, description, isPartOf: { '@id': SITE + '#website' }, dateModified: NEWS[0].date,
+      mainEntity: { '@type': 'ItemList', numberOfItems: NEWS.length, itemListElement: NEWS.map((n, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}${n.href}`, name: n.title })) } },
+    breadcrumb([[SITE_NAME, SITE], ['What\'s new', url]]),
+  ];
+  const body = `
+<body>${siteHeader(rel, 'new')}
+  <main class="wrap genre-page news-page">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="${rel}">${SITE_NAME}</a> › <span>What's new</span></nav>
+    <h1>What's new</h1>
+    <p class="lead">New games, new Classics and new things to win at ${SITE_NAME}, newest first. Everything is free, with no sign-up.</p>
+    <div class="news-list">${NEWS.map((n) => newsItem(n, rel)).join('')}
+    </div>
+    <p><a class="btn" href="${rel}games/">🎮 All the games</a> <a class="btn" href="${rel}classics/">🃏 The Classics</a></p>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->${footer(rel)}
+    <!-- /build:footer -->
+  </footer>
+  <script type="module" src="${rel}assets/js/site-page.js"></script>
+</body>
+</html>
+`;
+  return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema }) + body;
+}
+/** The first sentence of an entry (the home page keeps it short; /new/ has the rest). */
+const firstSentence = (t) => { const m = t.match(/^.*?[.!?](?=\s|$)/); return m ? m[0] : t; };
+/** The home page strip: the latest three. */
+function homeNews() {
+  return `<section class="section news-strip" id="new">
+      <div class="section-head"><h2>What's new</h2><span class="muted small"><a href="new/">Everything new →</a></span></div>
+      <div class="news-list news-three">${NEWS.slice(0, 3).map((n) => newsItem({ ...n, text: firstSentence(n.text) }, '', 'h3')).join('')}
+      </div>
+    </section>`;
+}
+
 // ── sitemap ──────────────────────────────────────────────────
 function sitemap() {
   const urls = [
@@ -625,6 +676,7 @@ function sitemap() {
     ...SLOTS.filter((sl) => sl.game).map((sl) => [`games/${sl.game.id}/`, `games/${sl.game.id}/game.js`, sl.legendSlot ? '0.9' : '0.8', 'monthly']),
     ['daily/', 'assets/js/icepath.js', '0.8', 'daily'],
     ...(builtClassics().length ? [['classics/', 'classics/index.html', '0.8', 'weekly'], ...builtClassics().map((c) => [`classics/${c.id}/`, `classics/${c.id}/game.js`, '0.8', 'monthly'])] : []),
+    ['new/', 'assets/js/news.js', '0.6', 'weekly'],
     ['retro-vault/', 'retro-vault/index.html', '0.7', 'monthly'],
     ['shop/', 'shop/index.html', '0.5', 'monthly'],
     ['badges/', 'badges/index.html', '0.5', 'monthly'],
@@ -687,6 +739,8 @@ if (IMAGES) await shareCards();
 replaceBlock('index.html', 'grid', homeGrid());
 replaceBlock('index.html', 'schema', homeSchema());
 replaceBlock('index.html', 'count', String(GAMES.length));
+replaceBlock('index.html', 'news', homeNews());
+out('new/index.html', newsPage());
 // the hand-written <title>, meta description and og:title carry the count too
 out('index.html', readFileSync(join(ROOT, 'index.html'), 'utf8').replace(/\d+ free browser games/g, `${GAMES.length} free browser games`));
 out('badges/index.html', badgesPage());
