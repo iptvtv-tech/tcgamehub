@@ -1,8 +1,10 @@
 // ─────────────────────────────────────────────────────────────
 //  SUNKEN TOMB — its own music and sounds (the Zone 3+ rule: nothing borrowed).
 //
-//  MUSIC (the chord run 'tomb' in assets/js/audio.js): E minor turning to F and B diminished, slow,
-//  with a plucked arpeggio and a hollow bass: a tomb under the sand, by torchlight.
+//  MUSIC (chord runs in assets/js/audio.js): 'tomb' (chambers 1–5) E minor turning to F and B
+//  diminished, slow, with a plucked arpeggio and a hollow bass: a tomb under the sand, by torchlight;
+//  'tombtrap' (6–10) D minor with a diminished sting and a driving bass, ticking like the traps;
+//  'tombsun' (11–15) E major opening up, soft and bright: sunlight at the bottom of the tomb.
 //
 //  SOUNDS are made here from tones and filtered noise: a footstep on stone, a bump into a wall,
 //  stone scraping as it is pushed, a slide across ice, water freezing, a stone sinking with a
@@ -14,7 +16,11 @@
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   tomb: { bpm: 92, style: 'tomb', lead: 'triangle', arp: [0, 2, 1, 2, 0, 1, 2, 1], oct: [12, 12, 24, 12, 12, 24, 12, 12], bass: 'half' },
+  traps: { bpm: 108, style: 'tombtrap', lead: 'square', arp: [0, 1, 0, 2, 0, 1, 2, 1], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
+  sun: { bpm: 78, style: 'tombsun', lead: 'sine', arp: [0, 1, 2, 4, 2, 1, 0, 2], oct: [12, 12, 12, 12, 24, 12, 12, 12], bass: 'half' },
 };
+/** Which tune a chamber plays: the tomb (1–5), the traps (6–10), the sunlight (11–15). */
+export const tuneFor = (level) => (level <= 5 ? MUSIC.tomb : level <= 10 ? MUSIC.traps : MUSIC.sun);
 
 export function makeSfx(S) {
   const on = () => !S.muted, n = (o) => S.noise(o), t = (o) => S.tone(o), note = (m) => 440 * Math.pow(2, (m - 69) / 12);

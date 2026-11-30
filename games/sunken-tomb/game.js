@@ -18,7 +18,7 @@ import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
 import { startState, move, doorOpen, dartPath, spikesUp, toBeat, traceBeams, BEAT, DIRS, DIR_NAMES, WALL, WATER, ICE, STAIRS, SUNK, SPIKES, TRIP, SPRING, DART_L, DART_R, WINDOW, CRYSTAL, MIRROR_A, MIRROR_B } from './rules.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
-import { makeSfx, MUSIC } from './sfx.js';
+import { makeSfx, tuneFor } from './sfx.js';
 
 const ID = 'sunken-tomb';
 const W = 480, H = 720;
@@ -33,6 +33,7 @@ const TAU = Math.PI * 2;
 const INK = '#05050a';
 const GEMS = { a: '#f97316', b: '#38bdf8', c: '#4ade80', x: '#fde047' };
 const SOLID = (t) => t === WALL || t === DART_L || t === DART_R || t === WINDOW || t === CRYSTAL;
+let tune = tuneFor(1);                // the tune of the chamber in play (sfx.js): tomb, traps, sunlight
 const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
 runGame({
@@ -43,7 +44,8 @@ runGame({
   finalLevel: FINAL_ROOM,
   bonusLevels: [],
   noDaily: true,
-  music: MUSIC.tomb,
+  get music() { return tune; },       // (the engine re-applies this after a pause, so it follows the chamber's tune)
+  checkpoints: (max) => Array.from({ length: Math.max(1, Math.min(max, FINAL_ROOM)) }, (_, k) => k + 1),   // start from any chamber reached
   levelName: 'Chamber',
   levelTitle: (level) => `Chamber ${level}`,
   clearText: 'ESCAPED!',
@@ -64,15 +66,20 @@ class SunkenTomb {
       if (e.code === 'KeyR') { this.restart(); e.preventDefault(); }
     });
     this.startLevel(1);
+    this.booted = true;
   }
 
   startLevel(level) {
     this.level = level; this.R = ROOMS[Math.min(level, FINAL_ROOM)];
+    const next = tuneFor(level);
+    if (next !== tune) { tune = next; if (this.booted && this.s.sound.musicOn) this.s.sound.startMusic(tune); }
+    this.usedUndo = false; this.lostHere = false;
     this.state = startState(this.R); this.history = []; this.anim = null; this.queue = []; this.done = 0; this.fx = []; this.bumpT = 0; this.acts = 0; this.stars = 0;
     this.caught = null; this.caughtT = 0; this.spin = {}; this.turnT = {};
     this.layout();
   }
   get moves() { return this.history.length; }
+  reset() { this.threeStars = 0; }
 
   // ── Layout and input ─────────────────────────────────────────
   touchUI() { return this.s.coarse || this.touchSeen; }
@@ -172,12 +179,12 @@ class SunkenTomb {
   undo() {
     if (this.done || this.caught || !this.history.length) return;
     this.anim = null; this.queue = [];
-    this.state = this.history.pop(); this.acts++; this.sfx.undo();
+    this.state = this.history.pop(); this.acts++; this.usedUndo = true; this.sfx.undo();
   }
   restart() {
     if (this.done || this.caught) return;
     this.anim = null; this.queue = [];
-    if (this.history.length) { this.state = this.history[0]; this.history = []; this.acts++; this.sfx.restart(); }
+    if (this.history.length) { this.state = this.history[0]; this.history = []; this.acts++; this.usedUndo = true; this.sfx.restart(); }
   }
   later(t, fn) { this.fx.push({ kind: 'call', t, fn }); }
   frost(i) { const R = this.R; for (let k = 0; k < 6; k++) this.fx.push({ kind: 'spark', x: (i % R.w) + 0.5, y: Math.floor(i / R.w) + 0.5, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, life: 0.5, col: '#e0f2fe' }); }
@@ -215,6 +222,7 @@ class SunkenTomb {
     this.s.fx.shake(c.kind === 'boulder' ? 9 : 5, 0.3);
   }
   onLifeLost() {
+    this.lostHere = true;
     if (this.caught) { this.state = this.caught.from; this.caught = null; }
     this.anim = null; this.queue = []; this.caughtT = 0;
   }
@@ -223,7 +231,9 @@ class SunkenTomb {
     const stars = moves <= par ? 3 : moves <= Math.ceil(par * 4 / 3) ? 2 : 1;
     this.stars = stars; this.done = 1.5;
     s.award(Math.round((300 + 20 * Math.max(0, 2 * par - moves)) * L), W / 2, 260, { color: '#86efac', size: 24 });
-    if (stars === 3) { s.award(100 * L, W / 2, 300, { color: '#fde047', size: 22 }); s.unlock('par'); }
+    if (stars === 3) { s.award(100 * L, W / 2, 300, { color: '#fde047', size: 22 }); s.unlock('par'); if ((this.threeStars = (this.threeStars || 0) + 1) >= 5) s.unlock('master'); }
+    if (L >= 6 && !this.usedUndo && !this.lostHere) s.unlock('clean');
+    if (L >= FINAL_ROOM) { s.unlock('escaped'); if (moves <= par) s.unlock('shadow'); }
     s.fx.text(W / 2, 200, '★'.repeat(stars) + '☆'.repeat(3 - stars), { color: '#fde047', size: 36, life: 1.4 });
     s.fx.text(W / 2, 236, `${moves} moves · par ${par}`, { color: '#fef3c7', size: 16, life: 1.4 });
     s.unlock('first');
@@ -482,7 +492,10 @@ class SunkenTomb {
     if (this.bumpT > 0) { const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.bumpDir] || [0, 0], k = Math.sin((this.bumpT / 0.15) * Math.PI) * 4; bx = d[0] * k; by = d[1] * k; }
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(X, Y, T * 0.3, T * 0.1, 0, 0, TAU); ctx.fill();
     const moving = !!this.anim;
+    const up = this.done > 0 ? clamp(1 - this.done / 1.5, 0, 1) : 0;   // escaping: he climbs the stairs into the light
+    if (up) { ctx.save(); ctx.globalAlpha = 1 - up * 0.95; by -= up * T * 0.5; }
     drawIceman(ctx, { x: X + bx, y: Y + by, k: T / 78, stage: 3, face: this.state.face || 1, mode: moving ? 'run' : 'idle', phase: this.t * 16, t: this.t, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 }, this.s.gold ? PAL.gold : PAL.ice, null);
+    if (up) ctx.restore();
   }
   drawHud(ctx) {
     const R = this.R, par = R.par, m = this.moves;

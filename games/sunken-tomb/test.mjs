@@ -36,6 +36,10 @@
 //       mirror turns it (it never moves, nor does he, and it counts as a move); a stone can't be pushed
 //       into a mirror; sunlight melts ice at once, so water in the beam can't stay frozen, except in
 //       his shadow; UNDO turns a mirror back
+//  12 · POLISH (section 4): the badges (Under Par, Tomb Master for three stars on five chambers in
+//       one game, No Going Back for a clean escape from chamber 6 on, Out of the Tomb and Shadow Walker
+//       for the Sun Gate); each part of the tomb has its own tune; a game can start from any chamber
+//       reached
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
@@ -435,6 +439,44 @@ for (const band of [0, 180]) for (let level = 1; level <= FINAL_ROOM; level++) {
   t.check(g.state.tiles.join('') !== pre.tiles.join(''), 'chamber 12: the route turned no mirror');
   g.undo();
   t.check(g.state.tiles.join('') === pre.tiles.join('') && g.state.lit.join() === pre.lit.join(), 'UNDO did not turn the mirror back');
+}
+
+// ── 12 · polish ──
+{
+  const playAt = (sh, level, extra = [], undo = false) => {
+    sh.beginLevel(level);
+    const route = solve(ROOMS[level]).moves;
+    go(sh, ...extra);
+    if (undo) { go(sh, route[0]); sh.game.undo(); }
+    go(sh, ...route);
+    sh.run(3, () => sh.state !== 'playing');
+  };
+  const got = (sh) => { const list = []; sh.unlock = (id) => list.push(id); return list; };
+  const sh = G.start({ level: 1 }), badges = got(sh);
+  for (let level = 1; level <= 4; level++) playAt(sh, level);
+  t.check(badges.includes('first') && badges.includes('par') && !badges.includes('master'), `after four chambers at par: ${badges}`);
+  playAt(sh, 5);
+  t.check(badges.includes('master'), 'three stars on five chambers did not win Tomb Master');
+  const s2 = G.start({ level: 6 }), b2 = got(s2);
+  playAt(s2, 6);
+  t.check(b2.includes('clean'), 'a clean escape from chamber 6 did not win No Going Back');
+  const s3 = G.start({ level: 6 }), b3 = got(s3);
+  playAt(s3, 6, [], true);
+  t.check(!b3.includes('clean'), 'No Going Back after an UNDO');
+  const s4 = G.start({ level: 5 }), b4 = got(s4);
+  playAt(s4, 5);
+  t.check(!b4.includes('clean'), 'No Going Back before chamber 6');
+  const s5 = G.start({ level: 15 }), b5 = got(s5);
+  playAt(s5, 15);
+  t.check(b5.includes('escaped') && b5.includes('shadow'), `the Sun Gate at par: ${b5}`);
+  const s6 = G.start({ level: 15 }), b6 = got(s6);
+  playAt(s6, 15, ['down', 'up']);
+  t.check(b6.includes('escaped') && !b6.includes('shadow'), `the Sun Gate over par: ${b6}`);
+  // a tune for each part of the tomb
+  const tunes = [1, 6, 11].map((level) => { G.start({ level }); return G.def.music.style; });
+  t.check(tunes.join() === 'tomb,tombtrap,tombsun', `the tunes: ${tunes}`);
+  // start from any chamber reached
+  t.check(G.def.checkpoints(0).join() === '1' && G.def.checkpoints(7).length === 7 && G.def.checkpoints(99).length === FINAL_ROOM, 'the chambers to start from are wrong');
 }
 
 t.done(`${runs} escapes after a real mistake (chambers 1–${FINAL_ROOM}), the rules of stones, plates, water and ice, the traps on the beat, light and mirrors, UNDO, RESTART, stars and the phone controls`);

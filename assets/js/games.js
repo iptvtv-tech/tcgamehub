@@ -762,7 +762,13 @@ export const GAMES = [
       { id: 'first',    icon: '🏺', title: 'Way Out',        desc: 'Escape your first chamber' },
       { id: 'par',      icon: '⭐', title: 'Under Par',      desc: 'Escape a chamber in par moves or fewer (three stars)' },
       { id: 'level5',   icon: '🧊', title: 'Thin Ice',       desc: 'Reach chamber 5' },
+      { id: 'level10',  icon: '🗡️', title: 'Trap Wise',      desc: 'Reach chamber 10' },
+      { id: 'clean',    icon: '👣', title: 'No Going Back',  desc: 'Escape a chamber from chamber 6 on without UNDO, RESTART or losing a life' },
+      { id: 'master',   icon: '🏆', title: 'Tomb Master',    desc: 'Three stars on five chambers in one game' },
+      { id: 'shadow',   icon: '🌗', title: 'Shadow Walker',  desc: 'Escape the Sun Gate (chamber 15) in par moves' },
+      { id: 'escaped',  icon: '☀️', title: 'Out of the Tomb', desc: 'Escape chamber 15, the Sun Gate' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',      desc: 'Score 10,000 in one game' },
+      { id: 'score50k', icon: '💰', title: 'Golden Hoard',   desc: 'Score 50,000 in one game' },
     ],
   },
   {
