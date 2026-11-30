@@ -1,13 +1,21 @@
 // ─────────────────────────────────────────────────────────────
-//  CHECKERS (draughts) — two players on one screen (/classics/checkers/). Rules in checkers.js (check.mjs
-//  matches the published checkers move counts). No scores: it's a game between two people.
+//  CHECKERS (draughts) — against the computer or two players on one screen (/classics/checkers/). Rules
+//  in checkers.js (check.mjs matches the published checkers move counts); the computer in engine.js, run
+//  off the page in engine-worker.js (test.mjs proves it). No public scores: wins, draws and losses
+//  against each level are kept on the device, and there are badges.
+//
+//  Against the computer: Easy, Medium or Hard; go first, second or random (the board turns so your
+//  pieces are at the bottom). Take back undoes your move and the computer's reply; Hint shows a move.
 //
 //  Tap a piece, then where it goes (dots show the squares). When a jump is there it must be taken — the
 //  pieces that can take glow — and a jump goes on square by square until there's nothing left to take.
 //  Undo takes back a whole move. ↻ Turn the board for the player sitting opposite.
 // ─────────────────────────────────────────────────────────────
 import { start, clone, moves, play, result, count, sideOf, dark, QUIET_LIMIT } from './checkers.js';
-import { classicPage, lookSwitch, look } from '../../assets/js/classic.js';
+import { think, hash } from './engine.js';
+import { classicPage, lookSwitch, look, records, saveRecords, classicBadge } from '../../assets/js/classic.js';
+import { Tokens } from '../../assets/js/tokens.js';
+import { CLASSICS } from '../../assets/js/games.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -16,6 +24,17 @@ const boardEl = $('[data-board]'), statusEl = $('[data-status]'), resultEl = $('
 const names = () => (look() === 'classic' ? ['Black', 'Red'] : ['Frost', 'Ember']);
 
 let st, legal, sel = null, undoStack = [], ids, over = null, flipped = false, last = null, pieceEls = new Map();
+const BADGES = CLASSICS.find((c) => c.id === 'checkers')?.achievements || [];
+const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const TIME = { easy: 0, medium: 0, hard: 1500 };      // the browser's time cap for each level (ms)
+const MIN_WAIT = 450;                                   // the computer never answers faster than this (ms)
+const PREF = 'arcade:checkers-vs';
+let prefs = { mode: 'ai', level: 'easy', side: '0' };
+try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREF) || '{}') }; } catch { /* fresh */ }
+let game = { mode: 'ai', level: 'easy', me: 0 };       // this game's settings (prefs apply from the next game)
+let thinking = false, reqId = 0, usedHelp = false, hint = null, hintTimer = 0, worker = null, past = [];
+const vsAI = () => game.mode === 'ai';
+const myTurn = () => !vsAI() || st.turn === game.me;
 const squares = [];
 for (let i = 0; i < 64; i++) {
   const e = document.createElement('div');
@@ -23,12 +42,16 @@ for (let i = 0; i < 64; i++) {
   boardEl.appendChild(e); squares.push(e);
 }
 function newGame() {
+  reqId++; thinking = false; hint = null; usedHelp = false; past = [];
+  game = { mode: prefs.mode === 'two' ? 'two' : 'ai', level: LEVEL_NAME[prefs.level] ? prefs.level : 'easy', me: prefs.side === '1' ? 1 : prefs.side === 'r' ? (Math.random() < 0.5 ? 0 : 1) : 0 };
+  if (vsAI()) { flipped = game.me === 1; boardEl.classList.toggle('flipped', flipped); }
   st = start(); legal = moves(st); sel = null; undoStack = []; over = null; last = null; resultEl.hidden = true;
   for (const e of pieceEls.values()) e.remove();
   pieceEls = new Map(); ids = new Int16Array(64).fill(-1);
   let n = 0;
   for (let i = 0; i < 64; i++) if (st.board[i]) { ids[i] = n; makePiece(n, st.board[i]); n++; }
   paint(true);
+  if (vsAI() && st.turn !== game.me) computerMove();
 }
 function makePiece(id, v) {
   const e = document.createElement('div');
@@ -45,6 +68,7 @@ function paint(instant = false) {
     e.style.gridArea = `${(v >> 3) + 1} / ${(v & 7) + 1}`;
     e.classList.toggle('dest', dest.has(i));
     e.classList.toggle('last', !!last && (last.from === i || last.to === i));
+    e.classList.toggle('hint', !!hint && (hint.from === i || hint.path.includes(i)));
   }
   const size = boardEl.clientWidth / 8;
   for (let i = 0; i < 64; i++) {
@@ -62,15 +86,34 @@ function paint(instant = false) {
   $('[data-count0]').textContent = `${N[0]} ${count(st, 0)}`;
   $('[data-count1]').textContent = `${N[1]} ${count(st, 1)}`;
   $('[data-dot0]').className = 'dr-dot s0'; $('[data-dot1]').className = 'dr-dot s1';
-  if (over) statusEl.textContent = over === 'draw' ? 'A draw.' : `${N[over === 'win0' ? 0 : 1]} wins!`;
-  else if (sel && sel.prefix.length) statusEl.textContent = `${turnName}: keep jumping.`;
-  else statusEl.textContent = `${turnName} to move${mustTake ? ' — you must take' : ''}${st.quiet >= QUIET_LIMIT - 10 ? ` (a draw in ${Math.ceil((QUIET_LIMIT - st.quiet) / 2)} moves without a capture)` : ''}`;
+  const drawSoon = st.quiet >= QUIET_LIMIT - 10 ? ` (a draw in ${Math.ceil((QUIET_LIMIT - st.quiet) / 2)} moves without a capture)` : '';
+  if (over) statusEl.textContent = over === 'draw' ? 'A draw.' : vsAI() ? (over === `win${game.me}` ? 'You win!' : 'The computer wins.') : `${N[over === 'win0' ? 0 : 1]} wins!`;
+  else if (vsAI() && thinking) statusEl.textContent = `The computer (${LEVEL_NAME[game.level]}) is thinking`;
+  else if (sel && sel.prefix.length) statusEl.textContent = vsAI() ? 'Keep jumping.' : `${turnName}: keep jumping.`;
+  else if (vsAI()) statusEl.textContent = `Your move${mustTake ? ' — you must take' : ''}${hint ? ' — try the green squares' : ''}${drawSoon}`;
+  else statusEl.textContent = `${turnName} to move${mustTake ? ' — you must take' : ''}${drawSoon}`;
   statusEl.dataset.side = over ? '' : st.turn;
+  statusEl.classList.toggle('thinking', thinking && !over);
+  paintPanel();
+}
+/** The picker (opponent, level, side), the buttons that change with it, and the record line. */
+function paintPanel() {
+  for (const b of panel.querySelectorAll('[data-pref]')) b.classList.toggle('on', prefs[b.dataset.pref] === b.dataset.v);
+  panel.dataset.mode = prefs.mode;
+  summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ 0: 'you go first', 1: 'you go second', r: 'random side' }[prefs.side] || 'you go first'}`;
+  undoBtn.textContent = vsAI() ? '↶ Take back' : '↶ Undo';
+  undoBtn.title = vsAI() ? 'Take back your last move and the computer\'s reply' : 'Take back a move';
+  undoBtn.disabled = !undoStack.length || (vsAI() && !undoStack.some((u) => u.st.turn === game.me));
+  hintBtn.hidden = !vsAI();
+  hintBtn.disabled = !vsAI() || thinking || !!over || !myTurn();
+  const rec = (records('checkers').vs || {})[prefs.level];
+  const changed = !over && undoStack.length && (prefs.mode !== game.mode || (vsAI() && prefs.level !== game.level));
+  recordEl.textContent = changed ? 'Your choice starts with ♻️ New game.' : prefs.mode === 'two' ? '' : rec ? `${rec.w} won · ${rec.d} drawn · ${rec.l} lost` : 'No games at this level yet';
 }
 
 // ── moving ──
 function tap(i) {
-  if (over) return;
+  if (over || thinking || !myTurn()) return;
   if (sel && sel.prefix.length) {                                  // in the middle of a jump: only onward
     const next = sel.opts.filter((m) => m.path[sel.prefix.length] === i);
     if (next.length) advance(next, i); else nope(i);
@@ -104,13 +147,56 @@ function commit(m) {
   ids[m.from] = -1;
   for (const x of m.captures) { const cid = ids[x]; if (cid >= 0) { pieceEls.get(cid)?.remove(); pieceEls.delete(cid); } ids[x] = -1; }
   ids[to] = id;
+  past.push(hash(st));
+  const mover = st.turn;
   const crowned = play(st, m);
   last = { from: m.from, to };
-  sel = null; legal = moves(st);
+  sel = null; legal = moves(st); hint = null; clearTimeout(hintTimer);
   Sound.play(crowned >= 0 ? 'powerup' : m.captures.length ? 'coin' : 'click');
+  if (vsAI() && mover === game.me && m.captures.length >= 3) classicBadge('checkers', 'triple', BADGES);
   over = result(st);
   paint();
   if (over) finish();
+  else if (vsAI() && st.turn !== game.me) computerMove();
+}
+
+// ── the computer ──
+function startWorker() {
+  if (worker !== null) return worker;
+  try { worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' }); worker.onerror = () => { worker = false; }; } catch { worker = false; }
+  return worker;
+}
+/** Ask the engine for a move at `level` for the side to move; calls back with the move (or null). */
+function ask(level, done) {
+  const id = ++reqId, seed = (Math.random() * 2 ** 31) | 0, t0 = performance.now(), snap = clone(st), seen = past.slice();
+  const answer = (move) => { if (id !== reqId) return; setTimeout(() => { if (id === reqId) done(move); }, Math.max(0, MIN_WAIT - (performance.now() - t0))); };
+  const w = startWorker();
+  if (w) {
+    const onMsg = (e) => { if (e.data.id !== id) return; w.removeEventListener('message', onMsg); answer(e.data.move); };
+    w.addEventListener('message', onMsg);
+    w.postMessage({ id, board: [...snap.board], turn: snap.turn, quiet: snap.quiet, plies: snap.plies, level, seed, past: seen, timeMs: TIME[level] || 0 });
+  } else setTimeout(() => { if (id === reqId) answer(think(snap, { level, past: seen, timeMs: TIME[level] || 600, rng: Math.random }).move); }, 30);
+}
+const sameMove = (a, b) => a && b && a.from === b.from && a.path.join() === b.path.join();
+function computerMove() {
+  thinking = true; paint();
+  ask(game.level, (move) => {
+    thinking = false;
+    const m = legal.find((x) => sameMove(x, move));
+    if (m && !over) commit(m); else paint();
+  });
+}
+function showHint() {
+  if (!vsAI() || thinking || over || !myTurn()) return;
+  if (sel) letGo();
+  usedHelp = true; thinking = true; paint(); statusEl.textContent = 'Looking for a good move';
+  ask('hint', (move) => {
+    thinking = false;
+    const m = legal.find((x) => sameMove(x, move));
+    hint = m ? { from: m.from, path: [...m.path] } : null;
+    clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint = null; paint(); }, 5000);
+    paint();
+  });
 }
 /** Let go of a chosen piece (and undo the steps of a jump not yet finished). */
 function letGo() {
@@ -120,11 +206,28 @@ function letGo() {
 function nope(i) { const id = ids[i]; const e = id >= 0 ? pieceEls.get(id) : squares[i]; e.classList.remove('nope'); void e.offsetWidth; e.classList.add('nope'); Sound.play('bounce', 0); }
 function finish() {
   const N = names();
+  reqId++; thinking = false; hint = null;
   Sound.play(over === 'draw' ? 'pass' : 'levelup');
+  let head = over === 'draw' ? '🤝 A draw' : `🏆 ${N[over === 'win0' ? 0 : 1]} wins!`, extra = '';
+  if (vsAI()) {
+    // the record for this level, tokens for a win, and the badges
+    const r = records('checkers'); r.vs ??= {}; const rec = (r.vs[game.level] ??= { w: 0, d: 0, l: 0 });
+    const outcome = over === `win${game.me}` ? 'w' : over === 'draw' ? 'd' : 'l';
+    rec[outcome]++; saveRecords('checkers', r);
+    const tokens = outcome === 'w' ? Tokens.earn('classic') : 0;
+    head = outcome === 'w' ? `🏆 You beat the computer on ${LEVEL_NAME[game.level]}!` : outcome === 'd' ? '🤝 A draw' : '🤖 The computer wins';
+    extra = ` · ${LEVEL_NAME[game.level]}: ${rec.w} won · ${rec.d} drawn · ${rec.l} lost${tokens ? ` · <b>+${tokens} 🪙</b>` : ''}`;
+    const badge = (id) => classicBadge('checkers', id, BADGES);
+    if (outcome === 'w') {
+      badge(`beat-${game.level}`);
+      if (game.level !== 'easy' && !usedHelp) badge('clean');
+      if (game.level !== 'easy' && count(st, 1 - game.me) === 0) badge('sweep');
+    } else if (outcome === 'd' && game.level === 'hard') badge('draw-hard');
+  }
   resultEl.hidden = false;
   resultEl.innerHTML = `<div class="hall-card classic-win">
-      <h2>${over === 'draw' ? '🤝 A draw' : `🏆 ${N[over === 'win0' ? 0 : 1]} wins!`}</h2>
-      <p class="muted">${over === 'draw' ? '40 moves each without a capture or a crowning.' : `${N[over === 'win0' ? 1 : 0]} has ${count(st, over === 'win0' ? 1 : 0) ? 'no move left' : 'no pieces left'} · ${Math.ceil(st.plies / 2)} moves`}</p>
+      <h2>${head}</h2>
+      <p class="muted">${over === 'draw' ? '40 moves each without a capture or a crowning.' : `${N[over === 'win0' ? 1 : 0]} has ${count(st, over === 'win0' ? 1 : 0) ? 'no move left' : 'no pieces left'} · ${Math.ceil(st.plies / 2)} moves`}${extra}</p>
       <p class="ice-share-btns"><button class="btn primary" data-again>♻️ Play again</button></p>
     </div>`;
   resultEl.querySelector('[data-again]').onclick = () => newGame();
@@ -137,10 +240,27 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (c < 0 || c > 7 || row < 0 || row > 7) return;
   tap(view(row * 8 + c));
 });
+const undoBtn = $('[data-act="undo"]'), hintBtn = $('[data-act="hint"]'), panel = $('[data-vs-panel]'), recordEl = $('[data-record]'), summaryEl = $('[data-vs-summary]');
+panel.open = innerWidth > 700;                          // on a phone the picker folds away (tap to change)
+hintBtn.onclick = showHint;
+panel.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pref]');
+  if (!b) return;
+  prefs[b.dataset.pref] = b.dataset.v;
+  try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch { /* private mode */ }
+  Sound.play('click');
+  if (!undoStack.length || over) newGame(); else paint();
+});
 $('[data-act="new"]').onclick = () => newGame();
-$('[data-act="undo"]').onclick = () => {
+undoBtn.onclick = () => {
   if (sel) { letGo(); return; }
-  const u = undoStack.pop();
+  let u = null;
+  if (vsAI()) {
+    // take back the computer's reply (or stop it thinking) and your last move
+    if (!undoStack.some((x) => x.st.turn === game.me)) return;
+    reqId++; thinking = false; usedHelp = true; hint = null;
+    while (undoStack.length) { u = undoStack.pop(); past.pop(); if (u.st.turn === game.me) break; }
+  } else { u = undoStack.pop(); past.pop(); }
   if (!u) return;
   st = u.st; last = u.last; over = null; resultEl.hidden = true;
   for (const e of pieceEls.values()) e.remove();
@@ -153,4 +273,7 @@ $('[data-look-slot]').appendChild(lookSwitch(() => paint()));
 addEventListener('resize', () => paint(true));
 
 newGame();
-window.checkers = { get state() { return st; }, get legal() { return legal; }, tap, newGame, get over() { return over; } };   // for tests
+window.checkers = { get state() { return st; }, get legal() { return legal; }, tap, newGame, get over() { return over; },   // for tests
+  get game() { return game; }, get thinking() { return thinking; }, get hint() { return hint; }, get undoCount() { return undoStack.length; },
+  setPrefs(p) { prefs = { ...prefs, ...p }; newGame(); },
+  load(pieces, turn = 0) { reqId++; thinking = false; newGame(); reqId++; thinking = false; st.board.fill(0); for (const [i, v] of pieces) st.board[i] = v; st.turn = turn; st.plies = 20; for (const e of pieceEls.values()) e.remove(); pieceEls = new Map(); ids = new Int16Array(64).fill(-1); let n = 0; for (let i = 0; i < 64; i++) if (st.board[i]) { ids[i] = n; makePiece(n, st.board[i]); n++; } legal = moves(st); paint(true); } };

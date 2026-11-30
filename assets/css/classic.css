@@ -321,7 +321,7 @@ html[data-look="classic"] .cw-keys button { background: #f4f4f4; color: #111; bo
 .vs-panel[data-mode="two"] .vs-ai { display: none; }
 .vs-record { font-size: .85em; color: var(--muted); }
 @media (max-width: 600px) { .classic-tools { gap: 6px; } .classic-tools .btn.small { padding: .45em .75em; font-size: .85em; } }
-.ch-sq.hint { box-shadow: inset 0 0 0 4px #4ade80, inset 0 0 0 100px #4ade8033; }
-.ch-status.thinking::after { content: ' ●'; animation: thinkPulse 1s infinite; color: #7dd3fc; }
+.ch-sq.hint, .dr-sq.hint { box-shadow: inset 0 0 0 4px #4ade80, inset 0 0 0 100px #4ade8033; }
+.ch-status.thinking::after, .dr-status.thinking::after { content: ' ●'; animation: thinkPulse 1s infinite; color: #7dd3fc; }
 @keyframes thinkPulse { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .ch-status.thinking::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ch-status.thinking::after, .dr-status.thinking::after { animation: none; } }

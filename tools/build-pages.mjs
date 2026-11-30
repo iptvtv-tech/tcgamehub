@@ -555,7 +555,7 @@ function classicsPage() {
     <ul class="classics-why">
       <li><b>Always fair:</b> every Solitaire, Spider and FreeCell deal can be won, Minesweeper never makes you guess, and every Sudoku has exactly one answer.</li>
       <li><b>A deal of the day</b> in each game, the same for everyone, with a streak and a board of the fastest times.</li>
-      <li><b>Two players, one screen:</b> Chess and Checkers on one phone or keyboard, taking turns.</li>
+      <li><b>Vs the computer, or a friend:</b> Chess and Checkers against our own engine at Easy, Medium or Hard, or two players on one phone or keyboard.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
     </ul>
     <div class="game-grid" id="classics-grid">${CLASSICS.map((c) => classicCard(c, rel)).join('')}
