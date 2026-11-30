@@ -160,6 +160,21 @@ export function showScore(el, res) {
   return { tokens };
 }
 
+// ── badges (a Classic's own, listed in games.js CLASSICS[].achievements; the /badges/ page shows them) ──
+/** Unlock badge `badgeId` of Classic `gameId` (once): a toast and the badge's tokens. Returns true if new. */
+export function classicBadge(gameId, badgeId, list = []) {
+  if (!Store.unlockAch(`${gameId}:${badgeId}`)) return false;
+  const a = list.find((x) => x.id === badgeId) || { icon: '🏅', title: badgeId };
+  const tokens = Tokens.earn('badge');
+  const el = document.createElement('div');
+  el.className = 'classic-toast'; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="toast-icon">${a.icon}</span><span><small>Badge unlocked${tokens ? ` · +${tokens} 🪙` : ''}</small><b>${esc(a.title)}</b></span>`;
+  document.body.appendChild(el);
+  Sound.play('powerup');
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 4200);
+  return true;
+}
+
 /** Page start-up for a Classic: the site chrome and the remembered look. */
 export function classicPage() {
   siteChrome();

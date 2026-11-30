@@ -5,20 +5,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Chess – free online chess game for two players, no ads</title>
-  <meta name="description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <title>Chess – free online chess game vs the computer, no ads</title>
+  <meta name="description" content="Play Chess free in your browser. Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.">
   <link rel="canonical" href="https://tcgamehub.win/classics/chess/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TC Arcade">
   <meta property="og:url" content="https://tcgamehub.win/classics/chess/">
-  <meta property="og:title" content="Chess – free online chess game for two players, no ads">
-  <meta property="og:description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <meta property="og:title" content="Chess – free online chess game vs the computer, no ads">
+  <meta property="og:description" content="Play Chess free in your browser. Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.">
   <meta property="og:image" content="https://tcgamehub.win/assets/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Chess – free online chess game for two players, no ads">
-  <meta name="twitter:description" content="Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.">
+  <meta name="twitter:title" content="Chess – free online chess game vs the computer, no ads">
+  <meta name="twitter:description" content="Play Chess free in your browser. Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.">
   <meta name="twitter:image" content="https://tcgamehub.win/assets/img/og.png">
   <meta name="theme-color" content="#0b0b1a">
   <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
@@ -33,7 +33,7 @@
   "@type": "VideoGame",
   "name": "Chess",
   "url": "https://tcgamehub.win/classics/chess/",
-  "description": "Play Chess free in your browser. Full chess rules for two players on one screen: castling, en passant, promotion and checkmate. No ads, no sign-up.",
+  "description": "Play Chess free in your browser. Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.",
   "genre": [
     "Classic"
   ],
@@ -41,7 +41,10 @@
   "applicationCategory": "Game",
   "operatingSystem": "Any",
   "isAccessibleForFree": true,
-  "playMode": "MultiPlayer",
+  "playMode": [
+    "SinglePlayer",
+    "MultiPlayer"
+  ],
   "publisher": {
     "@id": "https://tcgamehub.win/#org"
   },
@@ -91,11 +94,20 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Chess</span></nav>
     <div class="classic-bar">
       <h1>Chess</h1>
-      <span class="muted">Two players · one screen</span>
+      <span class="muted" data-sub>Vs the computer · or two players</span>
     </div>
+    <details class="vs-panel" data-vs-panel data-mode="ai">
+      <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
+      <div class="vs-body">
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button></span>
+        <span class="chips vs-ai" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips vs-ai" role="group" aria-label="Your side"><button class="chip" data-pref="side" data-v="w">♔ White</button><button class="chip" data-pref="side" data-v="b">♚ Black</button><button class="chip" data-pref="side" data-v="r">🎲 Random</button></span>
+      </div>
+    </details>
     <div class="classic-tools">
       <button class="btn small primary" data-act="new">♻️ New game</button>
       <button class="btn small" data-act="undo" title="Take back a move (Z)">↶ Undo</button>
+      <button class="btn small" data-act="hint" title="Show a good move" hidden>💡 Hint</button>
       <button class="btn small" data-act="flip" title="Turn the board for the player opposite">↻ Turn board</button>
       <span data-look-slot></span>
     </div>
@@ -116,9 +128,10 @@
     <section class="classic-result" data-result hidden aria-live="polite"></section>
     <section class="classic-info">
       <h2>How to play Chess</h2>
-      <ul><li>Two players share one screen and take turns; White moves first.</li><li>Tap a piece, then the square to move to — dots show its moves and rings its captures. Or drag the piece there.</li><li>Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.</li><li>The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.</li><li>Undo takes back a move (Z on a keyboard); ↻ Turn board flips it for the player sitting opposite. Resign or agree a draw with a double tap. The moves are listed as you play, and you can copy them.</li></ul>
+      <ul><li>Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and White, Black or a random side; the board turns so your pieces are at the bottom. White moves first.</li><li>Tap a piece, then the square to move to — dots show its moves and rings its captures. Or drag the piece there.</li><li>Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.</li><li>The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.</li><li>Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move (Z on a keyboard) and ↻ Turn board flips it for the player opposite. Resign with a double tap; two players can also agree a draw. The moves are listed as you play, and you can copy them.</li></ul>
+      <p>The computer is our own chess engine: it searches the moves ahead and weighs material, where the pieces stand, pawns and open files. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser, so it works offline once the page has loaded.</p>
       <p>Our rules engine is proven the way chess programmers prove theirs: by counting every legal line from six standard test positions — over ten million of them — and matching the published numbers exactly. Any slip in castling, en passant, promotion, pins or checks would change them.</p>
-      <p>Two players on one phone, tablet or keyboard, no sign-up and no ads, with pieces drawn for TC Arcade. A computer opponent is coming later. Two looks: the TC Arcade ice board or a classic wooden one.</p>
+      <p>No sign-up and no ads, with pieces drawn for TC Arcade. Your wins, draws and losses against each level are kept on this device, and there are badges to win. Two looks: the TC Arcade ice board or a classic wooden one.</p>
       <p><a href="../../classics/">All the classic games</a> · <a href="../../classics/solitaire/">Solitaire</a> · <a href="../../classics/spider-solitaire/">Spider Solitaire</a> · <a href="../../classics/freecell/">FreeCell</a> · <a href="../../classics/minesweeper/">Minesweeper</a> · <a href="../../classics/sudoku/">Sudoku</a> · <a href="../../classics/word-search/">Word Search</a> · <a href="../../classics/checkers/">Checkers</a> · <a href="../../classics/video-poker/">Video Poker</a> · <a href="../../classics/mini-crossword/">Mini Crossword</a> · <a href="../../daily/">Ice Path, the daily puzzle</a></p>
     </section>
   </main>

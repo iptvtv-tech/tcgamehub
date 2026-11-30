@@ -475,11 +475,13 @@ function badgesPage() {
   const all = [
     ...GLOBAL_ACHIEVEMENTS.map((a) => ({ a, key: `g:${a.id}`, group: 'Arcade' })),
     ...GAMES.flatMap((g) => (g.achievements || []).map((a) => ({ a, key: `${g.id}:${a.id}`, group: g.title, game: g }))),
+    ...CLASSICS.flatMap((c) => (c.achievements || []).map((a) => ({ a, key: `${c.id}:${a.id}`, group: c.title, game: c }))),
   ];
   const legendary = all.filter((x) => x.a.legendary);
   const groups = [{ title: '❄️ Legendary', cls: 'legendary', items: legendary, blurb: 'One per Legends game: the Frost Crystal itself.' },
     { title: 'Arcade', items: all.filter((x) => !x.a.legendary && x.group === 'Arcade'), blurb: 'Earned across the whole arcade.' },
-    ...GAMES.map((g) => ({ title: g.title, game: g, items: all.filter((x) => x.game === g && !x.a.legendary) }))].filter((grp) => grp.items.length);
+    ...GAMES.map((g) => ({ title: g.title, game: g, items: all.filter((x) => x.game === g && !x.a.legendary) })),
+    ...CLASSICS.map((c) => ({ title: `${c.title} (Classics)`, game: c, classic: true, items: all.filter((x) => x.game === c) }))].filter((grp) => grp.items.length);
   const title = `All ${all.length} badges | ${SITE_NAME}`;
   const description = `Every badge on ${SITE_NAME}: ${all.length} to collect across ${GAMES.length} games, from your first play to the secret Frost Crystal badges. Each badge pays arcade tokens.`;
   const schema = [
@@ -497,7 +499,7 @@ function badgesPage() {
     <p class="pills badge-jump">${groups.map((grp) => `<a class="pill genre" href="#${grp.game ? grp.game.id : grp.cls || 'arcade'}">${esc(grp.title)}</a>`).join(' ')}</p>
     ${groups.map((grp) => `
     <section class="badge-group ${grp.cls || ''}" id="${grp.game ? grp.game.id : grp.cls || 'arcade'}">
-      <div class="section-head"><h2>${grp.game ? `<a href="${rel}games/${grp.game.id}/">${esc(grp.title)}</a>` : esc(grp.title)}</h2><span class="muted small">${grp.items.length} badge${grp.items.length > 1 ? 's' : ''}${grp.blurb ? ` · ${esc(grp.blurb)}` : ''}</span></div>
+      <div class="section-head"><h2>${grp.game ? `<a href="${rel}${grp.classic ? 'classics' : 'games'}/${grp.game.id}/">${esc(grp.title)}</a>` : esc(grp.title)}</h2><span class="muted small">${grp.items.length} badge${grp.items.length > 1 ? 's' : ''}${grp.blurb ? ` · ${esc(grp.blurb)}` : ''}</span></div>
       <div class="badge-grid">${grp.items.map(badge).join('')}</div>
     </section>`).join('')}
   </main>
@@ -516,7 +518,7 @@ function badgesPage() {
 // Outside the zones: card, puzzle, word and board games found by name. A classic still "coming soon"
 // shows on /classics/ only; the home bar, footer column and sitemap wait for the first built one.
 function classicCard(c, rel) {
-  const what = c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
+  const what = c.vs ? 'Vs the computer · or two players' : c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
   if (c.soon) return `
       <div class="game-card classic-card soon" style="--c:${c.color}">
         <div class="thumb"><span style="font-size:3.2em" aria-hidden="true">${c.icon}</span></div>
@@ -587,7 +589,7 @@ function classicGamePage(c) {
   const description = fitDesc(`Play ${c.title} free in your browser. ${c.tagline}`, ' No ads, no sign-up.', c.daily ? ' New deal every day.' : '');
   const schema = [
     { '@context': 'https://schema.org', '@type': 'VideoGame', name: c.title, url, description, genre: ['Classic', 'Card game'].slice(0, /card/i.test(c.kind) ? 2 : 1), gamePlatform: 'Web Browser',
-      applicationCategory: 'Game', operatingSystem: 'Any', isAccessibleForFree: true, playMode: c.players === 2 ? 'MultiPlayer' : 'SinglePlayer', publisher: { '@id': SITE + '#org' }, image: `${SITE}assets/img/og.png` },
+      applicationCategory: 'Game', operatingSystem: 'Any', isAccessibleForFree: true, playMode: c.vs ? ['SinglePlayer', 'MultiPlayer'] : c.players === 2 ? 'MultiPlayer' : 'SinglePlayer', publisher: { '@id': SITE + '#org' }, image: `${SITE}assets/img/og.png` },
     breadcrumb([[SITE_NAME, SITE], ['Classic games', `${SITE}classics/`], [c.title, url]]),
   ];
   const others = builtClassics().filter((x) => x.id !== c.id);
