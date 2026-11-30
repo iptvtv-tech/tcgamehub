@@ -30,10 +30,16 @@
 //       spring floods the open floor next to its water, never his tile or a stone's, and ice holds it
 //       back. Caught, he loses exactly one life and steps back to just before that move (it does not
 //       count); UNDO takes back trips, rolls and floods
+//  11 · LIGHT (section 3): a sun window's beam crosses open floor and water, lights a crystal, and
+//       stops at walls, stones and the Iceman (his shadow); a light door is open only while the crystal
+//       is lit, and never shuts on him; '/' and '\' turn the beam the right ways; pushing against a
+//       mirror turns it (it never moves, nor does he, and it counts as a move); a stone can't be pushed
+//       into a mirror; sunlight melts ice at once, so water in the beam can't stay frozen, except in
+//       his shadow; UNDO turns a mirror back
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
-import { parseRoom, startState, move, solve, doorOpen, dartPath, spikesUp, WATER, ICE, SUNK, FLOOR } from './rules.js';
+import { parseRoom, startState, move, solve, doorOpen, dartPath, spikesUp, traceBeams, WATER, ICE, SUNK, FLOOR } from './rules.js';
 
 // capture the game's own keyboard listener (Z undo, R restart)
 const keyListeners = [];
@@ -384,4 +390,51 @@ for (const band of [0, 180]) for (let level = 1; level <= FINAL_ROOM; level++) {
   t.check(g9.state.tiles.join('') === pre.tiles.join(''), 'UNDO did not take the flood back');
 }
 
-t.done(`${runs} escapes after a real mistake (chambers 1–${FINAL_ROOM}), the rules of stones, plates, water and ice, the traps on the beat, UNDO, RESTART, stars and the phone controls`);
+// ── 11 · light ──
+{
+  const play = (R, s, ...dirs) => { let r = null; for (const d of dirs) { r = move(R, s, d); if (!r) return null; s = r.state; } return r; };
+  const L = parseRoom(['########', 'O......x', '#@.....#', '###X####', '###S####', '########']), crystal = at(L, 7, 1), door = at(L, 3, 3);
+  let s = startState(L);
+  t.check(s.lit.includes(crystal) && s.beam.length === 7 && doorOpen(L, s, door), 'the sunbeam did not cross the row and light the crystal');
+  const stone = parseRoom(['########', 'O..$...x', '#@.....#', '########']);
+  t.check(startState(stone).lit.length === 0 && traceBeams(stone, startState(stone)).beam.length === 2, 'a stone did not stop the beam');
+  let r = play(L, s, 'right', 'up');                       // he steps into the beam at (2,1)
+  t.check(r && r.state.lit.length === 0 && !doorOpen(L, r.state, door), 'standing in the beam, he cast no shadow (or the light door stayed open)');
+  r = play(L, s, 'right', 'right', 'down');                // through the lit door
+  t.check(r && r.state.p === door, 'he could not walk through the lit door');
+  t.check(doorOpen(L, { ...s, p: door, lit: [] }, door), 'the light door shut on him');
+  // mirrors: '/' turns a beam going right upward, '\' downward; from above, '/' sends it left, '\' right
+  const MA = parseRoom(['###x###', '#.....#', '#.....#', 'O../..#', '#.....#', '#.@...#', '###x###']);
+  const MB2 = parseRoom(['###x###', '#.....#', '#.....#', 'O..\\..#', '#.....#', '#.@...#', '###x###']);
+  t.check(startState(MA).lit[0] === at(MA, 3, 0) && startState(MB2).lit[0] === at(MB2, 3, 6), `a mirror turned a beam going right the wrong way (${startState(MA).lit}, ${startState(MB2).lit})`);
+  const MC = parseRoom(['###O###', '#.....#', '#.....#', 'x../..x', '#.....#', '#.@...#', '#######']), MD = parseRoom(['###O###', '#.....#', '#.....#', 'x..\\..x', '#.....#', '#.@...#', '#######']);
+  t.check(startState(MC).lit[0] === at(MC, 0, 3) && startState(MD).lit[0] === at(MD, 6, 3), `a mirror turned a beam going down the wrong way (${startState(MC).lit}, ${startState(MD).lit})`);
+  // pushing against a mirror turns it; nothing moves; it is a move
+  r = play(MA, startState(MA), 'up', 'up', 'right');       // he (2,3), pushing right against the mirror at (3,3)
+  t.check(r && r.turned === at(MA, 3, 3) && r.state.tiles[at(MA, 3, 3)] === '\\' && r.state.p === at(MA, 2, 3) && r.path.length === 0 && r.state.t === 3, 'pushing against a mirror did not turn it (or something moved)');
+  t.check(r.state.lit.length === 0, 'he stood in the beam and the crystal stayed lit');
+  const r2 = move(MA, r.state, 'down');
+  t.check(r2.state.lit[0] === at(MA, 3, 6), 'the turned mirror did not send the beam down to the other crystal');
+  const SM = parseRoom(['#######', '#@$/..#', '#.....#', '#######']);
+  t.check(move(SM, startState(SM), 'right') === null, 'a stone was pushed into a mirror');
+  // melting: ice in the beam melts; water in the beam won't stay frozen, unless it is in his shadow
+  const IceRoom = parseRoom(['########', 'O.._...x', '#@.....#', '########']);
+  t.check(startState(IceRoom).tiles[at(IceRoom, 3, 1)] === WATER, 'ice in the sunlight did not melt');
+  const Wr = parseRoom(['########', 'O..~...x', '#@.....#', '########']);
+  r = play(Wr, startState(Wr), 'right', 'right');          // he (3,2), next to the water at (3,1)
+  t.check(r.froze.includes(at(Wr, 3, 1)) && r.melted.includes(at(Wr, 3, 1)) && r.state.tiles[at(Wr, 3, 1)] === WATER, 'water in the sunlight stayed frozen');
+  r = play(Wr, startState(Wr), 'right', 'up');             // he (2,1), in the beam: the water beyond him is in his shadow
+  t.check(r.state.tiles[at(Wr, 3, 1)] === ICE && !r.melted.length, 'in his shadow the water did not stay frozen');
+  const r3 = move(Wr, r.state, 'right');                   // onto the ice: he slides to (4,1), and the sun melts it behind him
+  t.check(r3.state.p === at(Wr, 4, 1) && r3.state.tiles[at(Wr, 3, 1)] === WATER, 'after he slid across, the sun did not melt the ice behind him');
+  // UNDO turns a mirror back, and brings melted ice back
+  const sh = G.start({ level: 12 }), g = sh.game, route = solve(ROOMS[12]).moves;
+  let k = 0;
+  while (k < route.length && move(ROOMS[12], g.state, route[k]).turned == null) go(sh, route[k++]);
+  const pre = g.state; go(sh, route[k]);
+  t.check(g.state.tiles.join('') !== pre.tiles.join(''), 'chamber 12: the route turned no mirror');
+  g.undo();
+  t.check(g.state.tiles.join('') === pre.tiles.join('') && g.state.lit.join() === pre.lit.join(), 'UNDO did not turn the mirror back');
+}
+
+t.done(`${runs} escapes after a real mistake (chambers 1–${FINAL_ROOM}), the rules of stones, plates, water and ice, the traps on the beat, light and mirrors, UNDO, RESTART, stars and the phone controls`);

@@ -9,7 +9,8 @@
 //  splash, a plate clicking down, a door grinding open, an undo, and the escape up the stairs.
 //  Section 2 adds the tomb's beat (a soft drum every move, a deep one when the traps strike), the
 //  spikes, a dart, the flagstone giving way, a boulder rolling and stopping, the flood, and a sting
-//  for each way of being caught.
+//  for each way of being caught. Section 3 adds a mirror swinging round, ice melting in the sun,
+//  and a crystal lighting up (and going dark).
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   tomb: { bpm: 92, style: 'tomb', lead: 'triangle', arp: [0, 2, 1, 2, 0, 1, 2, 1], oct: [12, 12, 24, 12, 12, 24, 12, 12], bass: 'half' },
@@ -44,6 +45,9 @@ export function makeSfx(S) {
       else { n({ dur: 0.16, vol: 0.12, freq: 6000, to: 2500, type: 'highpass' }); t({ freq: 660, to: 330, dur: 0.15, type: 'square', vol: 0.04 }); }
       [0, -3, -6].forEach((k, i) => t({ freq: note(64 + k), dur: 0.12, type: 'triangle', vol: 0.06, delay: 0.15 + i * 0.1 }));
     }),
+    mirror: play(() => { n({ dur: 0.18, vol: 0.08, freq: 500, to: 300, type: 'bandpass' }); t({ freq: note(83), dur: 0.12, type: 'sine', vol: 0.04, delay: 0.1 }); }),
+    melt: play(() => { n({ dur: 0.3, vol: 0.05, freq: 5000, to: 1500, type: 'highpass' }); t({ freq: note(76), to: note(71), dur: 0.15, type: 'sine', vol: 0.03, delay: 0.08 }); }),
+    lit: play((on) => { if (on) [0, 4, 7, 12].forEach((k, i) => t({ freq: note(76 + k), dur: 0.22, type: 'sine', vol: 0.07, delay: i * 0.06 })); else t({ freq: note(76), to: note(64), dur: 0.2, type: 'sine', vol: 0.05 }); }),
     stars: play((k) => { for (let i = 0; i < k; i++) t({ freq: note(79 + i * 5), dur: 0.16, type: 'sine', vol: 0.09, delay: 0.7 + i * 0.15 }); }),
   };
 }

@@ -5,6 +5,7 @@
 //  '@' the Iceman · '$' a block · '*' a block on a plate · '+' the Iceman on a plate
 //  '^' spikes · '<' '>' a dart wall · '!' a trip flagstone · 'w' a spring · '8' '2' '4' '6' a boulder
 //  that a trip sets rolling up, down, left or right (as on a number pad)
+//  'O' a sun window · '/' and a backslash a mirror · 'x' a crystal · 'X' a light door
 // ─────────────────────────────────────────────────────────────
 import { parseRoom } from './rules.js';
 
@@ -112,5 +113,60 @@ export const ROOMS = [
     '########S##',
     '###########',
   ], 'Spikes, darts and a boulder. Keep to the beat, and keep out of the boulder\'s way.'),
+  // ── section 3: light and mirrors ──
+  // 11 · a sunbeam: the stone in it casts a shadow on the crystal
+  room('The Sunbeam', 8, [
+    '##########',
+    '#@.......#',
+    'O...$....x',
+    '#........#',
+    '#####X####',
+    '#####S####',
+    '##########',
+  ], 'Sunlight on the crystal opens its door. Anything in the beam casts a shadow, even you.'),
+  // 12 · two mirrors to turn
+  room('The Mirrors', 13, [
+    '##O#######',
+    '#.......@#',
+    '#........#',
+    '#./..../.#',
+    '#........#',
+    '####X##x##',
+    '####S#####',
+    '##########',
+  ], 'Push against a mirror to turn it, and lead the light to the crystal.'),
+  // 13 · sunlit water won't stay frozen: sink a stone to cross it
+  room('Sunlit Water', 10, [
+    '##########',
+    '#@.......#',
+    '#..$.....#',
+    'O~~~~~~~~x',
+    '#........#',
+    '######X###',
+    '######S###',
+    '##########',
+  ], 'Sunlight melts ice, so water in the beam won\'t stay frozen. A stone will fill it.'),
+  // 14 · your own shadow: the door's step is in the beam, so the crystal needs another light
+  room('Shadow Play', 12, [
+    '#######O##',
+    '#@.....$.#',
+    'O......x.#',
+    '####X###.#',
+    '####S#####',
+    '##########',
+  ], 'Standing in the beam puts the crystal in your shadow. Give it a second light.'),
+  // 15 · the way out: a mirror to turn, sunlit water, and a shadow that keeps the water dark
+  room('The Sun Gate', 14, [
+    '###########',
+    '#@...#....#',
+    '#.$..A....#',
+    '#..$a#....#',
+    '#....#....#',
+    'O~~~~~~~~/#',
+    '#........x#',
+    '####X######',
+    '####S######',
+    '###########',
+  ], 'Turn the mirror toward the crystal. Sunlight melts ice, but you cast a shadow.'),
 ];
-export const FINAL_ROOM = 10;
+export const FINAL_ROOM = 15;

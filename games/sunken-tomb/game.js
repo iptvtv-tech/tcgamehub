@@ -7,14 +7,16 @@
 //  pushed into water sinks and fills it. UNDO and RESTART are free; escape in par moves for three
 //  stars. Deeper down the tomb keeps a beat: every third move the spikes rise, the darts fly and
 //  the springs flood; a loose flagstone sets a boulder rolling. Caught by a trap, he loses a life
-//  and steps back to just before that move.
+//  and steps back to just before that move. At the bottom, sunlight: turn the mirrors to lead a
+//  sunbeam onto the crystal that opens the light door; anything in the beam casts a shadow, and the
+//  light melts the ice it crosses.
 //
 //  The rules live in rules.js and rooms.js (pure, shared with check.mjs, test.mjs and bench.mjs).
 //  This file is input, animation, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { ROOMS, FINAL_ROOM } from './rooms.js';
-import { startState, move, doorOpen, dartPath, spikesUp, toBeat, BEAT, DIRS, DIR_NAMES, WALL, WATER, ICE, STAIRS, SUNK, SPIKES, TRIP, SPRING, DART_L, DART_R } from './rules.js';
+import { startState, move, doorOpen, dartPath, spikesUp, toBeat, traceBeams, BEAT, DIRS, DIR_NAMES, WALL, WATER, ICE, STAIRS, SUNK, SPIKES, TRIP, SPRING, DART_L, DART_R, WINDOW, CRYSTAL, MIRROR_A, MIRROR_B } from './rules.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import { makeSfx, MUSIC } from './sfx.js';
 
@@ -29,7 +31,8 @@ const STEP_T = 0.085;                 // seconds a tile of movement takes to sho
 const CAUGHT_T = 0.6;                 // seconds to see the trap before the life is lost
 const TAU = Math.PI * 2;
 const INK = '#05050a';
-const GEMS = { a: '#f97316', b: '#38bdf8', c: '#4ade80' };
+const GEMS = { a: '#f97316', b: '#38bdf8', c: '#4ade80', x: '#fde047' };
+const SOLID = (t) => t === WALL || t === DART_L || t === DART_R || t === WINDOW || t === CRYSTAL;
 const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
 runGame({
@@ -46,7 +49,7 @@ runGame({
   clearText: 'ESCAPED!',
   winTitle: 'Out of the tomb!',
   levelInfo: (level) => `${ROOMS[level]?.name || ''}. ${ROOMS[level]?.hint || ''}`,
-  titleHint: 'Push the stones onto the plates, freeze the water, slide on the ice, and find the stairs. Mind the traps: they strike every third move. UNDO and RESTART are free.',
+  titleHint: 'Push the stones onto the plates, freeze the water, slide on the ice, mind the traps and lead the sunlight to the crystals, and find the stairs. UNDO and RESTART are free.',
   create: (shell) => new SunkenTomb(shell),
 });
 
@@ -66,7 +69,7 @@ class SunkenTomb {
   startLevel(level) {
     this.level = level; this.R = ROOMS[Math.min(level, FINAL_ROOM)];
     this.state = startState(this.R); this.history = []; this.anim = null; this.queue = []; this.done = 0; this.fx = []; this.bumpT = 0; this.acts = 0; this.stars = 0;
-    this.caught = null; this.caughtT = 0; this.spin = {};
+    this.caught = null; this.caughtT = 0; this.spin = {}; this.turnT = {};
     this.layout();
   }
   get moves() { return this.history.length; }
@@ -123,13 +126,19 @@ class SunkenTomb {
     if (r.caught) { this.caught = { from: before, r }; this.queue = []; } else this.history.push(before);
     this.state = r.state; this.acts++;
     const roll = r.rolled.some((q) => !q.stopped || q.sank) || r.caught?.kind === 'boulder';
-    const steps = Math.max(r.path.length, r.push ? r.push.path.length - 1 : 0, roll ? 1.6 : 0);
+    const steps = Math.max(r.path.length, r.push ? r.push.path.length - 1 : 0, roll ? 1.6 : 0, r.turned != null ? 1.4 : 0);
     this.anim = { from: before, r, t: 0, dur: STEP_T * steps };
     for (const q of r.rolled) if (!q.stopped || q.sank) this.spin[q.to] = (this.spin[q.from] || 0) + 1;
     if (r.push?.boulder && !r.push.sank) this.spin[r.push.to] = (this.spin[r.push.from] || 0) + 1;
     // sounds: a push, a slide, the freeze, a sinking stone, plates and doors that change, and the traps
-    if (r.push) { this.sfx.push(); if (r.push.sank) this.later(STEP_T * (r.push.path.length - 1), () => { this.sfx.sink(); this.splash(r.push.to); }); }
+    if (r.turned != null) { this.sfx.mirror(); this.turnT[r.turned] = 0.25; this.bumpT = 0.15; this.bumpDir = dir; }
+    else if (r.push) { this.sfx.push(); if (r.push.sank) this.later(STEP_T * (r.push.path.length - 1), () => { this.sfx.sink(); this.splash(r.push.to); }); }
     else this.sfx.step(this.moves);
+    if (r.melted.length) { this.sfx.melt(); for (const i of r.melted) this.ripple(i); }
+    if (this.R.crystals.length) {
+      const all = (q) => this.R.crystals.every((c) => q.lit.includes(c));
+      if (!all(before) && all(r.state)) this.later(0.05, () => this.sfx.lit(true)); else if (all(before) && !all(r.state)) this.sfx.lit(false);
+    }
     if (r.path.length > 1 || (r.push && r.push.path.length > 2)) this.sfx.slide(r.path.length);
     if (r.froze.length) { this.sfx.freeze(r.froze.length); for (const i of r.froze) this.frost(i); }
     if (r.tripped) { this.sfx.trip(); this.s.fx.shake(3, 0.25); }
@@ -155,7 +164,7 @@ class SunkenTomb {
     for (let i = 0; i < b.tiles.length; i++) {
       const t = b.tiles[i];
       if ('abc'.includes(t)) { const on = (q) => q.p === i || q.blocks.includes(i) || (q.boulders || []).some((o) => o.i === i), was = on(a), now = on(b); if (was !== now) plate = now ? 1 : -1; }
-      if ('ABC'.includes(t)) { const was = doorOpen(R, a, i), now = doorOpen(R, b, i); if (was !== now) door = now ? 1 : -1; }
+      if ('ABCX'.includes(t)) { const was = doorOpen(R, a, i), now = doorOpen(R, b, i); if (was !== now) door = now ? 1 : -1; }
     }
     if (plate) this.sfx.plate(plate > 0);
     if (door) this.later(0.05, () => this.sfx.door(door > 0));
@@ -179,6 +188,7 @@ class SunkenTomb {
   // ── Play ─────────────────────────────────────────────────────
   tickFx(dt) {
     this.t += dt; this.bumpT = Math.max(0, this.bumpT - dt);
+    for (const k in this.turnT) if ((this.turnT[k] -= dt) <= 0) delete this.turnT[k];
     for (const f of this.fx) { if (f.kind === 'call') { f.t -= dt; if (f.t <= 0) { f.fn(); f.done = true; } } else { if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; } f.life -= dt; } }
     this.fx = this.fx.filter((f) => !f.done && (f.kind === 'call' || f.life > 0));
   }
@@ -259,16 +269,16 @@ class SunkenTomb {
     // the floor and what lies in it
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
       const i = y * R.w + x, t = wet.has(i) ? WATER : s.tiles[i], X = this.ox + x * T, Y = this.oy + y * T;
-      if (t === WALL || t === DART_L || t === DART_R) continue;
+      if (SOLID(t)) continue;
       this.drawFloor(ctx, X, Y, T, i, t);
     }
     // the walls, raised (and the dart walls)
     for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) {
       const t = s.tiles[y * R.w + x];
-      if (t === WALL || t === DART_L || t === DART_R) this.drawWall(ctx, this.ox + x * T, this.oy + y * T, T, x, y, t);
+      if (SOLID(t)) this.drawWall(ctx, this.ox + x * T, this.oy + y * T, T, x, y, t);
     }
     // doors
-    for (let i = 0; i < s.tiles.length; i++) if ('ABC'.includes(s.tiles[i])) this.drawDoor(ctx, this.ox + (i % R.w) * T, this.oy + Math.floor(i / R.w) * T, T, s.tiles[i].toLowerCase(), doorOpen(R, s, i));
+    for (let i = 0; i < s.tiles.length; i++) if ('ABCX'.includes(s.tiles[i])) this.drawDoor(ctx, this.ox + (i % R.w) * T, this.oy + Math.floor(i / R.w) * T, T, s.tiles[i].toLowerCase(), doorOpen(R, s, i));
     // blocks, the Iceman (back to front)
     const items = pos.blocks.map((b) => ({ y: b.xy[1], draw: () => this.drawBlock(ctx, this.ox + b.xy[0] * T, this.oy + b.xy[1] * T, T, b.i) }));
     for (const o of pos.boulders) items.push({ y: o.xy[1], draw: () => this.drawBoulder(ctx, this.ox + o.xy[0] * T, this.oy + o.xy[1] * T, T, o.spin, o.b) });
@@ -285,6 +295,7 @@ class SunkenTomb {
     g = ctx.createRadialGradient(this.ox + (pos.p[0] + 0.5) * T, this.oy + (pos.p[1] + 0.5) * T, T * 2, this.ox + (pos.p[0] + 0.5) * T, this.oy + (pos.p[1] + 0.5) * T, T * 9);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(8,4,2,0.45)');
     ctx.fillStyle = g; ctx.fillRect(this.ox, this.oy, R.w * T, R.h * T);
+    if (R.windows.length) this.drawLight(ctx);
     this.drawHud(ctx);
     this.drawPad(ctx, bottom);
   }
@@ -339,6 +350,16 @@ class SunkenTomb {
         } else { ctx.fillStyle = '#2a1c12'; ctx.beginPath(); ctx.arc(cx, cy, gap * 0.16, 0, TAU); ctx.fill(); }
       }
       if (soon) { ctx.strokeStyle = `rgba(248,113,113,${0.5 + 0.4 * Math.sin(this.t * 8)})`; ctx.lineWidth = 2.5; ctx.strokeRect(X + 2, Y + 2, T - 4, T - 4); }
+    } else if (t === MIRROR_A || t === MIRROR_B) {
+      // a bronze mirror on a stand, turned by pushing against it (it swings round when turned)
+      const k = this.turnT[i] ? this.turnT[i] / 0.25 : 0, sgn = t === MIRROR_A ? 1 : -1, ang = sgn * (Math.PI / 4) * (1 - 2 * k);
+      ctx.fillStyle = '#5a3e22'; ctx.beginPath(); ctx.arc(X + T / 2, Y + T / 2, T * 0.36, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.save(); ctx.translate(X + T / 2, Y + T / 2); ctx.rotate(-ang);
+      ctx.fillStyle = '#7c5a2e'; ctx.fillRect(-T * 0.46, -T * 0.09, T * 0.92, T * 0.18);
+      const g = ctx.createLinearGradient(0, -T * 0.06, 0, T * 0.06); g.addColorStop(0, '#fff7d6'); g.addColorStop(1, '#d9b45a');
+      ctx.fillStyle = g; ctx.fillRect(-T * 0.42, -T * 0.05, T * 0.84, T * 0.1);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(-T * 0.46, -T * 0.09, T * 0.92, T * 0.18);
+      ctx.restore();
     } else if (t === TRIP) {
       // a loose flagstone, a little proud of the floor (sunk once it has been stepped on)
       const pressed = (this.state.boulders || []).some((b) => b.tripped);
@@ -358,6 +379,20 @@ class SunkenTomb {
     ctx.strokeStyle = 'rgba(30,18,8,0.6)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(X, Y + (T - 7) / 2); ctx.lineTo(X + T, Y + (T - 7) / 2); ctx.moveTo(X + ((x + y) % 2 ? T / 2 : T / 4), Y); ctx.lineTo(X + ((x + y) % 2 ? T / 2 : T / 4), Y + (T - 7) / 2); ctx.stroke();
     ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(X + 0.5, Y + 0.5, T - 1, T - 1);
+    if (kind === WINDOW) {
+      // a shaft of sky in the wall: the sun shines in through it
+      ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(X + T / 2, Y + (T - 7) / 2, T * 0.28, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(X + T / 2, Y + (T - 7) / 2, T * 0.17, 0, TAU); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X + T / 2, Y + (T - 7) / 2, T * 0.28, 0, TAU); ctx.stroke();
+    }
+    if (kind === CRYSTAL) {
+      // the crystal: dull in the dark, blazing in the sun
+      const lit = (this.state.lit || []).includes(y * this.R.w + x), cx = X + T / 2, cy = Y + (T - 7) / 2, r = T * 0.3;
+      if (lit) { const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, T * 0.9); g.addColorStop(0, 'rgba(253,224,71,0.7)'); g.addColorStop(1, 'rgba(253,224,71,0)'); ctx.fillStyle = g; ctx.fillRect(X - T / 2, Y - T / 2, T * 2, T * 2); }
+      ctx.fillStyle = lit ? '#fef08a' : '#8a7a3a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r * 0.7, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r * 0.7, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = lit ? '#fff' : 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - r * 0.3, cy - r * 0.3); ctx.lineTo(cx, cy - r * 0.7); ctx.stroke();
+    }
     if (kind === DART_L || kind === DART_R) {
       // a carved face whose mouth shoots a dart along the row (it glows the move before)
       const dir = kind === DART_R ? 1 : -1, soon = toBeat(this.state) === 1, mx = X + T / 2 + dir * T * 0.3, my = Y + (T - 7) / 2;
@@ -384,6 +419,23 @@ class SunkenTomb {
       const d = DIRS[b.dir], ax = cx + d[0] * T * 0.66, ay = cy + d[1] * T * 0.66, a = T * 0.2;
       ctx.fillStyle = `rgba(248,113,113,${0.55 + 0.3 * Math.sin(this.t * 4)})`; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath();
       ctx.moveTo(ax + d[0] * a, ay + d[1] * a); ctx.lineTo(ax - d[1] * a - d[0] * a * 0.5, ay + d[0] * a - d[1] * a * 0.5); ctx.lineTo(ax + d[1] * a - d[0] * a * 0.5, ay - d[0] * a - d[1] * a * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  /** The sunbeams, from each window to wherever they stop. */
+  drawLight(ctx) {
+    const R = this.R, T = this.tile, s = this.state, c = (i) => [this.ox + ((i % R.w) + 0.5) * T, this.oy + (Math.floor(i / R.w) + 0.5) * T];
+    for (const w of R.windows) {
+      const { beam } = traceBeams({ ...R, windows: [w] }, s);
+      const pts = [c(w.i)];
+      for (const i of beam) pts.push(c(i));
+      // stop at the edge of whatever stopped it (or the crystal's middle)
+      const last = beam.length ? beam[beam.length - 1] : w.i, prev = pts.length > 1 ? pts[pts.length - 2] : pts[0];
+      if (s.tiles[last] !== CRYSTAL) { const L = pts[pts.length - 1], d = beam.length ? [Math.sign(L[0] - prev[0]), Math.sign(L[1] - prev[1])] : DIRS[w.dir]; pts.push([L[0] + d[0] * T * 0.45, L[1] + d[1] * T * 0.45]); }
+      const line = (wd, col) => { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); };
+      line(T * 0.5, `rgba(253,224,71,${0.13 + 0.03 * Math.sin(this.t * 3)})`);
+      line(T * 0.22, 'rgba(254,240,138,0.35)');
+      line(2.5, 'rgba(255,251,235,0.9)');
+      ctx.lineCap = 'butt';
     }
   }
   drawDart(ctx, f) {

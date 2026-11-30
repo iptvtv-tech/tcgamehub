@@ -753,7 +753,7 @@ export const GAMES = [
     genres: ['puzzle'],
     gold: 'Golden Iceman',          // golden character, unlocked by the Zone 6 crystal (won in Inferno Vault) — never sold
     title: 'Sunken Tomb',
-    tagline: 'The Iceman has fallen into a tomb under the desert, and it is flooding. Push the stone blocks onto the pressure plates to open the doors, freeze the water, slide across the ice, keep to the beat of the traps, and find the stairs out, move by move.',
+    tagline: 'The Iceman has fallen into a tomb under the desert, and it is flooding. Push the stone blocks onto the pressure plates to open the doors, freeze the water, slide across the ice, keep to the beat of the traps, turn the mirrors to lead the sunlight to the crystals, and find the stairs out, move by move.',
     controls: 'Arrow keys or WASD move · Z undo · R restart (touch: swipe, tap the tile next to him, or the D-pad)',
     color: '#e0b36a',
     isNew: true,

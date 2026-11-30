@@ -52,11 +52,13 @@ export default {
     }
     for (let i = 0; i < t.length; i++) {
       const was = R.tiles[i];
-      if (was === WATER || (R.springs && was === FLOOR)) { if (![WATER, ICE, SUNK, was].includes(t[i])) return `"${was}" turned into "${t[i]}"`; }
+      if (was === WATER || was === ICE || (R.springs && was === FLOOR)) { if (![WATER, ICE, SUNK, was].includes(t[i])) return `"${was}" turned into "${t[i]}"`; }
+      else if (was === '/' || was === '\\') { if (t[i] !== '/' && t[i] !== '\\') return `a mirror turned into "${t[i]}"`; }
       else if (t[i] !== was) return `a tile changed from "${was}" to "${t[i]}"`;
     }
     if (st.blocks.length + st.boulders.length + t.filter((q) => q === SUNK).length !== R.blocks.length + R.boulders.length) return 'a stone or a boulder appeared or vanished';
     if (st.t !== g.moves + (g.caught ? 1 : 0)) return `the beat (${st.t}) is not the move count (${g.moves})`;
+    for (const i of st.beam || []) if (t[i] === ICE) return 'ice in the sunlight did not melt';
     return null;
   },
   bot,
