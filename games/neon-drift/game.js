@@ -23,12 +23,15 @@
 //  original synthwave track (synthesised live) and picks the
 //  colour scheme for the run (purely cosmetic).
 //  Each race track and its hills are built from the seeded RNG, so the Daily
-//  Challenge circuit is the same for everyone.
+//  Challenge circuit is the same for everyone; the rivals' own choices (when
+//  to boost out of a bend) come from dice seeded by the track, so the race is
+//  the same for everyone too. Math.random only for smoke, sparks and sound.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, progressBar, clamp } from '../../assets/js/engine.js';
 import { SPORTS, drawCar, palette, rgb } from '../../assets/js/car-models.js';
 import { tilt } from '../../assets/js/tilt.js';
 import { TouchWheel } from '../../assets/js/touch-wheel.js';
+import { makeRng, hashString } from '../../assets/js/rng.js';
 
 const ID = 'neon-drift';
 const W = 480, H = 720;
@@ -465,6 +468,9 @@ class NeonDrift {
 
   resetRace() {
     const T = this.T, hw = T.halfW;
+    // the rivals' dice: seeded by this track (itself from the seeded RNG), not drawn from s.rng, whose
+    // later draws build the next tracks; every start and retry of a race rolls the same way
+    this.aiDice = makeRng(hashString(`${this.level}:${this.bonus}:${T.L.toFixed(1)}:${T.x[3].toFixed(2)}:${T.z[7].toFixed(2)}`));
     this.timers = []; this.skids = []; this.smoke = []; this.result = null;
     this.count = this.bonus ? 0 : 2.1; this.lastCount = 4;
     this.raceT = 0; this.finishedRivals = 0;
@@ -885,7 +891,7 @@ class NeonDrift {
       if (gap < -140 && gap > -650) {           // far enough ahead that you can see it land and steer round it
         const d = rv.d - 50, i = mod(Math.floor(d / T.step), T.N);
         if (Math.abs(T.k[i]) < 0.003) {
-          const rr = (a, b) => a + Math.random() * (b - a);      // not the level RNG: keeps daily tracks identical for everyone
+          const rr = (a, b) => a + Math.random() * (b - a);      // only the blobs' shape (drawn, never hit): cosmetic
           this.oils.push({ d: mod(d, T.L), off: clamp(rv.off, -T.halfW * 0.7, T.halfW * 0.7), r: 26, dyn: true, ttl: 9, hit: 0,
             blobs: [[0, 0, 1], [rr(-12, 12), rr(-10, 10), 0.7], [rr(-14, 14), rr(-12, 12), 0.5]] });
           const [sx, sy] = this.scr(rv.d, rv.off, 30);
@@ -926,7 +932,7 @@ class NeonDrift {
     const bend = kk > 0.0028;
     if (rv.wasBend && kk < 0.0015 && rv.spinT <= 0 && !auto) {
       if (rv.trick === 'boost') { rv.boostT = Math.max(rv.boostT, 1 + 0.1 * Math.min(4, rv.n - 1)); if (Math.abs(gap) < 600) this.s.sound.play('powerup'); }
-      else if (Math.random() < 0.9 * Math.min(0.85, 0.15 + 0.08 * this.level)) rv.boostT = Math.max(rv.boostT, 0.8);
+      else if (this.aiDice.chance(0.9 * Math.min(0.85, 0.15 + 0.08 * this.level))) rv.boostT = Math.max(rv.boostT, 0.8);
     }
     if (bend) rv.wasBend = true; else if (kk < 0.0015) rv.wasBend = false;
     let target = Math.min(rv.vmax * rb * (rv.boostT > 0 ? 1.25 : 1), Math.sqrt(LAT / Math.max(kk, 1e-4)));
