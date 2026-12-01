@@ -6,7 +6,8 @@
 //  Minesweeper Beginner fast (Lightning Sweep) and Intermediate without a flag (Mine Hunter, No Flags
 //  Needed); a Hard Sudoku with no notes or hints (Hard Nut, In Ink); a Hard Word Search with no misses,
 //  fast (Eagle Eye, Dead Eye, Speed Reader); the Mini Crossword of the day in seconds (Quick Fill, Lightning
-//  Grid, and No Peeking — the page opens on the mini of the day). Each badge shows its toast. All eight pages load and play a little with no
+//  Grid, and No Peeking — the page opens on the mini of the day); a four-suit Spider deal won with its
+//  stored line (Full Web, No Loose Threads). Each badge shows its toast. All eight pages load and play a little with no
 //  page errors (Video Poker deals and draws; the card games take an undo).
 // ─────────────────────────────────────────────────────────────
 import { createRequire } from 'module';
@@ -85,6 +86,22 @@ for (const [level, want] of [['beginner', ['quick']], ['intermediate', ['quick',
   await page.close();
 }
 
+// ── Spider Solitaire, four suits: a banked deal won with its stored line, no undo ──
+{
+  const { FOUR_SUITS } = await import('../classics/spider-solitaire/deals.js');
+  const LINES = await import('../classics/spider-solitaire/solutions.js');
+  const line = LINES.FOUR_SUITS[0], moves = [];
+  for (let i = 0; i < line.length; i += 3) { const t = line.slice(i, i + 3); moves.push(t === '---' ? { kind: 'deal' } : { kind: 'move', from: +t[0], to: +t[1], n: parseInt(t[2], 36) }); }
+  const page = await open(`spider-solitaire/?suits=4&deal=${FOUR_SUITS[0]}`, () => window.spider?.state);
+  check(await page.evaluate(() => /4 suits/.test(document.querySelector('[data-label]').textContent) && /4 suits/.test(document.querySelector('[data-act="suits"]').textContent)), 'spider: ?suits=4 should open a four-suit deal');
+  const refused = await page.evaluate((ms) => ms.findIndex((m) => !window.spider.doMove(m, { sound: false })), moves);
+  check(refused < 0, `spider four suits: move ${refused} of the stored line was refused on the page`);
+  check(await page.evaluate(() => window.spider.done), 'spider four suits: not won');
+  await expect(page, 'spider-solitaire', ['four-suits', 'no-undo'], 'spider four suits, no undo');
+  check(await page.evaluate(() => document.querySelector('[data-best]').textContent !== '–'), 'spider four suits: the bar should show the four-suit best time');
+  await page.close();
+}
+
 // ── the other pages load and play a little ──
 {
   const page = await open('video-poker/', () => window.videopoker);
@@ -99,4 +116,4 @@ for (const [path, hook] of [['solitaire/', 'solitaire'], ['spider-solitaire/', '
 check(errors.length === 0, `page errors: ${errors.slice(0, 5).join('; ')}`);
 await browser.close();
 if (fails.length) { console.log(`✗ classic badges in the browser: ${fails.length} problem(s)`); for (const f of fails) console.log(`    ${f}`); process.exit(1); }
-console.log("✓ classic badges in the browser — Minesweeper, Sudoku, Word Search and Mini Crossword won for real unlock exactly their badges with a toast; all eight pages play with no errors");
+console.log("✓ classic badges in the browser — Minesweeper, Sudoku, Word Search, Mini Crossword and four-suit Spider won for real unlock exactly their badges with a toast; all eight pages play with no errors");

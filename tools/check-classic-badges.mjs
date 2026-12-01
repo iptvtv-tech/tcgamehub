@@ -82,6 +82,7 @@ const cases = [
   ['solitaire', { mode: 'daily', draw: 3, ms: 150000, moves: 95, undo: 0 }, 'draw3,no-undo,quick'],
   ['spider-solitaire', { mode: 'normal', suits: 2, ms: 300000, moves: 180, undo: 0 }, 'no-undo,two-suits'],
   ['spider-solitaire', { mode: 'daily', suits: 1, ms: 300000, moves: 150, undo: 2 }, 'quick'],
+  ['spider-solitaire', { mode: 'normal', suits: 4, ms: 1500000, moves: 420, undo: 9 }, 'four-suits'],
   ['freecell', { mode: 'normal', ms: 200000, moves: 70, undo: 1 }, 'lean,quick'],
   ['minesweeper', { mode: 'normal', level: 'beginner', ms: 12000, flags: 4 }, 'quick'],
   ['minesweeper', { mode: 'daily', level: 'intermediate', ms: 90000, flags: 0 }, 'intermediate,no-flags'],

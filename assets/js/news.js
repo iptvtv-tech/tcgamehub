@@ -35,6 +35,8 @@ export const NEWS = [
     text: 'You against five computer players, each with a style you can learn to read, at Easy, Medium or Hard. Fun chips only.' },
   { date: RELEASE, icon: '🏅', title: 'Badges for every Classic', href: 'badges/',
     text: 'Skill badges right across the shelf: Draw 3 Solitaire, an Expert Minesweeper board, Sudoku in ink, a royal flush, a crossword in under 30 seconds and more.' },
+  { date: RELEASE, icon: '🕸️', title: 'Spider Solitaire in four suits', href: 'classics/spider-solitaire/',
+    text: 'The classic four-suit game joins one and two suits. Every deal has been played through to a win by our solver first, so a table that looks stuck always has a way out.' },
   { date: RELEASE, icon: '🪨', title: 'Avalanche Run: boulders, ice and ruins', href: 'games/avalanche-run/',
     text: 'Rolling boulders to jump, smash or land on, glassy ice that runs fast but wants a level landing, and old stone walls to pop onto and grind along.' },
   { date: '2026-11-26', icon: '🐺', title: 'Avalanche Run: wolves and the giant yeti', href: 'games/avalanche-run/',

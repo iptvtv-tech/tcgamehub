@@ -6,11 +6,11 @@
 //  Tap a card: it (and the cards on it, if they're a run in one suit) goes onto the best column — one a
 //  rank higher in the same suit if there is one, otherwise any column a rank higher, otherwise an empty
 //  column. Or drag. Tap the stock (top left) to deal a card onto every column. A run from King to Ace
-//  in one suit leaves the table by itself (top right). One suit or two; the boards are for one suit.
-//  ?daily=1 — the deal of the day (one suit); ?deal=N&suits=1|2 — that deal, if it's in the bank.
+//  in one suit leaves the table by itself (top right). One, two or four suits; the boards are for one suit.
+//  ?daily=1 — the deal of the day (one suit); ?deal=N&suits=1|2|4 — that deal, if it's in the bank.
 // ─────────────────────────────────────────────────────────────
 import { deal, clone, play, won, runLen, rankOf, suitIn, faceOf } from './spider.js';
-import { ONE_SUIT, TWO_SUITS } from './deals.js';
+import { ONE_SUIT, TWO_SUITS, FOUR_SUITS } from './deals.js';
 import { CardTable } from '../../assets/js/cardtable.js';
 import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
@@ -21,8 +21,10 @@ const tableEl = $('[data-table]'), resultEl = $('[data-result]'), tipEl = $('[da
 const params = new URLSearchParams(location.search);
 const timer = new Timer($('[data-time]'));
 const SUITS_KEY = 'arcade:spider-suits';
-let suits = Number(params.get('suits') || localStorage.getItem(SUITS_KEY)) === 2 ? 2 : 1;
-const bankOf = (n) => (n === 2 ? TWO_SUITS : ONE_SUIT);
+const SUITS = [1, 2, 4];
+let suits = (() => { const n = Number(params.get('suits') || localStorage.getItem(SUITS_KEY)); return SUITS.includes(n) ? n : 1; })();
+const bankOf = (n) => (n === 4 ? FOUR_SUITS : n === 2 ? TWO_SUITS : ONE_SUIT);
+const suitsName = (n) => (n === 1 ? '1 suit' : `${n} suits`);
 /** The deal of the day walks the one-suit bank in a fixed shuffled order (151 and 365 share no factor). */
 const dailyDeal = (i) => ONE_SUIT[(i * 151 + 37) % ONE_SUIT.length];
 
@@ -49,8 +51,8 @@ function newGame(opts = {}) {
   st = deal(n, suits);
   table.clear();
   session = ticket('spider-solitaire', mode);
-  $('[data-label]').textContent = `${label} · ${suits === 1 ? '1 suit' : '2 suits'}${mode === 'daily' && !live() ? ' · preview' : ''}`;
-  suitsLabel(); hud(); layout(true);
+  $('[data-label]').textContent = `${label} · ${suitsName(suits)}${mode === 'daily' && !live() ? ' · preview' : ''}`;
+  suitsLabel(); bestLabel(); hud(); layout(true);
 }
 const hud = () => { $('[data-moves]').textContent = movesN; $('[data-runs]').textContent = `${st.done}/8`; };
 let tipTimer = 0;
@@ -128,11 +130,12 @@ function finish() {
   done = true;
   const ms = timer.stop();
   showWin(resultEl, {
-    id: 'spider-solitaire', title: 'Spider Solitaire', mode, ms, moves: movesN, label: `${label} · ${suits === 1 ? '1 suit' : '2 suits'}`,
+    id: 'spider-solitaire', title: 'Spider Solitaire', mode, ms, moves: movesN, label: `${label} · ${suitsName(suits)}`,
     board: suits === 1, session, bestKey: `s${suits}`, dayNumber: dayIndex() + 1,
-    noBoard: 'Two-suit wins are kept on this device; the boards are for one suit.',
-    shareLine: mode === 'daily' ? '' : `${label} · ${suits === 1 ? '1 suit' : '2 suits'}`,
+    noBoard: `${suits === 2 ? 'Two' : 'Four'}-suit wins are kept on this device; the boards are for one suit.`,
+    shareLine: mode === 'daily' ? '' : `${label} · ${suitsName(suits)}`,
   });
+  bestLabel();
   classicFacts('spider-solitaire', { mode, suits, ms, moves: movesN, undo: undos });
   tableEl.classList.add('won');
 }
@@ -172,8 +175,8 @@ $('[data-act="undo"]').onclick = () => { if (done || !undoStack.length) return; 
 $('[data-act="new"]').onclick = () => { newGame({ fresh: true }); history.replaceState?.(null, '', location.pathname); };
 $('[data-act="daily"]').onclick = () => newGame({ daily: true });
 const suitsBtn = $('[data-act="suits"]');
-function suitsLabel() { suitsBtn.textContent = suits === 1 ? '♠ 1 suit ⇄' : '♠♥ 2 suits ⇄'; }
-suitsBtn.onclick = () => { suits = suits === 1 ? 2 : 1; try { localStorage.setItem(SUITS_KEY, String(suits)); } catch { /* fine */ } newGame({ fresh: true }); history.replaceState?.(null, '', location.pathname); };
+function suitsLabel() { suitsBtn.textContent = `${'♠♥♦♣'.slice(0, suits)} ${suitsName(suits)} ⇄`; suitsBtn.title = 'Suits: 1, 2 or 4'; }
+suitsBtn.onclick = () => { suits = SUITS[(SUITS.indexOf(suits) + 1) % SUITS.length]; try { localStorage.setItem(SUITS_KEY, String(suits)); } catch { /* fine */ } newGame({ fresh: true }); history.replaceState?.(null, '', location.pathname); };
 $('[data-look-slot]').appendChild(lookSwitch());
 addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea')) return;
@@ -181,8 +184,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === ' ' || e.key === 'd' || e.key === 'D') { e.preventDefault(); if (!done) dealStock(); }
 });
 addEventListener('resize', () => layout(true));
-const best = records('spider-solitaire').best;
-$('[data-best]').textContent = best.s1 ? clock(best.s1) : '–';
+/** Your best time for the suits in play (each count keeps its own). */
+function bestLabel() { const b = records('spider-solitaire').best[`s${suits}`]; $('[data-best]').textContent = b ? clock(b) : '–'; }
 
 newGame({ daily: params.get('daily') === '1' });
 window.spider = { get state() { return st; }, doMove, smartMove, newGame, get done() { return done; } };   // for tests

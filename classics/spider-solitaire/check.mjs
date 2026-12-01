@@ -2,7 +2,7 @@
 // ─────────────────────────────────────────────────────────────
 //  SPIDER SOLITAIRE CHECK — node classics/spider-solitaire/check.mjs
 //  Proves: the deal (two packs, 54 cards in ten columns with the last card face up, 50 in the stock),
-//  the suits (one suit = all spades; two = spades and hearts, 52 of each), the rules (build down by
+//  the suits (one suit = all spades; two = spades and hearts, 52 of each; four = 26 of each), the rules (build down by
 //  rank in any suit, only a run in one suit moves together, a full King-to-Ace run in one suit leaves
 //  the table, the stock deals one card to every column and never onto an empty one), and that EVERY
 //  deal in the bank (deals.js — the deals of the day and every free-play deal) can be won: its stored
@@ -10,7 +10,7 @@
 //  Also: no deal twice in a bank, and every bank has its lines. Exit code 1 on any failure.
 // ─────────────────────────────────────────────────────────────
 import { deal, clone, play, replay, won, runLen, suitIn, rankOf, faceOf } from './spider.js';
-import { ONE_SUIT, TWO_SUITS } from './deals.js';
+import { ONE_SUIT, TWO_SUITS, FOUR_SUITS } from './deals.js';
 import * as LINES from './solutions.js';
 
 const fails = [];
@@ -68,7 +68,8 @@ const dec = (line) => {
   return out;
 };
 let proven = 0;
-for (const [suits, bank, lines] of [[1, ONE_SUIT, LINES.ONE_SUIT], [2, TWO_SUITS, LINES.TWO_SUITS]]) {
+for (const [suits, bank, lines] of [[1, ONE_SUIT, LINES.ONE_SUIT], [2, TWO_SUITS, LINES.TWO_SUITS], [4, FOUR_SUITS, LINES.FOUR_SUITS]]) {
+  check(bank.length >= 100, `${suits} suit(s): only ${bank.length} deals in the bank`);
   check(new Set(bank).size === bank.length, `${suits} suit(s): a deal appears twice in the bank`);
   check(lines.length === bank.length, `${suits} suit(s): ${bank.length} deals but ${lines.length} winning lines`);
   bank.forEach((n, i) => {
@@ -79,4 +80,4 @@ for (const [suits, bank, lines] of [[1, ONE_SUIT, LINES.ONE_SUIT], [2, TWO_SUITS
   });
 }
 if (fails.length) { console.log(`✗ spider-solitaire: ${fails.length} problem(s)`); for (const x of fails.slice(0, 15)) console.log(`    ${x}`); process.exit(1); }
-console.log(`✓ spider-solitaire — the deal and rules hold; all ${proven} banked deals (${ONE_SUIT.length} one-suit, ${TWO_SUITS.length} two-suit) replayed as real wins (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+console.log(`✓ spider-solitaire — the deal and rules hold; all ${proven} banked deals (${ONE_SUIT.length} one-suit, ${TWO_SUITS.length} two-suit, ${FOUR_SUITS.length} four-suit) replayed as real wins (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
