@@ -759,11 +759,13 @@ function model(x, y, z, yaw, sx, sy) {
 export class GLRenderer {
   static supported() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
 
-  constructor(tex, sprites, clouds) {
+  /** opts.keep: keep the drawing buffer between frames (needed only when the game copies the
+   *  canvas into its 2D canvas; a canvas shown directly on the page doesn't). */
+  constructor(tex, sprites, clouds, opts = {}) {
     this.canvas = document.createElement('canvas');
     const gl = this.gl = this.canvas.getContext('webgl2', {
       antialias: false, alpha: false, depth: true,
-      preserveDrawingBuffer: true, powerPreference: 'high-performance'
+      preserveDrawingBuffer: opts.keep ?? true, powerPreference: 'high-performance'
     });
     if (!gl) throw new Error('no webgl2');
     this.quality = 1;

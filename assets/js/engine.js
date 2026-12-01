@@ -294,10 +294,13 @@ class Shell {
      *  the playfield. Pointer events in the bands reach the game in the same coordinates. */
     this.boxW = def.width; this.boxH = def.height;
     this.bands = { top: 0, bottom: 0 };
+    this.glLayers = [];   // WebGL canvases shown under the 2D canvas (glLayer below)
     this.gold = false; // set after meta is known (below)
     const params = new URLSearchParams(location.search);
     this.daily = params.get('daily') === '1' && !def.noDaily;   // noDaily: fixed-layout games where the Daily seed changes nothing
     this.mode = this.daily ? 'daily' : 'normal';
+    this.glCopy = params.get('glcopy') === '1';   // ?glcopy=1: copy 3D pictures into the 2D canvas the old way (for timing)
+    this.showFps = params.get('fps') === '1';      // ?fps=1: a frames-per-second readout in the corner (for phone tests)
     this.checkpoints = this.computeCheckpoints();
     this.gold = !!this.meta.gold && Legends.goldOn(this.id);
     // "Beat my score" links: ?beat=12450&by=Sam
@@ -468,6 +471,51 @@ class Shell {
   }
   /** Drop every cached layer (a game calls this when its scenery changes wholesale). */
   dropLayers() { this._layers?.clear(); }
+
+  /** Show a game's WebGL canvas under the 2D canvas instead of copying it in with drawImage every
+   *  frame (in headless Chromium the copy was 87–97% of Void Breaker's and Lunar Delivery's render time). `opts.x/y/w/h`
+   *  is the part of the game box it covers, in box coordinates (default: the whole box);
+   *  `opts.pixelated` scales it without smoothing. The game calls layer.show() on every frame it
+   *  rendered the canvas; a frame without show() hides it (a fallback renderer, a lost context).
+   *  The 2D canvas still draws the HUD, particles and flashes over it, and screen shake moves both.
+   *  Returns null with ?glcopy=1 (the old copy, for side-by-side timing): then use drawImage. */
+  glLayer(canvas, opts = {}) {
+    if (this.glCopy || !canvas) return null;
+    const L = { canvas, rect: { x: opts.x ?? 0, y: opts.y ?? 0, w: opts.w ?? this.boxW, h: opts.h ?? this.boxH }, used: false, shown: false, tf: '' };
+    L.show = () => { L.used = true; };
+    canvas.className = 'gl-layer';
+    canvas.setAttribute('aria-hidden', 'true');
+    // z-index -1 inside an isolated wrap: above the page, under the 2D canvas (which stays the
+    // wrap's first canvas, so taps and document.querySelector('.canvas-wrap canvas') still find it)
+    Object.assign(canvas.style, { position: 'absolute', zIndex: '-1', pointerEvents: 'none', visibility: 'hidden', margin: '0' });
+    if (opts.pixelated) canvas.style.imageRendering = 'pixelated';
+    this.wrap.style.isolation = 'isolate';
+    this.canvas.after(canvas);
+    this.glLayers.push(L);
+    this.placeGlLayers();
+    return L;
+  }
+  /** Line every 3D layer up with its box (on resize and when the bands change). */
+  placeGlLayers() {
+    if (!this.glLayers.length) return;
+    const kx = parseFloat(this.wrap.style.width) / this.W, ky = parseFloat(this.wrap.style.height) / this.H;
+    this.glK = [kx, ky];
+    for (const L of this.glLayers) {
+      const r = L.rect, st = L.canvas.style;
+      st.left = r.x * kx + 'px'; st.top = (r.y + this.bands.top) * ky + 'px';
+      st.width = r.w * kx + 'px'; st.height = r.h * ky + 'px';
+    }
+  }
+  /** After each draw: show the layers the game drew this frame, hide the rest, and shake them
+   *  with the 2D canvas. Style writes only on change (they're cheap for the compositor). */
+  syncGlLayers(ox, oy) {
+    const [kx, ky] = this.glK || [1, 1];
+    for (const L of this.glLayers) {
+      if (L.used !== L.shown) { L.shown = L.used; L.canvas.style.visibility = L.used ? 'visible' : 'hidden'; }
+      const tf = L.used && (ox || oy) ? `translate(${(ox * kx).toFixed(1)}px,${(oy * ky).toFixed(1)}px)` : '';
+      if (tf !== L.tf) { L.tf = tf; L.canvas.style.transform = tf; }
+    }
+  }
 
   /** Arcade tokens for an event (see tokens.js); shows "+n 🪙" and updates the HUD. */
   reward(what) {
@@ -732,15 +780,31 @@ class Shell {
     ctx.clearRect(0, 0, this.W, this.H);
     const [ox, oy] = this.fx.offset();
     if (this.bands.top || this.bands.bottom) this.drawBands(ctx);
+    for (const L of this.glLayers) L.used = false;
     ctx.save();
     ctx.translate(ox, oy + this.bands.top);
     this.game.render(ctx);
     this.fx.render(ctx);
     ctx.restore();
+    if (this.glLayers.length) this.syncGlLayers(ox, oy);
     if (this.fx.flashA > 0) {
       ctx.globalAlpha = this.fx.flashA; ctx.fillStyle = this.fx.flashColor;
       ctx.fillRect(0, 0, this.W, this.H); ctx.globalAlpha = 1;
     }
+    if (this.showFps) this.drawFps(ctx);
+  }
+  /** ?fps=1: frames drawn in the last second, bottom right ("layer" / "copy" for the 3D games). */
+  drawFps(ctx) {
+    const now = performance.now();
+    this.fpsN = (this.fpsN || 0) + 1; this.fpsT ||= now;
+    if (now - this.fpsT >= 1000) { this.fpsVal = Math.round(this.fpsN * 1000 / (now - this.fpsT)); this.fpsN = 0; this.fpsT = now; }
+    const how = this.glLayers.length ? ' · layer' : this.glCopy ? ' · copy' : '';
+    ctx.save();
+    ctx.font = '700 12px system-ui'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    const txt = `${this.fpsVal ?? '…'} fps${how}`, w = ctx.measureText(txt).width + 12;
+    ctx.fillStyle = '#000b'; ctx.fillRect(this.W - w - 30, this.H - 24, w, 18);
+    ctx.fillStyle = '#4ade80'; ctx.fillText(txt, this.W - 36, this.H - 15);
+    ctx.restore();
   }
 
   /** The space above and below the game box on tall screens: a quiet frame in the game's accent
@@ -836,6 +900,7 @@ class Shell {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
     this.scale = this.canvas.width / this.W;
+    this.placeGlLayers();
   }
 
   updateHud() {

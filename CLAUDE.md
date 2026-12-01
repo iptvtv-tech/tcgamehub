@@ -106,6 +106,10 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   `pointercancel` for each (`assets/js/touch.js`, checked by `tools/check-touch.mjs`). Never keep
   a private "finger is down" flag that only a `pointerup` can clear. Keep buttons 26 px clear of
   the screen's side edges (iPhones start their own swipes there).
+- A game that draws with WebGL shows its GL canvas through `s.glLayer(canvas, { x, y, w, h })` and calls
+  `layer.show()` each frame it rendered it (Void Breaker, Lunar Delivery, TC Pixel Craft), never
+  `ctx.drawImage(glCanvas)` every frame: the 2D canvas draws the HUD over it. `?glcopy=1` brings the old
+  copy back and `?fps=1` shows frames per second, for comparing on a phone. `tools/smoke.mjs` checks the layer lines up.
 - Astro Blaster fires only on Space or mouse button.
 - Run the level checkers after changing levels: `tools/check-*.mjs` and
   `games/*/check.mjs`.

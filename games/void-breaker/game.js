@@ -111,6 +111,7 @@ class VoidBreaker {
   constructor(s) {
     this.s = s; this.t = 0;
     try { if (VoidGL.supported()) this.gl = new VoidGL(); } catch (e) { console.warn('Void Breaker: WebGL failed', e); this.gl = null; }
+    this.layer = this.gl ? s.glLayer?.(this.gl.canvas) ?? null : null;   // shown under the HUD, not copied each frame
     this.yaw = 0; this.pitch = 0.06; this.turnV = 0;
     this.coarse = this.s.coarse;
     this.setupMouse();
@@ -796,7 +797,7 @@ class VoidBreaker {
       post: { bloom: lo ? 0.55 : 0.7, lo, chroma: (this.hurtT > 0 ? this.hurtT * 0.03 : 0) + (this.novaFlash > 0 ? this.novaFlash * 0.02 : 0) + (this.slowT > 0 ? 0.004 : 0),
         flash: (this.novaFlash > 0 ? this.novaFlash * 0.4 : 0), flashCol: [0.85, 0.92, 1], vig: 1.25 + (this.hp < 30 && s.state === 'playing' ? 0.6 + 0.4 * Math.sin(t * 8) : 0), thr: 0.62 },
     }, w, h);
-    if (img) ctx.drawImage(img, 0, 0, W, H);
+    if (img) { if (this.layer) this.layer.show(); else ctx.drawImage(img, 0, 0, W, H); }
     this.drawHud(ctx);
   }
 

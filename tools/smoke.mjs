@@ -154,9 +154,24 @@ async function checkLayout(browser, base, gid, phone) {
   const off = await ev(page, `() => { const c = document.querySelector('.canvas-wrap canvas') || document.querySelector('canvas'); const b = c.getBoundingClientRect();
     const o = { left: -b.left, top: -b.top, right: b.right - innerWidth, bottom: b.bottom - innerHeight };
     return Object.entries(o).filter(([, v]) => v > 0.5).map(([k, v]) => k + ' ' + v.toFixed(1) + 'px'); }`);
+  // a 3D picture shown under the 2D canvas (engine glLayer) must sit exactly on its box, be showing
+  // while the game is in play, and leave taps to the 2D canvas on top
+  const layers = await ev(page, `() => { const s = window.shell, main = s.canvas, mb = main.getBoundingClientRect(), out = [];
+    const kx = mb.width / s.W, ky = mb.height / s.H;
+    for (const L of s.glLayers || []) {
+      const g = L.canvas.getBoundingClientRect(), r = L.rect;
+      const want = [mb.left + r.x * kx, mb.top + (r.y + s.bands.top) * ky, r.w * kx, r.h * ky];
+      const d = Math.max(...[g.left, g.top, g.width, g.height].map((v, i) => Math.abs(v - want[i])));
+      if (d > 1) out.push('the 3D picture is ' + d.toFixed(1) + 'px off its box');
+      if (getComputedStyle(L.canvas).visibility !== 'visible') out.push('the 3D picture is hidden in play');
+      if (!(parseInt(getComputedStyle(L.canvas).zIndex, 10) < 0) || getComputedStyle(s.wrap).isolation !== 'isolate') out.push('the 3D picture is drawn over the 2D canvas');
+      if (document.elementFromPoint(want[0] + want[2] / 2, want[1] + want[3] / 2) !== main) out.push('the 3D picture takes the taps');
+    }
+    return out; }`);
   await ctx.close();
   const problems = errors.slice(0, 3);
   if (off.length) problems.unshift(`${phone ? 'phone' : 'desktop'}: canvas runs off the screen (${off.join(', ')})`);
+  for (const l of layers) problems.unshift(`${phone ? 'phone' : 'desktop'}: ${l}`);
   return problems;
 }
 

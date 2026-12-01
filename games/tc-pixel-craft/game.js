@@ -93,8 +93,12 @@ class PixelCraft {
     { let q = 12345; const rnd = () => ((q = (q * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); for (let k = 0; k < 30; k++) { const cx = rnd() * 64, cz = rnd() * 64, rx = 2 + rnd() * 5, rz = 1.5 + rnd() * 3; for (let z = -8; z <= 8; z++) for (let x = -10; x <= 10; x++) if ((x / rx) ** 2 + (z / rz) ** 2 < 1) this.clouds[(((Math.floor(cz) + z) & 63) * 64) + ((Math.floor(cx) + x) & 63)] = 255; } }
     this.gl = null;
     const forceSoft = /[?&]soft=1/.test(location.search);
-    if (!forceSoft && GLRenderer.supported()) { try { this.gl = new GLRenderer(this.tex, SPRITES, this.clouds); } catch (e) { console.warn('WebGL renderer unavailable, using software 3D', e); this.gl = null; } }
+    // the GPU picture is shown under the HUD (engine glLayer), not copied into it each frame — so it
+    // needn't keep its drawing buffer between frames either
+    const layered = typeof this.s.glLayer === 'function' && !this.s.glCopy;
+    if (!forceSoft && GLRenderer.supported()) { try { this.gl = new GLRenderer(this.tex, SPRITES, this.clouds, { keep: !layered }); } catch (e) { console.warn('WebGL renderer unavailable, using software 3D', e); this.gl = null; } }
     if (this.gl && this.s.lowDetail) this.gl.quality = 0.6;
+    this.layer = this.gl && layered ? this.s.glLayer(this.gl.canvas, { h: VIEW_H, pixelated: true }) : null;
     if (!this.gl) this.renderer = new Renderer(this.tex, SPRITES, this.touchUI ? 2 : 0);
     this.world = new World();
     this.ui = new UI(this);
@@ -1144,7 +1148,8 @@ class PixelCraft {
       const t0 = performance.now();
       drawn = this.gl.render(this.world, cam, env, ents, W * s.scale, VIEW_H * s.scale);
       this.trackFrame(performance.now() - t0);
-      if (drawn) { ctx.imageSmoothingEnabled = false; ctx.drawImage(drawn, 0, 0, W, VIEW_H); ctx.imageSmoothingEnabled = true; }
+      if (drawn && this.layer) this.layer.show();
+      else if (drawn) { ctx.imageSmoothingEnabled = false; ctx.drawImage(drawn, 0, 0, W, VIEW_H); ctx.imageSmoothingEnabled = true; }
     }
     if (!drawn) {
       if (!this.renderer) this.renderer = new Renderer(this.tex, SPRITES, 2);

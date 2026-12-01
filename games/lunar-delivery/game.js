@@ -71,6 +71,7 @@ class LunarDelivery {
   constructor(s) {
     this.s = s; this.t = 0;
     try { if (MoonGL.supported()) this.gl = new MoonGL(); } catch (e) { console.warn('Lunar Delivery: WebGL failed', e); this.gl = null; }
+    this.layer = this.gl ? s.glLayer?.(this.gl.canvas) ?? null : null;   // shown under the HUD, not copied each frame
     this.coarse = this.s.coarse;
     this.keys = new Set();
     this.parts = [];
@@ -653,7 +654,7 @@ class LunarDelivery {
     if (w > cap) { h = Math.round(h * cap / w); w = cap; }
     if (s.coarse) { const mp = lo ? 250000 : 450000; const px = w * h; if (px > mp) { const f = Math.sqrt(mp / px); w = Math.round(w * f); h = Math.round(h * f); } }
     const img = this.gl.render(S, w, h);
-    if (img) ctx.drawImage(img, 0, 0, W, H);
+    if (img) { if (this.layer) this.layer.show(); else ctx.drawImage(img, 0, 0, W, H); }
     this.drawHud(ctx, tg, alt);
   }
 
