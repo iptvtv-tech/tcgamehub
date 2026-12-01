@@ -4,12 +4,12 @@
 //  player would notice: a new game, a new Classic, a feature. Write it the way the site talks.
 //
 //  date: 'YYYY-MM-DD' — the day it went live. Work that has not gone live yet says RELEASE: the day the
-//  held release goes out (the same placeholder as CROWN_OF_FIVE_UNTIL in games.js — set both, and if the
-//  held work goes out in steps, give each entry its own day). href: from the site root.
+//  held release goes out (CROWN_OF_FIVE_UNTIL in games.js is the end of that day — move both together, and
+//  if the held work goes out in steps, give each entry its own day). href: from the site root.
 // ─────────────────────────────────────────────────────────────
 
-/** PLACEHOLDER — the release day of the held work (keep equal to CROWN_OF_FIVE_UNTIL). */
-export const RELEASE_DAY = '2026-12-15';
+/** The release day of the held work (owner, 1 Dec: Monday 7 Dec 2026; CROWN_OF_FIVE_UNTIL is the end of it). */
+export const RELEASE_DAY = '2026-12-07';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [

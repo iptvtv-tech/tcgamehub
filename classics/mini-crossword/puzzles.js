@@ -1,4 +1,4 @@
-// The mini crossword of the day: one puzzle a day from 1 Dec 2026 (made by make-puzzles.mjs; proven by check.mjs).
+// The mini crossword of the day: one puzzle a day, #1 on CLASSICS_FIRST_DAY (made by make-puzzles.mjs; proven by check.mjs).
 // p = grid pattern (mini.js PATTERNS), g = the 25 squares row by row ('#' black). Clues come from clues.js.
 export const PUZZLES = [
   { p: 0, g: 'TUTORO#I#EPLAZAI#R#LCHARM' },

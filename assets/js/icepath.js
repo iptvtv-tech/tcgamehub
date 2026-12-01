@@ -18,7 +18,7 @@ export const T = { ICE: 0, ROCK: 1, SNOW: 2 };
 /** The four moves: [dx, dy, name, arrow for the share card]. */
 export const DIRS = [[0, -1, 'up', '⬆️'], [1, 0, 'right', '➡️'], [0, 1, 'down', '⬇️'], [-1, 0, 'left', '⬅️']];
 /** Ice Path #1. */
-export const FIRST_DAY = '2026-12-01';
+export const FIRST_DAY = '2026-12-07';   // the release day (a Monday: the easiest lake)
 const DAY_MS = 86400000;
 
 /** The week, Monday first: board size, par range, rocks (share of the cells), snow drifts, crystals. */
