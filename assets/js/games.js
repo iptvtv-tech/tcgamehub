@@ -915,7 +915,7 @@ export const CROWN_OF_FOUR_UNTIL = Date.UTC(2026, 9, 30);   // 30 Oct 2026 00:00
 export const FIVE_CROWN_EGGS = 5;
 /** The end of the release day of the chapters rules (the Frost Crown became 6 crystals that day): five
  *  crystals won by the end of that day still crown, so no one finishing on release day loses a crown. */
-export const CROWN_OF_FIVE_UNTIL = Date.UTC(2026, 11, 8);   // 8 Dec 2026 00:00 UTC = the end of the release day, Mon 7 Dec
+export const CROWN_OF_FIVE_UNTIL = Date.UTC(2026, 11, 6);   // 6 Dec 2026 00:00 UTC = the end of the release day, Sat 5 Dec
 /** How the site names a crown's crystals: "all 6 Frost Crystals", or for a later chapter
  *  "the 6 Frost Crystals of Zones 7–12". */
 export const crownEggsText = (c = 1) => c === 1

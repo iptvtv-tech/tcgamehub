@@ -18,7 +18,7 @@ import { CLASSICS, badgeRuleMet } from './games.js';
 
 export { esc };
 /** Deal of the day #1 for every Classic. */
-export const CLASSICS_FIRST_DAY = '2026-12-07';   // the release day
+export const CLASSICS_FIRST_DAY = '2026-12-05';   // the release day
 const DAY = 86400000;
 /** Which deal of the day (0 = the first) — before the first day, the first one as a preview. */
 export const dayIndex = (key = todayKey()) => Math.max(0, Math.round((Date.parse(`${key}T00:00:00Z`) - Date.parse(`${CLASSICS_FIRST_DAY}T00:00:00Z`)) / DAY));

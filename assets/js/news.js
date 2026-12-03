@@ -8,8 +8,8 @@
 //  if the held work goes out in steps, give each entry its own day). href: from the site root.
 // ─────────────────────────────────────────────────────────────
 
-/** The release day of the held work (owner, 1 Dec: Monday 7 Dec 2026; CROWN_OF_FIVE_UNTIL is the end of it). */
-export const RELEASE_DAY = '2026-12-07';
+/** The release day of the held work (owner, 3 Dec: Saturday 5 Dec 2026; CROWN_OF_FIVE_UNTIL is the end of it). */
+export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [

@@ -51,7 +51,7 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   sheet under 600px.
 - What's new: `assets/js/news.js` (dated entries, newest first) builds `/new/` and the home page's
   latest three. Every game or Classic flagged NEW needs an entry linking it (`tools/check-news.mjs`).
-  Work not live yet is dated `RELEASE_DAY` (the held release: Mon 7 Dec 2026); `CROWN_OF_FIVE_UNTIL` is the
+  Work not live yet is dated `RELEASE_DAY` (the held release: Sat 5 Dec 2026); `CROWN_OF_FIVE_UNTIL` is the
   end of that day, and Ice Path's `FIRST_DAY` and `CLASSICS_FIRST_DAY` are that day — move all four together.
 
 ## Moving to tcarcade.com (Nov 2026)
