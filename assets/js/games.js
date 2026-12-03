@@ -1116,7 +1116,7 @@ export const CLASSICS = [
       { id: 'clean',       icon: '🧠', title: 'On Your Own',   desc: 'Beat the computer on Medium or Hard with no take-backs and no hints' },
       { id: 'quick',       icon: '⚡', title: 'Quick Mate',    desc: 'Checkmate the computer on Medium or Hard in 25 moves or fewer' },
     ] },
-  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true,
+  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
     tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.',
     how: [
       'Choose a bet of 1 to 5 chips and Deal. You get five cards.',

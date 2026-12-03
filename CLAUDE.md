@@ -136,6 +136,8 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
   `npm install -g playwright && npx playwright install chromium`.
+- `node tools/e2e-leaderboard.mjs` (by hand, Playwright, made-up scores): the leaderboard page on phone and
+  desktop — game links, podium, bars, your row, Classics in times.
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from
   `games.js`). "all tests passed" is the check `main` requires.

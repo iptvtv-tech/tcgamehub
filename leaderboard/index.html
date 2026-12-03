@@ -31,9 +31,14 @@
     <section class="section">
       <div class="section-head">
         <h1 style="font-size:2.4em;margin:0">🏆 High scores</h1>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Zone" id="zone-tabs"></div>
+      <div class="lb-games" role="tablist" aria-label="Games" id="game-grid"></div>
+      <div class="lb-head" id="game-head">
+        <img id="head-img" src="../favicon.svg" alt="" width="64" height="64">
+        <div class="lb-head-text"><h2 id="head-title">&nbsp;</h2><p class="muted small" id="head-sub"></p></div>
         <a class="btn primary" id="play-btn" href="#">▶ Play</a>
       </div>
-      <div class="tabs" role="tablist" aria-label="Game" id="game-tabs"></div>
       <div class="tabs" role="tablist" aria-label="Period" id="period-tabs">
         <button class="tab" role="tab" data-period="today">Today</button>
         <button class="tab" role="tab" data-period="week">This week</button>
