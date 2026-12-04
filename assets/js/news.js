@@ -13,6 +13,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: RELEASE, icon: '🏠', title: 'TC Arcade has moved to tcarcade.com', href: 'about/',
+    text: 'Same games, new address. Old tcgamehub.win links bring you straight here, and the progress saved in your browser comes with you.' },
   { date: RELEASE, icon: '🧊', title: 'Quick Play Arcade is now TC Arcade', href: 'about/',
     text: 'A new name and a mascot: the Iceman, hero of Magma Escape and Avalanche Run. The Golden Eggs are Frost Crystals now and the Golden Crown is the Frost Crown — everything you had won came with them.' },
   { date: RELEASE, icon: '🔥', title: 'Inferno Vault, Zone 6\'s Legends game', href: 'games/inferno-vault/',

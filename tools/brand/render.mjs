@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
-const site = /const SITE = '([^']+)'/.exec(readFileSync(join(ROOT, 'tools/build-pages.mjs'), 'utf8'))?.[1] || 'https://tcgamehub.win/';
+const site = /const SITE = '([^']+)'/.exec(readFileSync(join(ROOT, 'tools/build-pages.mjs'), 'utf8'))?.[1] || 'https://tcarcade.com/';
 const HOST = args.host || new URL(site).host;
 
 async function loadChromium() {

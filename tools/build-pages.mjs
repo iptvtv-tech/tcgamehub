@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SITE = 'https://tcgamehub.win/';
+const SITE = 'https://tcarcade.com/';
 const SITE_NAME = 'TC Arcade';
 const PUBLISHER = 'TC Arcade';
 // The names the site went by before November 2026, so search engines tie the old brand to the new one.

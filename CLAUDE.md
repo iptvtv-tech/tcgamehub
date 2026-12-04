@@ -1,4 +1,4 @@
-# TC Arcade — tcgamehub.win
+# TC Arcade — tcarcade.com
 
 Browser-games site: plain HTML/CSS/JS with **no build step on deploy** — GitHub Pages
 serves the committed files. "TC Arcade" is the one name for the site and its
@@ -54,10 +54,10 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   Work not live yet is dated `RELEASE_DAY` (the held release: Sat 5 Dec 2026); `CROWN_OF_FIVE_UNTIL` is the
   end of that day, and Ice Path's `FIRST_DAY` and `CLASSICS_FIRST_DAY` are that day — move all four together.
 
-## Moving to tcarcade.com (Nov 2026)
+## The move from tcgamehub.win (Dec 2026)
 
-The site moves from tcgamehub.win to tcarcade.com (Cloudflare zone ready, DNS only, not live
-yet). Saved progress lives in each browser under the address it was made on, so it travels
+The site moved from tcgamehub.win to tcarcade.com on 4 Dec 2026 (keep tcgamehub.win registered and
+redirecting for at least a year). Saved progress lives in each browser under the address it was made on, so it travels
 in the link: `https://tcarcade.com/<page>#carry=<data>`. Keep these working until mid-2027:
 - `assets/js/theme-boot.js` (first script on every page) merges a carry in — only ever adds,
   keeps the earliest `crownAt`; a carry without a tcgamehub.win referrer waits for a yes
