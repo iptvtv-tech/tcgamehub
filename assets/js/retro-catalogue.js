@@ -71,6 +71,22 @@ export const GAMES = [
     commit: '048a22c', manual: 'roms/tobu-tobu-girl-manual.pdf', home: 'https://tangramgames.dk/tobutobugirl',
     tip: 'Arrows move, hold X to boost upward, Z plus a direction dashes. Enter takes a break.',
   },
+  {
+    id: 'double-action-blaster-guys', host: 'hosted', system: 'nes', rom: 'roms/double-action-blaster-guys.nes',
+    title: 'Double Action Blaster Guys', by: 'NovaSquirrel', year: 2014, genre: 'Arcade platformer · 1–2 players',
+    blurb: 'An arcade platformer in the spirit of Bubble Bobble: 52 levels and over 25 kinds of enemy, alone or with a friend. There\'s a level editor too.',
+    licence: 'zlib', source: 'roms/source/double-action-blaster-guys-source.tar.gz', upstream: 'https://github.com/NovaSquirrel/DABG',
+    commit: '5ecc60b',
+    tip: 'Enter at the title, then Z picks from the menus (choose "Both" for two players). Z jumps, X shoots.',
+  },
+  {
+    id: 'libbet', host: 'hosted', system: 'gb', rom: 'roms/libbet.gb',
+    title: 'Libbet and the Magic Floor', by: 'Damian Yerrick', year: 2018, genre: 'Puzzle',
+    blurb: 'Roll Libbet the boulder girl across a floor of four shades, leaving tracks as she goes, then make it to the exit. Based on Martin Korth\'s Magic Floor.',
+    licence: 'zlib', source: 'roms/source/libbet-source.tar.gz', upstream: 'https://github.com/pinobatch/libbet',
+    commit: '1232e71',
+    tip: 'Arrows roll, Z plus an arrow jumps over a tile. Enter starts, V shows a demo.',
+  },
 
   // ── Free from the creator: download, then load with "Your ROM" ──
   {
