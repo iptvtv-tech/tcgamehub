@@ -32,7 +32,9 @@
 //                 average of the two before it (levels in `bosses` excepted); the last three levels
 //                 at least CURVE.climb above the first three; no level over CURVE.ceiling.
 //    sweep        the curve is also played at --skills (0.3 and 0.8), to see whether the game or
-//                 the bot is the cause: a bot whose share barely moves with skill can't measure yet.
+//                 the bot is the cause: a bot whose share barely moves with skill can't measure yet,
+//                 and neither can one whose expert loses lives of its own (more than 0.5 a level
+//                 besides its one mistake). Bots use the shared player model, tools/lib/player.mjs.
 //    Legends      the crystal run: how often levels 1–15 come out flawless for the expert (wanted:
 //                 at least half its runs) and for the average bot (wanted: at most 1 in 10).
 //
@@ -47,7 +49,11 @@
 //                                        //   with s.hold([...]), s.keyDown/keyUp, s.pointerDown/
 //                                        //   Move/Up, s.tap, or the game's own methods.
 //                                        //   b.skill 0..1 (1 = expert), b.rand() its own dice,
-//                                        //   b.t seconds into the level, b.mem a scratch object
+//                                        //   b.t seconds into the level, b.mem a scratch object.
+//                                        //   Turn skill into play with the shared player model
+//                                        //   (tools/lib/player.mjs: reaction, attention, look-ahead,
+//                                        //   aim, slips, noticing) so 0.55 is the same player in
+//                                        //   every game
 //      mistake: (g, s, b) => boolean,    // make one REAL mistake now (crash into something, fall);
 //                                        //   return true once it is under way (optional)
 //      bosses: [5, 10, 15],              // (optional) boss levels: may rise up to the ceiling
@@ -145,10 +151,12 @@ function runShare(rows, top) {
 function curveBreaks(rows, B) {
   const normal = rows.filter((r) => !r.bonus), out = [], bosses = B.bosses || [];
   if (normal[0] && normal[0].L === 1 && normal[0].lives > CURVE.firstLevel) out.push(`level 1 costs ${normal[0].lives.toFixed(1)}`);
+  const walls = [];
   for (let i = 1; i < normal.length; i++) {
     const prev = normal.slice(Math.max(0, i - 2), i), before = prev.reduce((a, r) => a + r.lives, 0) / prev.length;
-    if (!bosses.includes(normal[i].L) && normal[i].lives - before > CURVE.wallStep) out.push(`wall at L${normal[i].L} (${normal[i].lives.toFixed(1)} after ${before.toFixed(1)})`);
+    if (!bosses.includes(normal[i].L) && normal[i].lives - before > CURVE.wallStep) walls.push(`L${normal[i].L} (${normal[i].lives.toFixed(1)} after ${before.toFixed(1)})`);
   }
+  if (walls.length) out.push(`${walls.length > 1 ? 'walls' : 'wall'} at ${walls.join(', ')}`);
   const over = normal.filter((r) => r.lives > CURVE.ceiling);
   if (over.length) out.push(`over the ceiling at ${over.map((r) => `L${r.L} (${r.lives.toFixed(1)})`).join(', ')}`);
   if (!B.puzzle && normal.length >= 6) {
@@ -181,14 +189,15 @@ for (const { id, zone, title, legend } of ids) {
   // hard rules: the expert, one real mistake, every level
   const expert = levels.map((L) => {
     const bonus = probe.isBonusLevel(L);
-    let ok = 0, secs = 0;
+    let ok = 0, secs = 0, extra = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       let r;
       try { r = play(G, B, L, seed, EXPERT, true); } catch (e) { r = { cleared: false, error: `crashed: ${String(e.message || e).split('\n')[0].slice(0, 140)}` }; }
       if (r.cleared) { ok++; secs += r.secs; }
       else fails.push(`level ${L}${bonus ? ' (bonus)' : ''} seed ${seed}: ${r.broken ? `rule broken — ${r.broken}` : r.stuck || r.timeout || r.error}`);
+      extra += Math.max(0, (r.deaths || 0) - 1);                // lives the expert loses besides its one mistake
     }
-    return { L, bonus, ok, secs: ok ? secs / ok : null };
+    return { L, bonus, ok, secs: ok ? secs / ok : null, extra: extra / SEEDS };
   });
   // difficulty: the average bot's curve (also played at the sweep skills); bonus rounds and the secret level aside
   const secret = G.def.secretLevel, runTop = secret && secret <= top ? secret - 1 : top;   // a run is the levels before the secret one
@@ -199,6 +208,9 @@ for (const { id, zone, title, legend } of ids) {
   const band = typeof zone === 'number' ? zoneBand(zone) : null;
   const verdict = B.puzzle ? 'puzzle' : !band ? '–' : share < band.lo - 1e-9 ? 'too hard' : share > band.hi + 1e-9 ? 'too easy' : 'in band';
   const breaks = curveBreaks(avg, B);
+  // the expert should hardly ever lose a life of its own: if it does, the curve measures the bot, not the game
+  const expertExtra = expert.filter((r) => !r.bonus).reduce((a, r) => a + r.extra, 0) / Math.max(1, expert.filter((r) => !r.bonus).length);
+  if (expertExtra > 0.5) breaks.push(`the expert bot loses ${expertExtra.toFixed(1)} lives a level besides its mistake: strengthen it before trusting the curve`);
   const shares = [...sweep, { skill: AVERAGE, share }].sort((a, b) => a.skill - b.skill);
   const lo = shares[0], hi = shares[shares.length - 1];
   if (sweep.length && lo.share >= 1) breaks.push(`no run ends even at skill ${lo.skill}`);

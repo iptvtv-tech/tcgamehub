@@ -138,8 +138,11 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   level 1 costs ≤ 0.5 lives, no level more than 2 above the two before it (levels in a bench's `bosses`
   excepted), the last three levels ≥ 1 above the first three, no level over 6. Legends: the expert
   flawless on levels 1–15 in at least half its runs, the average bot in at most 1 in 10. Games with
-  undo set `puzzle` in their bench.mjs. The bench also plays at skill 0.3 and 0.8 (`--skills=none`
-  for a quick run) and flags bots whose share barely moves with skill. All of this is on the GitHub
+  undo set `puzzle` in their bench.mjs. Bots turn `b.skill` into play through the shared player model
+  `tools/lib/player.mjs` (reaction time, attention, look-ahead, aim, slips, noticing), so skill 0.55 is
+  the same player in every game. The bench also plays at skill 0.3 and 0.8 (`--skills=none` for a quick
+  run) and flags bots that can't measure yet: a share that barely moves with skill, or an expert that
+  loses more than 0.5 lives a level besides its one mistake. All of this is on the GitHub
   run summary and **reported only** until the games are retuned; then a game out of band will fail
   "all tests passed" (owner-approved exceptions written in its bench.mjs).
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless

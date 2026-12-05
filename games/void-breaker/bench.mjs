@@ -5,10 +5,14 @@
 // in front of it, the boss's open core or its nodes, golden stars in a Star Shower — leads it
 // (the shot flies at 100 a second) and swings round to it, with the 180° spin (↓) for things
 // behind it and a NOVA (↑) when it is about to be swamped. Between waves it picks an upgrade card
-// (← → and Space): a repair when hurt, else whatever adds to its shield. Lower skill re-picks its
-// target less often, turns slower, aims looser and never spins or novas. The mistake: let go of the
+// (← → and Space): a repair when hurt, else whatever adds to its shield. Skill follows the shared
+// player model (tools/lib/player.mjs): lower skill re-picks its target less often, aims looser (a
+// share of the target's size), may not know about invaders behind it for a while, turns slower,
+// and thinks of the 180° spin and the NOVA less often. The mistake: let go of the
 // screen, turn its back on the wave and let the invaders hit it until a life is lost.
+import { player, ready, aimNoise, notices } from '../../tools/lib/player.mjs';
 const W = 480, H = 720, TAU = Math.PI * 2;
+const VIEW = 0.75;                                 // rad either side of the crosshair the player can see
 const EYE = [0, 1.7, 0], SHOT_SPEED = 100;
 const K_YAW = 0.006, K_PITCH = 0.006 * 0.7;      // game.js onPointerMove (mouse drag, not coarse)
 
@@ -73,8 +77,20 @@ function threats(g) {
   return out;
 }
 
+/** Out of view, a threat is only known once the player has spotted it (radar glance, sound): the
+ *  expert always has, a less skilled player may not for a second or more (shared player model). */
+function aware(g, b, t) {
+  const la = lookAt(t.p);
+  if (Math.abs(angDiff(la.yaw, g.yaw)) < VIEW || t.what === 'node' || t.what === 'core') return true;
+  const m = b.mem, k = (m.aware ||= new Map()), a = k.get(t.p);
+  if (a && (a.seen || b.t < a.next)) return a.seen;
+  const seen = notices(b);
+  k.set(t.p, { seen, next: b.t + 1 });
+  return seen;
+}
+
 function pickTarget(g, b) {
-  const all = threats(g);
+  const all = threats(g).filter((t) => aware(g, b, t));
   if (!all.length) return null;
   let best = null, bs = Infinity;
   for (const t of all) {
@@ -124,19 +140,24 @@ function bot(g, s, b) {
   s.keyUp('left'); s.keyUp('right'); s.keyUp('action'); s.keyUp('up'); s.keyUp('down');
   // pick a target (the expert every frame, lower skill every so often)
   if (m.retarget == null || b.t >= m.retarget || !m.target || !stillThere(g, m.target)) {
-    m.retarget = b.t + (1 - b.skill) * 0.45 * (0.5 + b.rand());
+    m.retarget = b.t + player(b).every * (0.5 + b.rand());
     m.target = pickTarget(g, b);
-    m.err = { yaw: gauss(b.rand) * (1 - b.skill) * 0.05, pitch: gauss(b.rand) * (1 - b.skill) * 0.04 };
+    // aim wobble: a share of the target's own size as seen from the player (shared player model)
+    const ang = m.target ? Math.atan2(m.target.r || 1, Math.max(2, len(sub(m.target.p, EYE)))) : 0.05;
+    m.err = { yaw: aimNoise(b, ang), pitch: aimNoise(b, ang * 0.8) };
   }
   const t = m.target;
   if (!t) { drag(g, s, b, 0, 0); return; }
   m.last = t;
   const aim = lookAt(lead(t.p, t.v));
   const dyaw = angDiff(aim.yaw + m.err.yaw, g.yaw), dpitch = Math.max(-0.5, Math.min(0.75, aim.pitch + m.err.pitch)) - g.pitch;
-  // far behind: the quick 180° spin (expert)
-  if (b.skill > 0.8 && Math.abs(dyaw) > 2.3 && g.quickTurn <= 0 && g.introT <= 0) { s.keyDown('down'); return; }
-  // about to be swamped: NOVA (expert)
-  if (b.skill > 0.8 && g.novas > 0 && g.novaR <= 0 && !g.bonus) {
+  // far behind: the quick 180° spin
+  // (every player has the spin and the NOVA on screen; a less skilled one thinks of them less often)
+  const tactic = m.tacticT == null || b.t >= m.tacticT;
+  if (tactic) { m.tacticT = b.t + 0.1 + player(b).every * 2; m.thinks = notices(b); }
+  if (m.thinks && Math.abs(dyaw) > 2.3 && g.quickTurn <= 0 && g.introT <= 0) { s.keyDown('down'); return; }
+  // about to be swamped: NOVA
+  if (m.thinks && g.novas > 0 && g.novaR <= 0 && !g.bonus) {
     const close = g.enemies.filter((e) => !e.dead && flat(e.pos) < 9).length;
     if (close >= 4 || (close >= 2 && g.hp < 40) || (g.boss && g.boss.kind === 'halo' && g.hp < 30)) { s.keyDown('up'); }
   }
