@@ -35,24 +35,35 @@
 
   <main class="wrap">
     <section class="retro-hero">
-      <div>
-        <p class="retro-eyebrow">New · Classic consoles in your browser</p>
+      <div class="rh-text">
+        <p class="retro-eyebrow">Classic consoles in your browser</p>
         <h1>Retro <span class="glow">Vault</span></h1>
         <p class="lede">Brand-new games made for old consoles by independent developers, all free and legal. Play them here in one tap, or load your own ROM. Your file stays on your device.</p>
+        <ul class="retro-facts" aria-label="At a glance">
+          <li><b id="count-hosted">5</b><span>ready to play</span></li>
+          <li><b id="count-download">15</b><span>free to download</span></li>
+          <li><b id="count-systems">9</b><span>systems</span></li>
+        </ul>
       </div>
-      <ul class="retro-facts" aria-label="At a glance">
-        <li><b id="count-hosted">5</b><span>ready to play</span></li>
-        <li><b id="count-download">15</b><span>free to download</span></li>
-        <li><b>0</b><span>uploads</span></li>
-      </ul>
+      <img class="rh-keeper" src="img/keeper.png" alt="The Iceman, keeper of the Retro Vault, beside an ice-carved arcade cabinet" width="520" height="426">
     </section>
 
     <!-- The player. The emulator runs in its own frame so it can be swapped cleanly between games. -->
     <section class="cabinet-wrap" id="player" aria-label="Game screen">
       <button class="big-exit" type="button" id="big-exit">✕ Exit big screen</button>
       <div class="cabinet">
+        <div class="cabinet-marquee" aria-hidden="true">Retro Vault</div>
         <div class="cabinet-screen">
           <iframe id="screen" title="Retro Vault game screen" src="player.html" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+          <!-- before a game is picked: a short screen with the Iceman holding out a cartridge -->
+          <div class="insert" id="insert">
+            <img src="img/insert.png" alt="" width="360" height="391">
+            <div>
+              <p class="insert-title">Insert a game</p>
+              <p class="muted">Pick one below and it plays right here, or load your own ROM.</p>
+              <a class="btn primary" href="#play-now">Pick a game ↓</a>
+            </div>
+          </div>
         </div>
       </div>
       <div class="now-playing">

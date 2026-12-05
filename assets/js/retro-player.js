@@ -15,6 +15,22 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoin
 // Shape of each console's picture, so the screen area fits it on phones.
 const ASPECT = { nes: '4 / 3', snes: '4 / 3', gb: '10 / 9', gba: '3 / 2', segaMD: '4 / 3', segaMS: '4 / 3', segaGG: '10 / 9', atari2600: '4 / 3', mame: '4 / 3' };
 
+// Big screen makes this frame as wide as the phone; then the touch buttons keep 26 px from its edges.
+const edge = () => {
+  let full = true;
+  try { full = innerWidth >= parent.innerWidth - 2; } catch { /* not framed by the Vault */ }
+  document.body.classList.toggle('edge', full);
+};
+edge();
+addEventListener('resize', edge);
+
+// EmulatorJS asks its own website whether a newer version exists. This frame never talks to other
+// websites (the page's rules block it anyway), so answer "not found" here instead of a failed fetch.
+const realFetch = window.fetch.bind(window);
+window.fetch = (input, init) => (String(input?.url ?? input).startsWith('https://cdn.emulatorjs.org/')
+  ? Promise.resolve(new Response(null, { status: 404 }))
+  : realFetch(input, init));
+
 const params = new URLSearchParams(location.search);
 const idle = document.getElementById('idle');
 const say = (html, isErr) => { idle.hidden = false; idle.innerHTML = `<div class="${isErr ? 'err' : ''}">${html}</div>`; };
@@ -48,6 +64,9 @@ function start({ system, gameUrl, gameName }) {
     EJS_threads: false,
     // Netplay would connect to another website, so it's switched off.
     EJS_Buttons: { netplay: false },
+    // Save states stay in this browser (not a file download), and in-game saves (µCity's city,
+    // for example) are written every 30 seconds as well as when the game is closed.
+    EJS_defaultOptions: { 'save-state-location': 'browser', 'save-save-interval': '30' },
   });
   // EmulatorJS shows "undefined" as the title of its "tap to resume" pop-up (empty text
   // isn't translated). Patch the text helper so that pop-up reads cleanly.

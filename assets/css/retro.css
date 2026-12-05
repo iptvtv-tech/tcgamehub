@@ -1,26 +1,51 @@
 /* ── Retro Vault ─────────────────────────────────────────────
-   Builds on site.css tokens. The one bold element is the cabinet:
-   a CRT screen in the site's pink→violet→cyan gradient frame. */
+   Builds on site.css tokens, in the Iceman's ice blues like the rest of TC Arcade.
+   The Iceman keeps the Vault (img/keeper.png, img/insert.png — drawn by tools/brand/render.mjs
+   from Magma Escape's art); the cabinet is carved from ice, with a frosty sign. */
 
-.retro-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: end; padding: 36px 0 20px; }
+.retro-hero { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; align-items: end; padding: 30px 0 18px; }
 .retro-hero h1 { font-size: clamp(2.3em, 6vw, 3.6em); margin: 0 0 .15em; }
-.retro-hero .glow { background: linear-gradient(90deg, var(--cyan), var(--pink), var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.retro-hero .lede { color: var(--muted); font-size: 1.08em; max-width: 36em; margin: 0; }
-.retro-eyebrow { margin: 0 0 6px; font-size: .78em; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-.retro-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.retro-facts li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; }
-.retro-facts b { font: 800 1.8em var(--font-head); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
+.retro-hero .glow { background: linear-gradient(90deg, #e0f2fe, #7dd3fc 45%, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 28px #38bdf855; }
+.retro-hero .lede { color: var(--muted); font-size: 1.08em; max-width: 36em; margin: 0 0 16px; }
+.retro-eyebrow { margin: 0 0 6px; font-size: .78em; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #7dd3fc; }
+.rh-keeper { width: 100%; max-width: 420px; height: auto; justify-self: end; filter: drop-shadow(0 18px 30px #0369a155); }
+.retro-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 520px; }
+.retro-facts li { background: linear-gradient(180deg, #0c2a43, var(--card)); border: 1px solid #1e4b6b; border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; }
+.retro-facts b { font: 800 1.8em var(--font-head); font-variant-numeric: tabular-nums; color: #e0f2fe; line-height: 1.1; }
 .retro-facts span { color: var(--muted); font-size: .85em; }
-@media (max-width: 820px) { .retro-hero { grid-template-columns: 1fr; align-items: start; } }
+@media (max-width: 820px) { .retro-hero { grid-template-columns: 1fr; align-items: start; } .rh-keeper { display: none; } }
+@media (max-width: 600px) {
+  .retro-hero { padding: 18px 0 10px; }
+  .retro-hero .lede { font-size: .98em; margin-bottom: 12px; }
+  .retro-facts { gap: 6px; }
+  .retro-facts li { padding: 8px 10px; }
+  .retro-facts b { font-size: 1.4em; }
+  .retro-facts span { font-size: .78em; }
+  /* keep "Play now" on one line; the note drops underneath */
+  .section-head { flex-wrap: wrap; row-gap: 2px; }
+  .section-head h2 { white-space: nowrap; }
+}
 
 /* Cabinet */
-.cabinet-wrap { margin: 8px 0 12px; scroll-margin-top: 80px; }
+.cabinet-wrap, main .section { scroll-margin-top: 80px; }
+.cabinet-wrap { margin: 8px 0 12px; }
 .cabinet {
-  padding: 3px; border-radius: 22px;
-  background: linear-gradient(135deg, var(--pink), #8b5cf6 55%, var(--cyan));
-  box-shadow: 0 20px 60px -20px #c026d3aa;
+  padding: 0 4px 4px; border-radius: 22px;
+  background: linear-gradient(160deg, #e0f2fe, #7dd3fc 30%, #0369a1 70%, #38bdf8);
+  box-shadow: 0 20px 60px -22px #38bdf8aa;
 }
-.cabinet-screen { position: relative; border-radius: 19px; overflow: hidden; background: #05050f; aspect-ratio: 4 / 3; max-height: min(72vh, 720px); width: 100%; }
+/* the sign over the screen, with icicles hanging off its bottom edge (drawn inside the sign,
+   over a strip of screen-black, so they never cover the game's picture) */
+.cabinet-marquee {
+  position: relative; text-align: center; padding: 8px 0 20px; margin: 0 -4px;
+  font: 900 clamp(1em, 2.6vw, 1.35em) var(--font-head); letter-spacing: .32em; text-transform: uppercase; color: #0c4a6e;
+  background: linear-gradient(180deg, #f0f9ff, #bae6fd); border-radius: 22px 22px 0 0;
+}
+.cabinet-marquee::after {
+  content: ''; position: absolute; left: 4px; right: 4px; bottom: 0; height: 10px;
+  background: conic-gradient(from -45deg at 50% 100%, #bae6fd 90deg, #0000 0) 0 0 / 20px 10px repeat-x #05050f;
+}
+.cabinet-screen { position: relative; border-radius: 0 0 19px 19px; overflow: hidden; background: #05050f; aspect-ratio: 4 / 3; max-height: min(72vh, 720px); width: 100%; }
 .cabinet-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #05050f; }
 /* faint scanlines over the glass; clicks pass straight through */
 .cabinet-screen::after {
@@ -32,8 +57,29 @@
 /* Phones (portrait): room for the picture plus our touch controls underneath it */
 @media (pointer: coarse) and (orientation: portrait) {
   .cabinet-screen { aspect-ratio: auto; height: calc((100vw - 38px) * .75 + 270px); max-height: calc(100dvh - 90px); min-height: 460px; }
-  .cabinet { border-radius: 18px; } .cabinet-screen { border-radius: 15px; }
+  .cabinet { border-radius: 18px; } .cabinet-screen { border-radius: 0 0 15px 15px; }
 }
+/* Before a game is picked the screen is short, and the Iceman holds out a cartridge */
+.insert { display: none; }
+.cabinet:not(.playing) .cabinet-screen { aspect-ratio: auto; height: auto; min-height: 0; max-height: none; }
+.cabinet:not(.playing) .cabinet-screen iframe { visibility: hidden; }
+.cabinet:not(.playing) .insert {
+  display: flex; align-items: center; justify-content: center; gap: 22px; padding: 26px 22px 20px;
+  background: radial-gradient(ellipse at 30% 40%, #0c4a6e88, transparent 70%), #05050f;
+}
+.insert img { width: 150px; height: auto; flex: none; filter: drop-shadow(0 10px 20px #0369a166); }
+.insert p { margin: 0 0 8px; }
+.insert-title { font: 900 1.6em var(--font-head); letter-spacing: .12em; text-transform: uppercase; color: #7dd3fc; text-shadow: 0 0 18px #38bdf888; }
+.insert .btn { margin-top: 4px; }
+@media (max-width: 600px) {
+  .cabinet:not(.playing) .insert { gap: 14px; padding: 18px 14px 14px; }
+  .insert img { width: 96px; }
+  .insert-title { font-size: 1.2em; letter-spacing: .08em; }
+  .insert p.muted { font-size: .88em; }
+}
+/* no "now playing" bar, key list or badge hint until a game is on */
+.cabinet-wrap:has(.cabinet:not(.playing)) .now-playing,
+.cabinet-wrap:has(.cabinet:not(.playing)) .keys { display: none; }
 /* No scanlines over the touch controls */
 @media (pointer: coarse) { .cabinet-screen::after { display: none; } .cabinet-screen { touch-action: manipulation; } }
 
@@ -47,7 +93,7 @@ html.big-screen, html.big-screen body { overflow: hidden; height: 100%; }
 }
 .cabinet-wrap.big .cabinet { flex: 1; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .cabinet-wrap.big .cabinet-screen { aspect-ratio: auto; height: 100%; max-height: none; min-height: 0; border-radius: 0; }
-.cabinet-wrap.big .now-playing, .cabinet-wrap.big .keys, .cabinet-wrap.big .badge-hint { display: none; }
+.cabinet-wrap.big .now-playing, .cabinet-wrap.big .keys, .cabinet-wrap.big .badge-hint, .cabinet-wrap.big .cabinet-marquee { display: none; }
 .cabinet-wrap.big .big-exit {
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; margin: 6px 8px;
   font: 700 .9em var(--font-body); color: var(--text); background: #ffffff14; border: 1px solid #ffffff26; border-radius: 999px; padding: .4em .9em; cursor: pointer;
@@ -138,3 +184,32 @@ button.game-card { font: inherit; text-align: left; padding: 0; cursor: pointer;
 @media (prefers-reduced-motion: reduce) { .retro-toast { animation: none; } .retro-toast.out { transition: none; } }
 .badge-hint { margin: 10px 2px 0; font-size: .88em; color: var(--muted); }
 .badge-hint b { color: var(--gold); }
+
+/* ── Cartridges: each "Play now" card is its console's cartridge, the game's screen as its label ── */
+.game-card .thumb.cart { aspect-ratio: auto; display: block; position: relative; padding: 14px 14px 26px; background: linear-gradient(180deg, #b6bac2, #8b9099); }
+.game-card .cart-label { display: block; border-radius: 4px; overflow: hidden; background: #05050f; box-shadow: 0 0 0 3px #6b7280, inset 0 0 0 1px #0006; aspect-ratio: 4 / 3; }
+.game-card .thumb.cart img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+.game-card .thumb.cart::after {   /* the grip ridges along the bottom */
+  content: ''; position: absolute; left: 22%; right: 22%; bottom: 8px; height: 10px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #6b7280 0 5px, transparent 5px 10px);
+}
+.game-card .thumb.cart .sys { bottom: 30px; left: 22px; }
+/* Game Boy carts: lighter grey, the top right corner cut off, and the little arrow */
+.game-card .thumb.cart-gb { background: linear-gradient(180deg, #d4d4d8, #a1a1aa); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+.game-card .thumb.cart-gb::after { left: auto; right: 16px; width: 0; height: 0; border-radius: 0; background: none; border: 8px solid transparent; border-top: 9px solid #71717a; bottom: 4px; }
+/* NES carts: the dark grey of the real thing */
+.game-card .thumb.cart-nes { background: linear-gradient(180deg, #9ca3af, #6b7280); }
+.game-card .thumb.cart-nes .cart-label { box-shadow: 0 0 0 3px #4b5563, inset 0 0 0 1px #0006; }
+.game-card:hover .thumb.cart img { transform: none; }
+
+/* Phones: two cartridges to a row, shorter text */
+@media (max-width: 600px) {
+  #hosted-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #hosted-grid .game-card .thumb.cart { padding: 9px 9px 20px; }
+  #hosted-grid .game-card .thumb.cart .sys { bottom: 24px; left: 14px; font-size: .68em; }
+  #hosted-grid .game-card .body { padding: 10px 10px 12px; gap: 4px; }
+  #hosted-grid .game-card h3 { font-size: 1.05em; }
+  #hosted-grid .game-card p { font-size: .82em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #hosted-grid .game-card .meta { font-size: .75em; padding-top: 4px; }
+  #hosted-grid .game-card .play-cta { opacity: 1; transform: none; top: 6px; right: 6px; font-size: .72em; }
+}

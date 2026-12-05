@@ -138,6 +138,9 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   `npm install -g playwright && npx playwright install chromium`.
 - `node tools/e2e-leaderboard.mjs` (by hand, Playwright, made-up scores): the leaderboard page on phone and
   desktop — game links, podium, bars, your row, Classics in times.
+- `node tools/e2e-retro.mjs` (by hand, Playwright): the Retro Vault on phone and desktop — every hosted game
+  starts, keys and touch buttons reach it, Big screen, Stop, links, and "Load your own ROM" (system from the
+  file or the names inside a .zip, too-big files, save states kept in the browser).
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from
   `games.js`). "all tests passed" is the check `main` requires.

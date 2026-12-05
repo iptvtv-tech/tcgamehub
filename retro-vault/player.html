@@ -28,16 +28,21 @@
     #pad { display: none; }
     body.touch #pad { display: flex; }
 
+    /* When this frame runs edge to edge (Big screen), .edge keeps the buttons 26 px clear of the
+       phone's side edges, where iPhones start their own swipes. */
     /* Portrait: picture on top, controls underneath — nothing overlaps the game. */
     @media (orientation: portrait) {
       body.touch { display: flex; flex-direction: column; }
-      body.touch #stage { flex: none; height: auto; aspect-ratio: var(--ar); max-height: calc(100% - 250px); width: 100%; margin: 0 auto; }
+      body.touch #stage { flex: none; height: auto; min-height: 0; aspect-ratio: var(--ar); max-height: calc(100% - 250px); width: 100%; margin: 0 auto; }
       body.touch #pad { flex: 1; min-height: 240px; align-items: center; justify-content: space-between; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
+      body.touch.edge #pad { padding-left: 26px; padding-right: 26px; }
     }
     /* Landscape (tablets, or a phone turned sideways in Big screen): controls either side of the picture. */
     @media (orientation: landscape) {
       body.touch #stage { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); height: 100%; width: auto; aspect-ratio: var(--ar); max-width: calc(100% - 2 * (var(--pad) + 28px)); }
       body.touch #pad { position: absolute; inset: 0; pointer-events: none; align-items: center; justify-content: space-between; padding: 10px max(12px, env(safe-area-inset-left, 0px)) 10px max(12px, env(safe-area-inset-right, 0px)); }
+      body.touch.edge #pad { padding-left: max(26px, env(safe-area-inset-left, 0px)); padding-right: max(26px, env(safe-area-inset-right, 0px)); }
+      body.touch.edge #stage { max-width: calc(100% - 2 * (var(--pad) + 42px)); }
       body.touch .tc-side { pointer-events: auto; }
     }
 
