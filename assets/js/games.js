@@ -816,6 +816,8 @@ export const GLOBAL_ACHIEVEMENTS = [
   { id: 'famous',  icon: '🏆', title: 'Famous',          desc: 'Put your name on a leaderboard' },
   { id: 'pb',      icon: '📈', title: 'Getting Better',  desc: 'Beat your own best score' },
   { id: 'retro3',  icon: '📼', title: 'Time Traveller',  desc: 'Play 3 different games in the Retro Vault (your own ROM counts as one)' },
+  { id: 'retroall', icon: '🗃️', title: 'Cartridge Collector', desc: 'Play every game on the Retro Vault\'s Play now shelf' },
+  { id: 'retroown', icon: '🛠️', title: 'Home Brewer',     desc: 'Play your own ROM in the Retro Vault' },
   { id: 'legend',  icon: '❄️', title: 'Legend',          desc: 'Win a Frost Crystal in one of the Legends games', legendary: true, secret: true },
   { id: 'crown1',  icon: '❄️', title: 'Vault Crystal', desc: 'Win Zone 1\'s Legends game perfectly — unlocks the golden characters in games 1–6', legendary: true, secret: true },
   { id: 'crown2',  icon: '❄️', title: 'Heist Crystal', desc: 'Win Zone 2\'s Legends game perfectly — unlocks the golden characters in games 7–12', legendary: true, secret: true },

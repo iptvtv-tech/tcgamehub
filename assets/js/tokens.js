@@ -4,7 +4,7 @@
 //
 //  Earning (engine.js calls Tokens.earn): +1 level cleared, +5 bonus round cleared,
 //  +10 new personal best, +5 first Daily Challenge of the day, +10 badge, +50 zone
-//  completed, +100 Frost Crystal. Capped at DAILY_CAP a day.
+//  completed, +100 Frost Crystal, +5 the first go on each Retro Vault game. Capped at DAILY_CAP a day.
 //
 //  Storage: the lifetime total `tokens.earned` and the `owned` map only ever grow,
 //  so they merge cleanly across devices with a Legend code (max-merge, like plays).
@@ -20,7 +20,7 @@ import { Sound } from './audio.js';
 import { Legends } from './legends.js';
 
 export const DAILY_CAP = 150;
-export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path
+export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
 
 /** Site themes: CSS variable sets in site.css under :root[data-theme="<id>"]. */
 export const THEMES = [

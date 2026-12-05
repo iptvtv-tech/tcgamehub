@@ -9,6 +9,10 @@
 //    • "Load your own ROM": the system is worked out from the file (and from the names inside a .zip),
 //      a .bin keeps the system already picked, an unknown file says which system it will use or asks,
 //      a file too big is refused, and a zipped NES ROM really plays; save states stay in the browser;
+//    • Continue: Save / Load, a game left part-way says Continue on its card and on the "Insert a game"
+//      screen, carries on from where it was, and Start over plays it from the beginning;
+//    • tokens (+5 the first go on each game, once) and the Time Traveller, Cartridge Collector and
+//      Home Brewer badges; two players on one keyboard (and back to one);
 //    • ?play=<id> links; phone touch controls work and stay 26 px from the edges in Big screen;
 //      nothing runs off the screen; no page errors.
 //  Run by hand (needs Playwright): python3 -m http.server 8765 & node tools/e2e-retro.mjs [--url=http://localhost:8765]
@@ -119,13 +123,37 @@ for (let i = 0; i < ids.length; i++) {
   check(r.url === `?play=${id}` && r.share.includes(encodeURIComponent(`?play=${id}&from=wa`)) && r.current === id, `${id}: address, WhatsApp link, highlighted card`);
   check(r.top >= 60 && r.top < 120, `${id}: screen scrolled into view below the header (top ${r.top})`);
 }
-check(/You have the Time Traveller badge/.test(await p.textContent('#badge-hint')), 'Time Traveller badge after 3 games');
+const progress = () => p.evaluate(async () => {
+  const { Tokens } = await import('/assets/js/tokens.js'); const { Store } = await import('/assets/js/storage.js');
+  return { tokens: Tokens.earned(), badges: ['retro3', 'retroall', 'retroown'].filter((b) => Store.hasAch(`g:${b}`)) };
+});
+r = await progress();
+check(r.badges.join() === 'retro3,retroall', `Time Traveller and Cartridge Collector after all ${ids.length} games (${r.badges})`);
+check(r.tokens === ids.length * 5 + 2 * 10, `tokens: +5 for each first go and +10 for each badge (${r.tokens})`);
+await p.click(`[data-play="${ids[1]}"]`); await p.waitForTimeout(4000);
+check((await progress()).tokens === r.tokens, 'no tokens for playing a game a second time');
 
 // a key held down reaches the game (Thwaite: "Press Start Button")
 await p.click('[data-play="thwaite"]'); await p.waitForTimeout(6000);
 const before = await p.locator('#screen').screenshot();
 await p.keyboard.down('Enter'); await p.waitForTimeout(120); await p.keyboard.up('Enter'); await p.waitForTimeout(2500);
 check(!before.equals(await p.locator('#screen').screenshot()), 'keyboard: Enter starts Thwaite');
+
+// Save, Load, Continue, Start over
+const btns = () => p.evaluate(() => Object.fromEntries(['np-save', 'np-load', 'np-restart'].map((id) => [id.slice(3), !document.getElementById(id).hidden && !document.getElementById(id).disabled])));
+await p.click('#np-save'); await p.waitForTimeout(1200);
+r = await btns();
+check(r.save && r.load && /Saved/.test(await p.textContent('#np-save')), 'Save works and turns Load on');
+await p.click('#np-load'); await p.waitForTimeout(1200);
+check(/Loaded/.test(await p.textContent('#np-load')), 'Load goes back to the saved place');
+await p.click('#np-stop'); await p.waitForTimeout(1500);
+r = await p.evaluate(() => ({ cta: document.querySelector('[data-cta="thwaite"]').textContent, cont: document.getElementById('insert-continue').hidden ? '' : document.getElementById('insert-continue').textContent }));
+check(/Continue/.test(r.cta) && r.cont === '▶ Continue Thwaite', `a game left part-way says Continue (card "${r.cta}", screen "${r.cont}")`);
+await p.click('#insert-continue'); await p.waitForTimeout(6000);
+r = await btns();
+check(r.restart && (await p.getAttribute('#screen', 'src')).includes('resume=1'), 'Continue carries on from the saved place, with Start over offered');
+await p.click('#np-restart'); await p.waitForTimeout(5000);
+check(!(await btns()).restart && !(await p.getAttribute('#screen', 'src')).includes('resume'), 'Start over plays from the beginning');
 
 // Big screen
 await p.click('#np-big'); await p.waitForTimeout(800);
@@ -152,6 +180,14 @@ await p.click('#byor-play');
 const ownOk = await started(p, 1); await p.waitForTimeout(1000);
 r = await p.evaluate(() => ({ title: document.getElementById('np-title').textContent, share: document.getElementById('np-share').hidden, url: location.search }));
 check(ownOk && r.title === 'concentration-room' && r.share && r.url === '', 'own ROM plays, with no share link and no address');
+check((await progress()).badges.includes('retroown'), 'Home Brewer badge for playing your own ROM');
+// two players on one keyboard: player 1 moves to W A S D, player 2 takes the arrows; and back
+const keysOf = () => playerFrame(p).evaluate(() => { const c = window.EJS_emulator.controls; return [c[0][4].value, c[0][8].value, c[1]?.[4]?.value, c[1]?.[8]?.value]; });
+await p.click('#two-players'); await p.waitForTimeout(500);
+r = { keys: await keysOf(), list: await p.evaluate(() => getComputedStyle(document.querySelector('.keys-2p')).display) };
+check(r.keys.join() === '87,71,38,190' && r.list !== 'none', `two players: W/G for player 1, arrows/. for player 2, both key lists shown (${r.keys})`);
+await p.click('#two-players'); await p.waitForTimeout(500);
+check((await keysOf()).slice(0, 2).join() === '38,90', 'one player again: arrows and Z');
 await pick(p, 'mystery.rom');
 r = await byor(p);
 check(!r.off && r.sys === 'nes' && /Playing it as NES/.test(r.hint), `unknown file: uses the last system and says so ("${r.hint}")`);

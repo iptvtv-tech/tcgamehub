@@ -61,7 +61,8 @@
             <div>
               <p class="insert-title">Insert a game</p>
               <p class="muted">Pick one below and it plays right here, or load your own ROM.</p>
-              <a class="btn primary" href="#play-now">Pick a game ↓</a>
+              <button class="btn primary" type="button" id="insert-continue" hidden>▶ Continue</button>
+              <a class="btn primary" id="insert-pick" href="#play-now">Pick a game ↓</a>
             </div>
           </div>
         </div>
@@ -74,11 +75,14 @@
         </div>
         <div class="np-actions">
           <button class="btn primary" type="button" id="np-big" hidden>⛶ Big screen</button>
+          <button class="btn" type="button" id="np-save" hidden title="Save your place (kept in this browser)">💾 Save</button>
+          <button class="btn" type="button" id="np-load" hidden title="Go back to your saved place">📂 Load</button>
+          <button class="btn" type="button" id="np-restart" hidden title="Play this game from the beginning">↺ Start over</button>
           <a class="btn wa" id="np-share" href="#" target="_blank" rel="noopener" hidden>Share</a>
           <button class="btn" type="button" id="np-stop" hidden>■ Stop</button>
         </div>
       </div>
-      <p class="keys" aria-label="Keyboard controls">
+      <p class="keys keys-1p" aria-label="Keyboard controls">
         <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span>
         <span><kbd>Z</kbd> A</span>
         <span><kbd>X</kbd> B</span>
@@ -87,6 +91,27 @@
         <span><kbd>Q</kbd><kbd>E</kbd> L / R</span>
         <span class="muted">Gamepads work too. On phones, touch buttons appear on the screen.</span>
       </p>
+      <!-- two players share the keyboard: player 1 on the left, player 2 on the right -->
+      <p class="keys keys-2p" aria-label="Keyboard controls for two players">
+        <span class="kp">Player 1</span>
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+        <span><kbd>G</kbd> A</span>
+        <span><kbd>F</kbd> B</span>
+        <span><kbd>2</kbd> Start</span>
+        <span><kbd>1</kbd> Select</span>
+        <span><kbd>T</kbd><kbd>R</kbd> X / Y</span>
+        <span><kbd>Q</kbd><kbd>E</kbd> L / R</span>
+        <span class="kp">Player 2</span>
+        <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span>
+        <span><kbd>.</kbd> A</span>
+        <span><kbd>,</kbd> B</span>
+        <span><kbd>Enter</kbd> Start</span>
+        <span><kbd>/</kbd> Select</span>
+        <span><kbd>L</kbd><kbd>K</kbd> X / Y</span>
+        <span><kbd>[</kbd><kbd>]</kbd> L / R</span>
+        <span class="muted">Two gamepads work too.</span>
+      </p>
+      <p class="keys keys-mode"><button class="btn" type="button" id="two-players" aria-pressed="false">👥 Two players on one keyboard</button></p>
       <p class="badge-hint" id="badge-hint">📼 Play 3 different Vault games to earn the <b>Time Traveller</b> badge.</p>
     </section>
 
@@ -139,7 +164,7 @@
         </table>
       </div>
       <p class="muted small">The emulator is <a href="https://github.com/EmulatorJS/EmulatorJS" target="_blank" rel="noopener">EmulatorJS</a> 4.2.3 (GPL v3), running <a href="https://www.libretro.com/" target="_blank" rel="noopener">libretro</a> cores: FCEUmm (NES), Snes9x (SNES), Gambatte (Game Boy), mGBA (GBA), Genesis Plus GX (Sega), Stella 2014 (Atari 2600) and MAME 2003-Plus (arcade). All files are served from this site. Each core's licence travels inside its file in <code>vendor/emulatorjs/cores/</code>. Snes9x, Genesis Plus GX and MAME 2003-Plus allow non-commercial use only, which is why this page has no ads or paid extras.</p>
-      <p class="muted small">Retro Vault games aren't on the leaderboard, because scores from an emulator can't be checked. Save states stay in your browser.</p>
+      <p class="muted small">Retro Vault games aren't on the leaderboard, because scores from an emulator can't be checked. Your saved places stay in this browser: a game you leave part-way says <b>Continue</b> next time.</p>
     </section>
   </main>
 

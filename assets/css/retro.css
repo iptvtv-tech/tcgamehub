@@ -112,7 +112,13 @@ html.big-screen, html.big-screen body { overflow: hidden; height: 100%; }
 .np-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 2px 0; font-size: .88em; color: #d6d5f0; }
 .keys kbd + kbd { margin-left: 2px; }
-@media (hover: none) { .keys span:not(.muted) { display: none; } }
+@media (hover: none) { .keys span:not(.muted) { display: none; } .keys-mode, .keys-2p { display: none !important; } }
+/* Two players on one keyboard: the second key list replaces the first */
+.cabinet-wrap:not(.two-p) .keys-2p, .cabinet-wrap.two-p .keys-1p { display: none; }
+.keys-2p .kp { flex-basis: 100%; font-weight: 800; color: var(--gold); font-size: .92em; }
+.keys-2p .kp ~ .kp { margin-top: 4px; }
+.keys-mode .btn { font-size: .85em; padding: .35em .9em; }
+.keys-mode .btn[aria-pressed="true"] { background: linear-gradient(135deg, #7dd3fc, #38bdf8); color: #082f49; border-color: transparent; }
 
 /* Hosted game cards: whole card is a button */
 button.game-card { font: inherit; text-align: left; padding: 0; cursor: pointer; width: 100%; }
@@ -175,7 +181,8 @@ button.game-card { font: inherit; text-align: left; padding: 0; cursor: pointer;
 #hosted-grid .game-card h3 { font-size: 1.2em; }
 
 /* Badge toast (same look as the in-game one) */
-.retro-toast { position: fixed; left: 50%; top: calc(76px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: .7em; padding: .5em 1.1em .5em .6em; background: linear-gradient(135deg, #3b2a06, #1a1a3d); border: 1px solid var(--gold); border-radius: 999px; box-shadow: 0 8px 30px #000a; white-space: nowrap; animation: retroToastIn .4s cubic-bezier(.2, 1.4, .4, 1); }
+.retro-toast { position: fixed; left: 50%; top: calc(76px + var(--n, 0) * 66px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: .7em; padding: .5em 1.1em .5em .6em; background: linear-gradient(135deg, #3b2a06, #1a1a3d); border: 1px solid var(--gold); border-radius: 999px; box-shadow: 0 8px 30px #000a; white-space: nowrap; max-width: calc(100vw - 24px); animation: retroToastIn .4s cubic-bezier(.2, 1.4, .4, 1); }
+.retro-toast b { display: block; overflow: hidden; text-overflow: ellipsis; }
 .retro-toast small { display: block; color: var(--gold); font-size: .72em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .retro-toast b { font-family: var(--font-head); }
 .retro-toast .toast-icon { font-size: 1.6em; }
@@ -213,3 +220,9 @@ button.game-card { font: inherit; text-align: left; padding: 0; cursor: pointer;
   #hosted-grid .game-card .meta { font-size: .75em; padding-top: 4px; }
   #hosted-grid .game-card .play-cta { opacity: 1; transform: none; top: 6px; right: 6px; font-size: .72em; }
 }
+
+/* A game left part-way: its card says Continue (in ice blue), and the "Insert a game" screen offers it */
+.game-card .play-cta.continue { background: linear-gradient(135deg, #7dd3fc, #38bdf8); color: #082f49; opacity: 1; transform: none; }
+.insert .btn + .btn { margin-left: 8px; }
+@media (max-width: 600px) { .insert .btn { display: inline-flex; margin: 6px 6px 0 0; } .insert .btn + .btn { margin-left: 0; } }
+.np-actions .btn:disabled { opacity: .45; cursor: default; }

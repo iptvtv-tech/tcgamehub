@@ -4,6 +4,8 @@ import { event } from './stats.js';
 import { GAMES, SYSTEMS, systemForFile } from './retro-catalogue.js';
 import { GLOBAL_ACHIEVEMENTS } from './games.js';
 import { Store } from './storage.js';
+import { Tokens } from './tokens.js';
+import { RetroSaves } from './retro-saves.js';
 
 siteChrome();
 
@@ -23,6 +25,11 @@ const PREF = 'arcade:retro-system';
 const pref = { get() { try { return localStorage.getItem(PREF) || ''; } catch { return ''; } },
                set(v) { try { localStorage.setItem(PREF, v); } catch { /* private mode */ } } };
 
+// ── Saves: which games can be continued (kept in this browser only, retro-saves.js) ──
+let saves = {};          // { 'auto:<id>': time, 'slot:<id>': time }
+let playingNow = null;   // the game that's on: { id (what it's saved under), resume, canSave, own? }
+async function refreshSaves() { saves = await RetroSaves.list(); paintSaves(); }
+
 // ── Play now (hosted) ───────────────────────────────────────────
 $('hosted-grid').innerHTML = hosted.map((g) => `
   <button class="game-card" type="button" data-play="${g.id}" style="--c:${SYSTEMS[g.system].colour}">
@@ -30,7 +37,7 @@ $('hosted-grid').innerHTML = hosted.map((g) => `
       <span class="cart-label"><img src="img/${g.id}.png" alt="" width="320" height="240" loading="lazy"></span>
       <span class="sys">${esc(SYSTEMS[g.system].label)}</span>
     </div>
-    <span class="play-cta">▶ Play</span>
+    <span class="play-cta" data-cta="${g.id}">▶ Play</span>
     <div class="body">
       <h3>${esc(g.title)}</h3>
       <p>${esc(g.blurb)}</p>
@@ -38,13 +45,32 @@ $('hosted-grid').innerHTML = hosted.map((g) => `
     </div>
   </button>`).join('');
 
-document.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => playHosted(b.dataset.play, true)));
+document.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => playHosted(b.dataset.play, { scroll: true, resume: !!saves[`auto:${b.dataset.play}`] })));
+
+/** Cards of games left part-way say Continue; the newest one is offered on the "Insert a game" screen. */
+function paintSaves() {
+  for (const g of hosted) {
+    const cta = document.querySelector(`[data-cta="${g.id}"]`);
+    const has = !!saves[`auto:${g.id}`];
+    cta.textContent = has ? '▶ Continue' : '▶ Play';
+    cta.classList.toggle('continue', has);
+  }
+  const last = hosted.filter((g) => saves[`auto:${g.id}`]).sort((a, b) => saves[`auto:${b.id}`] - saves[`auto:${a.id}`])[0];
+  const btn = $('insert-continue');
+  btn.hidden = !last;
+  $('insert-pick').classList.toggle('primary', !last);
+  if (last) { btn.textContent = `▶ Continue ${last.title}`; btn.dataset.id = last.id; }
+  $('np-load').disabled = !(playingNow && saves[`slot:${playingNow.id}`]);
+}
+$('insert-continue').addEventListener('click', (e) => playHosted(e.currentTarget.dataset.id, { scroll: true, resume: true }));
 
 function setNowPlaying(title, meta, game) {
   $('np-title').textContent = title;
   $('np-meta').textContent = meta;
   $('np-stop').hidden = false;
   $('np-big').hidden = false;
+  // Save / Load / Start over appear once the game says it has started and can save
+  for (const id of ['np-save', 'np-load', 'np-restart']) $(id).hidden = true;
   const share = $('np-share');
   if (game) {
     const url = new URL(`?play=${game.id}&from=wa`, location.href).href;
@@ -64,28 +90,60 @@ function focusScreen(scroll) {
   setTimeout(f, 400);
 }
 
-function playHosted(id, scroll) {
+/** Ask the game that's on to save its place before it's closed (waits a second at most). */
+function saveBeforeLeaving() {
+  if (!playingNow?.canSave) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { removeEventListener('message', on); clearTimeout(t); resolve(); };
+    const on = (e) => { if (e.source === screen.contentWindow && e.data?.retro === 'saved' && e.data.slot === 'auto') done(); };
+    const t = setTimeout(done, 1200);
+    addEventListener('message', on);
+    try { screen.contentWindow.postMessage({ retro: 'save', slot: 'auto' }, location.origin); } catch { done(); }
+  });
+}
+
+async function playHosted(id, { scroll = false, resume = false } = {}) {
   const g = hosted.find((x) => x.id === id);
   if (!g) return;
+  await saveBeforeLeaving();
   current = g.id;
-  screen.src = `player.html?game=${encodeURIComponent(g.id)}`;
+  playingNow = { id: g.id, resume, canSave: false };
+  screen.src = `player.html?game=${encodeURIComponent(g.id)}${resume ? '&resume=1' : ''}`;
   setNowPlaying(g.title, `${g.by} · ${SYSTEMS[g.system].label} · ${g.tip}`, g);
   history.replaceState(null, '', `?play=${g.id}`);
   focusScreen(scroll);
   event('start', `retro-${g.id}`);
 }
 
-$('np-stop').addEventListener('click', () => {
-  current = null;
+$('np-stop').addEventListener('click', async () => {
+  await saveBeforeLeaving();
+  current = null; playingNow = null;
   screen.src = 'player.html';
   $('np-title').textContent = 'Nothing yet';
   $('np-meta').textContent = 'Pick a game below or load your own ROM.';
-  $('np-stop').hidden = true; $('np-share').hidden = true; $('np-big').hidden = true;
+  for (const id of ['np-stop', 'np-share', 'np-big', 'np-save', 'np-load', 'np-restart']) $(id).hidden = true;
   exitBig();
   cabinet.classList.remove('playing');
   document.querySelectorAll('[data-play]').forEach((b) => b.classList.remove('current'));
   history.replaceState(null, '', location.pathname);
+  refreshSaves();
 });
+
+// Save / Load (one place per game, besides the automatic one) and Start over
+const toFrame = (msg) => { try { screen.contentWindow.postMessage(msg, location.origin); } catch { /* frame gone */ } };
+$('np-save').addEventListener('click', () => { toFrame({ retro: 'save', slot: 'slot' }); focusScreen(false); });
+$('np-load').addEventListener('click', () => { toFrame({ retro: 'load', slot: 'slot' }); focusScreen(false); });
+$('np-restart').addEventListener('click', () => {
+  if (!playingNow) return;
+  playingNow.canSave = false;   // starting over: don't save the place being left
+  if (playingNow.own) playOwn(playingNow.own.file, playingNow.own.system, false);
+  else playHosted(playingNow.id, { resume: false });
+});
+function flash(id, text) {
+  const b = $(id), was = b.dataset.label || b.textContent;
+  b.dataset.label = was; b.textContent = text;
+  clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = was; }, 1600);
+}
 
 // ── Bring your own ROM ─────────────────────────────────────────
 const sel = $('system');
@@ -167,37 +225,69 @@ let current = null;   // id of what's loading: a hosted game id, or 'own' for a 
 function playedList() { try { const v = JSON.parse(localStorage.getItem(PLAYED)); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []; } catch { return []; } }
 function markPlayed(id) {
   const list = playedList();
-  if (!list.includes(id)) { list.push(id); try { localStorage.setItem(PLAYED, JSON.stringify(list)); } catch { /* private mode */ } }
-  if (list.length >= 3 && Store.unlockAch('g:retro3')) toast(GLOBAL_ACHIEVEMENTS.find((a) => a.id === 'retro3'));
+  const first = !list.includes(id);
+  if (first) { list.push(id); try { localStorage.setItem(PLAYED, JSON.stringify(list)); } catch { /* private mode */ } }
+  // +5 tokens the first time each Play now game is started here (cosmetic only, inside the daily cap)
+  if (first && id !== 'own') { const n = Tokens.earn('retro'); if (n) toast('🪙', `+${n} tokens`, `First go on ${hosted.find((g) => g.id === id)?.title || 'a Vault game'}`); }
+  const badge = (key) => {
+    if (!Store.unlockAch(`g:${key}`)) return;
+    const a = GLOBAL_ACHIEVEMENTS.find((x) => x.id === key);
+    const n = Tokens.earn('badge');
+    toast(a.icon, `Badge unlocked${n ? ` · +${n} tokens` : ''}`, a.title);
+  };
+  if (list.length >= 3) badge('retro3');
+  if (hosted.every((g) => list.includes(g.id))) badge('retroall');
+  if (id === 'own') badge('retroown');
   badgeHint();
 }
-function toast(a) {
-  if (!a) return;
+let toasts = 0;
+function toast(icon, small, title) {
   const el = document.createElement('div');
   el.className = 'retro-toast'; el.setAttribute('role', 'status');
-  el.innerHTML = `<span class="toast-icon">${a.icon}</span><span><small>Badge unlocked</small><b>${esc(a.title)}</b></span>`;
+  el.style.setProperty('--n', toasts++);
+  el.innerHTML = `<span class="toast-icon">${icon}</span><span><small>${esc(small)}</small><b>${esc(title)}</b></span>`;
   document.body.appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 4200);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); toasts--; }, 500); }, 4200);
 }
 
 let pending = null;   // the ROM waiting for the player frame to say it's ready
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== screen.contentWindow || !e.data) return;
-  if (e.data.retro === 'started' && current) { markPlayed(current); current = null; return; }
-  if (e.data.retro === 'ready' && pending) { screen.contentWindow.postMessage({ retro: 'rom', ...pending }, location.origin); pending = null; }
+  const { retro } = e.data;
+  if (retro === 'started') {
+    if (current) { markPlayed(current); current = null; }
+    if (playingNow) {
+      playingNow.canSave = !!e.data.canSave;
+      $('np-save').hidden = $('np-load').hidden = !e.data.canSave;
+      $('np-restart').hidden = !e.data.resumed;
+      paintSaves();
+    }
+    return;
+  }
+  if ((retro === 'saved' || retro === 'loaded') && e.data.slot === 'slot') {
+    flash(retro === 'saved' ? 'np-save' : 'np-load', !e.data.ok ? '✕ Not this time' : retro === 'saved' ? '✓ Saved' : '✓ Loaded');
+  }
+  if (retro === 'saved') { refreshSaves(); return; }
+  if (retro === 'ready' && pending) { screen.contentWindow.postMessage({ retro: 'rom', ...pending }, location.origin); pending = null; }
 });
 
-$('byor-play').addEventListener('click', () => {
-  if (!romFile || !sel.value) return;
-  pref.set(sel.value);
-  pending = { file: romFile, system: sel.value };
+$('byor-play').addEventListener('click', () => { if (romFile && sel.value) playOwn(romFile, sel.value); });
+
+/** Play a visitor's own ROM. It carries on from where it was left if this browser saved its place. */
+async function playOwn(file, system, resume) {
+  await saveBeforeLeaving();
+  pref.set(system);
+  const id = RetroSaves.ownId(system, file.name);
+  resume ??= !!saves[`auto:${id}`];
+  pending = { file, system };
   current = 'own';
-  screen.src = `player.html?byor=1&system=${encodeURIComponent(sel.value)}`;
-  setNowPlaying(romFile.name.replace(/\.[^.]+$/, ''), `Your ROM · ${SYSTEMS[sel.value].label} · stays on this device`, null);
+  playingNow = { id, resume, canSave: false, own: { file, system } };
+  screen.src = `player.html?byor=1&system=${encodeURIComponent(system)}${resume ? '&resume=1' : ''}`;
+  setNowPlaying(file.name.replace(/\.[^.]+$/, ''), `Your ROM · ${SYSTEMS[system].label} · stays on this device`, null);
   history.replaceState(null, '', location.pathname);
   focusScreen(true);
-  event('start', `retro-own-${sel.value}`);   // the system only, never the file name
-});
+  event('start', `retro-own-${system}`);   // the system only, never the file name
+}
 
 // ── Free to download ────────────────────────────────────────────
 function dlCard(g) {
@@ -252,17 +342,41 @@ $('credit-rows').innerHTML = hosted.map((g) => `
   <td><a href="${g.source}" download>Download source</a> · <a href="${g.upstream}" target="_blank" rel="noopener">Project page ↗</a>${g.manual ? ` · <a href="${g.manual}" target="_blank" rel="noopener">Manual (PDF)</a>` : ''}<br><span class="muted small">${g.manual ? 'ROM as released by the creators; source from' : 'Built from'} commit ${g.commit}</span></td></tr>`).join('');
 
 // ── Deep link: ?play=<id> loads that game ───────────────────────
+await refreshSaves();
 const deep = new URLSearchParams(location.search).get('play');
-if (deep && hosted.some((g) => g.id === deep)) playHosted(deep, false);
+if (deep && hosted.some((g) => g.id === deep)) playHosted(deep, { resume: !!saves[`auto:${deep}`] });
 
 // Badge progress line under the controls
 function badgeHint() {
   const el = $('badge-hint');
-  if (Store.hasAch('g:retro3')) { el.innerHTML = '📼 You have the <b>Time Traveller</b> badge.'; return; }
-  const n = Math.min(3, playedList().length);
-  if (n) el.innerHTML = `📼 <b>Time Traveller</b> badge: ${n} of 3 Vault games played.`;
+  const list = playedList(), onShelf = hosted.filter((g) => list.includes(g.id)).length;
+  if (!Store.hasAch('g:retro3')) {
+    el.innerHTML = `📼 <b>Time Traveller</b> badge: ${Math.min(3, list.length)} of 3 Vault games played.`;
+  } else if (!Store.hasAch('g:retroall')) {
+    el.innerHTML = `🗃️ <b>Cartridge Collector</b> badge: ${onShelf} of ${hosted.length} Play now games played.`;
+  } else if (!Store.hasAch('g:retroown')) {
+    el.innerHTML = '🛠️ Play your own ROM to earn the <b>Home Brewer</b> badge.';
+  } else el.innerHTML = '📼 You have every Retro Vault badge.';
 }
 badgeHint();
+
+// ── Two players on one keyboard (remembered in this browser; the player frame reads it too) ──
+const PLAYERS = 'arcade:retro-players';
+const twoP = { get() { try { return localStorage.getItem(PLAYERS) === '2'; } catch { return false; } },
+               set(on) { try { if (on) localStorage.setItem(PLAYERS, '2'); else localStorage.removeItem(PLAYERS); } catch { /* private mode */ } } };
+function paintPlayers() {
+  const on = twoP.get();
+  $('player').classList.toggle('two-p', on);
+  $('two-players').setAttribute('aria-pressed', String(on));
+  $('two-players').textContent = on ? '👥 Two players: on' : '👥 Two players on one keyboard';
+}
+$('two-players').addEventListener('click', () => {
+  twoP.set(!twoP.get());
+  paintPlayers();
+  toFrame({ retro: 'players', n: twoP.get() ? 2 : 1 });
+  focusScreen(false);
+});
+paintPlayers();
 
 // ── Big screen ──────────────────────────────────────────────────
 // Real fullscreen where the browser allows it (computers, Android, iPad); iPhones don't

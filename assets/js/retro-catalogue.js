@@ -77,7 +77,7 @@ export const GAMES = [
     id: 'alter-ego', host: 'download', system: 'nes',
     title: 'Alter Ego', by: 'Denis Grachev (RetroSouls)', year: 2011, genre: 'Puzzle platformer',
     blurb: 'Swap places with your mirror-image twin to collect every pixie on the screen.',
-    licence: 'Free download from RetroSouls.',
+    licence: 'Free download from RetroSouls. The NES version is inside the Alter Ego pack zip: load the whole zip.',
     url: 'https://www.retrosouls.net/?page_id=614',
   },
   {
@@ -119,22 +119,22 @@ export const GAMES = [
     id: 'old-towers', host: 'download', system: 'segaMD',
     title: 'Old Towers', by: 'RetroSouls', year: 2019, genre: 'Puzzle platformer',
     blurb: 'Collect every coin in towers where you keep moving until you hit a wall.',
-    licence: 'Free from RetroSouls.',
-    url: 'https://www.retrosouls.net/',
+    licence: 'Name your own price on itch.io (free is fine).',
+    url: 'https://retrosouls.itch.io/old-towers',
   },
   {
     id: 'tanglewood-demo', host: 'download', system: 'segaMD',
     title: 'Tanglewood (demo)', by: 'Big Evil Corporation', year: 2018, genre: 'Puzzle platformer',
     blurb: 'A beautifully animated creature lost in the woods. The demo is free; the full game is sold.',
-    licence: 'Free demo from the official site.',
-    url: 'https://www.tanglewoodgame.com/',
+    licence: 'Free demo ROM on the developer\'s itch.io page ("Download demo").',
+    url: 'https://bigevilcorporation.itch.io/tanglewood',
   },
   {
     id: 'halo-2600', host: 'download', system: 'atari2600',
     title: 'Halo 2600', by: 'Ed Fries', year: 2010, genre: 'Action',
     blurb: 'Master Chief squeezed into 4 KB. A famous piece of homebrew history.',
-    licence: 'Free download, made with Microsoft\'s blessing. Shared on AtariAge.',
-    url: 'https://atariage.com/',
+    licence: 'Free download (Halo2600_Final.bin) in AtariAge\'s release thread, made with Microsoft\'s blessing.',
+    url: 'https://atariage.com/forums/topic/166916-halo-for-the-2600-released-at-cge-download-the-game-here',
   },
 
   // ── Real arcade boards, released free by their owners (MAME) ──
