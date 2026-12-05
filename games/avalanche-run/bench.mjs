@@ -3,9 +3,24 @@
 // its sword at a yeti within reach, at a snowball about to arrive and at a boulder bounding in, pops
 // up onto a ruined wall as it comes to one (to grind it), rides
 // the kickers as they come (a wide crevasse always has one at its edge), sits still in the air so
-// the sled levels itself, and tucks when the avalanche is close. A less skilled rider jumps late,
-// and now and then tries a flip and lets go at the wrong moment.
+// the sled levels itself, and tucks when the avalanche is close. Skill follows the shared player
+// model (tools/lib/player.mjs): a less skilled rider times each jump with a wobble (late or early,
+// and later on average by part of its reaction time), now and then doesn't see one coming at all,
+// tucks only a reaction time after the avalanche gets close, swings late, and now and then tries
+// a flip and lets go at the wrong moment. The expert has no limits.
 import { snowAt, gradeAt, gapAt, wrap, MAX_GAP, START_GAP, SLASH_REACH, RAIL_H } from './world.js';
+import { player, gauss } from '../../tools/lib/player.mjs';
+
+/** This rider's timing for one obstacle, drawn once per try: how late it acts (s, negative = early)
+ *  and whether it misses the obstacle altogether. After a lost life the rider comes back to the
+ *  same obstacles and draws again (a player who just fell into a crack watches for it). */
+function timing(b, key, lost = 0) {
+  const P = player(b);
+  if (b.mem.tries !== lost) { b.mem.tries = lost; b.mem.timing = new Map(); }
+  const T = (b.mem.timing ||= new Map());
+  if (!T.has(key)) T.set(key, { dt: P.aim > 0 ? gauss(b) * P.aim * 0.12 + P.react * 0.5 * b.rand() : 0, miss: P.slip > 0 && b.rand() < P.slip });
+  return T.get(key);
+}
 
 function bot(g, s, b) {
   const sim = g.sim, p = sim.p, sl = g.slope, m = b.mem;
@@ -17,16 +32,19 @@ function bot(g, s, b) {
     swing(g, b); return s.hold([]);
   }
   const keys = [];
-  if (g.bonus || sim.gap < START_GAP * 0.8 || b.skill > 0.8) keys.push('down');
-  const late = (1 - b.skill) * (m.late ?? (m.late = b.rand())) * 0.3 * p.v;      // how late this rider is for the next jump (m)
+  // tuck: the expert always does; others once the avalanche has been close for a reaction time
+  const P = player(b), close = sim.gap < START_GAP * (0.6 + 0.6 * P.look);
+  if (close) m.closeAt ??= b.t ?? 0; else m.closeAt = null;
+  if (g.bonus || P.react === 0 || (close && (b.t ?? 0) - m.closeAt >= P.react)) keys.push('down');
+  const late = P.react * 0.5 * p.v;                                    // about how late this rider swings (m)
   const rock = sl.rocks.find((r) => !r.hit && r.x > p.x);
   const crack = sl.gaps.find((c) => c.crack && c.x > p.x);
   let jump = false;
-  if (rock && rock.x - p.x < Math.max(2.4, p.v * 0.3) - late) jump = true;
-  if (crack && crack.x - p.x < Math.max(1.2, p.v * 0.1) - late * 0.25) jump = true;
+  if (rock) { const t = timing(b, rock, sim.lost); if (!t.miss && rock.x - p.x < Math.max(2.4, p.v * 0.3) - t.dt * p.v) jump = true; }
+  if (crack) { const t = timing(b, crack, sim.lost); if (!t.miss && crack.x - p.x < Math.max(1.2, p.v * 0.1) - t.dt * p.v * 0.5) jump = true; }
   // a wall: JUMP as the sled comes level with its start pops it up onto the top (a late rider misses it)
   const wall = !p.grind && (sl.ruins || []).find((r) => p.x > r.x - 1.5 && p.x < r.x + 2);
-  if (wall && late < 3) jump = true;
+  if (wall) { const t = timing(b, wall, sim.lost); if (!t.miss && t.dt * p.v < 3) jump = true; }
   // the giant (run 15): tuck through its stamp, and skip only a jump whose flight would
   // carry into it (the run keeps rocks clear of the giant's ground, so this is rare)
   const gi = sim.giant;
@@ -35,7 +53,7 @@ function bot(g, s, b) {
     if (d > -3 && d < p.v * 0.9 + 8 && !keys.includes('down')) keys.push('down');
     if (jump && d > 0 && p.x + p.v * 1.15 + 6 > gi.x - 4) jump = false;
   }
-  if (jump && !m.pressed) { keys.push('up'); m.pressed = true; m.late = b.rand(); } else if (!jump) m.pressed = false;
+  if (jump && !m.pressed) { keys.push('up'); m.pressed = true; } else if (!jump) m.pressed = false;
   s.hold(keys);
   swing(g, b, late);
 }

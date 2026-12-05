@@ -4,7 +4,8 @@
 //       lands a jump on its head (a tumble), carries on and reaches the hut, with the rules checked
 //       after every step
 //   2 · a tumble costs ground, never a life: straight after one the sled is slow, and nothing else
-//       can knock it down until 1.5 s after it is up again
+//       can knock it down until 1.5 s after it is up again; knocked down in the air, it tumbles all
+//       the way down and comes down slow (bug, 5 Dec 2026: a knock early in a long flight cost nothing)
 //   3 · the avalanche costs exactly one life, and puts you back on plain snow ahead of it: at the
 //       start line, or at the flag once you have passed it
 //   4 · THE AVALANCHE IS ALWAYS THERE (owner, 21 Nov 2026: "the avalanche doesn't come near the
@@ -30,6 +31,7 @@
 //       thrown back); a rocket gives top speed; every run has a golden crystal; a rider who just
 //       rides the kickers picks up all four letters
 //  10 · mercy: every life lost on a run gives 4 m more room ahead of the avalanche at the restart
+//       (from run 3 the avalanche starts and keeps pace 8–9 m behind: difficulty standard, 5 Dec 2026)
 //  14 · ice wolves (from run 8): one joins with a howl, crouches and lunges; left alone the bite
 //       bleeds speed — never a tumble, never a life — and no second bite comes within 2.5 s; the
 //       sword cuts a crouching or lunging wolf down; a jump at the lunge lets it sail under; at
@@ -53,12 +55,15 @@
 //       comes while one is rolling
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { snowAt, START_GAP, MAX_GAP, MERCY_GAP, SAFE_T, TUMBLE_T, TUMBLE_V, SPIN, TAU, BONUS_LEVELS, FINAL_LEVEL, RAIL_H, GRIND_MIN, ICE_LAND, LAND_OK, STOMP_UP, BOULDER_R, BOULDER_AHEAD, pitchAt, lieAt, gradeAt } from './world.js';
+import { snowAt, MAX_GAP, MERCY_GAP, SAFE_T, TUMBLE_T, TUMBLE_V, SPIN, TAU, BONUS_LEVELS, FINAL_LEVEL, RAIL_H, GRIND_MIN, ICE_LAND, LAND_OK, STOMP_UP, BOULDER_R, BOULDER_AHEAD, pitchAt, lieAt, gradeAt } from './world.js';
 
 const G = await loadGame('avalanche-run');
 const B = (await import('./bench.mjs')).default;
 const t = reporter('avalanche-run');
 const expert = (level) => ({ skill: 1, rand: () => 0.5, t: 0, level, mem: {} });
+/** A test about a rock, a yeti or a knock, not about the avalanche: from run 3 it keeps pace only
+ *  8–9 m behind, so one tumble would let it catch the sled. Put it as far back as it ever goes, and slow. */
+const roomy = (sim) => { sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.8 }; sim.az = sim.p.x - MAX_GAP; sim.gap = MAX_GAP; };
 /** Start a run and keep a list of everything the rules report. */
 const begin = (level, seed = 3) => {
   const s = G.start({ seed, level }), g = s.game, events = [], step = g.sim.step.bind(g.sim);
@@ -95,6 +100,25 @@ for (const level of [2, 9, 15]) {
   t.check(saw('tumble').length === 1, `run ${level}: a second rock knocked the sled down ${(TUMBLE_T + SAFE_T * 0.5).toFixed(1)} s after the first`);
 }
 
+// knocked down in the air (bug, found 5 Dec 2026 while retuning: a snowball that hit the sled early in a
+// long flight cost nothing, because the tumble ran out before the sled came down and it landed clean at
+// full speed): the sled tumbles all the way down, comes down slow, and is safe for SAFE_T once it is up
+for (const level of [4, 12]) {
+  const { s, sim, p, sl, saw } = begin(level, 4), k = sl.kickers.find((q) => !q.big && q.size === 'big');
+  sim.place(k.x - k.L - 8); roomy(sim); s.hold([]);
+  s.run(4, () => p.air && p.airT > 0.15);
+  if (!t.check(p.air, `run ${level}: the big kicker did not throw the sled`)) continue;
+  sim.balls.push({ x: p.x + 0.3, y: p.y + 0.9, vx: p.vx, vy: p.vy });     // a snowball meets the sled in the air
+  s.run(0.1);
+  if (!t.check(saw('tumble').length === 1 && p.tumble > 0, `run ${level}: a snowball in the air did not knock the sled down`)) continue;
+  s.run(6, () => !p.air);
+  t.check(!p.air && p.tumble > 0, `run ${level}: knocked down early in a long flight, the sled came down already up again (tumble ${p.tumble.toFixed(2)} s left)`);
+  s.run(3, () => p.tumble <= 0);
+  t.check(p.v <= sim.R.cruise * TUMBLE_V + 0.5, `run ${level}: knocked down in the air, the sled was back up riding at ${p.v.toFixed(1)} m/s (a tumble leaves it at ${(sim.R.cruise * TUMBLE_V).toFixed(1)})`);
+  t.check(p.safe >= SAFE_T - 0.05, `run ${level}: up again after a knock in the air, the sled is safe for only ${p.safe.toFixed(2)} s more (${SAFE_T})`);
+  t.check(s.livesLost === 0 && saw('tumble').length === 1, `run ${level}: a knock in the air: ${saw('tumble').length} tumbles, ${s.livesLost} lives lost`);
+}
+
 // ── 3 · the avalanche costs one life and restarts you ahead of it ──
 for (const level of [1, 8, 15]) {
   for (const past of [false, true]) {
@@ -108,7 +132,7 @@ for (const level of [1, 8, 15]) {
     sim.R = sl.R;
     s.run(4, () => s.state === 'playing');
     t.check(s.state === 'playing' && Math.abs(g.sim.p.x - (past ? sl.flagX : 0)) < 1, `${tag}: after the avalanche the sled restarts at x=${p.x.toFixed(0)} (${past ? 'the flag is at ' + sl.flagX : 'the start line is at 0'})`);
-    t.check(Math.abs(sim.gap - (START_GAP + MERCY_GAP)) < 0.5, `${tag}: at the restart the avalanche is ${sim.gap.toFixed(1)} m behind (${START_GAP + MERCY_GAP} with one life lost)`);
+    t.check(Math.abs(sim.gap - (sl.R.start + MERCY_GAP)) < 0.5, `${tag}: at the restart the avalanche is ${sim.gap.toFixed(1)} m behind (${sl.R.start + MERCY_GAP} with one life lost)`);
     s.run(1.5);
     t.check(s.livesLost === 1 && sim.tumbles === 0, `${tag}: the restart began with ${sim.tumbles} tumbles, ${s.livesLost} lives lost`);
   }
@@ -229,7 +253,7 @@ for (const level of [6, 12, 15]) {
 for (const level of [2, 10 + 1, 15]) {
   const rock = (jumps) => {
     const r = begin(level), { s, sim, p, sl } = r, k = sl.rocks[0];
-    sim.place(k.x - 15); let pressed = false;
+    sim.place(k.x - 15); roomy(sim); let pressed = false;
     for (let i = 0; i < 3 / STEP && !(p.x > k.x + 6 && !p.air); i++) {
       const now = jumps && !pressed && k.x - p.x < p.v * 0.3; if (now) pressed = true;
       s.hold(now ? ['up'] : []); s.tick();
@@ -249,8 +273,7 @@ for (const level of [4, 9, 15]) {
   /** Ride at the first yeti; act(p, d, sim) returns the keys to hold and may swing the sword. */
   const meet = (act, quietBalls = true) => {
     const r = begin(level), { s, g, sim, p, sl } = r, y = sl.yetis[0];
-    sim.R = { ...sim.R, avalanche: sim.R.cruise * 0.8 };            // (this is about the yeti, not the avalanche)
-    sim.place(y.x - 30); if (quietBalls) sim.quiet = 99;            // (no snowballs, unless the test is about them)
+    sim.place(y.x - 30); roomy(sim); if (quietBalls) sim.quiet = 99;   // (no snowballs, unless the test is about them)
     for (let i = 0; i < 4 / STEP && !(p.x > y.x + 8 && !p.air); i++) {
       const out = act(p, y.x - p.x, sim) || {};
       if (out.swing) g.swing = true;
@@ -357,7 +380,8 @@ for (const level of [3, 8, 14]) {
     s.run(4, () => s.state === 'playing');
     room.push(Math.round(sim.gap));
   }
-  t.check(room.join() === [1, 2, 3, 3].map((n) => START_GAP + n * MERCY_GAP).join(), `after 1, 2, 3 and 4 lives lost on a run the avalanche restarts ${room.join(', ')} m behind (${[1, 2, 3, 3].map((n) => START_GAP + n * MERCY_GAP).join(', ')})`);
+  const want = [1, 2, 3, 3].map((n) => Math.round(sl.R.start + n * MERCY_GAP));
+  t.check(room.join() === want.join(), `after 1, 2, 3 and 4 lives lost on a run the avalanche restarts ${room.join(', ')} m behind (${want.join(', ')})`);
 }
 
 // ── 11 · phone buttons ──

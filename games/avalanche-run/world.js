@@ -13,7 +13,8 @@
 //
 //  Land within LAND_OK of the snow's own angle or it is a tumble. A tumble costs ground, never a
 //  life. Only the avalanche or a crevasse costs a life, and you start again from the flag.
-//  The avalanche never falls far behind: beyond CHASE metres it keeps pace with the sled.
+//  The avalanche never falls far behind: beyond its run's chase distance (CHASE metres on the
+//  first two runs, closer after that) it keeps pace with the sled.
 // ─────────────────────────────────────────────────────────────
 export const FINAL_LEVEL = 15;
 export const BONUS_LEVELS = [5, 10];
@@ -39,8 +40,13 @@ export const TUMBLE_T = 0.7;         // seconds of tumbling
 export const TUMBLE_V = 0.4;         // … at this share of cruising speed
 export const SAFE_T = 1.5;           // nothing can knock you down again for this long
 export const START_GAP = 16;         // the avalanche starts this far behind (m)
-export const CHASE = 18;             // further behind than this, the avalanche keeps pace with you
+export const CHASE = 18;             // further behind than this, the avalanche keeps pace with you (runs 1–2; closer from run 3: runFor's chase)
 export const MAX_GAP = 22;           // … and it is never further behind than this
+export const AV_STEP = 0.03;         // from run 3 the avalanche runs this much more of cruising speed each run …
+export const AV_MAX = 1.11;          // … up to this share of it (a tucked sled, at TUCK, still pulls away: check.mjs wants 3% to spare)
+export const CHASE_HARD = 9;         // from run 3 it keeps pace from this close (m) …
+export const CHASE_STEP = 0.25;      // … and this much closer each run after that …
+export const CHASE_MIN = 8;          // … down to this
 export const MERCY_GAP = 4;          // each life lost on a run: this much more room at the restart
 export const CLEAR_START = 50;       // plain snow after the start line and the flag (m)
 export const GAP_CLEAR = 40;         // nothing to trip on for this far before a crevasse
@@ -100,14 +106,19 @@ export function runFor(level) {
     top: cruise * TOP,                                // the fastest it can ride (tucked, boosted, on a steep pitch)
     acc: cruise * 0.75,                               // picking up speed takes the same time on every run
     len: 950 + 75 * n,                                // metres along to the hut
-    avalanche: cruise * (0.88 + 0.014 * n),            // from run 10 it is faster than a sled that only cruises: tuck, and land tricks
+    // from run 3 the avalanche picks up pace (from run 6 it is faster than a sled that only cruises:
+    // tuck, and land tricks) and keeps pace from 8–9 m behind, so a tumble or a slow landing can cost a
+    // life (three tricks running, a rush, throws it back for room) — owner's choice, 5 Dec 2026
+    avalanche: cruise * Math.min(AV_MAX, 0.88 + 0.014 * n + AV_STEP * Math.max(0, n - 2)),
+    chase: n < 3 ? CHASE : Math.max(CHASE_MIN, CHASE_HARD - CHASE_STEP * (n - 3)),
+    start: n < 3 ? START_GAP : Math.max(CHASE_MIN, CHASE_HARD - CHASE_STEP * (n - 3)),       // how far behind it starts
     grade: 0.42 + 0.011 * n,                          // how steep (fall per metre along)
     every: 60 - n,                                    // metres between things, about
     rocks: n < 2 ? 0 : Math.min(5, 1 + Math.floor(n / 3)),
-    cracks: n < 6 ? 0 : Math.min(3, Math.floor((n - 3) / 3)),            // narrow: jump them
+    cracks: n < 2 ? 0 : Math.min(3, n - 1),                               // narrow: jump them
     yetis: n < 4 ? 0 : Math.min(4, 1 + Math.floor((n - 4) / 3)),         // swing the sword, or land on its head
     wolves: n < 8 ? 0 : Math.min(3, 1 + Math.floor((n - 8) / 3)),        // it runs with you and lunges: cut it down, or jump the lunge
-    crevasses: n < 3 ? 0 : Math.min(3, 1 + Math.floor((n - 3) / 4)),     // wide: a kicker at the edge
+    crevasses: n < 2 ? 0 : Math.min(3, 1 + Math.floor((n - 2) / 3)),     // wide: a kicker at the edge
     ruins: n < 3 ? 0 : n < 9 ? 1 : 2,                                       // walls to grind: JUMP onto the top (never in the way)
     ice: n < 5 ? 0 : Math.min(4, 1 + Math.floor((n - 5) / 3)),           // glassy: faster, no tuck, land level
     boulders: n < 7 || n >= FINAL_LEVEL ? 0 : n < 10 ? 1 : n < 13 ? 2 : 3,   // one bounds down ahead: JUMP it or smash it (not on the giant's run)
@@ -366,14 +377,15 @@ export class SlopeSim {
     this.giant = slope.level === FINAL_LEVEL && !slope.bonus ? { state: 'away', t: 3.5, x: 0, passed: false } : null;
     this.p = {}; this.place(0);
   }
-  /** Put the sled on the snow at x at cruising speed, the avalanche START_GAP behind (more after lost lives). */
+  /** Put the sled on the snow at x at cruising speed, the avalanche R.start behind (START_GAP, or the
+   *  run's chase distance when that is closer; more after lost lives). */
   place(x) {
     const sl = this.sl;
     Object.assign(this.p, { x, y: snowAt(sl, x), v: this.R.cruise, vx: 0, vy: 0, air: false, from: '', airT: 0, rot: Math.atan(gradeAt(sl, x)),
       turned: 0, grab: 0, sup: 0, swordSpin: false, tumble: 0, safe: 0, boost: 0, boostK: 1, rush: 0, rocket: 0, streak: 0, tuck: false, sunk: false, buf: 0, spin: 0,
       grind: null, ground: 0, ice: false });
     this.room = Math.min(3, this.lost) * MERCY_GAP;
-    this.az = x - START_GAP - this.room; this.gap = START_GAP + this.room;
+    this.az = x - this.R.start - this.room; this.gap = this.R.start + this.room;
     this.done = false; this.jumpHeld = false; this.slashHeld = false; this.balls = []; this.quiet = 1.5;
     Object.assign(this.p, { atk: 0, cool: 0, noBite: 0 });
     for (const y of this.sl.yetis) y.wait = 0.25;
@@ -646,7 +658,9 @@ export class SlopeSim {
     if (p.boost > 0) p.boost -= dt;
     if (p.rush > 0) p.rush -= dt;
     if (p.rocket > 0) p.rocket -= dt;
-    if (p.tumble > 0) { p.tumble -= dt; p.spin += dt * 13; }
+    // a tumble runs down on the snow: knocked down in the air, the sled tumbles all the way down (and
+    // nothing can knock it again until SAFE_T after it is up), so a knock in the air costs ground too
+    if (p.tumble > 0) { if (p.air) p.safe = Math.max(p.safe, p.tumble + SAFE_T); else p.tumble -= dt; p.spin += dt * 13; }
     if (inp.jump && !this.jumpHeld) p.buf = 0.12; else if (p.buf > 0) p.buf -= dt;      // (a press a moment early still counts)
     this.jumpHeld = !!inp.jump;
     if (p.atk > 0) p.atk -= dt;
@@ -751,7 +765,7 @@ export class SlopeSim {
     // the avalanche: it keeps to its own speed, but never lets you get far ahead
     if (!this.bonus) {
       let av = R.avalanche / Math.hypot(1, R.grade);          // (its speed along the snow, seen from the side)
-      if (this.gap > CHASE + this.room) av = Math.max(av, (p.x - x0) / dt);
+      if (this.gap > R.chase + this.room) av = Math.max(av, (p.x - x0) / dt);
       this.az = Math.max(this.az + av * dt, p.x - MAX_GAP - this.room);
       this.gap = p.x - this.az;
     }
