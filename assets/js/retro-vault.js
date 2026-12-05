@@ -298,7 +298,7 @@ function dlCard(g) {
   return `
   <article class="dl-card${g.host === 'paid' ? ' paid' : ''}" data-system="${g.system}" style="--c:${s.colour}">
     <div class="top"><h3>${esc(g.title)}</h3><span class="sys">${esc(s.label)}</span></div>
-    <p class="by">${esc(g.by)} · ${g.year} · ${esc(g.genre)}</p>
+    <p class="by">${[esc(g.by), g.year, esc(g.genre)].filter(Boolean).join(' · ')}</p>
     <p class="blurb">${esc(g.blurb)}</p>
     <p class="lic">${esc(g.licence)}</p>
     <div class="acts">${get}<button class="btn" type="button" data-load="${g.id}">Load it ▶</button></div>
@@ -339,7 +339,7 @@ document.addEventListener('click', (e) => {
 // ── Credits table ──────────────────────────────────────────────
 $('credit-rows').innerHTML = hosted.map((g) => `
   <tr><td><b>${esc(g.title)}</b> (${g.year})</td><td>${esc(g.by)}</td><td>${esc(g.licence)}</td>
-  <td><a href="${g.source}" download>Download source</a> · <a href="${g.upstream}" target="_blank" rel="noopener">Project page ↗</a>${g.manual ? ` · <a href="${g.manual}" target="_blank" rel="noopener">Manual (PDF)</a>` : ''}<br><span class="muted small">${g.manual ? 'ROM as released by the creators; source from' : 'Built from'} commit ${g.commit}</span></td></tr>`).join('');
+  <td><a href="${g.source}" download>Download source</a> · <a href="${g.upstream}" target="_blank" rel="noopener">Project page ↗</a>${g.manual ? ` · <a href="${g.manual}" target="_blank" rel="noopener">Manual (PDF)</a>` : ''}<br><span class="muted small">${g.released || g.manual ? 'ROM as released by the creators; source from' : 'Built from'} commit ${g.commit}</span></td></tr>`).join('');
 
 // ── Deep link: ?play=<id> loads that game ───────────────────────
 await refreshSaves();

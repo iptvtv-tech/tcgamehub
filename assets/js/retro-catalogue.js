@@ -8,7 +8,8 @@
 //             from the creator's page, then load it with "Your ROM".
 //  paid     → commercial homebrew. Link to the creator's shop only.
 //
-//  `system` is the EmulatorJS system name (see SYSTEMS below).
+//  `system` is the EmulatorJS system name (see SYSTEMS below). `released: true` marks a ROM taken as the
+//  creator released it (the source alongside is from that release's tag) rather than built here.
 //  To add a hosted game: build/download the ROM, check the licence lets you
 //  re-host it, put the ROM in retro-vault/roms/ and its source in roms/source/,
 //  then add an entry with host: 'hosted'.
@@ -87,6 +88,14 @@ export const GAMES = [
     commit: '1232e71',
     tip: 'Arrows roll, Z plus an arrow jumps over a tile. Enter starts, V shows a demo.',
   },
+  {
+    id: 'super-tilt-bro', host: 'hosted', system: 'nes', rom: 'roms/super-tilt-bro.nes', released: true,
+    title: 'Super Tilt Bro.', by: 'sgadrat', year: 2026, genre: 'Fighting · 1–2 players',
+    blurb: 'A platform fighter on the NES: knock the other fighter off the stage before they do it to you. Take on a friend or the computer.',
+    licence: 'WTFPL (version 2.6, as released on itch.io)', source: 'roms/source/super-tilt-bro-source.tar.gz', upstream: 'https://github.com/sgadrat/super-tilt-bro',
+    commit: 'a0b25e5', home: 'https://sgadrat.itch.io/super-tilt-bro',
+    tip: 'Enter, then pick Local. Arrows move, ↑ jumps, ↓ shields, Z attacks, X special moves. Two players: set Player 2 to Human in Options.',
+  },
 
   // ── Free from the creator: download, then load with "Your ROM" ──
   {
@@ -153,6 +162,28 @@ export const GAMES = [
     url: 'https://atariage.com/forums/topic/166916-halo-for-the-2600-released-at-cge-download-the-game-here',
   },
 
+  {
+    id: 'spacegulls', host: 'download', system: 'nes',
+    title: 'Spacegulls', by: 'Morphcat Games', genre: 'Platformer',
+    blurb: 'A cute platformer about seagulls in space, from the makers of Micro Mages.',
+    licence: 'Name your own price on itch.io (free is fine).',
+    url: 'https://morphcatgames.itch.io/spacegulls',
+  },
+  {
+    id: 'bobl', host: 'download', system: 'nes',
+    title: 'Böbl', by: 'Morphcat Games', genre: 'Platformer',
+    blurb: 'A water-based platformer from Morphcat Games, the makers of Micro Mages.',
+    licence: 'Name your own price on itch.io (free is fine).',
+    url: 'https://morphcatgames.itch.io/bobl',
+  },
+  {
+    id: 'super-bat-puncher-demo', host: 'download', system: 'nes',
+    title: 'Super Bat Puncher (demo)', by: 'Morphcat Games', year: 2011, genre: 'Platformer · 1–2 players',
+    blurb: 'Punch bats through the caverns of a mysterious planet. Only the demo was ever released, and it\'s a homebrew favourite.',
+    licence: 'Free demo ROM on itch.io.',
+    url: 'https://morphcatgames.itch.io/sbpdemo',
+  },
+
   // ── Real arcade boards, released free by their owners (MAME) ──
   { id: 'alienar', host: 'download', system: 'mame', title: 'Alien Arena', by: 'Duncan Brown', year: 1985, genre: 'Arena shooter',
     blurb: 'Blast aliens around an arena on a genuine 1985 arcade board.', licence: MAME_LIC + 'alienar.zip).', url: MAME },
@@ -168,6 +199,9 @@ export const GAMES = [
     blurb: 'The faster follow-up to Targ, with new mazes and tougher enemies.', licence: MAME_LIC + 'spectar.zip).', url: MAME },
 
   // ── Paid homebrew: support the developers ──
+  { id: 'witch-n-wiz', host: 'paid', system: 'nes', title: 'Witch n\' Wiz', by: 'Matt Hughson', year: 2021, genre: 'Puzzle platformer',
+    blurb: 'A puzzle adventure for the NES from the maker of From Below.',
+    licence: 'From US$10 on itch.io.', url: 'https://mhughson.itch.io/witch-n-wiz' },
   { id: 'micro-mages', host: 'paid', system: 'nes', title: 'Micro Mages', by: 'Morphcat Games', year: 2019, genre: 'Platformer · 1–4 players',
     blurb: 'Four wizards climb a monster tower. One of the most impressive NES homebrews ever made.',
     licence: 'From US$9.99 on itch.io.', url: 'https://morphcatgames.itch.io/micromages' },

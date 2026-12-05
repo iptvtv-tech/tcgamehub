@@ -13,8 +13,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
-  { date: '2026-12-05', icon: '🕹️', title: 'A new look for the Retro Vault, and two more games', href: 'retro-vault/',
-    text: 'The Iceman keeps the Vault now. Games carry on where you left them, two players can share one keyboard, and Double Action Blaster Guys and Libbet and the Magic Floor join the shelf.' },
+  { date: '2026-12-05', icon: '🕹️', title: 'A new look for the Retro Vault, and three more games', href: 'retro-vault/',
+    text: 'The Iceman keeps the Vault now. Games carry on where you left them, two players can share one keyboard, and Double Action Blaster Guys, Libbet and the Magic Floor and the fighter Super Tilt Bro. join the shelf.' },
   { date: RELEASE, icon: '🏠', title: 'TC Arcade has moved to tcarcade.com', href: 'about/',
     text: 'Same games, new address. Old tcgamehub.win links bring you straight here, and the progress saved in your browser comes with you.' },
   { date: RELEASE, icon: '🧊', title: 'Quick Play Arcade is now TC Arcade', href: 'about/',
