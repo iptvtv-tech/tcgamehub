@@ -36,11 +36,13 @@
 //       Worm Dodger for finishing a course with sand worms without one ever hitting you
 //  13 · the picture: a frame draws without an error anywhere along every course, from the start
 //       line to the oasis past the finish, and in the quicksand
+//  16 · boost pads (5 Dec 2026): one gives a burst over top speed for BOOST_T, a spin-out ends it,
+//       a boosted skiff leaves the sand no faster than AIR_MAX, a scoring flight landed is a burst too
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, meltK, BOOST_K, BOOST_T, AIR_MAX, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -386,9 +388,10 @@ for (const level of BONUS_LEVELS) {
     if (!t.check(!!w0, `course ${level}: no sand worms`)) continue;
     const safe = lineAt(r0.c.knots, w0.z);
     const r = at(level, safe, w0.z - 150, v, true), w = r.c.worms[0];
+    r.c.pads.length = 0;                                  // (this is about the worm's timing at cruising speed: no boost pads)
     let stirAt = null, upAt = null;
     for (let i = 0; i < 8 / STEP && r.p.z < w.z + 20 && r.s.state === 'playing'; i++) {
-      cruise(r, STEP, lineAt(r.c.knots, r.p.z + 8));
+      cruise(r, STEP, lineAt(r.c.knots, r.p.z + 8)); r.p.boost = 0;            // (no burst from a big landing either)
       if (w.state === 'stir' && stirAt == null) stirAt = w.z - r.p.z;
       if (w.state === 'up' && upAt == null) upAt = w.z - r.p.z;
     }
@@ -456,6 +459,39 @@ for (const level of BONUS_LEVELS) {
     }
   }
   t.check(frames > 1000, `only ${frames} frames drawn`);
+}
+
+// ── 16 · boost pads and a big landing (more to do, section 1, 5 Dec 2026) ──
+{
+  for (const level of [3, 12]) {
+    const r = begin(level), { s, sim, p, c } = r, q = c.pads[0];
+    if (!t.check(!!q, `course ${level}: no boost pads`)) continue;
+    c.scorpions.length = 0;                               // (this is about the pad: nothing scuttles across)
+    Object.assign(p, { x: q.x, z: q.z - 25, y: groundAt(c, q.z - 25), v: sim.R.top, vx: 0 }); sim.i0 = 0; sim.clock = 99;
+    let topV = 0, onFor = 0;
+    for (let i = 0; i < 4 / STEP && s.state === 'playing'; i++) {
+      const dx = lineAt(c.knots, p.z + Math.max(6, p.v * 0.35)) - p.x;      // (along the safe line, tucked)
+      s.hold(Math.abs(dx) > 0.25 ? ['down', dx > 0 ? 'right' : 'left'] : ['down']); s.tick();
+      if (p.boost > 0) onFor += STEP;
+      topV = Math.max(topV, p.v);
+    }
+    t.check(r.saw('boost').length === 1, `course ${level}: riding over a boost pad gave ${r.saw('boost').length} boosts`);
+    t.check(topV > sim.R.top * 1.1 && topV <= sim.R.top * BOOST_K + 1e-6, `course ${level}: boosted, the skiff reached ${topV.toFixed(1)} m/s (top ${sim.R.top.toFixed(1)}, boosted at most ${(sim.R.top * BOOST_K).toFixed(1)})`);
+    t.check(Math.abs(onFor - BOOST_T) < 0.05, `course ${level}: the boost lasted ${onFor.toFixed(2)} s (it should be ${BOOST_T})`);
+    // a spin-out ends the boost at once
+    const r2 = begin(level), q2 = r2.c.pads[0];
+    Object.assign(r2.p, { x: q2.x, z: q2.z - 5, y: groundAt(r2.c, q2.z - 5), v: r2.sim.R.top, vx: 0 }); r2.sim.i0 = 0; r2.sim.clock = 99;
+    r2.s.hold(['down']); r2.s.run(0.6);
+    if (t.check(r2.p.boost > 0, `course ${level}: no boost after riding over the pad`)) { r2.sim.spinOut([], { kind: 'rock' }); t.check(r2.p.boost === 0, `course ${level}: a spin-out kept the boost (${r2.p.boost.toFixed(2)} s)`); }
+  }
+  // a boosted skiff leaves the sand no faster than AIR_MAX of top speed, so every flight lands where its dune keeps clear sand
+  const r = begin(8), { s, sim, p, c } = r, d = c.dunes[0];
+  Object.assign(p, { x: lineAt(c.knots, d.z - 5), z: d.z - 5, y: groundAt(c, d.z - 5), v: sim.R.top * BOOST_K, vx: 0, boost: 5 }); sim.i0 = 0; sim.clock = 99;
+  let left = null;
+  for (let i = 0; i < 6 / STEP && s.state === 'playing'; i++) { s.hold(['down']); s.tick(); if (p.air && left == null) left = p.v; if (left != null && !p.air) break; }
+  t.check(left != null && left <= sim.R.top * AIR_MAX + 1e-6, `course 8: a boosted skiff left the crest at ${left?.toFixed(1)} m/s (no faster than ${(sim.R.top * AIR_MAX).toFixed(1)})`);
+  // a scoring flight landed is a burst of speed
+  t.check(r.saw('air').length >= 1 ? r.saw('landBoost').length >= 1 : true, 'course 8: a long flight landed without its burst of speed');
 }
 
 // ── 10 · phone buttons ──

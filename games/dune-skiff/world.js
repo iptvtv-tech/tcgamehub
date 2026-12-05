@@ -91,6 +91,15 @@ export const NO_TUCK_UNTIL = 2;      // … and the clock asks no more than that
 export const PACE_MAX = 0.92;        // the clock never asks for more than this share of a tucked skiff's speed
 export const BANK = 1;               // from course 3, at most this many seconds left over carry on past a gate
 export const BONUS_LEVELS = [5, 10];
+// Speed (Dune Skiff, more to do: section 1, 5 Dec 2026)
+export const PAD_L = 7;              // a boost pad: this long (m) …
+export const PAD_W = 1.6;            // … and this far either side of its middle (m)
+export const BOOST_K = 1.2;          // boosted, the skiff's top speed is this share of its usual one …
+export const BOOST_T = 1.6;          // … for this long (s) after a pad …
+export const BOOST_KICK = 4;         // … which also kicks it this much faster at once (m/s)
+export const LAND_BOOST_T = 0.9;     // a scoring flight (AIR_PAY or longer) landed straight: a shorter burst
+export const AIR_MAX = 1.05;         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
+                                     // (so every flight still lands on the clear sand each dune keeps for it)
 export const FINAL_LEVEL = 15;
 
 /** The numbers of one course. */
@@ -123,6 +132,7 @@ export function runFor(level) {
     avenues: n < 4 ? 0 : n < 10 ? 1 : 2,                              // pillars lining the safe line
     columns: n < 6 ? 0 : Math.min(3, 1 + Math.floor((n - 6) / 3)),    // fallen columns
     scorpions: n < 3 ? 0 : Math.min(10, n - 2),                       // scorpions under the sand (from course 3; was 7)
+    pads: n < 2 ? 0 : Math.min(7, 2 + Math.floor(n / 3)),             // boost pads on the safe line
     worms: n < 11 ? 0 : n < 13 ? 1 : 2,                               // stretches where a sand worm lies in wait …
     rises: 3,                                                         // … and the times it comes up along each
   };
@@ -223,6 +233,7 @@ export function makeCourse(level, rng, bonus = false) {
   }
   const c = { level, bonus: false, R, len, knots, dunes, G, bend };
   // where a flight off each crest comes down, at a crawl and flat out: nothing stands in between
+  // (a boosted skiff leaves the sand no faster than this either: see AIR_MAX)
   for (const d of dunes) {
     const zc = d.z + d.up, y = groundAt(c, zc), far = flightFrom(c, zc, y, R.top * 1.05, R.top * 1.05 * slopeAt(c, zc - 1));
     d.crest = zc; d.land = Math.max(far.z, zc + d.down) + 8;
@@ -370,6 +381,17 @@ export function makeCourse(level, rng, bonus = false) {
   }
   ice.sort((a, b) => a.z - b.z); spires.sort((a, b) => a.z - b.z); oases.sort((a, b) => a.z - b.z);
   Object.assign(c, { spires, oases, ice });
+  // ── boost pads: on the safe line, on flat sand clear of everything else (a reward for the line)
+  const pads = [];
+  for (let i = 0, tries = 0; i < R.pads && tries < 600; tries++) {
+    const z = rng.range(CLEAR_START + 40, len - 60), x = lineAt(knots, z + PAD_L / 2);
+    if (pads.some((q) => Math.abs(q.z - z) < 110) || gates.some((g) => z + PAD_L > g.z - 20 && z < g.z + 20) || dunes.some((d) => z + PAD_L + 6 > d.z && z - 6 < d.land)) continue;
+    if (inPit(x, z, PAD_L) || walls.some((w) => Math.abs(w.z - z) < 14) || worms.some((w) => Math.abs(w.z - z) < 30) || scorpions.some((q) => Math.abs(q.z - z) < 30) || oases.some((q) => z + PAD_L > q.z - 8 && z < q.z + q.l + 8)) continue;
+    if (obstacles.some((o) => !o.out && o.z > z - 3 && o.z < z + PAD_L + 3 && Math.abs(o.x - x) < o.r + PAD_W + 1)) continue;
+    pads.push({ z, x, l: PAD_L, used: false }); i++;
+  }
+  pads.sort((a, b) => a.z - b.z);
+  c.pads = pads;
   // ── crystals: a line of seven on the safe line every 110 m or so, and an arc over each crest
   const crystals = [];
   for (let z = CLEAR_START + 20; z < len - 40; z += rng.range(90, 130)) {
@@ -394,7 +416,7 @@ function mirageRush(level, rng, R, bend) {
   const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
   for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
   for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
-  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [], worms: [], scorpions: [] };
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [], worms: [], scorpions: [], pads: [] };
   for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
   const crystals = []; let x = 0;
   for (let k = 0; k < 600; k++) {
@@ -419,8 +441,9 @@ export class CourseSim {
     const c = this.c, g = c.gates[this.gate], z = g ? g.z : 0;
     this.lost++;                       // lives lost on this course so far
     this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
-      tuck: false, spin: 0, spinT: 0, safe: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
+      tuck: false, spin: 0, spinT: 0, safe: 0, boost: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
     for (const w of c.walls) if (w.z >= z) w.passed = false;
+    for (const q of c.pads || []) if (q.z >= z) q.used = false;
     for (const w of c.worms) if (w.z >= z) Object.assign(w, { state: 'hidden', t: 0, dodged: false });
     for (const q of c.scorpions) if (q.z >= z) Object.assign(q, { state: 'hidden', t: 0, x: q.from, over: false, passed: false });
     this.clock = (g ? g.t : c.start) + (this.lost > 0 ? MERCY_T * this.lost : 0);
@@ -436,6 +459,7 @@ export class CourseSim {
     this.t += dt;
     if (!c.bonus) this.clock -= dt;
     p.safe = Math.max(0, p.safe - dt);
+    p.boost = Math.max(0, p.boost - dt);
     const jump = !!inp.jump && !this.jumpWas; this.jumpWas = !!inp.jump;
     // ── the skiff: steering, speed
     if (p.spinT > 0) {
@@ -449,8 +473,8 @@ export class CourseSim {
       if (!p.air) {
         const soft = Math.abs(p.x) > HALF;
         if (soft !== p.soft) { p.soft = soft; if (soft) ev.push({ type: 'soft' }); }
-        const top = p.sand ? QS_V : (p.tuck ? R.top : R.cruise) * (soft ? SOFT : 1) * (p.wet ? WATER_SLOW : 1) * meltK(p.heat);
-        p.v += Math.max(-R.acc * (p.sand ? 6 : soft ? 3 : 1.5) * dt, Math.min(R.acc * dt, top - p.v));
+        const top = p.sand ? QS_V : (p.tuck ? R.top : R.cruise) * (p.boost > 0 ? BOOST_K : 1) * (soft ? SOFT : 1) * (p.wet ? WATER_SLOW : 1) * meltK(p.heat);
+        p.v += Math.max(-R.acc * (p.sand ? 6 : soft ? 3 : 1.5) * dt, Math.min(R.acc * (p.boost > 0 ? 2 : 1) * dt, top - p.v));
       }
     }
     p.x += p.vx * dt;
@@ -460,6 +484,7 @@ export class CourseSim {
     const z0 = p.z;
     if (!p.air) {
       const s0 = slopeAt(c, p.z), nz = p.z + p.v * dt, g1 = groundAt(c, nz);
+      if ((jump && p.spinT <= 0 && !p.sand) || g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) p.v = Math.min(p.v, R.top * AIR_MAX);   // (taking off: see AIR_MAX)
       if (jump && p.spinT <= 0 && !p.sand) {
         p.air = 'hop'; p.vy = p.v * s0 + HOP_VY; p.airT = 0; ev.push({ type: 'hop' });
         p.z = nz; p.y += p.vy * dt;
@@ -474,10 +499,19 @@ export class CourseSim {
       const g = groundAt(c, p.z);
       if (p.y <= g) {
         p.y = g; p.vy = 0;
-        if (p.airT >= AIR_PAY) { this.airTime += p.airT; ev.push({ type: 'air', t: p.airT }); }
+        if (p.airT >= AIR_PAY) {
+          this.airTime += p.airT; ev.push({ type: 'air', t: p.airT });
+          if (p.spinT <= 0) { p.boost = Math.max(p.boost, LAND_BOOST_T); ev.push({ type: 'landBoost' }); }      // a big flight landed: a burst of speed
+        }
         else if (p.airT > 0.25) ev.push({ type: 'land', t: p.airT });
         p.air = ''; p.airT = 0;
       }
+    }
+    // ── boost pads: ride over one (on the sand) for a burst of speed
+    if (!p.air && p.spinT <= 0) for (const q of c.pads || []) {
+      if (q.z > p.z) break;
+      if (q.used || p.z > q.z + q.l || Math.abs(p.x - q.x) > PAD_W) continue;
+      q.used = true; p.boost = BOOST_T; p.v = Math.min(R.top * BOOST_K, p.v + BOOST_KICK); ev.push({ type: 'boost', q });
     }
     // ── quicksand: it holds you while you are in it (flying over it, it cannot)
     const pit = !p.air ? c.pits.find((q) => p.z > q.z && p.z < q.z + q.l && p.x > q.x0 && p.x < q.x1) : null;
@@ -595,7 +629,7 @@ export class CourseSim {
   /** A spin-out: speed lost, no steering for a moment, never a life. */
   spinOut(ev, by) {
     const p = this.p;
-    p.spinT = SPIN_T; p.safe = SAFE_T + SPIN_T; p.spin = 0; this.spins++;
+    p.spinT = SPIN_T; p.safe = SAFE_T + SPIN_T; p.spin = 0; p.boost = 0; this.spins++;
     if (p.air) { p.air = ''; p.airT = 0; p.vy = 0; p.y = groundAt(this.c, p.z); }
     ev.push({ type: 'spin', by });
   }

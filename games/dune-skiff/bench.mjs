@@ -5,13 +5,13 @@
 // In the ruins it lines up with each wall's arch, steers round the quicksand beside the course,
 // jumps the quicksand right across it, and jumps a fallen column it is too late to miss. It jumps a
 // scorpion that will be in its way (or steers round it), and when the sand ripples it keeps to the
-// other side of the course from the worm.
+// other side of the course from the worm. It rides over a boost pad it sees coming.
 // Skill follows the shared player model (tools/lib/player.mjs): a less skilled rider looks less far
 // ahead, now and then doesn't notice a thing until it is close, acts a reaction time after it sees
 // it, rethinks its line only every so often, steers a little off the line it meant (and jumps a
 // little early or late), and now and then misses a thing altogether. Each thing gets its own draw,
 // afresh after a lost life. The expert has no limits.
-import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V } from './world.js';
+import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W } from './world.js';
 import { player, ready, gauss } from '../../tools/lib/player.mjs';
 
 /** What this rider makes of one thing ahead (`ahead` m away, seen from `horizon` m): null until it
@@ -101,11 +101,13 @@ function plan(g, b) {
     // too close to get round a rock or a fallen column: jump it
     if ((hit.kind === 'rock' || hit.kind === 'column') && ahead < Math.max(3, p.v * 0.37) - he.dt * p.v && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
   } else {
-    // nothing near: when warm, steer for the next ice block (or an oasis when hot); otherwise drift
-    // back towards the middle of the course
+    // nothing near: a boost pad coming up (once seen), or, when warm, the next ice block (or an oasis
+    // when hot); otherwise drift back towards the middle of the course
+    const pad = (c.pads || []).find((q) => !q.used && q.z + q.l > p.z + 1 && q.z < p.z + look * 1.6);
+    const pe = pad && sight(b, sim, pad, pad.z - p.z, look * 1.6);
     const block = p.heat > 0.3 && c.ice.find((q) => !q.got && q.z > p.z + 2 && q.z < p.z + look * 1.6 && Math.abs(q.x) < HALF - 1);
     const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
-    goal = pool ? pool.x : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
+    goal = pool ? pool.x : pe && !pe.miss ? pad.x + pe.off * PAD_W * 0.5 : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
   return { goal: wormSafe(b, sim, c, p, goal, look), jump, busy };
 }
@@ -135,7 +137,8 @@ export default {
   invariants(g) {
     const sim = g.sim, p = sim.p, R = sim.R, c = g.course;
     if (![p.x, p.y, p.z, p.v, p.vx, p.vy, sim.clock].every((v) => Number.isFinite(v) || v === Infinity)) return 'the skiff or the clock is at NaN';
-    if (p.v > R.top + 1e-6 || p.v < 0) return `the skiff rides at ${p.v.toFixed(1)} m/s (top speed ${R.top.toFixed(1)})`;
+    const top = R.top * BOOST_K;                                    // (boosted: a pad, or a big flight landed)
+    if (p.v > top + 1e-6 || p.v < 0) return `the skiff rides at ${p.v.toFixed(1)} m/s (top speed ${top.toFixed(1)} boosted)`;
     if (Math.abs(p.x) > EDGE + 1e-6) return `the skiff is ${p.x.toFixed(1)} m across (the dunes stop it at ${EDGE})`;
     const ground = groundAt(c, p.z);
     if (!p.air && Math.abs(p.y - ground) > 1e-6) return 'the skiff is off the sand but not in the air';

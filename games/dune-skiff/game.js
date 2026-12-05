@@ -22,7 +22,7 @@
 //  input, camera, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, PAD_W, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, scorpionSprite, STONE, WORM, PAL } from './art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
 
@@ -189,6 +189,11 @@ class DuneSkiff {
         if (e.o.kind === 'scorpion' && ++this.scorpJumps >= 3) s.unlock('scorpions');
       } else if (e.type === 'soft') {
         this.sfx.soft(); s.fx.text(sx, sy - 40, 'SOFT SAND!', { color: '#fed7aa', size: 20, life: 0.9 });
+      } else if (e.type === 'boost') {
+        s.award(25 * L, sx, sy + 10, { chain: true, color: '#5eead4', size: 18 });
+        s.fx.text(W / 2, 250, 'BOOST!', { color: '#ccfbf1', size: 26, life: 0.9 }); this.sfx.boost(); this.puff(30, '#99f6e4'); s.fx.shake(2, 0.15);
+      } else if (e.type === 'landBoost') {
+        s.fx.text(sx, sy - 100, 'CLEAN LANDING: +SPEED', { color: '#99f6e4', size: 16, life: 0.9 }); this.sfx.landBoost();
       } else if (e.type === 'ice') {
         s.award(15 * L, sx, sy + 10, { chain: true, color: '#bae6fd', size: 18 });
         s.fx.text(sx, sy - 40, 'COOL!', { color: '#e0f2fe', size: 20, life: 0.7 }); this.sfx.chill(); this.frost(14);
@@ -312,6 +317,7 @@ class DuneSkiff {
     for (let k = Math.ceil(z0 / 12); k * 12 < z1; k++) for (const side of [-1, 1]) list.push({ z: k * 12, kind: 'post', x: side * (HALF + 0.4), k });
     for (const k of c.crystals) { if (k.z < z0) continue; if (k.z > z1) break; if (!k.got) list.push({ z: k.z, kind: 'crystal', k }); }
     for (const b of c.ice) { if (b.z < z0) continue; if (b.z > z1) break; if (!b.got) list.push({ z: b.z, kind: 'ice', b }); }
+    for (const q of c.pads || []) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pad', q });
     for (const q of c.spires) if (q.z1 > z0 && q.z0 < z1) { list.push({ z: q.z1, kind: 'shadow', q }); if (q.z > z0) list.push({ z: q.z, kind: 'spire', q }); }
     for (const q of c.pits) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pit', q });
     for (const w of c.walls) if (w.z > z0 && w.z < z1) list.push({ z: w.z, kind: 'wall', w });
@@ -348,6 +354,7 @@ class DuneSkiff {
       else if (it.kind === 'shadow') this.drawShadow(ctx, it.q, z0);
       else if (it.kind === 'pool') this.drawPool(ctx, it.q, z0);
       else if (it.kind === 'pit') this.drawPit(ctx, it.q, z0);
+      else if (it.kind === 'pad') this.drawPad(ctx, it.q, z0);
       else if (it.kind === 'wall') this.drawWall(ctx, it.w);
       else if (it.kind === 'worm') this.drawWorm(ctx, it.w);
       else if (it.kind === 'scorpion') this.drawScorpion(ctx, it.q, q);
@@ -505,6 +512,24 @@ class DuneSkiff {
       ctx.beginPath(); ctx.ellipse(p[0], p[1], ph * 0.25 * p[2], ph * 0.12 * p[2], 0, 0, TAU); ctx.fill();
     }
     if (q.wide && this.level <= 11) { const p = this.project(this.sim.p.x, groundAt(c, q.z), q.z); if (p && p[3] < 60 && p[3] > 6) this.jumpSign(ctx, p[0], p[1] - 3 * p[2]); }
+  }
+  /** A boost pad: a strip of glassy wind-polished sand on the safe line, its arrows racing forward
+   *  (dimmed once ridden). Ride over it for a burst of speed. */
+  drawPad(ctx, q, zNear) {
+    const za = Math.max(q.z, zNear + 0.2), zb = q.z + q.l;
+    if (za >= zb) return;
+    const used = q.used, a = used ? 0.35 : 1;
+    ctx.fillStyle = `rgba(20,184,166,${(0.55 * a).toFixed(3)})`;
+    if (this.groundQuad(ctx, za, zb, q.x - PAD_W, q.x + PAD_W, q.x - PAD_W, q.x + PAD_W)) ctx.fill();
+    ctx.fillStyle = `rgba(204,251,241,${(0.85 * a).toFixed(3)})`;
+    const run = (this.t * 9) % 2.5;                                        // the arrows race forward
+    for (let z = q.z + run; z < zb - 1.2; z += 2.5) {
+      if (z < za) continue;
+      const z2 = Math.min(zb, z + 1.1), m = (z2 - z) / 1.1;
+      // a chevron pointing up the course: two quads meeting at the middle
+      if (this.groundQuad(ctx, z, z2, q.x - PAD_W * 0.8, q.x - PAD_W * 0.8 + 0.5, q.x - 0.25 * m, q.x + 0.25 * m)) ctx.fill();
+      if (this.groundQuad(ctx, z, z2, q.x + PAD_W * 0.8 - 0.5, q.x + PAD_W * 0.8, q.x - 0.25 * m, q.x + 0.25 * m)) ctx.fill();
+    }
   }
   /** A ruined wall right across the course, with an arch on the safe line (and a hole wherever a skiff burst through). */
   drawWall(ctx, w) {
@@ -702,6 +727,14 @@ class DuneSkiff {
     const u = 1.45 * q[2] / 100;
     const up = Math.max(0, g[1] - q[1]);
     ctx.fillStyle = 'rgba(90,50,20,0.3)'; ctx.beginPath(); ctx.ellipse(g[0], g[1] + 2, 60 * u / (1 + up / 120), 9 * u / (1 + up / 120), 0, 0, TAU); ctx.fill();
+    if (p.boost > 0) {                                     // boosted: streaks of wind racing past
+      ctx.save(); ctx.strokeStyle = `rgba(204,251,241,${Math.min(0.7, p.boost).toFixed(3)})`; ctx.lineWidth = 2;
+      for (let i = 0; i < 7; i++) {
+        const ph = (this.t * 3.2 + i * 0.37) % 1, sx = q[0] + (i - 3) * 26 * u * 1.6, sy = q[1] - 40 * u + ph * 120 * u;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + 26 * u); ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.save(); ctx.translate(q[0], q[1] + (p.sink || 0) * q[2] * 0.6);
     if (p.sand) { ctx.save(); ctx.beginPath(); ctx.rect(-400, -600, 800, 600 - (p.sink || 0) * q[2] * 0.1); ctx.clip(); }
     if (p.spinT > 0) { ctx.translate(0, -30 * u); ctx.rotate(Math.sin(p.spin) * 0.6); ctx.translate(0, 30 * u); }

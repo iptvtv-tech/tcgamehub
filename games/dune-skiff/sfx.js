@@ -57,6 +57,9 @@ export function makeSfx(S) {
     roar: play((pan) => { n({ dur: 0.9, vol: 0.28, freq: 900, to: 120, pan: pan * 0.7 }); t({ freq: 110, to: 52, dur: 0.8, type: 'sawtooth', vol: 0.09 }); t({ freq: 165, to: 70, dur: 0.6, type: 'square', vol: 0.04, delay: 0.05 }); }),
     chomp: play(() => { [0, 0.16].forEach((d) => { n({ dur: 0.14, vol: 0.2, freq: 600, to: 90, delay: d }); t({ freq: 90, to: 45, dur: 0.14, type: 'sine', vol: 0.12, delay: d }); }); }),
     dodge: play((pan) => { n({ dur: 0.3, vol: 0.1, freq: 400, to: 2400, type: 'bandpass', pan }); t({ freq: note(79), to: note(86), dur: 0.14, type: 'triangle', vol: 0.06, delay: 0.08 }); }),
+    // ── speed (more to do, section 1)
+    boost: play(() => { n({ dur: 0.5, vol: 0.16, freq: 600, to: 4200, type: 'bandpass' }); [0, 4, 7, 12].forEach((s, i) => t({ freq: note(72 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.035 })); }),
+    landBoost: play(() => { n({ dur: 0.3, vol: 0.1, freq: 900, to: 3200, type: 'bandpass' }); t({ freq: note(79), to: note(91), dur: 0.16, type: 'triangle', vol: 0.07 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),
