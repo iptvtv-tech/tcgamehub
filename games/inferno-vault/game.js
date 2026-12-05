@@ -31,7 +31,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx } from './world.js';
+import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW } from './world.js';
 import { mapFor, nameFor } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, drawCrystal, drawShot, PAL } from '../magma-escape/art.js';
 import { preloadCrystal, drawCrystal as drawZoneCrystal } from '../../assets/js/eggs.js';
@@ -81,7 +81,7 @@ const LEVEL_INFO = {
   2: 'A fire guard. Its lantern melts you: hide in the dark alcoves until it passes.',
   3: 'Slash a guard from behind to put it out. From the front, your blade bounces off. From here, a guard that sees you throws fast.',
   4: 'The Crucible: a sea of lava. Use the stone ledges.',
-  5: 'Five guards. Get through without being seen for the Ghost bonus.',
+  5: 'Four guards. Get through without being seen for the Ghost bonus.',
   6: 'NEW: FREEZE (F, or the ❄ button). Freeze a lava pool into an ice bridge, then cross before it melts.',
   7: 'Flame jets roar up from the floor. Wait for the fire to die down, or freeze the vent.',
   8: 'Heat lamps swing on their chains. Stay out of their light, or freeze one out with ↑ + FREEZE.',
@@ -117,6 +117,7 @@ const sfx = {
   parry: () => sfx.play(() => { Sound.tone({ freq: 240, to: 160, dur: 0.12, type: 'square', vol: 0.06 }); Sound.noise({ dur: 0.18, vol: 0.12, freq: 3200, to: 900, type: 'highpass' }); }),
   sizzle: () => sfx.play(() => Sound.noise({ dur: 0.16, vol: 0.04, freq: 6000, to: 2500, type: 'highpass' })),
   freeze: () => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.12, freq: 7000, to: 2200, type: 'bandpass' }); [0, 3, 7].forEach((n, i) => Sound.tone({ freq: Sound.note(91 + n), dur: 0.16, type: 'sine', vol: 0.04, delay: i * 0.03 })); }),
+  hide: () => sfx.play(() => { Sound.noise({ dur: 0.22, vol: 0.05, freq: 900, to: 260, type: 'lowpass' }); Sound.tone({ freq: 330, to: 220, dur: 0.18, type: 'sine', vol: 0.035 }); }),
   iceUp: () => sfx.play(() => { Sound.noise({ dur: 0.25, vol: 0.08, freq: 3000, to: 6000, type: 'highpass' }); Sound.tone({ freq: 1200, to: 1800, dur: 0.2, type: 'triangle', vol: 0.03 }); }),
   creak: () => sfx.play(() => { Sound.noise({ dur: 0.2, vol: 0.06, freq: 2500, to: 1200 }); Sound.tone({ freq: 700, to: 500, dur: 0.15, type: 'square', vol: 0.02 }); }),
   thaw: () => sfx.play(() => Sound.noise({ dur: 0.5, vol: 0.08, freq: 5200, to: 1500, type: 'highpass' })),
@@ -252,8 +253,11 @@ class InfernoVault {
     this.t += dt;
     const ev = this.sim.step(this.readInput());
     for (const e of ev) this.onEvent(e);
-    // standing on his own ice bridge (the Cold Crossing badge)
+    // stepping into an alcove's shadow: a soft sound, and the hidden look starts (drawPlayer)
     const p = this.sim.p;
+    if (p.hidden && !this.wasHidden && !p.dead) { this.anim.hidAt = this.t; sfx.hide(); }
+    this.wasHidden = p.hidden;
+    // standing on his own ice bridge (the Cold Crossing badge)
     if (!this.onIce && p.ground && this.sim.ice.length) {
       const i = Math.floor(p.y / TILE + 0.01) * this.m.C + Math.floor(p.x / TILE);
       if (this.sim.ice.some((e) => e.i === i)) { this.onIce = true; this.s.unlock('bridge'); }
@@ -668,10 +672,47 @@ class InfernoVault {
       hurt: A.hurt, blinkOut: p.inv > 0 && p.inv < 0.85 && Math.floor(this.t * 14) % 2 === 0,
       heat: 0, land: A.land,
     };
-    if (p.hidden) ctx.globalAlpha = 0.55;              // in an alcove's shadow
+    if (p.hidden) this.drawHiding(ctx, p);
+    if (p.hidden) ctx.globalAlpha = 0.45;              // in an alcove's shadow
     drawIceman(ctx, st, pal, this.s.glowSprite('rgba(255,255,255,0.9)'));
     ctx.globalAlpha = 1;
+    if (p.hidden) this.drawHiddenEye(ctx, p);
     drawSlashArc(ctx, p.x, p.y, p.face, st, A.k);
+  }
+
+  /** Hidden in an alcove (owner, 5 Dec 2026: "make it more obvious when hidden"): the alcove he
+   *  stands in lights up with a cool blue rim, behind him. */
+  drawHiding(ctx, p) {
+    const m = this.sim.m, c = Math.floor(p.x / TILE), r = Math.floor((p.y - 8) / TILE);
+    let c0 = c, c1 = c, r0 = r;
+    while (tileAt(m, c0 - 1, r) === SHADOW) c0--;
+    while (tileAt(m, c1 + 1, r) === SHADOW) c1++;
+    while (tileAt(m, c, r0 - 1) === SHADOW) r0--;
+    const x0 = c0 * TILE, y0 = r0 * TILE, w = (c1 + 1 - c0) * TILE, h = (r + 1 - r0) * TILE;
+    this.anim.hideBox = { x: x0 + w / 2, top: y0 };
+    const k = clamp((this.t - (this.anim.hidAt ?? -9)) / 0.25, 0, 1), pulse = 0.78 + 0.22 * Math.sin(this.t * 4);
+    ctx.save();
+    ctx.fillStyle = `rgba(90,160,220,${(0.16 * k).toFixed(3)})`; ctx.fillRect(x0, y0, w, h);
+    ctx.strokeStyle = `rgba(143,211,240,${(0.85 * k * pulse).toFixed(3)})`; ctx.lineWidth = 2;
+    roundRect(ctx, x0 + 1, y0 + 1, w - 2, h - 2, 4); ctx.stroke();
+    ctx.restore();
+  }
+  /** …and over his head a closed eye (no lantern sees him here), with HIDDEN for a moment as he steps in. */
+  drawHiddenEye(ctx, p) {
+    const box = this.anim.hideBox, x = box ? box.x : p.x, since = this.t - (this.anim.hidAt ?? -9), bob = Math.sin(this.t * 3) * 1.5;
+    const y = Math.min(p.y - bodyH(p.k) - 14, (box ? box.top : p.y) - 14) + bob;     // above the alcove
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,10,20,.7)'; ctx.beginPath(); ctx.arc(x, y - 2, 13, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(143,211,240,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#cfeefc'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(x, y - 8, 8, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();       // the closed lid
+    for (const i of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(x + i * 4.5, y + 0.5 - Math.abs(i) * 1.2); ctx.lineTo(x + i * 6.5, y + 4 - Math.abs(i) * 1.2); ctx.stroke(); }   // lashes
+    if (since < 1.1) {
+      ctx.globalAlpha = clamp(1.6 - since * 1.45, 0, 1);
+      ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#cfeefc';
+      ctx.fillText('HIDDEN', x, y - 20 - since * 10);
+    }
+    ctx.restore();
   }
 
   /** The cold of a freeze, for a moment: a pale wash over the box it reached. */

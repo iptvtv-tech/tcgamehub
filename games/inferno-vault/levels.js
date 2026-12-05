@@ -10,7 +10,9 @@
 //  the Vault, where the Inferno Crystal rests).
 //  Redrawn 5 Dec 2026 (difficulty standard, owner's choice): levels 3–9 have more guards (a second
 //  guard on some floors, one by the vault door) and alcoves to match, so the average player loses
-//  lives here; the expert still gets through every level unseen (test.mjs).
+//  lives here; the expert still gets through every level unseen (test.mjs). Eased the same night
+//  (owner: "extremely hard"): level 5's door floor keeps one guard, facing away from where you drop
+//  in, and level 8 has an alcove where you land on the door floor.
 //  opts: { freeze: the Iceman can freeze here, heart: the secret level (its D is the crystal's altar),
 //          jets: [phase s…], lamps: [phase s…] }.
 // ─────────────────────────────────────────────────────────────
@@ -172,7 +174,7 @@ export const MAPS = [
     '#..................#',
     '#....::....::...::.#',
     '#....::....::...::.#',
-    '#.D..::.g..::*G.::o#',
+    '#.D..::....::*g.::o#',
     '####################',
     '####################',
   ] },
@@ -268,9 +270,9 @@ export const MAPS = [
     '#..................#',
     '#..................#',
     '#..................#',
-    '#.....::....::.....#',
-    '#.....::....::.....#',
-    '#.D...::.o..::g....#',
+    '#.....::....::..::.#',
+    '#.....::....::..::.#',
+    '#.D...::.o..::g.::.#',
     '####################',
     '####################',
   ] },

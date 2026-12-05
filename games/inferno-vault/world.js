@@ -65,10 +65,11 @@ export const SHOT_G = 520, SHOT_R = 7, SHOT_DMG = 15, SHOT_LIFE = 3.2, MAX_SHOTS
  *  fireballs melt more, its lantern reaches further, it walks a little faster and pauses less at
  *  each end of its patrol: sharper still on every level after. */
 export const SHARP_FROM = 3;
-export const SHARP = { spot: [0.3, 0.2], every: [0.8, 0.6], dmg: [25, 35], beam: [170, 200], walk: [1.1, 1.25], turn: [0.8, 0.55] };   // [level 3, level 15]
+export const SHARP = { spot: [0.45, 0.2], every: [1.1, 0.6], dmg: [20, 35], beam: [160, 200], walk: [1.0, 1.25], turn: [1.0, 0.6] };   // [level 3, level 15]
+export const SHARP_CURVE = 1.6;      // gently at first, then faster (owner, 5 Dec 2026: "the guards are a little too fast by level 6")
 export function guardsFor(level) {
   if (level < SHARP_FROM) return { spotT: SPOT_T, throwEvery: THROW_EVERY, shotDmg: SHOT_DMG, beam: BEAM, walk: 1, turnK: 1 };
-  const k = (Math.min(level, 15) - SHARP_FROM) / (15 - SHARP_FROM), at = ([a, b]) => a + (b - a) * k;
+  const k = ((Math.min(level, 15) - SHARP_FROM) / (15 - SHARP_FROM)) ** SHARP_CURVE, at = ([a, b]) => a + (b - a) * k;
   return { spotT: at(SHARP.spot), throwEvery: at(SHARP.every), shotDmg: Math.round(at(SHARP.dmg)), beam: Math.round(at(SHARP.beam)), walk: at(SHARP.walk), turnK: at(SHARP.turn) };
 }
 export const OPAL_PTS = 40, SHARD_PTS = 25, TAKEDOWN_PTS = 150, SHOT_PTS = 20;
