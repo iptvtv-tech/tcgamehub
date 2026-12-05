@@ -4,8 +4,8 @@
 //   1 · each course has the checkpoint gates its number calls for, in order, on flat sand away
 //       from every dune, and the finish after the last one
 //   2 · the clock: each stretch is allowed its length at the course's pace of cruising speed plus
-//       2 s, and the pace never asks for more than 88% of a tucked skiff's speed (up to course 9, no
-//       more than 96% of cruising speed, so a skiff that never tucks can make it)
+//       2 s, and the pace never asks for more than PACE_MAX (92%) of a tucked skiff's speed (up to
+//       course NO_TUCK_UNTIL (2), no more than 96% of cruising speed, so a skiff that never tucks can make it)
 //   3 · nothing stands in the 45 m after the start line, the 30 m after a gate, the last 20 m before
 //       the finish, or anywhere a flight off a dune can come down; rocks and cacti never overlap
 //   4 · the safe line: no rock or cactus within the course's corridor of it, and it never swings
@@ -37,7 +37,7 @@
 //       scorpion in its way) is never stung and never hits a worm, from the start, from every gate,
 //       after a spin-out and after a lost life
 import { makeRng } from '../../assets/js/rng.js';
-import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, NO_TUCK_PACE, TUCK, SCORP_R, SCORP_V, WORM_R, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, NO_TUCK_PACE, NO_TUCK_UNTIL, PACE_MAX, TUCK, SCORP_R, SCORP_V, WORM_R, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const arg = process.argv.find((a) => a.startsWith('--seeds='));
 const SEEDS = arg ? +arg.slice(8) : 40;
@@ -125,8 +125,8 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
       const want = allow(R, stops[k + 1] - stops[k]);
       if (Math.abs(times[k] - want) > 1e-9) fail(`${tag}: stretch ${k + 1} is allowed ${times[k]} s (its length at the pace says ${want})`);
     }
-    if (R.pace > TUCK * 0.88 + 1e-9) fail(`${tag}: the clock asks for ${Math.round(R.pace / TUCK * 100)}% of a tucked skiff's speed`);
-    if (level <= 9 && R.pace > NO_TUCK_PACE + 1e-9) fail(`${tag}: the clock asks for ${Math.round(R.pace * 100)}% of cruising speed (a skiff that never tucks could not make it)`);
+    if (R.pace > TUCK * PACE_MAX + 1e-9) fail(`${tag}: the clock asks for ${Math.round(R.pace / TUCK * 100)}% of a tucked skiff's speed`);
+    if (level <= NO_TUCK_UNTIL && R.pace > NO_TUCK_PACE + 1e-9) fail(`${tag}: the clock asks for ${Math.round(R.pace * 100)}% of cruising speed (a skiff that never tucks could not make it)`);
     // 3
     const inFlight = (z) => c.dunes.some((d) => z > d.crest - 4 && z < d.land);
     for (const o of c.obstacles) {
@@ -248,4 +248,4 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // (the pace itself, course by course)
 for (let level = 1; level <= FINAL_LEVEL; level++) if (runFor(level).pace > runFor(level + 1).pace + 1e-9 && level < FINAL_LEVEL) fail(`course ${level + 1}: the clock is kinder than on course ${level}`);
 if (problems.length) { console.log(`✗ dune-skiff courses: ${problems.length} problem(s)`); for (const p of problems) console.log('    ' + p); process.exit(1); }
-console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and up to course 9 so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump; ${scorpN} scorpions and ${wormN} times a sand worm comes up, never on the safe line, and the careful rider (jumping the scorpions in its way) is never stung or hit`);
+console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and up to course ${NO_TUCK_UNTIL} so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump; ${scorpN} scorpions and ${wormN} times a sand worm comes up, never on the safe line, and the careful rider (jumping the scorpions in its way) is never stung or hit`);

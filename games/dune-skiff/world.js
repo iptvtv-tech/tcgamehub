@@ -8,7 +8,8 @@
 //  you steer, TUCK under the boom for more speed and less steering, and JUMP a short hop.
 //
 //  BEAT THE CLOCK: the clock starts with the time for the first stretch; every checkpoint gate
-//  adds the time for the next one (what is left over is kept). If it runs out you lose a life, and
+//  adds the time for the next one (what is left over is kept: all of it on courses 1–2, at most BANK
+//  seconds from course 3, where the clock is tight). If it runs out you lose a life, and
 //  you start again at the last gate you passed with that gate's time (and a few seconds more for
 //  every life the course has cost you).
 //
@@ -28,13 +29,14 @@
 //  of standing PILLARS line the safe line, and FALLEN COLUMNS lie off it (low enough to jump).
 //
 //  DESERT CREATURES (section 4): SCORPIONS burrow under the sand; as the skiff comes near one
-//  pops out and scuttles across the course — JUMP it or steer round it (from course 7). SAND WORMS
+//  pops out and scuttles across the course — JUMP it or steer round it (from course 3). SAND WORMS
 //  (from course 11) lie in wait along a stretch of the course and come up one after another, on
 //  alternate sides: a ripple races across the sand first, then the worm bursts out and arches over
 //  its side of the course, far too tall to jump — ride on the other side, and it dives again.
 //
-//  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round and loses its speed, so the clock
-//  gains on you, but it never costs a life. Beyond the posts the sand is soft and holds you back.
+//  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round for SPIN_T and drops to a crawl, so
+//  the clock gains on you (from course 3 one is about all a stretch forgives), but it never costs a
+//  life by itself. Beyond the posts the sand is soft and holds you back.
 //
 //  Every course has a SAFE LINE that the course maker keeps clear, gentle enough to steer at full
 //  tuck. check.mjs proves every course can be finished in time without knowing that line.
@@ -48,8 +50,8 @@ export const STEER_TUCK = 7.5;       // … while tucked
 export const STEER_ACC = 60;         // how fast the skiff answers the steering (m/s²)
 export const AIR_STEER = 0.5;        // in the air the steering answers this much
 export const TUCK = 1.25;            // tucked under the boom: this much faster
-export const SPIN_T = 0.8;           // seconds of a spin-out (no steering)
-export const SPIN_V = 5;             // the speed a spin-out leaves you (m/s)
+export const SPIN_T = 1.4;           // seconds of a spin-out (no steering) (0.8 until the 5 Dec 2026 retune)
+export const SPIN_V = 3;             // the speed a spin-out leaves you (m/s) (was 5)
 export const SAFE_T = 1.5;           // seconds after a spin-out in which nothing else can hit you
 export const GRAV = 16;              // gravity on the skiff in the air (m/s²)
 export const HOP_VY = 6;             // a jump's lift-off speed: 0.75 s in the air
@@ -84,7 +86,10 @@ export const WORM_R = 1.7;            // a sand worm's body is this thick (m), a
 export const WORM_STIR = 3.2;         // a ripple races across the sand this many seconds before the skiff gets there …
 export const WORM_RISE = 1.4;         // … and the worm bursts out this many seconds before
 export const WORM_UP = 5;             // it dives again once the skiff is past, or after this long
-export const NO_TUCK_PACE = 0.96;    // up to this pace (courses 1–9) a skiff that never tucks can beat the clock; after it you must tuck
+export const NO_TUCK_PACE = 0.96;    // up to this pace a skiff that never tucks can beat the clock; after it you must tuck
+export const NO_TUCK_UNTIL = 2;      // … and the clock asks no more than that up to this course (was 9 until the 5 Dec 2026 retune)
+export const PACE_MAX = 0.92;        // the clock never asks for more than this share of a tucked skiff's speed
+export const BANK = 1;               // from course 3, at most this many seconds left over carry on past a gate
 export const BONUS_LEVELS = [5, 10];
 export const FINAL_LEVEL = 15;
 
@@ -99,10 +104,14 @@ export function runFor(level) {
     acc: cruise * 0.6,                                                // picking up speed again takes as long on every course
     len: 1300 + 90 * n,                                               // metres to the finish
     gates: n < 4 ? 2 : n < 9 ? 3 : 4,                                 // checkpoints between the start and the finish
-    pace: n <= 9 ? Math.min(NO_TUCK_PACE, 0.78 + 0.02 * n) : Math.min(1.1, NO_TUCK_PACE + 0.025 * (n - 9)),   // the clock allows each stretch at this share of cruising speed (plus a little): from course 11 you must tuck to beat it
+    // the clock allows each stretch at this share of cruising speed (plus a little): from course 3 it is as
+    // tight as is fair (tuck on the straights; a careful rider still makes it after one spin-out, check.mjs)
+    // — owner's choice, 5 Dec 2026
+    pace: n <= NO_TUCK_UNTIL ? 0.78 + 0.02 * n : TUCK * PACE_MAX,
+    bank: n <= NO_TUCK_UNTIL ? Infinity : BANK,                       // seconds left over that carry on past a gate
     dunes: Math.round((1300 + 90 * n) / 1000 * Math.min(9, 4 + n * 0.4)),   // dunes on the course
     duneH: Math.min(8.5, 4 + n * 0.3),                                // how high the tallest dunes stand (m)
-    perHundred: Math.min(24, 5 + 1.4 * n),                            // rocks and cacti per 100 m
+    perHundred: Math.min(24, n < 3 ? 5 + 1.4 * n : 8 + 2 * n),       // rocks and cacti per 100 m (more from course 3)
     cacti: n < 2 ? 1 : Math.max(0.35, 0.8 - 0.03 * n),                // the share of them that are cacti (the rest are rocks, from course 2)
     corridor: Math.max(1.8, 2.8 - 0.07 * n),                          // clear sand either side of the safe line, beyond the skiff
     heat: 1.25 * (n >= 15 ? 0.017 : n >= 11 ? 0.026 : n >= 6 ? 0.032 : 0.016 + 0.002 * n),   // how fast the sun heats him (a second), by the time of day
@@ -113,7 +122,7 @@ export function runFor(level) {
     walls: n < 4 ? 0 : n < 8 ? 1 : 2,                                 // ruined walls with an arch
     avenues: n < 4 ? 0 : n < 10 ? 1 : 2,                              // pillars lining the safe line
     columns: n < 6 ? 0 : Math.min(3, 1 + Math.floor((n - 6) / 3)),    // fallen columns
-    scorpions: n < 7 ? 0 : Math.min(10, n - 4),                       // scorpions under the sand
+    scorpions: n < 3 ? 0 : Math.min(10, n - 2),                       // scorpions under the sand (from course 3; was 7)
     worms: n < 11 ? 0 : n < 13 ? 1 : 2,                               // stretches where a sand worm lies in wait …
     rises: 3,                                                         // … and the times it comes up along each
   };
@@ -516,9 +525,9 @@ export class CourseSim {
     for (let k = this.gate + 1; k < c.gates.length; k++) {
       const g = c.gates[k];
       if (g.z > p.z) break;
-      this.gate = k; const left = this.clock; this.clock += g.t;
+      this.gate = k; const left = this.clock, kept = Math.min(left, this.R.bank); this.clock = kept + g.t;
       p.heat = Math.max(0, p.heat - GATE_COOL);
-      ev.push({ type: 'gate', g, k, left, added: g.t });
+      ev.push({ type: 'gate', g, k, left, kept, added: g.t });
     }
     if (p.z >= c.len) { this.done = true; ev.push({ type: 'finish', left: this.clock }); return ev; }
     if (this.clock <= 0) { this.clock = 0; this.done = true; ev.push({ type: 'timeout' }); }

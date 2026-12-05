@@ -27,7 +27,8 @@
 //  DIFFICULTY STANDARD — reported, not enforced yet (zoneBand and CURVE in assets/js/games.js).
 //    share        the share of the game an average bot (skill 0.55) clears in one run: from level 1
 //                 with 3 lives, adding up the lives it loses level by level (an unfinished level
-//                 counts as 3 more); bonus rounds cost nothing. Compared with the zone's band.
+//                 counts as 3 more); bonus rounds cost nothing. Compared with the zone's band, or
+//                 with an owner-approved exception: `band: { lo?, hi?, why }` in the game's bench.mjs.
 //    curve rules  level 1 ≤ CURVE.firstLevel lives; no level more than CURVE.wallStep above the
 //                 average of the two before it (levels in `bosses` excepted); the last three levels
 //                 at least CURVE.climb above the first three; no level over CURVE.ceiling.
@@ -205,7 +206,8 @@ for (const { id, zone, title, legend } of ids) {
   const avg = curve(G, B, played, AVERAGE, CURVE_SEEDS, fails);
   const sweep = SWEEP.map((sk) => ({ skill: sk, share: runShare(curve(G, B, played, sk, SWEEP_SEEDS, fails), runTop) }));
   const share = runShare(avg, runTop);
-  const band = typeof zone === 'number' ? zoneBand(zone) : null;
+  // an owner-approved exception (`band: { lo?, hi?, why }` in the game's bench.mjs) widens its zone's band
+  const zb = typeof zone === 'number' ? zoneBand(zone) : null, band = zb && B.band ? { ...zb, ...B.band, approved: true } : zb;
   const verdict = B.puzzle ? 'puzzle' : !band ? '–' : share < band.lo - 1e-9 ? 'too hard' : share > band.hi + 1e-9 ? 'too easy' : 'in band';
   const breaks = curveBreaks(avg, B);
   // the expert should hardly ever lose a life of its own: if it does, the curve measures the bot, not the game
@@ -224,7 +226,7 @@ for (const { id, zone, title, legend } of ids) {
   }
   const secs = ((Date.now() - g0) / 1000).toFixed(0);
   hardFails += fails.length ? 1 : 0;
-  console.log(`${fails.length ? '✗' : '✓'} ${id}  zone ${zone}  (${secs}s)  levels ${levels[0]}–${levels[levels.length - 1]} · clears ${pct(share)} in one run${band ? ` (zone band ${pct(band.lo)}–${pct(band.hi)}: ${verdict})` : ''}${sweep.length ? ` · ${shares.map((x) => `${pct(x.share)} at ${x.skill}`).join(', ')}` : ''}`);
+  console.log(`${fails.length ? '✗' : '✓'} ${id}  zone ${zone}  (${secs}s)  levels ${levels[0]}–${levels[levels.length - 1]} · clears ${pct(share)} in one run${band ? ` (zone band ${pct(zb.lo)}–${pct(zb.hi)}${band.approved ? `, owner-approved ${pct(band.lo)}–${pct(band.hi)}` : ''}: ${verdict})` : ''}${sweep.length ? ` · ${shares.map((x) => `${pct(x.share)} at ${x.skill}`).join(', ')}` : ''}`);
   console.log(`    lives lost per level (average bot): ${avg.map((r) => `${r.L}:${r.lives.toFixed(1)}`).join(' ')}`);
   for (const b of breaks) console.log(`    · ${b}`);
   for (const f of fails.slice(0, 10)) console.log(`    ${f}`);
@@ -259,7 +261,7 @@ if (args.summary) {
     '',
     `| Zone | Game | Clears in one run${SWEEP.length ? ` (${shares0().join(' · ')})` : ''} | Band | Verdict | Curve | Notes |`,
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...card.map((c) => `| ${c.zone} | ${c.title} | ${c.shares.map((x) => pct(x.share)).join(' · ')} | ${c.band ? `${pct(c.band.lo)}–${pct(c.band.hi)}` : '–'} | ${c.verdict === 'in band' ? '✅ in band' : c.verdict === 'puzzle' ? '🧩 puzzle' : c.verdict === '–' ? '–' : `⚠️ ${c.verdict}`} | ${spark(c.spark)} | ${c.breaks.join('; ') || '—'} |`),
+    ...card.map((c) => `| ${c.zone} | ${c.title} | ${c.shares.map((x) => pct(x.share)).join(' · ')} | ${c.band ? `${pct(c.band.lo)}–${pct(c.band.hi)}${c.band.approved ? ' (owner-approved)' : ''}` : '–'} | ${c.verdict === 'in band' ? '✅ in band' : c.verdict === 'puzzle' ? '🧩 puzzle' : c.verdict === '–' ? '–' : `⚠️ ${c.verdict}`} | ${spark(c.spark)} | ${c.breaks.join('; ') || '—'} |`),
     '',
     missing.length ? `No bot yet (${missing.length}): ${missing.join(', ')}` : 'Every game has a bot.',
     wip.length ? `Bot in progress, not run (${wip.length}): ${wip.join('; ')}` : '',

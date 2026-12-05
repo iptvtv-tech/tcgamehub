@@ -5,7 +5,8 @@
 //       after every step
 //   2 · a spin-out costs speed and time, never a life: straight after one the skiff is slow and
 //       cannot steer, and nothing else can spin it until 1.5 s after it is going again
-//   3 · the clock: every gate adds its time and keeps what was left; running out costs exactly one
+//   3 · the clock: every gate adds its time and keeps what was left (from course 3, at most BANK s of
+//       it: difficulty standard, 5 Dec 2026); running out costs exactly one
 //       life and starts you again at the last gate passed (the start line if none) with that gate's
 //       time, plus MERCY_T seconds for every life the course has cost
 //   4 · rocks and cacti: riding into either is a spin-out; a jump clears a rock but not a cactus;
@@ -39,7 +40,7 @@
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -97,12 +98,21 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 
 // ── 3 · the clock ──
 {
-  // every gate adds its time and keeps what was left
-  const r = begin(6), { s, sim, c } = r;
-  rideLine(r, 200, (q) => q.saw('gate').length >= 2);
-  const gs = r.saw('gate');
-  t.check(gs.length >= 2, `course 6: the rider passed only ${gs.length} gates`);
-  for (const e of gs) t.check(Math.abs(e.added - c.gates[e.k].t) < 1e-9 && e.left > 0, `course 6: gate ${e.k + 1} added ${e.added} s (it allows ${c.gates[e.k].t})`);
+  // every gate adds its time; on courses 1–2 it keeps all that was left, from course 3 at most BANK s
+  // (the scorpions are taken off: this is about the clock, and the line-rider does not jump)
+  for (const level of [2, 6]) {
+    const r = begin(level), { sim, c } = r, clocks = [];
+    c.scorpions.length = 0;
+    rideLine(r, 200, (q) => { if (q.saw('gate').length > clocks.length) clocks.push(sim.clock); return q.saw('gate').length >= 2; });
+    const gs = r.saw('gate'), bank = c.R.bank;
+    t.check(gs.length >= 2, `course ${level}: the rider passed only ${gs.length} gates`);
+    gs.forEach((e, i) => {
+      t.check(Math.abs(e.added - c.gates[e.k].t) < 1e-9 && e.left > 0, `course ${level}: gate ${e.k + 1} added ${e.added} s (it allows ${c.gates[e.k].t})`);
+      const kept = Math.min(e.left, bank);
+      t.check(Math.abs(e.kept - kept) < 1e-9 && Math.abs(clocks[i] - (kept + e.added)) < 0.05, `course ${level}: gate ${e.k + 1} with ${e.left.toFixed(1)} s left kept ${e.kept?.toFixed(1)} s and the clock shows ${clocks[i]?.toFixed(1)} (it keeps ${level <= NO_TUCK_UNTIL ? 'all of it' : `at most ${BANK} s`})`);
+    });
+    if (level > NO_TUCK_UNTIL) t.check(gs.some((e) => e.left > BANK + 0.5), `course ${level}: the careful rider never had more than ${BANK} s left at a gate, so the cap was not tried`);
+  }
   // run out of time before the first gate: one life, back at the start line with the start's time
   const a = begin(6), lives0 = a.s.livesLost;
   a.sim.clock = 0.05; a.s.hold([]); a.s.run(0.2);
@@ -112,7 +122,7 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
   t.check(a.s.state === 'playing' && Math.abs(a.g.sim.p.z) < 1, `course 6: after a time-out before any gate the skiff restarts at z=${a.g.sim.p.z.toFixed(0)} (the start line is at 0)`);
   t.check(Math.abs(a.g.sim.clock - (a.c.start + MERCY_T)) < 0.05, `course 6: the clock after the restart is ${a.g.sim.clock.toFixed(1)} (the start allows ${a.c.start}, plus ${MERCY_T} for the life lost)`);
   // pass a gate, then run out: back at that gate with its time (and the mercy)
-  const b = begin(6);
+  const b = begin(6); b.c.scorpions.length = 0;
   rideLine(b, 200, (q) => q.saw('gate').length >= 1);
   const lives1 = b.s.livesLost;
   b.sim.clock = 0.05; b.s.hold([]); b.s.run(0.2);

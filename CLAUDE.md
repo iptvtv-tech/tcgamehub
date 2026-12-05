@@ -144,7 +144,7 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   run) and flags bots that can't measure yet: a share that barely moves with skill, or an expert that
   loses more than 0.5 lives a level besides its one mistake. All of this is on the GitHub
   run summary and **reported only** until the games are retuned; then a game out of band will fail
-  "all tests passed" (owner-approved exceptions written in its bench.mjs).
+  "all tests passed" (owner-approved exceptions written in its bench.mjs as `band: { lo?, hi?, why }`; Dune Skiff up to 50%).
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
