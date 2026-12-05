@@ -8,6 +8,8 @@
 //    • the expert bot gets through every level unseen (the Ghost bonus is always possible)
 //    • the rules hold after every step: inside the vault, never inside rock, size and health
 //      agree, guards stay on their patrols, no more fireballs than allowed, nothing NaN
+//    • sharper guards from level 3 (5 Dec 2026): they see further, throw sooner and harder, and every
+//      level's guards are at least as sharp as the level before's; levels 1–2 as they always were
 //    • the stealth rules: a lantern melts him and the guard shouts and throws; an alcove hides him
 //      (not seen, not burned, even as a guard walks through it); a hunting guard gives up and
 //      patrols again once he has hidden; a slash from behind puts a guard out, from the front it
@@ -26,7 +28,7 @@
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { VaultSim, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T } from './world.js';
+import { VaultSim, guardsFor, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T } from './world.js';
 import { mapFor, ALL_MAPS } from './levels.js';
 
 const G = await loadGame('inferno-vault');
@@ -90,6 +92,26 @@ const guardHall = () => {
   r.check(p.hp < MAX_HP && p.hp > MAX_HP - BEAM_DPS * 0.3 - 1, `a lantern should melt him slowly (hp ${p.hp.toFixed(1)})`);
   const ev2 = run(sim, SPOT_T + 0.1);
   r.check(ev2.some((e) => e.type === 'throw') || ev.some((e) => e.type === 'throw'), 'a guard that saw him never threw a fireball');
+}
+{ // sharper guards from level 3 (owner's choice, 5 Dec 2026): they see further, throw sooner and
+  // harder, walk faster and pause less; levels 1–2 keep the guards as they were
+  const g2 = guardsFor(2);
+  r.check(JSON.stringify(guardsFor(1)) === JSON.stringify(g2) && g2.spotT === SPOT_T && g2.beam === BEAM && g2.walk === 1 && g2.turnK === 1, 'levels 1–2 should keep the guards as they always were');
+  for (let L = 2; L < 15; L++) {
+    const a = guardsFor(L), b = guardsFor(L + 1);
+    if (!(b.spotT <= a.spotT && b.throwEvery <= a.throwEvery && b.shotDmg >= a.shotDmg && b.beam >= a.beam && b.walk >= a.walk && b.turnK <= a.turnK)) r.check(false, `level ${L + 1}'s guards are not at least as sharp as level ${L}'s`);
+  }
+  const stand = (level, dx, col = 3) => {           // a guard standing still (gv 0) at col, facing him dx px away
+    const sim = new VaultSim(mapFor(2), level), g = sim.guards[0], p = sim.p;
+    g.x = col * TILE + 12; g.face = 1; g.state = 'patrol'; sim.gv = 0;
+    p.x = g.x + dx; p.y = g.y; p.vy = 0; p.ground = true;
+    return { sim, p };
+  };
+  const seenAt = (level) => { const { sim } = stand(level, 12 + BEAM + 6); return run(sim, 0.3).some((e) => e.type === 'spotted'); };
+  r.check(!seenAt(2) && seenAt(9), `just past ${BEAM} px a level-2 lantern should miss him and a level-9 one find him (seen: ${seenAt(2)}, ${seenAt(9)})`);
+  const g9 = guardsFor(9), { sim: s9 } = stand(9, 90, 9);      // (he stands at col 13, out of the alcoves)
+  r.check(run(s9, g9.spotT + 0.05).some((e) => e.type === 'throw') && g9.spotT < SPOT_T - 0.1, `a level-9 guard should throw ${g9.spotT.toFixed(2)} s after seeing him (level 2: ${SPOT_T})`);
+  r.check(new VaultSim(mapFor(9), 9).shotDmg === g9.shotDmg && g9.shotDmg > g2.shotDmg, `a level-9 fireball should melt more than a level-2 one (${g9.shotDmg} vs ${g2.shotDmg})`);
 }
 { // an alcove hides him, even as the guard walks through it
   const { sim, g, p, floorY } = guardHall();

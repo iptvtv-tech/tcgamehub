@@ -60,6 +60,17 @@ export const THROW_EVERY = 1.3;
 export const SEARCH_T = 3.0;                  // a guard that lost sight of him looks this long, then patrols on
 export const GUARD_DMG = 25;                  // walking into a guard
 export const SHOT_G = 520, SHOT_R = 7, SHOT_DMG = 15, SHOT_LIFE = 3.2, MAX_SHOTS = 6;
+/** How sharp the guards are on a level (owner's choice, 5 Dec 2026: "sharper guards"). Levels 1–2 as
+ *  they always were; from level 3 a guard that sees him throws sooner, throws more often and its
+ *  fireballs melt more, its lantern reaches further, it walks a little faster and pauses less at
+ *  each end of its patrol: sharper still on every level after. */
+export const SHARP_FROM = 3;
+export const SHARP = { spot: [0.3, 0.2], every: [0.8, 0.6], dmg: [25, 35], beam: [170, 200], walk: [1.1, 1.25], turn: [0.8, 0.55] };   // [level 3, level 15]
+export function guardsFor(level) {
+  if (level < SHARP_FROM) return { spotT: SPOT_T, throwEvery: THROW_EVERY, shotDmg: SHOT_DMG, beam: BEAM, walk: 1, turnK: 1 };
+  const k = (Math.min(level, 15) - SHARP_FROM) / (15 - SHARP_FROM), at = ([a, b]) => a + (b - a) * k;
+  return { spotT: at(SHARP.spot), throwEvery: at(SHARP.every), shotDmg: Math.round(at(SHARP.dmg)), beam: Math.round(at(SHARP.beam)), walk: at(SHARP.walk), turnK: at(SHARP.turn) };
+}
 export const OPAL_PTS = 40, SHARD_PTS = 25, TAKEDOWN_PTS = 150, SHOT_PTS = 20;
 
 // The Freeze (section 2)
@@ -166,11 +177,12 @@ export const guardKind = (kind) => kind === 'brute' ? { hw: BRUTE_HW, h: BRUTE_H
   : { hw: GUARD_HW, h: GUARD_H, dmg: GUARD_DMG, speed: 1, turnT: TURN_T };
 export const shotBox = (b) => [b.x - SHOT_R, b.y - SHOT_R, b.x + SHOT_R, b.y + SHOT_R];
 
-/** How far a guard's lantern reaches right now: BEAM, or less where rock stands in the way. */
-export function beamReach(m, g) {
+/** How far a guard's lantern reaches right now: `beam` (the level's: BEAM on levels 1–2, see
+ *  guardsFor), or less where rock stands in the way. */
+export function beamReach(m, g, beam = BEAM) {
   const lx = g.x + g.face * 12, ly = g.y - BEAM_Y;
-  for (let d = 0; d <= BEAM; d += 6) if (tileAtPx(m, lx + g.face * d, ly) === ROCK) return Math.max(0, d - 4);
-  return BEAM;
+  for (let d = 0; d <= beam; d += 6) if (tileAtPx(m, lx + g.face * d, ly) === ROCK) return Math.max(0, d - 4);
+  return beam;
 }
 /** The point (x, y) is lit by the guard's lantern (inside the cone, with no rock in between). */
 export function inBeam(m, g, x, y, reach = beamReach(m, g)) {
@@ -256,7 +268,8 @@ export function lavaToFreeze(m, t, box, p) {
 export class VaultSim {
   constructor(m, level) {
     this.base = m; this.level = level;
-    this.gv = guardSpeed(level);
+    Object.assign(this, guardsFor(level));            // spotT, throwEvery, shotDmg, beam, walk, turnK
+    this.gv = guardSpeed(level) * this.walk;
     this.canFreeze = level >= FREEZE_FROM;
     this.reset();
   }
@@ -270,7 +283,8 @@ export class VaultSim {
     this.jets = m.jets.map((j) => ({ ...j, frozen: 0, was: 'off' }));
     this.lamps = m.lamps.map((l) => ({ ...l, out: 0 }));
     this.freezes = 0; this.statues = 0;
-    this.guards = m.guards.map((g, i) => ({ id: i + 1, kind: g.kind || 'guard', ...guardKind(g.kind), x: g.x, y: g.y, face: g.face, x0: g.x0, x1: g.x1, state: 'patrol', t: 0, throwT: 0, lost: 0, reach: BEAM, saw: false }));
+    this.guards = m.guards.map((g, i) => { const k = guardKind(g.kind);
+      return { id: i + 1, kind: g.kind || 'guard', ...k, turnT: g.kind === 'sentinel' ? k.turnT : k.turnT * this.turnK, x: g.x, y: g.y, face: g.face, x0: g.x0, x1: g.x1, state: 'patrol', t: 0, throwT: 0, lost: 0, reach: this.beam, saw: false }; });
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
     this.shots = []; this.nextShot = 1;
     this.shards = m.shards.map((c) => ({ x: c.x, y: c.y, got: false }));
@@ -391,7 +405,7 @@ export class VaultSim {
         if ((g.t -= DT) <= 0) { g.state = 'patrol'; g.saw = false; g.lost = 0; this.ev.push({ type: 'thawGuard', id: g.id, x: g.x, y: g.y - g.h / 2 }); }
         continue;
       }
-      g.reach = beamReach(m, g);
+      g.reach = beamReach(m, g, this.beam);
       const see = !this.done && sees(m, g, p, g.reach);
       if (see) lit = true;
       const toward = Math.sign(p.x - g.x) || g.face;
@@ -410,11 +424,11 @@ export class VaultSim {
         }
         case 'alert': {                                 // "!" — it has seen him; the first fireball follows
           g.face = toward;
-          if ((g.t -= DT) <= 0) { this.throwAt(g); g.state = 'hunt'; g.throwT = THROW_EVERY; g.lost = 0; }
+          if ((g.t -= DT) <= 0) { this.throwAt(g); g.state = 'hunt'; g.throwT = this.throwEvery; g.lost = 0; }
           break;
         }
         case 'hunt': {                                  // stands its ground, throwing while it can see him
-          if (see) { g.lost = 0; g.face = toward; if ((g.throwT -= DT) <= 0) { this.throwAt(g); g.throwT = THROW_EVERY; } }
+          if (see) { g.lost = 0; g.face = toward; if ((g.throwT -= DT) <= 0) { this.throwAt(g); g.throwT = this.throwEvery; } }
           else if ((g.lost += DT) >= SEARCH_T) { g.state = 'patrol'; g.saw = false; }
           break;
         }
@@ -435,7 +449,7 @@ export class VaultSim {
 
   spot(g) {
     if (g.state === 'alert' || g.state === 'hunt') return;
-    g.state = 'alert'; g.t = SPOT_T; g.saw = true;
+    g.state = 'alert'; g.t = this.spotT; g.saw = true;
     g.face = Math.sign(this.p.x - g.x) || g.face;
     this.seen = true;
     this.ev.push({ type: 'spotted', id: g.id, x: g.x, y: g.y - g.h - 10 });
@@ -445,7 +459,7 @@ export class VaultSim {
       this.ev.push({ type: 'alarm', id: g.id, x: g.x, y: g.y - g.h });
       for (const q of this.guards) {
         if (q === g || !guardActive(q) || Math.abs(q.y - g.y) > 4 || q.state === 'alert' || q.state === 'hunt') continue;
-        q.state = 'alert'; q.t = SPOT_T + 0.35; q.saw = true; q.face = Math.sign(this.p.x - q.x) || q.face;
+        q.state = 'alert'; q.t = this.spotT + 0.35; q.saw = true; q.face = Math.sign(this.p.x - q.x) || q.face;
       }
     }
   }
@@ -468,7 +482,7 @@ export class VaultSim {
       if (k === ROCK || b.t > SHOT_LIFE || b.y > m.h) { b.dead = true; this.ev.push({ type: 'splash', x: b.x, y: b.y }); continue; }
       if (!p.dead && p.inv <= 0 && overlap(playerBox(p), shotBox(b))) {
         b.dead = true;
-        this.damage(SHOT_DMG, 'hurt', Math.sign(b.vx) || 1);
+        this.damage(this.shotDmg, 'hurt', Math.sign(b.vx) || 1);
         if (p.dead) return;
       }
     }

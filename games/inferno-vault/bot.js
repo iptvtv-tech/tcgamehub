@@ -17,10 +17,14 @@
 //  In the deep vault (11–15) it heads for the ember key first (planMap), freezes a brute from
 //  behind before it shatters it (the blade alone bounces off a brute), and when it is low on ice it
 //  stands in a cold vent until it has frozen back up.
-//  A worse bot (skill < 1) hesitates between moves, so its predictions go stale, and it tries
-//  fewer takedowns.
+//  Skill follows the shared player model (tools/lib/player.mjs): a less skilled bot acts a reaction
+//  time (and a little more, its timing wobble) after it has judged a move safe, so its prediction
+//  goes stale; it looks less far past each move for safety; now and then it just goes without
+//  checking (a slip); it doesn't always notice a guard's turned back or a fireball in reach; and it
+//  thinks of cooling off at a vent only once it looks far enough ahead. The expert has no limits.
 // ─────────────────────────────────────────────────────────────
 import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap } from './plan.js';
+import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, LAVA, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH, isHidden, GUARD_HW, MAX_SHOTS, FREEZE_COST, FREEZE_R, ventBoxOf, playerBox, overlap } from './world.js';
 
 const STEP = 1 / 120;
@@ -162,17 +166,43 @@ function rankMoves(sim, p, B) {
   return moves;
 }
 
+/** How far off (s) a player's sense of a patrolling guard's timing is, at aim 1: the less skilled
+ *  judge where a guard will be a little early or late. */
+export const MISJUDGE = 0.5;
+/** The level as this player believes it to be: a copy with each patrolling guard a little further
+ *  along its patrol, or a little behind, than it really is (drawn afresh at each decision). The
+ *  expert sees it as it is. */
+function believe(sim, b) {
+  const P = player(b);
+  if (P.aim <= 0) return sim;
+  const f = fork(sim);
+  for (const g of f.guards) {
+    if (g.state !== 'patrol' && g.state !== 'turn') continue;
+    let dt = gauss(b) * P.aim * MISJUDGE;
+    const back = dt < 0; if (back) { dt = -dt; g.face = -g.face; }      // behind: walk it back the way it came
+    for (let t = 0; t < dt; t += STEP) {
+      if (g.state === 'turn') { if ((g.t -= STEP) <= 0) { g.face = -g.face; g.state = 'patrol'; } continue; }
+      g.x += g.face * f.gv * g.speed * STEP;
+      if (g.face > 0 && g.x >= g.x1) { g.x = g.x1; g.state = 'turn'; g.t = g.turnT; }
+      else if (g.face < 0 && g.x <= g.x0) { g.x = g.x0; g.state = 'turn'; g.t = g.turnT; }
+    }
+    if (back) g.face = -g.face;
+  }
+  return f;
+}
+
 /** Choose what to do next, standing still on the ground. B.waited: seconds spent waiting in a row
  *  (an alcove is always safe to wait in, so the longer it has waited, the shorter it looks ahead
  *  and the more lamp heat it accepts, so it never waits for ever). */
-function decide(sim, b, B) {
-  const p = sim.p, skill = b.skill ?? 1, roll = () => (b.rand ? b.rand() : 0.5);
+function decide(real, b, B) {
+  const sim = believe(real, b);                         // the level as this player judges it
+  const p = sim.p, P = player(b), roll = () => (b.rand ? b.rand() : 0.5);
   const bold = Math.min(1, (B.waited || 0) / 8), lamp = 2 + bold * 14;
   // 1. a guard on this floor with its back turned (or frozen into a statue): put it out
   for (const g of sim.guards) {
     if ((g.state !== 'patrol' && g.state !== 'turn' && g.state !== 'frozen') || Math.abs(g.y - p.y) > 4 || Math.abs(g.x - p.x) > 330) continue;
     if (g.state !== 'frozen' && Math.sign(p.x - g.x) !== -g.face) continue;
-    if (roll() > 0.25 + skill * 0.75) continue;
+    if (P.notice < 1 && roll() > P.notice) continue;          // didn't notice its back was turned
     if (g.kind === 'brute' && g.state !== 'frozen') {      // the blade bounces off a brute: freeze it from behind first
       if (!canFreeze(sim)) continue;
       const r = trial(sim, statuePolicy(g.id), { max: 6, tail: 0.4, lamp });
@@ -183,7 +213,7 @@ function decide(sim, b, B) {
     if (!r.bad && r.f.guards.find((q) => q.id === g.id).state === 'down') return { kind: 'chase', gid: g.id, i: 0 };
   }
   // low on ice, and a cold vent on this floor: freeze back up
-  if (p.hp < 55 && skill > 0.3) {
+  if (p.hp < 55 && P.look > 0.44) {
     for (const v of sim.m.vents) {
       if (Math.abs(v.y - p.y) > 4 || Math.abs(v.x - p.x) > 300) continue;
       const r = trial(sim, chillPolicy(v.id), { max: 9.5, tail: 0.3, lamp });
@@ -192,14 +222,14 @@ function decide(sim, b, B) {
   }
   // 2. toward the door
   const moves = rankMoves(sim, p, B), here = distHere(sim, p);
-  const tail = (0.5 + 1.7 * skill) * (1 - 0.6 * bold);    // he must be able to stand there safely a while after
-  if (moves.length && moves[0].d < here && roll() < (1 - skill) * 0.3) return { kind: 'mac', mac: moves[0].mac, i: 0, air: false };   // impatient: just go
+  const tail = (0.5 + 1.7 * P.look) * (1 - 0.6 * bold);    // he must be able to stand there safely a while after
+  if (moves.length && moves[0].d < here && P.slip > 0 && roll() < P.slip) return { kind: 'mac', mac: moves[0].mac, i: 0, air: false };   // a slip: just go
   for (const mv of moves.slice(0, 6)) {
     if (mv.d >= here) break;
     if (!trial(sim, macroPolicy(mv.mac), { tail, lamp }).bad) return { kind: 'mac', mac: mv.mac, i: 0, air: false };
   }
   // 3. stand still
-  if (!trial(sim, waitPolicy(24), { tail: 0.5 + 1.0 * skill, lamp }).bad) return { kind: 'wait', n: 24 };
+  if (!trial(sim, waitPolicy(24), { tail: 0.5 + 1.0 * P.look, lamp }).bad) return { kind: 'wait', n: 24 };
   // 4. any safe move: alcoves first, then the closest to the door
   const tries = [...moves.filter((mv) => mv.hidden), ...moves.filter((mv) => !mv.hidden).slice(0, 40)];
   for (const mv of tries) if (!trial(sim, macroPolicy(mv.mac), { tail: 0.5, lamp }).bad) return { kind: 'mac', mac: mv.mac, i: 0, air: false };
@@ -220,7 +250,7 @@ export function botStep(s, b, mem) {
   if (!mem.bot || mem.bot.sim !== sim) mem.bot = { ...newBot(), sim };
   const B = mem.bot;
   if (p.dead || sim.done) { s.hold([]); B.plan = null; return; }
-  const slow = 1 - (b.skill ?? 1);
+  const PL = player(b);
   if (sim.t < (B.lastT ?? 0)) { B.plan = null; B.idle = 0; B.cache = null; }     // a fresh start after a lost heart
   B.lastT = sim.t;
 
@@ -231,7 +261,7 @@ export function botStep(s, b, mem) {
     for (const q of sim.shots) {
       if (q.dead) continue;
       const dx = q.x - p.x, dy = q.y - (p.y - h / 2);
-      if (Math.abs(dx) < hw + 52 && Math.abs(dy) < h && (Math.sign(dx) === p.face || Math.abs(dx) < 8) && (!b.rand || b.rand() > slow * 0.6)) { g.press.slash = true; break; }
+      if (Math.abs(dx) < hw + 52 && Math.abs(dy) < h && (Math.sign(dx) === p.face || Math.abs(dx) < 8) && (PL.notice >= 1 || b.rand() < PL.notice)) { g.press.slash = true; break; }
     }
   }
 
@@ -326,8 +356,9 @@ export function botStep(s, b, mem) {
   if (!plan) { s.hold([(b.rand ? b.rand() : 0.5) < 0.5 ? 'left' : 'right']); return; }
   B.waited = plan.kind === 'wait' ? (B.waited || 0) + plan.n * STEP : 0;
   B.plan = plan;
-  // a slower bot reacts late: it sees the moment, then moves a little after it (so its prediction is stale)
-  const lag = plan.kind === 'wait' ? 0 : Math.round(slow * 48 * (b.rand ? b.rand() : 0.5));
+  // a slower bot reacts late: it sees the moment, then moves a reaction time (and its timing wobble) after it,
+  // so its prediction is stale
+  const lag = plan.kind === 'wait' || PL.react <= 0 ? 0 : Math.round(120 * (PL.react * (0.5 + b.rand()) + Math.abs(gauss(b)) * PL.aim * 0.2));
   if (lag > 0) { B.idle = lag; return; }
   botStep(s, b, mem);                                   // its first frame, now (the prediction starts now)
 }

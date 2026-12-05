@@ -79,9 +79,9 @@ runGame({
 const LEVEL_INFO = {
   1: 'Work your way down to the vault door at the bottom. Jump the lava.',
   2: 'A fire guard. Its lantern melts you: hide in the dark alcoves until it passes.',
-  3: 'Slash a guard from behind to put it out. From the front, your blade bounces off.',
+  3: 'Slash a guard from behind to put it out. From the front, your blade bounces off. From here, a guard that sees you throws fast.',
   4: 'The Crucible: a sea of lava. Use the stone ledges.',
-  5: 'Three guards. Get through without being seen for the Ghost bonus.',
+  5: 'Five guards. Get through without being seen for the Ghost bonus.',
   6: 'NEW: FREEZE (F, or the ❄ button). Freeze a lava pool into an ice bridge, then cross before it melts.',
   7: 'Flame jets roar up from the floor. Wait for the fire to die down, or freeze the vent.',
   8: 'Heat lamps swing on their chains. Stay out of their light, or freeze one out with ↑ + FREEZE.',
