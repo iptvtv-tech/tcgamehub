@@ -5,9 +5,14 @@
 //  Climbing: when it stands still it asks the planner (plan.js) for the best move from exactly
 //  where it is, then plays that move frame by frame. Fighting: an ember in reach gets slashed,
 //  an ember below it in mid-air gets a jump-stab. A hit or a burn throws it off course; it
-//  re-plans once it has landed. skill (0..1) makes a worse bot slower to react and sloppier.
+//  re-plans once it has landed. Skill follows the shared player model (tools/lib/player.mjs):
+//  a less skilled bot takes a moment to read the shaft before each move (reaction + attention),
+//  now and then makes a plain wrong move, and slashes an ember only a reaction time (longer when
+//  it doesn't notice it at once) plus its timing wobble after it comes into reach. The expert
+//  (skill 1) has no limits.
 // ─────────────────────────────────────────────────────────────
-import { bestMove, macroInput, simMacro, graphFor, distHere } from './plan.js';
+import { bestMove, macroInput, simMacro, graphFor, distHere, MACROS } from './plan.js';
+import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH } from './world.js';
 import { bossDazed, PILLAR_HW } from './boss.js';
 
@@ -20,22 +25,34 @@ export function botStep(s, b, mem) {
   const B = mem.bot;
   if (p.dead || sim.done) { s.hold([]); return; }
   if (bossStep(s, b, mem)) return;
-  const hw = halfW(p.k), h = bodyH(p.k), slow = 1 - (b.skill ?? 1);
+  const hw = halfW(p.k), h = bodyH(p.k), P = player(b), rand = () => (b.rand ? b.rand() : 0.5);
+  // a threat counts once it has been in reach for the bot's reaction time — three times as long
+  // when the bot, busy with the climb, doesn't notice it at once — and the slash itself comes a
+  // little late by the bot's timing wobble (a share of the slash's 0.12 s window)
+  const seen = (mem.seen ||= new Map()), now = sim.t;
+  const react = (q) => {
+    if (!seen.has(q)) {
+      const late = P.react <= 0 ? 0 : P.react * (rand() < P.notice ? 1 : 3) + Math.abs(b.rand ? gauss(b) : 0) * P.aim * 0.12;
+      seen.set(q, now + late);
+    }
+    return now >= seen.get(q);
+  };
+  if (seen.size > 64) for (const [q, t] of seen) if (now - t > 5) seen.delete(q);
   // embers within reach: in front, above, or below while in the air
   let slash = false, down = false, faceTo = 0;
   for (const e of sim.embers) {
     if (e.dead || e.state === 'warn') continue;
     const dx = e.x - p.x, dy = e.y - p.y;
     const ahead = Math.sign(dx) === p.face || Math.abs(dx) < 4;
-    if (Math.abs(dy) < h + 10 && Math.abs(dx) < hw + 44) { if (ahead) slash = true; else faceTo = Math.sign(dx); }
-    else if (!p.ground && dy > 0 && dy < 60 && Math.abs(dx) < hw + 12) { slash = true; down = true; }
+    if (Math.abs(dy) < h + 10 && Math.abs(dx) < hw + 44) { if (!react(e)) continue; if (ahead) slash = true; else faceTo = Math.sign(dx); }
+    else if (!p.ground && dy > 0 && dy < 60 && Math.abs(dx) < hw + 12) { if (react(e)) { slash = true; down = true; } }
   }
   for (const q of [...sim.shots, ...sim.rocks]) {
     if (q.dead || q.warn > 0) continue;
     const dx = q.x - p.x, dy = q.y - (p.y - h / 2);
-    if (Math.abs(dx) < hw + 40 && Math.abs(dy) < h + 30 && (Math.sign(dx) === p.face || Math.abs(dx) < 10)) slash = true;
+    if (Math.abs(dx) < hw + 40 && Math.abs(dy) < h + 30 && (Math.sign(dx) === p.face || Math.abs(dx) < 10) && react(q)) slash = true;
   }
-  if (slash && (b.rand ? b.rand() > slow * 0.6 : true)) g.press.slash = true;
+  if (slash) g.press.slash = true;
 
   // in the middle of a move: play its next frame (abort if a hit knocked it off course)
   if (B.mac) {
@@ -88,9 +105,15 @@ export function botStep(s, b, mem) {
     if (Math.abs(cx - p.x) > 0.35 && B.lastCenter !== cx) { B.center = cx; B.lastCenter = cx; return; }
   }
   B.lastCenter = null;
-  if (!mv) { s.hold([(b.rand ? b.rand() : 0.5) < 0.5 ? 'left' : 'right']); return; }
-  B.mac = mv.mac; B.i = 0; B.air = false;
-  B.idle = Math.round(slow * 20 * (b.rand ? b.rand() : 0.5));       // a slower bot hesitates between moves
+  if (!mv) { s.hold([rand() < 0.5 ? 'left' : 'right']); return; }
+  // now and then a plain wrong move (a jump that doesn't get it anywhere useful)
+  let mac = mv.mac;
+  if (P.slip > 0 && rand() < P.slip) {
+    const other = MACROS.filter((x) => x !== mac && simMacro(m, p, x));
+    if (other.length) mac = other[Math.floor(rand() * other.length)];
+  }
+  B.mac = mac; B.i = 0; B.air = false;
+  B.idle = Math.round((P.react + P.every * (0.5 + rand())) * 120);   // reading the shaft before the next move
 }
 
 /** The game's rules, checked after every engine step (lastLava: the lava's height a step ago, or null). */

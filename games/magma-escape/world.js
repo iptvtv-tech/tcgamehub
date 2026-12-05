@@ -63,7 +63,8 @@ export const POGO_V = -600;                   // the bounce off a jump-stab hit
 
 // The lava: rises very slowly, so there is time to fight; if it falls a long way behind, it catches up
 export const CATCH_GAP = 560, CATCH_V = 70;
-export const lavaSpeed = (level) => 6.2 + level * 0.8;
+// (difficulty standard, 5 Dec 2026: "a bit faster" from level 3)
+export const lavaSpeed = (level) => 6.2 + level * 0.8 + Math.max(0, level - 2) * 0.3;
 
 // Magma embers: drip from above, land, crawl at you and hop when close
 export const EMBER_HW = 11, EMBER_H = 20;    // a box no wider than a tile, so one can drip down any open column
@@ -89,12 +90,18 @@ export const BAT_SPEED = 120, BAT_AIM = 0.45, BAT_DIVE = 300;
 export const ROCK_WARN = 1.0, ROCK_DMG = 20, ROCK_PTS = 20, ROCK_R = 11;
 
 /** What drips on each level: how often, how many at once, which kinds (weights), and the rock rain. */
+// How hot each shaft runs (difficulty standard, 5 Dec 2026): the shafts are hand-drawn and some are
+// much easier to climb than others, so each one's drips are scaled to give a steady climb in
+// difficulty, measured with the benchmark's average bot (tools/bench.mjs).
+export const HEAT = { 1: 1, 2: 1.8, 3: 2.3, 4: 1.6, 6: 1.6, 7: 2, 8: 2.6, 9: 2, 11: 1.2, 12: 1.15, 13: 3.5, 14: 0.9 };
 export function emberPlan(level) {
-  const L = level, open = (k) => L >= FOES[k].from;
+  const L = level, open = (k) => L >= FOES[k].from, heat = HEAT[L] ?? 1;
   return {
-    first: L === 1 ? 4 : 2.5,
-    every: Math.max(1.6, 4.8 - (L - 1) * 0.22),
-    max: Math.min(6, 2 + Math.floor((L - 1) / 3)),
+    // difficulty standard (5 Dec 2026, owner: "embers sooner"): the first drips almost at once from
+    // level 2, more often and more of them, so they reach a player who climbs at a person's pace
+    first: L === 1 ? 1 : 0.3,
+    every: Math.max(0.5, Math.max(1, 1.9 - (L - 1) * 0.07) / heat),   // never more often than every 0.5 s
+    max: Math.min(8, 3 + Math.floor(L / 3) + Math.floor((heat - 1) * 2)),
     mix: { ember: 6, spitter: open('spitter') ? 2 + L * 0.15 : 0, bat: open('bat') ? 2 + (L - 6) * 0.3 : 0, brute: open('brute') ? 1 + (L - 8) * 0.35 : 0 },
     rocks: L >= 4 ? Math.max(3.2, 8 - (L - 4) * 0.45) : 0,       // seconds between rocks (0 = none)
   };
@@ -385,7 +392,13 @@ export class ShaftSim {
       a.hit.push(e.id);
       const f = FOES[e.kind || 'ember'];
       if (--e.hp > 0) {                    // a brute: knocked back, cracked, still coming
-        e.flash = 0.25; e.vx = 0; e.x += p.face * 6; e.hopCD = Math.max(e.hopCD, 0.8);
+        e.flash = 0.25; e.vx = 0; e.hopCD = Math.max(e.hopCD, 0.8);
+        // knocked back 6 px, but never into the rock beside it (a body inside a wall drops through
+        // the floor on its next hop: 5 Dec 2026, test.mjs "cracked against a wall")
+        const nx = e.x + p.face * 6, top = Math.floor((e.y - EMBER_H + 0.01) / TILE), bot = Math.floor((e.y - 0.01) / TILE);
+        const c = Math.floor((nx + p.face * EMBER_HW) / TILE);
+        let wall = false; for (let r = top; r <= bot; r++) if (tileAt(this.m, c, r) === ROCK) wall = true;
+        e.x = !wall ? nx : p.face > 0 ? c * TILE - EMBER_HW - 0.001 : (c + 1) * TILE + EMBER_HW + 0.001;
         this.ev.push({ type: 'crack', id: e.id, x: e.x, y: e.y - f.h / 2 });
         if (a.kind === 'down' && !p.ground) {
           p.vy = POGO_V; p.jumped = false; p.ground = false; p.coyote = 0; p.buffer = 0; p.pogos++;

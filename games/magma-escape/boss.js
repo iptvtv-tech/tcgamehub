@@ -38,7 +38,7 @@ export const BOSSES = {
 export const BOSS_HIT_PTS = 60;
 /** Hits the blade can land in one daze: the second one wakes the boss up. */
 export const DAZE_HITS = 2;
-export const TOUCH_DMG = 20, WAVE_DMG = 15, BOULDER_DMG = 20, BREATH_DMG = 15;
+export const TOUCH_DMG = 20, WAVE_DMG = 20, BOULDER_DMG = 25, BREATH_DMG = 15;   // shockwaves and boulders a quarter harder (difficulty standard, 5 Dec 2026); the drake already pushes an average player to the last stage
 
 // the golem
 export const G_WALK = [52, 72], G_NEAR = 125, G_WINDUP = [0.8, 0.62], G_STUCK = [1.8, 1.45], G_THROW = 0.6;
@@ -50,8 +50,8 @@ export const D_HOVER_Y = 150;
 export const L_WALK = [44, 56, 66], L_NEAR = 120, L_WINDUP = [0.85, 0.75, 0.65], L_STUCK = [1.7, 1.5, 1.35];
 export const L_VOLLEY = 0.65, L_SHOTS = [3, 4, 5];
 export const L_CROUCH = 0.5, L_RISE_V = 1600, L_TOP = -170, L_HUNT = 0.6, L_LOCK = 0.45, L_HUNT_V = 260, L_FALL_V = 950, L_LAND = [1.6, 1.5, 1.3];
-export const PILLAR_RAISE = 0.7, PILLAR_WARN = 0.95, PILLAR_BURN = 0.6, PILLAR_HW = 16, PILLAR_H = 170, PILLAR_GAP = 100, PILLAR_DMG = 20;
-export const CRUSH_DMG = 30;
+export const PILLAR_RAISE = 0.7, PILLAR_WARN = 0.95, PILLAR_BURN = 0.6, PILLAR_HW = 16, PILLAR_H = 170, PILLAR_GAP = 100, PILLAR_DMG = 25;
+export const CRUSH_DMG = 35;
 /** The Lord's phase from his health: 15–11 → 1, 10–6 → 2, 5–1 → 3. */
 export const lordPhase = (b) => (b.hp > 10 ? 1 : b.hp > 5 ? 2 : 3);
 

@@ -97,6 +97,29 @@ const foe = (sim, kind, dx, extra = {}) => { const p = sim.p, e = { id: 950 + si
   sim.p.inv = 5; b.x = sim.p.x + 30; s.game.press.slash = true; s.run(0.35);
   r.check(b.dead, 'a second slash should finish a brute');
 }
+{ // a brute cracked against a wall stays out of the rock (5 Dec 2026: knocked 6 px into the wall, its
+  // next hop's head check then dropped it 20 px into the floor — found by the benchmark, level 12)
+  const s = G.start({ seed: 9, level: 8 }), sim = s.game.sim, m = sim.m, p = sim.p;
+  const T = (c, r) => (c < 0 || r < 0 || c >= m.C || r >= m.R ? 1 : m.t[r * m.C + c]);
+  let spot = null;
+  for (let r = 3; r < m.R && !spot; r++) for (let c = 1; c < m.C - 4 && !spot; c++) {
+    const floor = [c, c + 1, c + 2].every((x) => T(x, r) !== 0), open = [c, c + 1, c + 2].every((x) => T(x, r - 1) === 0 && T(x, r - 2) === 0 && T(x, r - 3) === 0);
+    if (floor && open && T(c - 1, r - 1) === 1) spot = { c, r };
+  }
+  r.check(spot, 'level 8 has no floor beside a wall to test the brute knockback');
+  if (spot) {
+    const wallX = spot.c * TILE;
+    p.x = wallX + 11 + 32; p.y = spot.r * TILE; p.vx = 0; p.vy = 0; p.ground = true; p.face = -1; p.inv = 99;
+    const b = foe(sim, 'brute', 0, { x: wallX + 11 + 0.5, y: spot.r * TILE, dir: 1, hopCD: 9 });
+    s.game.press.slash = true;
+    for (let i = 0; i < 40 && b.hp === 2; i++) s.tick();
+    r.check(b.hp === 1, `the slash should crack the brute (hp ${b.hp})`);
+    r.check(b.x - 11 >= wallX - 1e-6, `a cracked brute was knocked into the wall (left edge ${(b.x - 11).toFixed(1)}, wall at ${wallX})`);
+    b.state = 'squat'; b.t = 0.01; b.hopCD = 0; b.dir = 1;          // it hops straight away from where it was knocked
+    let bad = null; for (let i = 0; i < 120 && !bad; i++) { s.tick(); bad = broken(s); }
+    r.check(!bad, `after its hop: ${bad}`);
+  }
+}
 { // a spitter lobs a fireball, and the blade shatters it
   const s = G.start({ seed: 9, level: 3 }), sim = s.game.sim; sim.p.inv = 99;
   foe(sim, 'spitter', 150, { spitT: 0.01 });
@@ -216,6 +239,7 @@ for (const level of [5, 10, 15]) for (const seed of [1, 2, 3, 4]) {
 }
 
 // ── 6. the ember plan stays sane on every level ──
-for (let L = 1; L <= 15; L++) { const e = emberPlan(L); r.check(e.max >= 2 && e.max <= 6 && e.every >= 1.6, `level ${L}: odd ember plan ${JSON.stringify(e)}`); }
+// (difficulty standard, 5 Dec 2026: more embers, sooner — up to 8 at once, never more often than every 0.5 s)
+for (let L = 1; L <= 15; L++) { const e = emberPlan(L); r.check(e.max >= 2 && e.max <= 8 && e.every >= 0.5 && e.first >= 0.3, `level ${L}: odd ember plan ${JSON.stringify(e)}`); }
 
 r.done(`${runs} runs finished after melting once (avg ${(totalT / runs).toFixed(0)} s), ${kills} embers shattered on the way, ${bossRuns} boss fights won after a mistake (avg ${(bossT / bossRuns).toFixed(0)} s), blade + crystal + boss checks`);
