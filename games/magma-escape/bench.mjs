@@ -6,6 +6,7 @@ import { botStep, rulesBroken } from './bot.js';
 import { TILE, ROCK, isFloor, tileAt } from './world.js';
 
 export default {
+  bosses: [5, 10, 15],                 // mini-bosses on 5 and 10, the Volcano Lord on 15 (may rise to the ceiling)
   limit: () => 240,                    // seconds the expert may take on a level (the climb takes well under a minute)
   stuck: 40,                           // 40 s without climbing higher = stuck (the lava melts him long before that)
 

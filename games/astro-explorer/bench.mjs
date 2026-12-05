@@ -264,6 +264,7 @@ function lairBot(g, s, b) {
 
 export default {
   levels: 20,
+  bosses: [5, 10, 15, 20],             // a guardian every 5th planet (difficulty standard: may rise to the ceiling)
   limit: (level) => (level % 5 === 0 ? 900 : 300),
   stuck: 90,
 

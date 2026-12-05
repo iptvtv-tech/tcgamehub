@@ -286,6 +286,7 @@ function crack(g, s, b) {
 }
 
 export default {
+  puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
   // jobs 1–15 (5 and 10 are the Safe Cracker bonus) + the secret Royal Treasury (16). The
   // fastest plans are 15–47 steps (tools/check-heist-levels.mjs): studying the map and typing a
   // plan in takes the bot 4–8 s, the replay 0.26 s a step (a third of that fast-forwarded), an

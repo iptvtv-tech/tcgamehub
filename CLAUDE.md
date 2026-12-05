@@ -129,9 +129,19 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   `games/<id>/bench.mjs` gives a bot (plays through the controls only, `b.skill` 0..1), one real
   `mistake`, `progress()` and `invariants()`. Hard rules, the same for every zone: an expert bot
   finishes every level after a mistake, started straight from that level; invariants hold every
-  step; progress never stalls for `stuck` s; no exceptions. Difficulty (lives an average bot
-  loses per level, walls) is reported on the GitHub run summary, not enforced yet. Every game
-  needs a bench.mjs; games without one are listed as "no bot yet".
+  step; progress never stalls for `stuck` s; no exceptions. Every game needs a bench.mjs; games
+  without one are listed as "no bot yet".
+- **Difficulty standard** (owner's choice, 5 Dec 2026; `zoneBand` and `CURVE` in `assets/js/games.js`,
+  pinned by `tools/check-bands.mjs`): every game is measured by the share of it an average bot
+  (skill 0.55) clears in one run of 3 lives from level 1, against its zone's band
+  (15% + 50% × 0.8^(zone − 1), ± 10 points: Zone 1 55–75%, Zone 6 21–41%). Curve rules for every zone:
+  level 1 costs ≤ 0.5 lives, no level more than 2 above the two before it (levels in a bench's `bosses`
+  excepted), the last three levels ≥ 1 above the first three, no level over 6. Legends: the expert
+  flawless on levels 1–15 in at least half its runs, the average bot in at most 1 in 10. Games with
+  undo set `puzzle` in their bench.mjs. The bench also plays at skill 0.3 and 0.8 (`--skills=none`
+  for a quick run) and flags bots whose share barely moves with skill. All of this is on the GitHub
+  run summary and **reported only** until the games are retuned; then a game out of band will fail
+  "all tests passed" (owner-approved exceptions written in its bench.mjs).
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:

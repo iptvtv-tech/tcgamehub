@@ -210,6 +210,7 @@ const track = new WeakMap();
 
 export default {
   levels: 20,                           // endless game: bench levels 1–20
+  bosses: [4, 9, 14, 19],              // the Hydra and friends (level % 5 === 4); may rise to the ceiling
   // a sector lasts 40 + 1.4 × level s (max 60) plus the time for the last wave to pass; boss
   // sectors add the fight (~10–40 s); a lost life costs no time
   limit: (level) => 75 + Math.min(20, level * 1.4) + (level % 5 === 4 ? 90 : 0),

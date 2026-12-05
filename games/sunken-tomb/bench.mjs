@@ -34,6 +34,7 @@ function bot(g, s, b) {
 }
 
 export default {
+  puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
   levels: FINAL_ROOM,
   limit: () => 120,
   stuck: 20,

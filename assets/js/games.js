@@ -875,6 +875,28 @@ export const ZONES = [
 export const crownIcon = () => '❄️';
 /** Zones that have a Legends game yet (each one hides a Frost Crystal). */
 export const legendZones = () => ZONES.filter((z) => z.legendGame);
+
+// ── Difficulty standard (owner's choice, 5 Dec 2026) ─────────
+// One yardstick for every game: the SHARE of the game an average player clears in one run
+// (the benchmark's average bot, skill 0.55, from level 1 with 3 lives; bonus rounds cost nothing).
+// Each zone's target comes from one formula, so a new zone gets its band with no new rule:
+//   target = 15% + 50% × 0.8^(zone − 1), plus or minus 10 points, the lower edge never under 15%
+//   → Zone 1 65% (55–75), 2 55%, 3 47%, 4 41%, 5 35%, 6 31%, 7 28% …
+// tools/bench.mjs reports every game against its band and the curve rules below
+// (tools/check-bands.mjs pins the numbers). Reported only until the games are retuned.
+export const BAND = { base: 0.15, span: 0.5, step: 0.8, width: 0.1, floor: 0.15 };
+/** A zone's band: { target, lo, hi } as shares of the game (0..1). */
+export function zoneBand(zoneN) {
+  const target = BAND.base + BAND.span * BAND.step ** (zoneN - 1);
+  return { target, lo: Math.max(BAND.floor, target - BAND.width), hi: target + BAND.width };
+}
+/** Curve rules, the same in every zone (lives the average bot loses on a level). */
+export const CURVE = {
+  firstLevel: 0.5,   // level 1 costs at most this: any game can be a player's first
+  wallStep: 2,       // no level costs more than this above the average of the two before it (bosses excepted)
+  climb: 1,          // the last three levels cost at least this much more than the first three
+  ceiling: 6,        // no level costs more than this (two full runs), bosses included
+};
 // ── Chapters and crowns ──────────────────────────────────────
 // Every 6 zones make a CHAPTER, and a chapter's 6 Frost Crystals win its CROWN: Chapter 1 (Zones
 // 1–6) the Frost Crown, Chapter 2 (Zones 7–12) the next crown, and so on, with no end. A crown can

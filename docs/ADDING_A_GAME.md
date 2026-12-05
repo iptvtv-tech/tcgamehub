@@ -162,7 +162,11 @@ Put that line in the zone's own SQL file rather than a loose one: each zone from
   its controls with a skill setting, one real `mistake`, `progress()` and `invariants()`. The
   benchmark then proves on every level, with no rules written per zone, that the level can be
   finished after a mistake, the rules always hold and nothing gets stuck, and reports the
-  difficulty curve (lives an average bot loses per level).
+  difficulty curve (lives an average bot loses per level) against the difficulty standard: the
+  share of the game an average bot clears in one run must sit in its zone's band (`zoneBand` in
+  `assets/js/games.js`), level 1 stays gentle, no walls, a real climb, no level over 6 lives. Name
+  the game's boss levels in `bosses` and set `puzzle` if undo makes slips free. Make `b.skill`
+  matter: the bench plays at skill 0.3, 0.55 and 0.8 and flags a bot whose result barely moves.
 - Run `node tools/test-all.mjs --games=<id>`, `node tools/bench.mjs --games=<id>`, then
   `node tools/smoke.mjs --games=<id>` (every level in a real browser).
 - Play levels 1–6 so you see a bonus round and a checkpoint.

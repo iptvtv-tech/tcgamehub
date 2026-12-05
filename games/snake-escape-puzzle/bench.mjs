@@ -132,6 +132,7 @@ function bot(g, s, b) {
 const slithered = (g) => (g.bonus ? g.bonusCount : g.st.reduce((a, v) => a + v, 0));
 
 export default {
+  puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
   // levels 1–20 (5, 10, 15, 20 are the STAMPEDE bonus). The puzzles need 3–14 moves; each slide
   // animates in under a second, so the expert clears a board in ~5–15 s, ~30 s with the mistake
   // (wasted moves until out of moves, the life lost, then the board again)

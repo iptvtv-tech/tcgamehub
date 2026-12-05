@@ -237,6 +237,7 @@ const bonusLives = new WeakMap();
 
 export default {
   levels: 20,                                   // endless game: bench levels 1–20 (5, 10, 15, 20 are STAR RUNs; 9 and 19 bosses)
+  bosses: [9, 19],                              // difficulty standard: boss levels may rise to the ceiling
   // a fleet of 20 (L1), 28 (L2) or 40 ships flies in over ~10 s; the expert clears it in 10–40 s;
   // the bosses (100 hp at L9, 140 at L19) take it 30–60 s; the limits leave room for the mistake
   limit: (level) => (level % 10 === 9 ? 100 : 70),

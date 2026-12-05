@@ -47,6 +47,7 @@ function bot(g, s, b) {
 }
 
 export default {
+  puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
   levels: FINAL_LEVEL,
   limit: () => 120,
   stuck: 30,                         // building is quick; a crossing ends (across, into the lava or stuck) within 40 s
