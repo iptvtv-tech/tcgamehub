@@ -9,6 +9,8 @@
 .classic-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
 .classic-win { text-align: center; margin: 14px auto; max-width: 620px; }
 .classic-win-stats { display: flex; gap: 18px; justify-content: center; font-size: 1.15em; }
+.classic-helped { border-color: var(--line); box-shadow: none; }
+.classic-helped h2 { color: #7dd3fc; }   /* solved with reveals or placed hints: not a win (showHelped) */
 .classic-board { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
 .classic-board p { flex-basis: 100%; margin: 0; }
 

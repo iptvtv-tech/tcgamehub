@@ -138,6 +138,9 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   `npm install -g playwright && npx playwright install chromium`.
 - `node tools/e2e-leaderboard.mjs` (by hand, Playwright, made-up scores): the leaderboard page on phone and
   desktop — game links, podium, bars, your row, Classics in times.
+- `node tools/e2e-classic-reveal.mjs` (by hand, Playwright): a Mini Crossword or Sudoku grid with a square
+  filled by 💡 Reveal or Hint is "solved with help" (`showHelped` in `classic.js`: no win, tokens, streak,
+  best time or board); a ✔ Check or a hint that only points at a mistake still leaves a win, off the board.
 - `node tools/e2e-retro.mjs` (by hand, Playwright): the Retro Vault on phone and desktop — every hosted game
   starts, keys and touch buttons reach it, Big screen, Stop, links, and "Load your own ROM" (system from the
   file or the names inside a .zip, too-big files, save states kept in the browser).

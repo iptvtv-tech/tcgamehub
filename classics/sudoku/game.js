@@ -4,12 +4,13 @@
 //
 //  Tap a square, then a number (or type it). ✏️ Notes puts pencil marks instead; placing a digit rubs it
 //  out of the notes around it. A digit that clashes with another in its row, column or box turns red.
-//  💡 Hint: points out a wrong square, or fills the next square logic can place (and says why) — a game
-//  with hints stays off the boards. Keys: arrows, 1–9, 0/Backspace, N notes, Z undo, H hint.
+//  💡 Hint: points out a wrong square, or fills the next square logic can place (and says why). Any hint
+//  keeps a game off the boards; a grid with a square a hint filled is "solved with help" — no win, tokens,
+//  streak or best time (showHelped). Keys: arrows, 1–9, 0/Backspace, N notes, Z undo, H hint.
 //  ?daily=1 — the puzzle of the day (Monday Easy … Sunday Expert). Boards: the puzzle of the day and Expert.
 // ─────────────────────────────────────────────────────────────
 import { LEVELS, makePuzzle, dailyPuzzle, dailyLevel, candidates, PEERS, HOUSES, ROWS, COLS, BOXES, rowOf, colOf, boxOf } from './sudoku.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, showHelped, ticket, dayIndex, live, records, clock, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -21,7 +22,7 @@ const timer = new Timer($('[data-time]'));
 const LEVEL_KEY = 'arcade:sudoku-level';
 let level = LEVELS[params.get('level')] ? params.get('level') : LEVELS[localStorage.getItem(LEVEL_KEY)] ? localStorage.getItem(LEVEL_KEY) : 'easy';
 
-let P = null, vals, notes, sel = -1, notesMode = false, undoStack = [], moves = 0, hints = 0, notesUsed = 0, done = false, mode, session, label = '';
+let P = null, vals, notes, sel = -1, notesMode = false, undoStack = [], moves = 0, hints = 0, placed = 0, notesUsed = 0, done = false, mode, session, label = '';   // placed: digits a hint put in
 const bit = (d) => 1 << d;
 
 // ── the grid: 81 squares, each with a 3×3 of pencil marks ──
@@ -41,7 +42,7 @@ for (let d = 1; d <= 9; d++) {
 }
 
 function newGame(opts = {}) {
-  done = false; undoStack = []; moves = 0; hints = 0; notesUsed = 0; sel = -1; resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
+  done = false; undoStack = []; moves = 0; hints = 0; placed = 0; notesUsed = 0; sel = -1; resultEl.hidden = true; tip(''); boardEl.classList.remove('won');
   $('[data-label]').textContent = 'Making a puzzle…';
   timer.reset();
   setTimeout(() => {
@@ -142,6 +143,13 @@ function finish() {
   sel = -1; paint();
   boardEl.classList.add('won');
   const lv = LEVELS[level], board = !hints && (mode === 'daily' || level === 'expert');
+  if (placed) {   // digits put in by 💡 Hint: solved, but not a win
+    showHelped(resultEl, {
+      id: 'sudoku', ms, label: `${label}${mode === 'daily' ? ` · ${lv.name}` : ''}`, stat: `💡 ${placed} filled by hint${placed === 1 ? '' : 's'}`,
+      note: `${placed === 1 ? 'A square' : `${placed} squares`} filled by hints ${placed === 1 ? 'means' : 'mean'} this grid doesn't count as a win: no tokens, streak or best time. Try the next one on your own!`,
+    });
+    return;
+  }
   showWin(resultEl, {
     id: 'sudoku', title: 'Sudoku', mode, ms, moves, label: `${label}${mode === 'daily' ? ` · ${lv.name}` : ''}${hints ? ` · ${hints} hint${hints === 1 ? '' : 's'}` : ''}`,
     board, session, bestKey: hints ? `${level}-hints` : level, dayNumber: dayIndex() + 1,
@@ -173,6 +181,7 @@ function hint() {
     why = `No single square stands out yet — this one is ${P.answer[at]}. (Look for pairs and lines in the notes.)`;
   }
   vals[at] = P.answer[at]; notes[at] = 0;
+  if (++placed === 1) why += ' (A grid with a hinted square doesn\'t count as a win.)';
   const before = { i: at, v: 0, n: 0, peers: [] };
   for (const p of PEERS[at]) if (notes[p] & bit(vals[at])) { before.peers.push([p, notes[p]]); notes[p] &= ~bit(vals[at]); }
   undoStack.push(before); moves++;

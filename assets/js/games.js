@@ -1040,7 +1040,7 @@ export const CLASSICS = [
       'Tap a square, then a number — or type it. Tap the same number again (or ⌫ Erase) to rub it out.',
       '✏️ Notes writes small pencil marks instead. Placing a number rubs it out of the notes around it.',
       'A number that clashes with another in its row, column or box turns red. Undo with Z; arrow keys move around.',
-      '💡 Hint points out a wrong square, or fills in the next square you could work out and tells you why. A game with hints stays off the boards.',
+      '💡 Hint points out a wrong square, or fills in the next square you could work out and tells you why. Any hint keeps a game off the boards, and once a hint has filled a square the grid is "solved with help": no win, tokens, streak or best time.',
     ],
     about: [
       'Every puzzle has exactly one answer and can be solved by reasoning alone — no trial and error. Our solver works each one through the way a person would before you see it, and its level is the hardest step it needs: Easy and Medium need only singles; Hard needs pointing pairs and pairs or triples; Expert needs an X-Wing, Swordfish or XY-Wing.',
@@ -1169,7 +1169,7 @@ export const CLASSICS = [
       'Fill the little grid so every across and down answer fits its clue.',
       'Tap a square and type; tap it again to switch between across and down. The clue for the chosen answer sits above the grid.',
       'Arrow keys move around, Tab or Enter jumps to the next clue, Backspace rubs out. On a phone a keyboard appears under the grid (⇄ switches direction).',
-      'Stuck? ✔ Check marks wrong letters in red and 💡 Reveal fills the chosen square — but either one keeps that game off the board.',
+      'Stuck? ✔ Check marks wrong letters in red (that game stays off the board), and 💡 Reveal fills the chosen square — a grid with a revealed square is "solved with help": no win, tokens, streak or best time.',
       'The clock stops the moment every square is right.',
     ],
     about: [

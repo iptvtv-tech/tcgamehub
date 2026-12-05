@@ -5,13 +5,14 @@
 //
 //  Tap a square (tap it again to switch between across and down) and type. Arrows move, Tab or Enter
 //  goes to the next clue, Backspace rubs out. On touch screens a keyboard sits under the grid.
-//  ✔ Check marks wrong letters; 💡 Reveal fills the chosen square — either keeps the game off the board.
+//  ✔ Check marks wrong letters (still a win, but off the board); 💡 Reveal fills the chosen square, and a
+//  grid with a revealed square is "solved with help": no win, tokens, streak or best time (showHelped).
 //  ?daily=1 — the mini of the day (its own board of the fastest times). New puzzle = a fresh grid.
 // ─────────────────────────────────────────────────────────────
 import { CLUES } from './clues.js';
 import { makePuzzle, readPuzzle } from './mini.js';
 import { PUZZLES } from './puzzles.js';
-import { classicPage, lookSwitch, Timer, showWin, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, Timer, showWin, showHelped, ticket, dayIndex, live, records, clock, classicFacts } from '../../assets/js/classic.js';
 import { Sound } from '../../assets/js/audio.js';
 
 classicPage();
@@ -131,10 +132,19 @@ function win() {
   done = true;
   const ms = timer.stop();
   gridEl.classList.add('won');
+  const n = revealed.size;
+  if (n) {   // squares filled by 💡 Reveal: solved, but not a win
+    showHelped(resultEl, {
+      id: 'mini-crossword', ms, label, stat: `💡 ${n} revealed`,
+      note: `${n === 1 ? 'A revealed square means' : `${n} revealed squares mean`} this grid doesn't count as a win: no tokens, streak or best time. Try the next one on your own!`,
+    });
+    return;
+  }
+  // helps are ✔ Checks now (a reveal ends above)
   showWin(resultEl, {
-    id: 'mini-crossword', title: 'Mini Crossword', mode, ms, moves: typed, label: `${label}${helps ? ` · ${helps} help${helps === 1 ? '' : 's'}` : ''}`,
+    id: 'mini-crossword', title: 'Mini Crossword', mode, ms, moves: typed, label: `${label}${helps ? ` · ${helps} check${helps === 1 ? '' : 's'}` : ''}`,
     board: mode === 'daily' && !helps, session, bestKey: helps ? `${mode}-helped` : mode, dayNumber: dayIndex() + 1,
-    noBoard: helps ? 'Solved with a check or a reveal — that keeps it off the board. Try tomorrow\'s clean!' : 'Practice minis are kept on this device; the board is for the mini of the day.',
+    noBoard: helps ? 'Solved with a ✔ Check — that keeps it off the board. Try tomorrow\'s clean!' : 'Practice minis are kept on this device; the board is for the mini of the day.',
     shareLine: mode === 'daily' ? '' : 'A practice mini',
   });
   classicFacts('mini-crossword', { mode, ms, helps });
@@ -154,6 +164,7 @@ $('[data-act="reveal"]').onclick = () => {
   if (done || P.grid[sel] === '#') return;
   helps++;
   entry[sel] = P.grid[sel]; revealed.add(sel); marked.delete(sel);
+  if (revealed.size === 1) tip('A grid with a revealed square doesn\'t count as a win: no tokens, streak or best time.', true);
   Sound.play('coin'); advance(); paint(); finishCheck();
 };
 

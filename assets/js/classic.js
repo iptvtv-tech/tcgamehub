@@ -108,6 +108,24 @@ export function showWin(el, win) {
   return { firstToday, tokens, score };
 }
 
+/**
+ * A grid finished with squares filled for the player (Mini Crossword reveals, Sudoku hints that place a
+ * digit): solved, but not a win. No trophy, tokens, win count, best time, streak day, badges or board.
+ * res = { id, ms, label, stat (e.g. "💡 3 revealed"), note (why it doesn't count) }
+ */
+export function showHelped(el, res) {
+  statEvent('helped', res.id);
+  Sound.play('pass');
+  el.hidden = false;
+  el.innerHTML = `<div class="hall-card classic-win classic-helped">
+      <h2>✅ Solved with help</h2>
+      <p class="classic-win-stats"><span>⏱ <b>${clock(res.ms)}</b></span><span>${esc(res.stat)}</span></p>
+      <p class="muted">${esc(res.label)}</p>
+      <p class="muted small">${esc(res.note)}</p>
+    </div>`;
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+
 /** The share button and the board form inside a result panel. */
 function wire(el, shareText, win, score) {
   el.querySelector('[data-share]').onclick = async () => {
