@@ -22,6 +22,8 @@ const STEEP_RUN = 160, STEEP_REST = 100;   // the longest steep climb (grade ove
 const CHASM_PAD = 1650;          // a chasm's pad starts this far before its lip: after a 350 px lead-in, 980 px of flat run-up, then the kicker
 const WIND_SHELTER = [0.25, 0.45]; // a gust blowing down a slope fades from this grade and is gone by this one
 const RAMP_GRADE = 1.2;          // the steepest a ramp's kicker may get, the hill under it included
+const MOON_GRADE = 0.35;         // the steepest the road gets in a moon patch
+const BEND = 0.1, BEND_ROUGH = 0.3;   // the most the road's grade turns from one 10 px sample to the next (rounds crests and dips), and on rocky bumps
 const NOSE_TIP = 0.5, NOSE_RIGHT = 14;   // tipped further than this onto its nose, the truck is turned back (rad/s² per rad past it)
 const MUSH_SPIN = 0.3;            // the share of the truck's spin a mushroom bounce leaves it (1 until the 6 Dec 2026 retune)
 const SOFT_LANDING = 2.5;        // seconds after a mushroom bounce in which the first hard knock (the landing) cannot crack the egg
@@ -45,8 +47,8 @@ const EGG_M = 1, EGG_I = EGG_M * (EA * EA + EB * EB) / 4;
 const CUP = [
   { p0: [-15, -15.5], p1: [0, -15], n: null },
   { p0: [0, -15], p1: [15, -15.5], n: null },
-  { p0: [-16, -23.5], p1: [-16, -14], n: [1, 0] },            // (the walls stood to -20 until the 6 Dec 2026 retune:
-  { p0: [16, -14], p1: [16, -23.5], n: [-1, 0] },             //  a deeper cup, so the egg rides out more of the bumps)
+  { p0: [-16, -20.25], p1: [-16, -14], n: [1, 0] },          // (to -20 until the 6 Dec 2026 retune: the egg sits right at
+  { p0: [16, -14], p1: [16, -20.25], n: [-1, 0] },           //  the rim, and a hair deeper keeps a few more eggs)
   { p0: [-46, -12], p1: [-16, -12], n: [0, -1] },
   { p0: [16, -12], p1: [20, -12], n: [0, -1] },
   { p0: [20, -27], p1: [44, -27], n: [0, -1] },
@@ -134,7 +136,7 @@ class Eggspress {
     this.themeKey = bonus ? 'gold' : THEME_ORDER[(level - 1) % THEME_ORDER.length];
     this.goalX = bonus ? 1e9 : (380 + level * 55) * PX_PER_M;
     this.checkX = this.goalX * 0.5; this.respawnX = 60; this.flagged = false; this.flagPad = null;
-    this.X0 = -1600; this.Hs = []; this.hills = []; this.genX = this.X0; this.hill = undefined; this.steepRun = 0; this.steepRest = 0;
+    this.X0 = -1600; this.Hs = []; this.hills = []; this.genX = this.X0; this.hill = undefined; this.grade = 0; this.steepRun = 0; this.steepRest = 0;
     this.f = [r.range(0.0022, 0.003), r.range(0.0055, 0.0068), r.range(0.012, 0.015), r.range(0.0008, 0.0011)];
     this.p = [r.range(0, TAU), r.range(0, TAU), r.range(0, TAU), r.range(0, TAU)];
     this.coins = []; this.mushrooms = []; this.lowG = []; this.bumps = []; this.ramps = []; this.gaps = []; this.winds = []; this.oils = []; this.props = [];
@@ -165,8 +167,9 @@ class Eggspress {
     const r = this.s.rng, n = this.next, d = this.d, B = this.bonus;
     const clear = (x, pad) => !this.ramps.some((q) => Math.abs(q.x - x) < pad) && !this.gaps.some((q) => x > q.x0 - pad - 400 && x < q.x1 + pad) && !this.bumps.some((q) => x > q.x0 - pad && x < q.x1 + pad);
     while (n.bump < upto) {
-      if (n.bump < this.goalX - 600) this.bumps.push({ x0: n.bump, x1: n.bump + r.range(360, 560 + d * 300), k: 0.75 + d * 0.35 });   // (k up to 1.3 until the 6 Dec 2026 retune)
-      n.bump += r.range(2600 - d * 1200, 4200 - d * 1800) * (this.level === 1 ? 1.4 : 1);
+      // (6 Dec 2026 retune: softer and fewer late on; they were up to k 1.3 and 1400 … 2400 px apart)
+      if (n.bump < this.goalX - 600) this.bumps.push({ x0: n.bump, x1: n.bump + r.range(360, 560 + d * 300), k: 0.75 + d * 0.2 });
+      n.bump += r.range(2600 - d * 600, 4200 - d * 900) * (this.level === 1 ? 1.4 : 1);
     }
     while (n.gap < upto) {
       // a chasm: a launch ramp, then a gap you have to clear. (It lies 500 px past the spot drawn
@@ -187,16 +190,23 @@ class Eggspress {
       n.gap += r.range(3400 + d * 800, 5000 + d * 900);          // fewer as the road gets harder (3600 - 900d … 5200 - 1200d, more, until the 6 Dec 2026 retune)
     }
     while (n.ramp < upto) {
-      if (!this.bumps.some((b) => n.ramp > b.x0 - 300 && n.ramp < b.x1 + 400) && !this.ramps.some((q) => q.gap && n.ramp > q.x - CHASM_PAD - 300 && n.ramp < q.x + q.w + 900) && n.ramp < this.goalX - 800 && (B || Math.abs(n.ramp - this.checkX) > 600)) this.ramps.push({ x: n.ramp, h: 65 + d * 40 });   // (65 + 60d until the 6 Dec 2026 retune)
+      if (!this.bumps.some((b) => n.ramp > b.x0 - 300 && n.ramp < b.x1 + 400) && !this.ramps.some((q) => q.gap && n.ramp > q.x - CHASM_PAD - 300 && n.ramp < q.x + q.w + 900) && n.ramp < this.goalX - 800 && (B || Math.abs(n.ramp - this.checkX) > 600) && !this.lowG.some((z) => n.ramp > z.x0 - 500 && n.ramp < z.x1 + 300)) this.ramps.push({ x: n.ramp, h: 65 + d * 40 });   // (65 + 60d until the 6 Dec 2026 retune)
       n.ramp += B ? r.range(1100, 1500) : r.range(2400 - d * 900, 3800 - d * 1500);
     }
     // nothing lies on a chasm's pad, or where you restart at the checkpoint flag (a gust, a moon patch
     // or the foot of a ramp there cost the fresh egg before you could move)
     const atChasm = (z) => this.ramps.some((q) => q.gap && z.x1 > q.x - CHASM_PAD && z.x0 < q.x + q.w + 760) || (!B && z.x1 > this.checkX - 300 && z.x0 < this.checkX + 500);
-    while (n.lowG < upto) { const z = { x0: n.lowG, x1: n.lowG + r.range(700, 1100) }; if (!atChasm(z)) this.lowG.push(z); n.lowG += r.range(4000, 6500); }
+    // (moon patches thin out as the road gets harder: 4000 … 6500 px apart everywhere until the 6 Dec
+    // 2026 retune, when low gravity on the late, steep hills cost the most eggs of anything)
+    // and no gust blows over a moon patch (6 Dec 2026: in low gravity a gust lifted the egg out of the
+    // cup however the truck was driven; the late roads lost more eggs there than anywhere)
+    const overlaps = (a, list) => list.some((z) => a.x1 > z.x0 - 200 && a.x0 < z.x1 + 200);
+    // nor does a ramp stand in or just before one (a jump in low gravity was a flight no egg stayed in for)
+    const nearRamp = (z) => this.ramps.some((q) => !q.gap && q.x > z.x0 - 500 && q.x < z.x1 + 300);
+    while (n.lowG < upto) { const z = { x0: n.lowG, x1: n.lowG + r.range(700, 1100) }; if (!atChasm(z) && !overlaps(z, this.winds) && !nearRamp(z)) this.lowG.push(z); n.lowG += r.range(4000, 6500); }
     while (n.wind < upto) {
       const w = { x0: n.wind, x1: n.wind + r.range(600, 1000), f: r.pick([-1, 1]) * (260 + d * 160) };
-      if (!atChasm(w)) this.winds.push(w);
+      if (!atChasm(w) && !overlaps(w, this.lowG)) this.winds.push(w);
       n.wind += r.range(2600, 4200);
     }
     while (n.oil < upto) {
@@ -283,7 +293,16 @@ class Eggspress {
     for (let x = this.X0 + this.hills.length * STEP; x < upto; x += STEP) {
       let h = this.baseHeight(x, false);
       if (this.hill !== undefined) {
-        h = clamp(h, this.hill - maxD, this.hill + maxD);
+        // (in and just before a moon patch the road is gentler: low gravity on the steepest climbs
+        // floated the egg out of the cup whatever the driving, 6 Dec 2026)
+        const md = this.lowG.some((z) => x > z.x0 - 150 && x < z.x1 + 50) ? MOON_GRADE * STEP : maxD;
+        h = clamp(h, this.hill - md, this.hill + md);
+        // Crests and dips are rounded: the grade turns by at most BEND every sample (BEND_ROUGH on the
+        // rocky bumps, which are meant to be rough). (Until the 6 Dec 2026 retune a climb at the steepest
+        // grade could tip straight into an equally steep drop, a knife-edge crest that threw the truck, or
+        // a V that it slammed into; the late roads were full of them.)
+        const bend = this.bumps.some((q) => x > q.x0 && x < q.x1) ? BEND_ROUGH : BEND;
+        h = clamp(h, this.hill + (this.grade - bend) * STEP, this.hill + (this.grade + bend) * STEP);
         // on a pad the road is level, at whatever height it has got to (a steep hill before the pad
         // is eased off, so the road can still be on its way to the planned height when it arrives)
         if (this.pads().some((rp) => this.padOf(rp, x) >= 1)) h = this.hill;
@@ -295,6 +314,7 @@ class Eggspress {
         else if (this.hill - h > 0.45 * STEP) { this.steepRun = (this.steepRun || 0) + STEP; if (this.steepRun >= STEEP_RUN) this.steepRest = STEEP_REST; }
         else this.steepRun = 0;
       }
+      this.grade = this.hill === undefined ? 0 : (h - this.hill) / STEP;
       this.hill = h;
       this.hills.push(h);
     }

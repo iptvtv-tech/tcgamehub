@@ -62,6 +62,9 @@
 //                                        //   measure it: the band verdict reads "puzzle"
 //      wip: 'why',                       // (optional) the bot isn't good enough yet: skipped and
 //                                        //   listed as "bot in progress" unless named with --games
+//      curveSeeds: 24,                   // (optional) runs per level for the average bot's curve,
+//                                        //   when the game's levels differ a lot from run to run
+//                                        //   (at least --curve-seeds)
 //    };
 // ─────────────────────────────────────────────────────────────
 import fs from 'node:fs';
@@ -203,7 +206,7 @@ for (const { id, zone, title, legend } of ids) {
   // difficulty: the average bot's curve (also played at the sweep skills); bonus rounds and the secret level aside
   const secret = G.def.secretLevel, runTop = secret && secret <= top ? secret - 1 : top;   // a run is the levels before the secret one
   const played = expert.filter((r) => !r.bonus && r.L <= runTop).map(({ L, bonus }) => ({ L, bonus }));
-  const avg = curve(G, B, played, AVERAGE, CURVE_SEEDS, fails);
+  const avg = curve(G, B, played, AVERAGE, Math.max(CURVE_SEEDS, B.curveSeeds || 0), fails);
   const sweep = SWEEP.map((sk) => ({ skill: sk, share: runShare(curve(G, B, played, sk, SWEEP_SEEDS, fails), runTop) }));
   const share = runShare(avg, runTop);
   // an owner-approved exception (`band: { lo?, hi?, why }` in the game's bench.mjs) widens its zone's band

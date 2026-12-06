@@ -46,6 +46,12 @@
 //     late hills' sharp swell reached the start line, and a truck could start below a long climb at
 //     the steepest grade), mushrooms stand on gentle ground (they stood on slopes up to 0.35) and not
 //     in or just before a gust, and a bounce takes most of the truck's spin out.
+// 13. Traps on the late roads (6 Dec 2026, found while smoothing deliveries 17–19): a climb at the
+//     steepest grade could tip straight into an equally steep drop (a knife-edge crest that threw the
+//     truck, or a V it slammed into); gusts blew over moon patches, where they lifted the egg out of
+//     the cup; moon patches lay on the steepest hills and ramps stood in them. The road now turns by
+//     at most 0.1 a sample (0.3 on rocky bumps; a long climb still eases off at once), stays under
+//     grade 0.35 in a moon patch, and keeps gusts and ramps away from moon patches.
 // Ramp kickers (the 200–320 px run-up to each lip, meant to be jumped at speed) and the chasms are
 // left out of the climb check; everywhere else a climb stays within the cap, and nowhere does the
 // road jump in a single sample.
@@ -177,7 +183,7 @@ for (let level = 1; level <= LEVELS; level++) {
 let softNote = '';
 {
   let bounces = 0, cracked = 0;
-  for (const level of [3, 4, 6, 7, 8, 9]) for (let seed = 1; seed <= 3; seed++) {
+  for (const level of [3, 4, 6, 7, 8, 9]) for (let seed = 1; seed <= 6; seed++) {     // (3 roads each until 6 Dec 2026: mushrooms are fewer now)
     const gameSeed = seed * 7919 + level * 31 + 1;
     const s0 = EG.start({ seed: gameSeed, level, unlimited: true }); s0.game.ensure(s0.game.goalX);
     for (const mx of s0.game.mushrooms.map((m) => m.x).filter((x) => x > 600 && x < s0.game.goalX - 800).slice(0, 4)) {
@@ -254,4 +260,45 @@ let retuneNote = '';
   retuneNote = `; ${starts} start lines flat; ${mush} mushrooms on gentle ground (steepest ${steepest.toFixed(2)}); a bounce takes the spin out`;
 }
 
-t.done(`${roads} roads: no walls, steepest climb ${worstGrade.toFixed(2)} (cap ${GRADE}), longest steep climb ${longest} px (cap ${RUN}), biggest one-sample rise ${worstStep.toFixed(0)} px outside chasms; ${ramps} ramps on gentle ground, steepest kicker ${worstKick.toFixed(2)} (cap ${RAMP_GRADE}); ${chasms} chasms with a flat, clear run-up (steepest ${worstRunUp.toFixed(2)}); ${gusts} gusts, none on a steep slope against the truck; ${restarts} restarts at the flag keep their egg; ${oils} oil patches, none on a climb${wholeNote}${softNote}${noseNote}${retuneNote}`);
+// ── 13 · no knife-edge crests, gentle moon patches, no gusts or ramps on the moon ──
+let trapNote = '';
+{
+  let turns = 0, worstTurn = 0, moons = 0, worstMoon = 0;
+  for (let level = 1; level <= 19; level++) {
+    if (level % 5 === 0) continue;
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = EG.start({ seed: seed * 7919 + level * 31, level, unlimited: true }), g = s.game;
+      g.ensure(g.goalX);
+      let bad = 0;
+      // (kickers, chasms, the pads' lead-ins, the rocky bumps and the farm yard are shaped on purpose)
+      const skip = (x) => g.ramps.some((rp) => x > rp.x - (rp.gap ? 340 : 220) && x < rp.x + (rp.gap ? rp.w + 400 : 300)) || g.bumps.some((q) => x > q.x0 - 20 && x < q.x1 + 20)
+        || x > g.goalX - 400 || g.pads().some((rp) => { const c = g.padOf(rp, x); return c > 0 && c < 1; });
+      for (let x = 0; x < g.goalX && bad < 2; x += STEP) {
+        if (skip(x) || skip(x + 2 * STEP)) continue;
+        const a = g.ground(x), b = g.ground(x + STEP), c = g.ground(x + 2 * STEP);
+        if (a > 1500 || b > 1500 || c > 1500) continue;
+        const g1 = (b - a) / STEP, g2 = (c - b) / STEP, turn = Math.abs(g2 - g1);
+        if (g1 < -0.2 && Math.abs(g2 + 0.2) < 0.011) continue;          // a long climb easing off (see 3)
+        turns++; worstTurn = Math.max(worstTurn, turn);
+        if (turn > 0.1 + 1e-6) { bad++; t.fail(`delivery ${level} seed ${seed}: the road turns from grade ${g1.toFixed(2)} to ${g2.toFixed(2)} in one sample at x=${x + STEP} (a knife-edge crest or a V; at most 0.1)`); }
+      }
+      for (const z of g.lowG) {
+        if (z.x0 > g.goalX) continue;
+        moons++;
+        for (let x = z.x0; x < z.x1 && bad < 2; x += STEP) {
+          const k = Math.abs(g.ground(x + STEP) - g.ground(x)) / STEP;
+          if (g.ground(x) > 1500 || g.ground(x + STEP) > 1500) continue;
+          worstMoon = Math.max(worstMoon, k);
+          if (k > 0.35 + 0.011) { bad++; t.fail(`delivery ${level} seed ${seed}: the moon patch ${z.x0.toFixed(0)}–${z.x1.toFixed(0)} has a grade of ${k.toFixed(2)} at x=${x} (at most 0.35)`); }
+        }
+        const w = g.winds.find((k) => k.x1 > z.x0 - 200 && k.x0 < z.x1 + 200);
+        if (w && bad < 2) { bad++; t.fail(`delivery ${level} seed ${seed}: a gust (${w.x0.toFixed(0)}–${w.x1.toFixed(0)}) blows over the moon patch ${z.x0.toFixed(0)}–${z.x1.toFixed(0)}`); }
+        const rp = g.ramps.find((q) => !q.gap && q.x > z.x0 - 500 && q.x < z.x1 + 300);
+        if (rp && bad < 2) { bad++; t.fail(`delivery ${level} seed ${seed}: the ramp at x=${rp.x.toFixed(0)} stands in (or just before) the moon patch ${z.x0.toFixed(0)}–${z.x1.toFixed(0)}`); }
+      }
+    }
+  }
+  trapNote = `; the road turns gently (sharpest ${worstTurn.toFixed(2)} a sample over ${turns} samples); ${moons} moon patches gentle (steepest ${worstMoon.toFixed(2)}), with no gust or ramp`;
+}
+
+t.done(`${roads} roads: no walls, steepest climb ${worstGrade.toFixed(2)} (cap ${GRADE}), longest steep climb ${longest} px (cap ${RUN}), biggest one-sample rise ${worstStep.toFixed(0)} px outside chasms; ${ramps} ramps on gentle ground, steepest kicker ${worstKick.toFixed(2)} (cap ${RAMP_GRADE}); ${chasms} chasms with a flat, clear run-up (steepest ${worstRunUp.toFixed(2)}); ${gusts} gusts, none on a steep slope against the truck; ${restarts} restarts at the flag keep their egg; ${oils} oil patches, none on a climb${wholeNote}${softNote}${noseNote}${retuneNote}${trapNote}`);

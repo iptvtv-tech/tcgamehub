@@ -99,10 +99,9 @@ function policy(m, P, over, pwm) {
     // bumps or a mushroom beside it slowed the truck to a crawl, and it tipped into the gap: 6 Dec 2026)
     if (!(planned && over.kind === 'chasm')) for (const r of m.ramps) if (r.gap && r.x - x > -60 && r.x - x < P.runUp) vT = Math.max(vT, P.vJump);
     let th = v < vT - 10 ? 1 : v > vT + 25 ? -1 : 0;
-    // up a steep hill full gas can throw the egg over the back: while the egg is rolling back, feather
-    // it. (It always feathered until the 6 Dec 2026 retune: in the old, shallower cup the egg sat on the
-    // back wall at about −12 px on any climb and went over past −13. In the deeper cup it mostly sits
-    // still, and feathered gas could not get the truck up the steepest grade from rest.)
+    // up a steep hill full gas can throw the egg over the back (it sits on the back wall at about −12 px
+    // and goes over past −13): feather it while the egg is back there. (Until 6 Dec 2026 it feathered on
+    // every steep climb, even with the egg sitting still, and could not get up the steepest grade from rest.)
     const grade = -m.slope(x + 20);
     if (th > 0 && grade > 0.3 && pwm && ex < -6) { pwm.a += grade > 0.5 ? 0.6 : 0.7; th = pwm.a >= 1 ? 1 : 0; pwm.a -= th; }
     if (ex < -P.guardBack && th > 0) th = 0;
@@ -294,6 +293,9 @@ export default {
   // with lives to spare, and counted those deliveries as lost.)
   limit: (level) => Math.round((380 + 55 * level) / 10 * 2.6 + 60),
   stuck: 30,                    // the truck gets 10 px further with this egg at least every 30 s
+  // every run is a different road, and one road can cost many eggs where the next costs none: on 6
+  // roads the share swung from 30% to 75% (6 Dec 2026), so the curve is measured on 24
+  curveSeeds: 24,
   letGo: true,                  // the driver releases the controls between eggs (a stored drive starts from rest)
   // distance driven with the current egg: the furthest point since the last start / restart
   progress(g, s) {

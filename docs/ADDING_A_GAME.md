@@ -165,7 +165,8 @@ Put that line in the zone's own SQL file rather than a loose one: each zone from
   difficulty curve (lives an average bot loses per level) against the difficulty standard: the
   share of the game an average bot clears in one run must sit in its zone's band (`zoneBand` in
   `assets/js/games.js`), level 1 stays gentle, no walls, a real climb, no level over 6 lives. Name
-  the game's boss levels in `bosses` and set `puzzle` if undo makes slips free. Make `b.skill`
+  the game's boss levels in `bosses`, set `puzzle` if undo makes slips free, and raise `curveSeeds`
+  if its levels are different every run (generated roads, like Eggspress's). Make `b.skill`
   matter through the shared player model, `tools/lib/player.mjs` (see `games/dock-master/bench.mjs`):
   the bench plays at skill 0.3, 0.55 and 0.8 and flags a bot whose result barely moves, or whose
   expert loses lives of its own.
