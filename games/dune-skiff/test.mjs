@@ -43,11 +43,16 @@
 //       never a spin-out or a life); a moment in one's wake is a slipstream burst; passing one is an
 //       overtake and moves you up a place; they ride the safe line's clear sand, fly off the crests,
 //       and stop in the oasis past the finish
+//  18 · tricks (more to do, section 3): off a dune crest JUMP again in the air rolls the skiff over in
+//       ROLL_T (again for a double); landed whole it scores and lengthens the burst by ROLL_BURST a
+//       roll; landed less than ROLL_BAIL round he just pulls out; ROLL_OK or more round he rights it
+//       (sketchy); anything between is a wipe-out (a spin-out, never a life); a hop on the flat cannot
+//       roll; a sail grab is TUCK pressed in the air (held from the ground it is not)
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, laneAt, meltK, RIVAL_OFF, RIVAL_HIT_X, BUMP_SLOW, BUMP_VX, DRAFT_T, DRAFT_BOOST_T, BOOST_K, BOOST_T, AIR_MAX, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, laneAt, flightFrom, ROLL_T, ROLL_BAIL, ROLL_OK, ROLL_BURST, GRAB_MIN, LAND_BOOST_T, meltK, RIVAL_OFF, RIVAL_HIT_X, BUMP_SLOW, BUMP_VX, DRAFT_T, DRAFT_BOOST_T, BOOST_K, BOOST_T, AIR_MAX, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -585,6 +590,54 @@ for (const level of BONUS_LEVELS) {
   t.check(begin(BONUS_LEVELS[0]).sim.rivals.length === 0, 'a mirage rush has rivals');
 }
 
+// ── 18 · tricks (more to do, section 3, 5 Dec 2026) ──
+{
+  /** A flight off a dune crest on an empty course; `act(left, p)` gives the keys each step (left: the
+   *  flight's seconds still to come). Returns what was seen on landing. */
+  const fly = (level, act, dune = 0, tuckUp = false) => {
+    const r = begin(level), { s, sim, p, c } = r;
+    Object.assign(c, { scorpions: [], worms: [], pads: [], pits: [], walls: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.i0 = 0; sim.clock = 99;
+    const d = c.dunes[dune], z = d.crest - 30;
+    Object.assign(p, { z, x: lineAt(c.knots, z), y: groundAt(c, z), v: sim.R.top, vx: 0 });
+    const lives = s.lives; let flew = false, landed = false;
+    for (let i = 0; i < 6 / STEP && !landed; i++) {
+      const left = p.air ? flightFrom(c, p.z, p.y, p.v, p.vy).t : 9, keys = act(left, p) || {};
+      sim.step({ dir: 0, tuck: keys.tuck ?? tuckUp, jump: !!keys.jump }, STEP);
+      if (p.air === 'crest') flew = true; else if (flew) landed = true;
+    }
+    return { r, flew, lives: lives - s.lives, trick: r.saw('trick')[0], wipe: r.saw('spin').find((e) => e.by?.kind === 'roll'), rolls: r.saw('roll').length, boost: p.boost, p };
+  };
+  // one roll, pressed early: landed whole
+  let pressed = 0;
+  const once = (when) => (left) => { if (left < 9 && pressed === 0 && left <= when) { pressed = 1; return { jump: true }; } return {}; };
+  pressed = 0; const a = fly(7, once(ROLL_T * 1.6));
+  t.check(a.flew && a.trick?.rolls === 1 && !a.trick.sketchy && !a.wipe, `course 7: a roll begun with time to spare did not land whole (${JSON.stringify(a.trick)})`);
+  t.check(Math.abs(a.boost - (LAND_BOOST_T + ROLL_BURST) + STEP) < 0.03, `course 7: a roll landed gave a ${a.boost.toFixed(2)} s burst (want ${LAND_BOOST_T + ROLL_BURST})`);
+  // begun too late: landed between ROLL_BAIL and ROLL_OK round is a wipe-out, never a life
+  pressed = 0; const w = fly(7, once(ROLL_T * (ROLL_BAIL + ROLL_OK) / 2));
+  t.check(!!w.wipe && !w.trick && w.lives === 0 && w.p.spinT > 0, `course 7: landing halfway round a roll was no wipe-out (or cost a life)`);
+  // barely begun: he pulls out of it (no trick, no wipe-out); nearly round: he rights it (sketchy)
+  pressed = 0; const b0 = fly(7, once(ROLL_T * ROLL_BAIL * 0.5));
+  t.check(!b0.wipe && !b0.trick && b0.rolls === 1, `course 7: a roll barely begun at the landing was ${b0.wipe ? 'a wipe-out' : 'scored'}`);
+  pressed = 0; const k = fly(7, once(ROLL_T * (ROLL_OK + 1) / 2));
+  t.check(!k.wipe && k.trick?.rolls === 1 && k.trick.sketchy, `course 7: a roll nearly round at the landing was not a sketchy landing (${JSON.stringify(k.trick)}, wipe ${!!k.wipe})`);
+  // a double: press again during the first roll, on a long flight
+  { const r = begin(12); let longest = 0, at = 0; r.c.dunes.forEach((d, i) => { const f = flightFrom(r.c, d.crest, groundAt(r.c, d.crest), r.sim.R.top, r.sim.R.top * 0.05).t; if (f > longest) { longest = f; at = i; } });
+    let n = 0; const two = fly(12, (left) => { if (left < 9 && n < 2 && left > ROLL_T * 2.3 - n * 0.2) { n++; return { jump: true }; } return {}; }, at);
+    t.check(two.trick?.rolls === 2 || longest < ROLL_T * 2.4, `course 12: two presses on a ${longest.toFixed(2)} s flight gave ${JSON.stringify(two.trick)}`); }
+  // a hop on the flat cannot roll
+  { const r = begin(3), { sim, p, c } = r; Object.assign(c, { scorpions: [], worms: [], pads: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.clock = 99;
+    const z = c.gates[0].z + 5; Object.assign(p, { z, x: lineAt(c.knots, z), y: groundAt(c, z), v: 20 });
+    sim.step({ jump: true }, STEP); sim.step({}, STEP); for (let i = 0; i < 20; i++) sim.step({ jump: i % 2 === 0 }, STEP);
+    t.check(p.air === 'hop' || r.saw('hop').length, 'course 3: no hop'); t.check(r.saw('roll').length === 0, 'course 3: a hop on the flat rolled'); }
+  // a sail grab: TUCK pressed in the air counts; held from the ground it does not
+  let rel = 0;
+  const g1 = fly(7, (left) => (left < 9 ? (rel++ < 3 ? { tuck: false } : { tuck: true }) : { tuck: true }));
+  t.check(g1.trick && g1.trick.grab >= GRAB_MIN && g1.trick.rolls === 0, `course 7: a sail grab pressed in the air did not count (${JSON.stringify(g1.trick)})`);
+  const g2 = fly(7, () => ({ tuck: true }));
+  t.check(!g2.trick, `course 7: tucking all the way from the ground was a sail grab (${JSON.stringify(g2.trick)})`);
+}
+
 // ── 10 · phone buttons ──
 {
   const s = G.start({ seed: 1, level: 1 }), g = s.game;
@@ -596,4 +649,4 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
-t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; boost pads and big landings are bursts of speed; the rivals line up ahead, bump, give a slipstream and can be overtaken; phone buttons read each finger`);
+t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; boost pads and big landings are bursts of speed; the rivals line up ahead, bump, give a slipstream and can be overtaken; a barrel roll landed scores and a half-done one is a wipe-out, a sail grab is TUCK in the air; phone buttons read each finger`);

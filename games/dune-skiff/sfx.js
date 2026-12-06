@@ -11,7 +11,8 @@
 //  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
 //  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the quicksand's
 //  pull, an arch rushing past, an old wall crumbling, the checkpoint chime, the clock ticking down,
-//  the finish. The rivals: a whoosh past one, the thump of a bump, the rush of a slipstream.
+//  the finish. The rivals: a whoosh past one, the thump of a bump, the rush of a slipstream. Tricks:
+//  a barrel roll's swoosh, the chime of one landed, the crunch of a wipe-out.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -65,6 +66,10 @@ export function makeSfx(S) {
     bump: play((pan) => { n({ dur: 0.16, vol: 0.2, freq: 700, to: 140, pan }); t({ freq: 160, to: 90, dur: 0.12, type: 'square', vol: 0.06 }); n({ dur: 0.06, vol: 0.08, freq: 2400, to: 1200, type: 'bandpass', delay: 0.05, pan }); }),
     draft: play(() => { n({ dur: 0.45, vol: 0.12, freq: 300, to: 3000, type: 'bandpass' }); t({ freq: note(67), to: note(79), dur: 0.3, type: 'sawtooth', vol: 0.04 }); }),
     roarPast: play((pan) => n({ dur: 0.4, vol: 0.06, freq: 1400, to: 500, type: 'bandpass', pan })),           // a rival overtaking you
+    // ── tricks (more to do, section 3)
+    roll: play((k = 1) => { n({ dur: 0.45, vol: 0.09, freq: 500, to: 2200, type: 'bandpass' }); t({ freq: note(64 + 5 * k), to: note(76 + 5 * k), dur: 0.4, type: 'triangle', vol: 0.05 }); }),
+    trick: play((k = 1) => [0, 4, 7, 12, 16, 19].slice(0, 2 + Math.min(4, k)).forEach((s, i) => t({ freq: note(79 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.05 }))),
+    wipe: play(() => { n({ dur: 0.5, vol: 0.22, freq: 900, to: 90 }); t({ freq: 300, to: 60, dur: 0.4, type: 'sawtooth', vol: 0.06 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),

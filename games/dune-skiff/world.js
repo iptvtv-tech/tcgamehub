@@ -34,6 +34,13 @@
 //  alternate sides: a ripple races across the sand first, then the worm bursts out and arches over
 //  its side of the course, far too tall to jump — ride on the other side, and it dives again.
 //
+//  MORE TO DO (after the 5 Dec 2026 retune). BOOST PADS on the safe line, and a burst of speed off
+//  a big flight landed (1). RIVALS (2): the Fire King's racers ride the safe line's clear sand; side by
+//  side is a bump (speed, never a life), a moment in one's wake a slipstream burst, passing one an
+//  overtake. TRICKS (3): off a dune crest, JUMP again in the air for a BARREL ROLL (again for a
+//  double, a triple) and press TUCK in the air (and hold it) for a SAIL GRAB; land a roll and the burst is longer, land
+//  halfway round and it is a wipe-out (a spin-out).
+//
 //  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round for SPIN_T and drops to a crawl, so
 //  the clock gains on you (from course 3 one is about all a stretch forgives), but it never costs a
 //  life by itself. Beyond the posts the sand is soft and holds you back.
@@ -107,7 +114,15 @@ export const DRAFT_Z = [3, 14];         // ride this far behind a rival (m) …
 export const DRAFT_X = 1.1;             // … this close across …
 export const DRAFT_T = 0.7;             // … for this long (s), and its slipstream slings you on:
 export const DRAFT_BOOST_T = 1.0;       // a burst of this long
-export const AIR_MAX = 1.05;         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
+export const AIR_MAX = 1.05;
+// Tricks (section 3): off a dune crest, JUMP again in the air for a barrel roll; hold TUCK for a sail grab
+export const ROLL_T = 0.55;             // one roll takes this long (s); press again for another (up to ROLL_MAX)
+export const ROLL_MAX = 3;
+export const ROLL_BAIL = 0.3;           // land with less than this share of a roll turned and you just pull out of it …
+export const ROLL_OK = 0.8;             // … this much or more and he rights it on the way down (a sketchy landing);
+                                        // anything between is a wipe-out (a spin-out: time, never a life)
+export const ROLL_BURST = 0.4;          // each roll landed adds this to the landing's burst of speed (s)
+export const GRAB_MIN = 0.3;            // a sail grab (TUCK pressed in the air) held this long (s) counts         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
                                      // (so every flight still lands on the clear sand each dune keeps for it)
 export const FINAL_LEVEL = 15;
 
@@ -468,7 +483,7 @@ export class CourseSim {
     const c = this.c, g = c.gates[this.gate], z = g ? g.z : 0;
     this.lost++;                       // lives lost on this course so far
     this.p = { x: lineAt(c.knots, z), z, y: groundAt(c, z), v: this.R.cruise * 0.6, vx: 0, vy: 0, air: '', airT: 0,
-      tuck: false, spin: 0, spinT: 0, safe: 0, boost: 0, draft: 0, bumpT: 0, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
+      tuck: false, spin: 0, spinT: 0, safe: 0, boost: 0, draft: 0, bumpT: 0, roll: 0, rollTo: 0, rollDir: 1, grab: 0, grabOn: false, soft: false, heat: this.lost > 0 ? RESTART_HEAT : 0, hot: false, shade: false, wet: null, sand: null, sink: 0 };
     for (const w of c.walls) if (w.z >= z) w.passed = false;
     for (const q of c.pads || []) if (q.z >= z) q.used = false;
     // the rivals line up ahead again
@@ -491,6 +506,7 @@ export class CourseSim {
     p.boost = Math.max(0, p.boost - dt);
     p.bumpT = Math.max(0, p.bumpT - dt);
     const jump = !!inp.jump && !this.jumpWas; this.jumpWas = !!inp.jump;
+    const tuckNow = !!inp.tuck && !this.tuckWas; this.tuckWas = !!inp.tuck;
     // ── the skiff: steering, speed
     if (p.spinT > 0) {
       p.spinT -= dt; p.spin += dt * 10;
@@ -526,15 +542,33 @@ export class CourseSim {
     } else p.z += p.v * dt;
     if (p.air) {
       p.airT += dt; p.vy -= GRAV * dt; p.y += p.vy * dt;
+      // tricks: off a crest, JUMP rolls him over (press again for another), TUCK held is a sail grab
+      if (jump && p.air === 'crest' && p.spinT <= 0 && p.rollTo < ROLL_MAX && p.rollTo - p.roll < 1.5) {
+        if (p.rollTo <= p.roll) p.rollDir = Math.sign(inp.dir || 0) || p.rollDir;
+        p.rollTo = Math.floor(p.roll + 1e-9) + (p.rollTo > p.roll ? 2 : 1); ev.push({ type: 'roll', n: p.rollTo });
+      }
+      if (p.roll < p.rollTo) p.roll = Math.min(p.rollTo, p.roll + dt / ROLL_T);
+      if (tuckNow && p.spinT <= 0) p.grabOn = true;                          // (a grab is TUCK pressed in the air, not held from the ground)
+      if (p.grabOn && p.tuck && p.spinT <= 0) p.grab += dt; else p.grabOn = false;
       const g = groundAt(c, p.z);
       if (p.y <= g) {
         p.y = g; p.vy = 0;
-        if (p.airT >= AIR_PAY) {
-          this.airTime += p.airT; ev.push({ type: 'air', t: p.airT });
-          if (p.spinT <= 0) { p.boost = Math.max(p.boost, LAND_BOOST_T); ev.push({ type: 'landBoost' }); }      // a big flight landed: a burst of speed
+        const whole = Math.floor(p.roll + 1e-9), part = p.roll - whole;
+        let rolls = whole, wipe = false, sketchy = false;
+        if (p.rollTo > whole && part >= ROLL_OK) { rolls++; sketchy = true; }        // righted on the way down
+        else if (p.rollTo > whole && part >= ROLL_BAIL) wipe = true;                  // landed on his side
+        const grab = p.grab >= GRAB_MIN ? p.grab : 0;
+        p.roll = 0; p.rollTo = 0; p.grab = 0; p.grabOn = false;
+        if (wipe) { p.air = ''; p.airT = 0; this.spinOut(ev, { kind: 'roll' }); }
+        else {
+          if (p.airT >= AIR_PAY) {
+            this.airTime += p.airT; ev.push({ type: 'air', t: p.airT });
+            if (p.spinT <= 0) { p.boost = Math.max(p.boost, LAND_BOOST_T + ROLL_BURST * rolls); ev.push({ type: 'landBoost' }); }      // a big flight landed: a burst of speed
+          }
+          else if (p.airT > 0.25) ev.push({ type: 'land', t: p.airT });
+          if (rolls || grab) ev.push({ type: 'trick', rolls, grab, sketchy });
+          p.air = ''; p.airT = 0;
         }
-        else if (p.airT > 0.25) ev.push({ type: 'land', t: p.airT });
-        p.air = ''; p.airT = 0;
       }
     }
     // ── the rivals: along the safe line at their own pace, in their lane (a bump pushes one aside a while)
@@ -686,7 +720,7 @@ export class CourseSim {
   /** A spin-out: speed lost, no steering for a moment, never a life. */
   spinOut(ev, by) {
     const p = this.p;
-    p.spinT = SPIN_T; p.safe = SAFE_T + SPIN_T; p.spin = 0; p.boost = 0; this.spins++;
+    p.spinT = SPIN_T; p.safe = SAFE_T + SPIN_T; p.spin = 0; p.boost = 0; p.roll = 0; p.rollTo = 0; p.grab = 0; p.grabOn = false; this.spins++;
     if (p.air) { p.air = ''; p.airT = 0; p.vy = 0; p.y = groundAt(this.c, p.z); }
     ev.push({ type: 'spin', by });
   }

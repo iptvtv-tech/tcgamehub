@@ -18,7 +18,8 @@
 //
 //  More to do (after the difficulty retune): boost pads on the safe line, and a burst of speed off a
 //  clean landing (1); the Fire King's racers, rival skiffs to overtake, bump and ride the slipstream
-//  of (2).
+//  of (2); tricks off the dunes, a barrel roll (JUMP again in the air) and a sail grab (TUCK in the
+//  air), with a longer burst for a roll landed and a wipe-out for one landed halfway (3).
 //
 //  Fifteen courses; courses 5 and 10 are mirage rushes with no clock.
 //
@@ -26,7 +27,7 @@
 //  input, camera, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, PAD_W, DRAFT_X, DRAFT_T, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, PAD_W, DRAFT_X, DRAFT_T, GRAB_MIN, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 import { drawSkiff, RIVALS, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, scorpionSprite, STONE, WORM, PAL } from './art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
 
@@ -60,10 +61,10 @@ const skyFor = (level, bonus) => (bonus ? SKIES.mirage : level >= 15 ? SKIES.dus
 
 const LEVEL_INFO = {
   1: 'Beat the clock: every checkpoint gives you time for the next stretch. The sun melts you, so grab the ice blocks.',
-  2: 'Rocks too: JUMP hops over a rock (a cactus is too tall). Ride through a spire\'s shadow to cool off.',
+  2: 'Rocks too: JUMP hops a rock (not a cactus). The Fire King\'s racers ride with you: sit in one\'s wake to slingshot past. Teal pads boost you.',
   3: 'Dunes! Hit a crest fast and fly. Steer round the quicksand, JUMP the scorpions. The clock is tight from here: tuck, and dodge everything.',
-  4: 'Ruins! Ride through the arch in the old wall, and between the pillars. Three checkpoints now.',
-  6: 'Noon: the sun is at its fiercest. Too hot and you melt, and the skiff slows down. JUMP the fallen columns.',
+  4: 'Ruins! Ride through the arch in each old wall. Off a dune crest, JUMP again in the air for a barrel roll: land it straight for a burst.',
+  6: 'Noon: the sun is fiercest. Too hot and the skiff slows: cool off in the ice, the oases and the spires\' shadows. JUMP the fallen columns.',
   7: 'More scorpions, and three spires to cool off in. Keep tucking: a stretch forgives one spin-out, not two.',
   9: 'Quicksand right across the course! JUMP it. Four checkpoints now.',
   12: 'Faster sand, taller dunes. Only a second of spare time carries past each checkpoint: tuck on every straight.',
@@ -165,7 +166,8 @@ class DuneSkiff {
     for (const e of events) {
       if (e.type === 'spin') {
         s.resetCombo(); this.sfx.spin(); s.fx.shake(7, 0.25);
-        const what = { cactus: 'CACTUS!', rock: 'ROCK!', pillar: 'PILLAR!', column: 'COLUMN!', wall: 'THE WALL!', scorpion: 'SCORPION!', worm: 'SAND WORM!' }[e.by && e.by.kind] || 'SPIN-OUT!';
+        const what = { cactus: 'CACTUS!', rock: 'ROCK!', pillar: 'PILLAR!', column: 'COLUMN!', wall: 'THE WALL!', scorpion: 'SCORPION!', worm: 'SAND WORM!', roll: 'WIPE-OUT!' }[e.by && e.by.kind] || 'SPIN-OUT!';
+        if (e.by && e.by.kind === 'roll') this.sfx.wipe();
         s.fx.text(sx, sy - 40, what, { color: '#fca5a5', size: 26 });
         this.puff(36, '#f3d19a');
         if (e.by && e.by.kind === 'wall') { this.sfx.crumble(); this.puff(30, '#d9a066'); s.fx.shake(10, 0.3); }
@@ -209,6 +211,14 @@ class DuneSkiff {
       } else if (e.type === 'draft') {
         s.award(15 * L, sx, sy + 10, { chain: true, color: '#99f6e4', size: 18 });
         s.fx.text(W / 2, 250, 'SLIPSTREAM!', { color: '#ccfbf1', size: 24, life: 0.9 }); this.sfx.draft(); this.puff(20, '#99f6e4');
+      } else if (e.type === 'roll') {
+        this.sfx.roll(e.n);
+      } else if (e.type === 'trick') {
+        const name = ['', 'BARREL ROLL', 'DOUBLE ROLL', 'TRIPLE ROLL'][e.rolls] || '', grab = e.grab > 0;
+        const pts = Math.round((120 * e.rolls * e.rolls * (e.sketchy ? 0.5 : 1) + (grab ? 40 + 100 * Math.min(1.5, e.grab) : 0)) * L);
+        s.award(pts, sx, sy - 60, { chain: true, color: '#f0abfc', size: 24 });
+        s.fx.text(W / 2, 214, `${name}${name && grab ? ' + ' : ''}${grab ? 'SAIL GRAB' : ''}${e.sketchy ? '  (sketchy)' : '!'}`, { color: '#fae8ff', size: e.rolls > 1 ? 26 : 22, life: 1.2 });
+        this.sfx.trick(e.rolls + (grab ? 1 : 0)); if (e.rolls) { this.puff(22, '#f5d0fe'); s.fx.shake(3, 0.15); }
       } else if (e.type === 'landBoost') {
         s.fx.text(sx, sy - 100, 'CLEAN LANDING: +SPEED', { color: '#99f6e4', size: 16, life: 0.9 }); this.sfx.landBoost();
       } else if (e.type === 'ice') {
@@ -758,6 +768,11 @@ class DuneSkiff {
     if (p.sand) { ctx.save(); ctx.beginPath(); ctx.rect(-400, -600, 800, 600 - (p.sink || 0) * q[2] * 0.1); ctx.clip(); }
     if (p.spinT > 0) { ctx.translate(0, -30 * u); ctx.rotate(Math.sin(p.spin) * 0.6); ctx.translate(0, 30 * u); }
     else ctx.rotate(clamp(p.vx * 0.02, -0.25, 0.25));
+    if (p.roll > 0) { ctx.translate(0, -70 * u); ctx.rotate(p.rollDir * (p.roll % 1) * TAU); ctx.translate(0, 70 * u); }   // a barrel roll, round the middle of the skiff
+    if (p.air && p.grab >= GRAB_MIN) {                    // a sail grab: the sail lit up
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(this.t * 20); ctx.fillStyle = '#f5d0fe';
+      ctx.beginPath(); ctx.ellipse(0, -110 * u, 46 * u, 70 * u, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
     if (p.safe > 0 && p.spinT <= 0 && Math.floor(this.t * 14) % 2) ctx.globalAlpha = 0.5;
     ctx.scale(u, u);
     drawSkiff(ctx, { t: this.t, lean: clamp(p.vx / 12, -1, 1), tuck: p.tuck, air: !!p.air, boost: false, heat: p.heat || 0 }, this.s.gold ? PAL.gold : PAL.ice);

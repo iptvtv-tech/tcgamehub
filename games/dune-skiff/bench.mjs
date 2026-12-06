@@ -7,13 +7,14 @@
 // scorpion that will be in its way (or steers round it), and when the sand ripples it keeps to the
 // other side of the course from the worm. It rides over a boost pad it sees coming. It sits in a
 // rival's wake it is catching until the slipstream slings it on, then passes it on the side nearer
-// the safe line.
+// the safe line. Off a dune crest it tries a barrel roll (another if there is time) when it judges
+// the flight long enough, a little off for a less skilled rider: a misjudged one is a wipe-out.
 // Skill follows the shared player model (tools/lib/player.mjs): a less skilled rider looks less far
 // ahead, now and then doesn't notice a thing until it is close, acts a reaction time after it sees
 // it, rethinks its line only every so often, steers a little off the line it meant (and jumps a
 // little early or late), and now and then misses a thing altogether. Each thing gets its own draw,
 // afresh after a lost life. The expert has no limits.
-import { groundAt, lineAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
+import { groundAt, lineAt, flightFrom, ROLL_T, ROLL_MAX, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
 import { player, ready, gauss } from '../../tools/lib/player.mjs';
 
 /** What this rider makes of one thing ahead (`ahead` m away, seen from `horizon` m): null until it
@@ -136,9 +137,15 @@ function plan(g, b) {
 function bot(g, s, b) {
   const sim = g.sim, p = sim.p, m = b.mem, keys = [], P = player(b);
   const now = plan(g, b);
+  // tricks off a crest: tried on some flights (all of them for the expert), judged a little off
+  const fl = p.air === 'crest';
+  if (fl && !m.fl) { m.tricky = (b.rand ? b.rand() : 0) < 0.3 + 0.7 * b.skill; m.err = P.aim > 0 ? gauss(b) * P.aim * 0.15 : 0; }
+  m.fl = fl;
+  let roll = false;
+  if (fl && m.tricky && p.spinT <= 0 && p.roll >= p.rollTo && p.rollTo < ROLL_MAX) roll = flightFrom(g.course, p.z, p.y, p.v, p.vy).t + m.err > ROLL_T * 1.15;
   // the line is rethought only every so often (attention); a jump is pressed when it is due
   if (!m.line || ready(b, 'line') || (now.busy && !m.line.busy)) m.line = { goal: now.goal, busy: now.busy };
-  const { goal, busy } = m.line, jump = now.jump, late = P.react;
+  const { goal, busy } = m.line, jump = (now.jump && !p.air) || roll, late = P.react;
   const d = goal - p.x;
   if (Math.abs(d) > 0.35 + late) keys.push(d > 0 ? 'right' : 'left');
   if (!busy && Math.abs(d) < 2) keys.push('down');
