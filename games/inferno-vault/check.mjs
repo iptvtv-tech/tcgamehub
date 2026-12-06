@@ -14,17 +14,29 @@
 //      the first of them, The Cold Bridge, can't be crossed without it (it teaches the freeze)
 //    • on a level with an ember key (11–15): the key can be reached with the gates shut, at every
 //      size, and from anywhere he could be when he takes it, the door can be reached with them open
+//    • the crown lock (puzzles, 6 Dec 2026): every jewel and socket sits on solid floor; from ANYWHERE
+//      he can get to, at every size, every jewel, every socket and the door can still be reached (so
+//      no jewel can be missed for good, and no wrong turn locks him out); from ORDER_FROM a level has
+//      two jewels or more and its own order (the runes over the door)
 //  Exit code 1 if any level fails.
 // ─────────────────────────────────────────────────────────────
-import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P } from './world.js';
+import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P, ORDER_FROM, socketBox, jewelBox } from './world.js';
 import { ALL_MAPS } from './levels.js';
-import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap } from './plan.js';
+import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap, crownGoals } from './plan.js';
 
 let bad = 0;
 const fail = (m, msg) => { bad++; console.log(`✗ ${m.name}: ${msg}`); };
 const t0 = Date.now();
 
+const LEVEL = new Map(ALL_MAPS().map((m, i) => [m, i + 1]));
+let jewelsN = 0, deadEnds = 0;
 for (const m of ALL_MAPS()) {
+  const level = LEVEL.get(m);
+  if (m.jewels.length && level >= ORDER_FROM && !m.heart) {
+    if (m.jewels.length < 2) fail(m, `level ${level} has one jewel (from level ${ORDER_FROM}, two or more, in the runes' order)`);
+    if (!m.orderGiven) fail(m, `level ${level} has no order of its own for the runes over the door`);
+  }
+  jewelsN += m.jewels.length;
   const sc = Math.floor(m.spawn.x / TILE), sr = Math.round(m.spawn.y / TILE);
   if (!isFloor(tileAt(m, sc, sr))) fail(m, `the start (col ${sc}) has no floor under it`);
   const dc = Math.floor(m.exit.x / TILE), dr = Math.round(m.exit.y / TILE);
@@ -64,6 +76,7 @@ for (const m of ALL_MAPS()) {
     if (!g.nodes.has(start)) { fail(m, `the start has no room for the ${st.name} Iceman`); continue; }
     const { seen, exit } = reachableFrom(m, g, start);
     if (!exit) fail(m, `the vault door can't be reached at size ${st.name}`);
+    if (m.jewels.length) crownRoute(m, st, g, seen);
     if (st.k === 1) {
       const got = new Set();
       for (const id of seen) for (const j of g.nodes.get(id).items) got.add(j);
@@ -72,7 +85,19 @@ for (const m of ALL_MAPS()) {
     notes.push(`${st.name} ${g.dist.get(start).toFixed(1)}`);
   }
   const kinds = ['brute', 'sentinel'].map((k) => [k, m.guards.filter((g) => g.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`);
-  console.log(`  ${m.name}: ${m.R} rows, ${m.guards.length} guards${kinds.length ? ` (${kinds.join(', ')})` : ''}${m.jets.length ? `, ${m.jets.length} jets` : ''}${m.lamps.length ? `, ${m.lamps.length} lamps` : ''}${m.vents.length ? `, ${m.vents.length} vents` : ''}${m.key ? ', a key' : ''}, ${m.shards.length} shards, ${m.opals.length} opals · start → ${m.key ? 'key + door' : 'door'} (moves): ${notes.join(', ')}`);
+  console.log(`  ${m.name}: ${m.R} rows, ${m.guards.length} guards${kinds.length ? ` (${kinds.join(', ')})` : ''}${m.jets.length ? `, ${m.jets.length} jets` : ''}${m.lamps.length ? `, ${m.lamps.length} lamps` : ''}${m.vents.length ? `, ${m.vents.length} vents` : ''}${m.key ? ', a key' : ''}${m.jewels.length ? `, ${m.jewels.length} jewel${m.jewels.length > 1 ? 's' : ''}${level >= ORDER_FROM ? ` (order ${m.order.map((id) => m.runes[id - 1]).join(' → ')})` : ''}` : ''}, ${m.shards.length} shards, ${m.opals.length} opals · start → ${m.key ? 'key + door' : 'door'} (moves): ${notes.join(', ')}`);
+}
+
+/** The crown lock: from every spot he can get to (at this size), every jewel, every socket and the door
+ *  can still be reached, so the jewels can be found and set in any order and nothing is ever missed for good. */
+function crownRoute(m, st, g, seen) {
+  for (const goal of [...crownGoals(m), null]) {
+    const gm = goal ? planMap(m, true, goal) : m, gg = goal ? graphFor(gm, st.k) : g, what = goal ? `the ${goal.kind} for ${['', 'the ruby', 'the sapphire', 'the emerald'][goal.id]}`.replace('the jewel for ', '') : 'the vault door';
+    for (const id of seen) {
+      if (Number.isFinite(gg.dist.get(id))) continue;
+      deadEnds++; fail(m, `from col ${id % m.C}, row ${Math.floor(id / m.C)} (size ${st.name}) ${what} can't be reached: a dead end`); break;
+    }
+  }
 }
 
 /** A level with an ember key: the key first (gates shut), then the door (gates open). */
@@ -96,4 +121,4 @@ function keyRoute(m, st, start, notes) {
 }
 
 if (bad) { console.log(`✗ inferno-vault level checker: ${bad} problem(s)`); process.exit(1); }
-console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove; ${jewelsN} crown jewels, each (with its socket and the door) reachable from anywhere he can get to, at every size: no dead ends (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

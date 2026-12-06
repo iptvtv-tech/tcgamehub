@@ -443,3 +443,72 @@ function drawPadlock(ctx, x, y, t) {
   ctx.beginPath(); ctx.arc(0, -2, 2.5, 0, TAU); ctx.fill(); ctx.fillRect(-1, -1, 2, 5);
   ctx.restore();
 }
+
+// ── The crown lock (puzzles, section 1, 6 Dec 2026) ─────────────────
+/** The crown jewels' colours: [deep, bright, pale] for 1 ruby, 2 sapphire, 3 emerald. */
+export const JEWEL_COL = [null, ['#7a0a24', '#ff2a55', '#ffb0c0'], ['#0a2a7a', '#2a7bff', '#b0d0ff'], ['#06502a', '#18c06a', '#a8f0c8']];
+export const JEWEL_NAME = [null, 'ruby', 'sapphire', 'emerald'];
+
+/** A rune, drawn in strokes (size s: its half-height). flame · wave · leaf · sun · moon · eye */
+export function drawRune(ctx, name, x, y, s, col, w = 2) {
+  ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (name === 'flame') { ctx.moveTo(0, -s); ctx.quadraticCurveTo(s * 0.9, -s * 0.1, s * 0.5, s * 0.6); ctx.quadraticCurveTo(0, s, -s * 0.5, s * 0.6); ctx.quadraticCurveTo(-s * 0.9, -s * 0.1, 0, -s); ctx.moveTo(0, -s * 0.2); ctx.lineTo(0, s * 0.6); }
+  else if (name === 'wave') { for (const dy of [-s * 0.45, s * 0.35]) { ctx.moveTo(-s, dy); ctx.quadraticCurveTo(-s * 0.5, dy - s * 0.5, 0, dy); ctx.quadraticCurveTo(s * 0.5, dy + s * 0.5, s, dy); } }
+  else if (name === 'leaf') { ctx.moveTo(0, s); ctx.quadraticCurveTo(-s, 0, 0, -s); ctx.quadraticCurveTo(s, 0, 0, s); ctx.moveTo(0, s); ctx.lineTo(0, -s * 0.6); ctx.moveTo(0, 0); ctx.lineTo(-s * 0.35, -s * 0.3); ctx.moveTo(0, s * 0.35); ctx.lineTo(s * 0.35, 0); }
+  else if (name === 'sun') { ctx.arc(0, 0, s * 0.42, 0, TAU); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; ctx.moveTo(Math.cos(a) * s * 0.62, Math.sin(a) * s * 0.62); ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s); } }
+  else if (name === 'moon') { ctx.arc(0, 0, s * 0.85, Math.PI * 0.3, Math.PI * 1.7); ctx.arc(s * 0.35, 0, s * 0.62, Math.PI * 1.55, Math.PI * 0.45, true); }
+  else { ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * 0.9, s, 0); ctx.quadraticCurveTo(0, s * 0.9, -s, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, s * 0.28, 0, TAU); ctx.fill(); ctx.restore(); return; }
+  ctx.stroke(); ctx.restore();
+}
+
+/** A crown jewel: a faceted gem (id 1 ruby, 2 sapphire, 3 emerald), bobbing, with its rune under it. */
+export function drawJewel(ctx, x, y, id, t, glow, rune = null, size = 1) {
+  const [deep, bright, pale] = JEWEL_COL[id], b = Math.sin(t * 2.6 + x * 0.07) * 2 * size, s = 10 * size;
+  ctx.save(); ctx.translate(x, y + b);
+  if (glow) { ctx.globalAlpha = 0.7; ctx.drawImage(glow, -s * 2.4, -s * 2.4, s * 4.8, s * 4.8); ctx.globalAlpha = 1; }
+  ctx.beginPath(); ctx.moveTo(-s, -s * 0.35); ctx.lineTo(-s * 0.55, -s); ctx.lineTo(s * 0.55, -s); ctx.lineTo(s, -s * 0.35); ctx.lineTo(0, s); ctx.closePath();
+  const g = ctx.createLinearGradient(0, -s, 0, s); g.addColorStop(0, pale); g.addColorStop(0.45, bright); g.addColorStop(1, deep);
+  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-s, -s * 0.35); ctx.lineTo(s, -s * 0.35); ctx.moveTo(-s * 0.3, -s); ctx.lineTo(-s * 0.45, -s * 0.35); ctx.lineTo(0, s); ctx.lineTo(s * 0.45, -s * 0.35); ctx.lineTo(s * 0.3, -s); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(-s * 0.55, -s * 0.8); ctx.lineTo(-s * 0.2, -s * 0.8); ctx.lineTo(-s * 0.45, -s * 0.45); ctx.closePath(); ctx.fill();
+  const tw = (Math.sin(t * 5 + x) + 1) / 2;                                 // a glint
+  ctx.globalAlpha = tw; ctx.fillStyle = '#ffffff'; ctx.fillRect(s * 0.35 - 1, -s * 0.75 - 4, 2, 8); ctx.fillRect(s * 0.35 - 4, -s * 0.75 - 1, 8, 2); ctx.globalAlpha = 1;
+  ctx.restore();
+  if (rune) drawRune(ctx, rune, x, y + s + 9 * size, 5 * size, pale, 1.6);
+}
+
+/** A socket of the crown lock: a stone plaque in the wall (at chest height over its floor), its rune
+ *  carved in it; the jewel sits in it once set. */
+export function drawSocket(ctx, q, set, held, t, glow) {
+  const x = q.x, y = q.y - 23, [, bright, pale] = JEWEL_COL[q.id];
+  ctx.save();
+  ctx.fillStyle = '#2a2024'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - 11, y + 16); ctx.lineTo(x - 11, y - 8); ctx.quadraticCurveTo(x, y - 20, x + 11, y - 8); ctx.lineTo(x + 11, y + 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#4a3c3a'; ctx.beginPath(); ctx.arc(x, y - 2, 7, 0, TAU); ctx.fill();
+  if (set) drawJewel(ctx, x, y - 2, q.id, 0, glow, null, 0.7);
+  else { ctx.strokeStyle = held ? bright : '#6a5650'; ctx.lineWidth = held ? 2 : 1.4; ctx.globalAlpha = held ? 0.6 + 0.4 * Math.sin(t * 5) : 1; ctx.beginPath(); ctx.arc(x, y - 2, 7, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+  drawRune(ctx, q.rune, x, y + 10, 4.2, set ? pale : '#ffb060', 1.5);
+  ctx.restore();
+}
+
+/** The Fire King's crown over the vault door: its sockets (left to right: the order, from ORDER_FROM),
+ *  each with the rune of the jewel that goes there, lit once that jewel is set. */
+export function drawCrownLock(ctx, d, runes, setCount, t, ordered) {
+  const n = runes.length, x = d.x, y = d.y - 96, w = 26 + n * 26;
+  ctx.save();
+  ctx.fillStyle = '#3a2a1a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - w / 2, y + 14); ctx.lineTo(x - w / 2, y - 6);
+  const pts = n + 1;
+  for (let i = 0; i <= pts; i++) { const px = x - w / 2 + (w * i) / pts; ctx.lineTo(px, i % 2 ? y - 18 : y - 6); }
+  ctx.lineTo(x + w / 2, y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - w / 2 + 3, y + 9); ctx.lineTo(x + w / 2 - 3, y + 9); ctx.stroke();
+  for (let i = 0; i < n; i++) {
+    const sx = x - ((n - 1) * 26) / 2 + i * 26, lit = i < setCount;
+    ctx.fillStyle = lit ? 'rgba(255,210,122,.35)' : 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(sx, y + 1, 9, 0, TAU); ctx.fill();
+    drawRune(ctx, runes[i], sx, y + 1, 6, lit ? '#ffd27a' : `rgba(255,150,60,${(0.65 + 0.35 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.7);
+    if (ordered && i < n - 1) { ctx.fillStyle = '#ffb060'; ctx.beginPath(); ctx.moveTo(sx + 12, y - 2); ctx.lineTo(sx + 15, y + 1); ctx.lineTo(sx + 12, y + 4); ctx.fill(); }
+  }
+  ctx.restore();
+}

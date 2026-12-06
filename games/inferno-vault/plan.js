@@ -15,18 +15,32 @@
 //  bridges passes the level's live tiles to simMacro.
 //  A level with an ember key has two plans (planMap): before the key, the goal is the key and the
 //  gates are shut; after it, the goal is the door and the gates are open.
+//  The crown lock (puzzles, section 1): planMap(m, keyGot, goal) plans to a crown jewel or a socket
+//  instead of the door (goal: a box to touch, and a tag naming it), on its own copy of the graph.
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox } from './world.js';
+import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox } from './world.js';
 
-/** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open". */
-export function planMap(m, keyGot) {
-  if (!m.key) return m;
-  if (keyGot) {
-    if (!m._open) { const t = m.t.slice(); for (const i of m.gates) t[i] = AIR; m._open = { ...m, t, name: `${m.name} #open`, key: null, gates: [] }; }
-    return m._open;
+/** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open".
+ *  goal (a crown jewel { kind: 'jewel', id } or a socket { kind: 'socket', id }): plan to touch it instead. */
+export function planMap(m, keyGot, goal = null) {
+  let base = m;
+  if (m.key) {
+    if (keyGot) {
+      if (!m._open) { const t = m.t.slice(); for (const i of m.gates) t[i] = AIR; m._open = { ...m, t, name: `${m.name} #open`, key: null, gates: [] }; }
+      base = m._open;
+    } else if (!goal) return (m._toKey ||= { ...m, name: `${m.name} #key`, goalKey: true });
   }
-  return (m._toKey ||= { ...m, name: `${m.name} #key`, goalKey: true });
+  if (!goal) return base;
+  const tag = `${goal.kind}${goal.id}`, cache = (base._goals ||= new Map());
+  if (!cache.has(tag)) {
+    const q = goal.kind === 'jewel' ? m.jewels.find((j) => j.id === goal.id) : m.sockets.find((o) => o.id === goal.id);
+    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: goal.kind === 'jewel' ? jewelBox(q) : socketBox(q) });
+  }
+  return cache.get(tag);
 }
+/** The targets of the crown lock, in a sensible order for a solver: every jewel, then the sockets in
+ *  the order the runes give. */
+export const crownGoals = (m) => [...m.jewels.map((j) => ({ kind: 'jewel', id: j.id })), ...m.order.map((id) => ({ kind: 'socket', id }))];
 
 export const EXIT = -1;
 
@@ -90,7 +104,7 @@ export function simMacro(m, p0, mac, items = null, tiles = null) {
     if (!p.ground) airborne = true;
     if (inLava(m, p)) return null;
     if (got) { const b = playerBox(p); items.forEach((q, j) => { if (overlap(b, [q.x - 10, q.y - 10, q.x + 10, q.y + 10])) got.add(j); }); }
-    if (m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got };
+    if (m.goalBox ? overlap(playerBox(p), m.goalBox) : m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got };
     const moved = mac.kind === 'walk' || mac.kind === 'freeze' ? i * DT >= mac.t || airborne : airborne;
     if (moved && p.ground && Math.abs(p.vx) < 1) return { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got };
   }

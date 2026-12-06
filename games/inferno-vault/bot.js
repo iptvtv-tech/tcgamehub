@@ -22,8 +22,13 @@
 //  goes stale; it looks less far past each move for safety; now and then it just goes without
 //  checking (a slip); it doesn't always notice a guard's turned back or a fireball in reach; and it
 //  thinks of cooling off at a vent only once it looks far enough ahead. The expert has no limits.
+//  The crown lock (puzzles, section 1): while the door is sealed, its goal is the nearest crown jewel
+//  it hasn't got, then each socket in the order it read off the runes over the door (it slashes the
+//  socket when it gets there). A less skilled bot sometimes reads the order wrong (the lock flares);
+//  after a flare it has the order right.
 // ─────────────────────────────────────────────────────────────
 import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap } from './plan.js';
+import { socketBox, ORDER_FROM } from './world.js';
 import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, LAVA, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH, isHidden, GUARD_HW, MAX_SHOTS, FREEZE_COST, FREEZE_R, ventBoxOf, playerBox, overlap } from './world.js';
 
@@ -140,8 +145,32 @@ export function chasePolicy(gid) {
   };
 }
 
-/** The planner's distance (in moves) to the door from where he stands, on the map as drawn. */
-const planOf = (sim) => planMap(sim.base, sim.keyGot);
+/** The planner's distance (in moves) to the goal from where he stands, on the map as drawn: the door
+ *  (or the ember key), or while the door is sealed, the crown jewel or socket it is after (sim.botGoal). */
+const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null);
+/** What it is after next on a sealed level: the nearest jewel it hasn't got, then the sockets in the
+ *  order it believes the runes give. */
+function crownGoal(sim, b, B) {
+  if (!sim.jewels.length || !sim.sealed) return null;
+  const p = sim.p, left = sim.jewels.filter((j) => !j.held && !j.set);
+  if (left.length) {
+    let best = null, bd = Infinity;
+    for (const j of left) {
+      const pm = planMap(sim.base, sim.keyGot, { kind: 'jewel', id: j.id }), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
+      if (d < bd) { bd = d; best = j; }
+    }
+    return { kind: 'jewel', id: (best || left[0]).id };
+  }
+  // the order as it read it off the runes (a less skilled player now and then reads it wrong; after a flare, it knows)
+  if (!B.order || B.flares !== sim.flares || B.orderOf !== sim) {
+    const P = player(b), m = sim.base, right = m.order;
+    const wrong = sim.level >= ORDER_FROM && right.length > 1 && B.flares === undefined && P.notice < 1 && (b.rand ? b.rand() : 0.5) > P.notice + 0.25;
+    B.order = wrong ? [right[1], right[0], ...right.slice(2)] : right;
+    B.flares = sim.flares; B.orderOf = sim;
+  }
+  const set = new Set(sim.jewels.filter((j) => j.set).map((j) => j.id)), id = B.order.find((i) => !set.has(i));
+  return id ? { kind: 'socket', id } : null;
+}
 const distHere = (sim, p) => { const m = planOf(sim); return graphFor(m, p.k).dist.get(nodeOf(m, p)) ?? Infinity; };
 const canFreeze = freezeReady;
 
@@ -149,7 +178,7 @@ const canFreeze = freezeReady;
  *  Planned on the map as drawn (sim.base), flown over the level's live tiles (ice bridges). */
 function rankMoves(sim, p, B) {
   const m = planOf(sim), frz = canFreeze(sim);
-  const key = `${p.x.toFixed(2)}|${p.y}|${p.k}|${p.face}|${frz}|${sim.keyGot}|${sim.ice.map((e) => e.i).join(',')}`;
+  const key = `${p.x.toFixed(2)}|${p.y}|${p.k}|${p.face}|${frz}|${sim.keyGot}|${sim.botGoal ? sim.botGoal.kind + sim.botGoal.id : ''}|${sim.ice.map((e) => e.i).join(',')}`;
   if (B.cache?.key === key) return B.cache.moves;
   const g = graphFor(m, p.k), byNode = new Map();
   for (const mac of MACROS) {
@@ -253,6 +282,14 @@ export function botStep(s, b, mem) {
   const PL = player(b);
   if (sim.t < (B.lastT ?? 0)) { B.plan = null; B.idle = 0; B.cache = null; }     // a fresh start after a lost heart
   B.lastT = sim.t;
+  // the crown lock: what it is after, and at a socket with its jewel, slash it
+  const goal = crownGoal(sim, b, B);
+  const tag = (q) => (q ? q.kind + q.id : '');
+  if (tag(goal) !== tag(sim.botGoal)) { sim.botGoal = goal; B.plan = null; B.cache = null; }
+  if (goal?.kind === 'socket' && p.ground && !p.atk && p.atkCD <= 0) {
+    const q = sim.base.sockets.find((o) => o.id === goal.id);
+    if (overlap(playerBox(p), socketBox(q))) { s.hold([]); g.press.slash = true; B.plan = null; return; }
+  }
 
   // fireballs in reach in front: slash them (but never into a guard's face)
   const hw = halfW(p.k), h = bodyH(p.k);

@@ -36,6 +36,14 @@
 //  (freeze one first, then shatter it); sentinels stand still and turn round now and then.
 //  Ice bridges live in the level's own copy of the tiles (sim.m.t), as rock that melts back to
 //  lava; the map itself (sim.base) never changes, so the planner and the checker can share it.
+//
+//  THE CROWN LOCK (puzzles, section 1, 6 Dec 2026, owner's choice): the Fire King sealed every vault
+//  door with his crown. Each level hides its crown jewels (1 ruby, 2 sapphire, 3 emerald); each has
+//  a socket in the wall by the door (4, 5, 6: the socket for jewel 1, 2, 3), marked with the jewel's
+//  rune. SLASH a socket holding its jewel and the jewel is set (walking past one does nothing). From ORDER_FROM the runes carved over
+//  the door give the order: a jewel set out of turn makes the lock FLARE (a burst of heat that never
+//  takes his last ice) and every jewel set so far comes back to him. The door opens once all are set
+//  (and, in the deep vault, once he has the ember key).
 // ─────────────────────────────────────────────────────────────
 import {
   TILE, COLS, DT, AIR, ROCK, LEDGE, isFloor, moveBody, stepPlayer, makePlayer, playerBox, overlap, halfW, bodyH,
@@ -91,6 +99,11 @@ export const COLD_HPS = 14, VENT_H = 2 * TILE;                // a cold vent fre
 export const SENTRY_T = 2.6;                                  // a sentinel turns round this often
 export const BRUTE_HW = 14, BRUTE_H = 56, BRUTE_DMG = 30, BRUTE_SPEED = 0.75;
 export const KEY_PTS = 100;
+// The crown lock (puzzles, section 1)
+export const RUNES = ['flame', 'wave', 'leaf', 'sun', 'moon', 'eye'];
+export const ORDER_FROM = 4;                  // from this level the jewels go in in the order the runes over the door give
+export const FLARE_DMG = 14;                  // a jewel set out of turn: the lock flares (never his last ice)
+export const JEWEL_PTS = 150, SET_PTS = 50, UNSEAL_PTS = 200;
 // Heat lamps: a brazier on a chain that swings, its light sweeping the floor below
 export const LAMP_R = 160, LAMP_HALF = 0.2, LAMP_SWING = 0.6, LAMP_P = 5.0, LAMP_CHAIN = 16, LAMP_DPS = 9, LAMP_OUT_T = 6;
 
@@ -100,7 +113,8 @@ export function parseMap(rows, name = '', opts = {}) {
   const R = rows.length, C = rows[0].length;
   if (C !== COLS) throw new Error(`${name}: rows must be ${COLS} wide (got ${C})`);
   const t = new Uint8Array(R * C), stops = new Set();
-  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, shards: [], opals: [], guards: [], jets: [], lamps: [], vents: [], gates: [], key: null, freeze: !!opts.freeze, heart: !!opts.heart };
+  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, shards: [], opals: [], guards: [], jets: [], lamps: [], vents: [], gates: [], key: null, freeze: !!opts.freeze, heart: !!opts.heart,
+    jewels: [], sockets: [], order: null, runes: opts.runes || ['flame', 'wave', 'leaf'] };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -122,10 +136,21 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === '|') stops.add(r * C + c);
       else if (ch === '^') { m.jets.push({ c, r, x: cx, y: feet }); stops.add(r * C + c); }
       else if (ch === 'L') m.lamps.push({ c, r, x: cx, y: r * TILE });
+      else if (ch >= '1' && ch <= '3') m.jewels.push({ id: +ch, c, r, x: cx, y: cy });
+      else if (ch >= '4' && ch <= '6') m.sockets.push({ id: +ch - 3, c, r, x: cx, y: feet });
       else if (ch !== '.') throw new Error(`${name}: unknown tile '${ch}' at row ${r}`);
     }
   });
   if (!m.spawn || !m.exit) throw new Error(`${name}: needs an S and a D`);
+  // the crown lock: every jewel has one socket, and the order (opts.order) names every jewel once
+  m.jewels.sort((a, b) => a.id - b.id); m.sockets.sort((a, b) => a.id - b.id);
+  const ids = m.jewels.map((j) => j.id).join(), sids = m.sockets.map((q) => q.id).join();
+  if (ids !== sids || new Set(m.jewels.map((j) => j.id)).size !== m.jewels.length) throw new Error(`${name}: jewels ${ids} and sockets ${sids} must match, one of each`);
+  m.order = opts.order || m.jewels.map((j) => j.id); m.orderGiven = !!opts.order;
+  if ([...m.order].sort().join() !== [...m.jewels.map((j) => j.id)].sort().join()) throw new Error(`${name}: the order ${m.order} must name every jewel once`);
+  for (const q of m.sockets) if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the socket for jewel ${q.id} has no floor under it`);
+  for (const j of m.jewels) j.rune = m.runes[j.id - 1];
+  for (const q of m.sockets) q.rune = m.runes[q.id - 1];
   // each guard's patrol: along its floor, up to a wall, a drop, lava or a | mark
   const gate = new Set(m.gates);
   const walkable = (c, r) => c > 0 && c < C - 1 && !stops.has(r * C + c) && !gate.has((r + 1) * C + c)
@@ -171,6 +196,9 @@ export const atExit = (p, m) => Math.abs(p.x - m.exit.x) < 22 && Math.abs(p.y - 
 
 export const guardBox = (g) => { const hw = g.hw || GUARD_HW; return [g.x - hw, g.y - (g.h || GUARD_H), g.x + hw, g.y]; };
 export const keyBox = (k) => [k.x - 11, k.y - 11, k.x + 11, k.y + 11];
+export const jewelBox = (j) => [j.x - 10, j.y - 10, j.x + 10, j.y + 10];
+/** A socket: a stone plaque in the wall at chest height over its floor tile. */
+export const socketBox = (q) => [q.x - 9, q.y - 40, q.x + 9, q.y - 6];
 export const ventBoxOf = (v) => [v.x - 12, v.y - VENT_H, v.x + 12, v.y];
 /** A guard's body and ways, by kind. */
 export const guardKind = (kind) => kind === 'brute' ? { hw: BRUTE_HW, h: BRUTE_H, dmg: BRUTE_DMG, speed: BRUTE_SPEED, turnT: TURN_T }
@@ -286,6 +314,8 @@ export class VaultSim {
     this.freezes = 0; this.statues = 0;
     this.guards = m.guards.map((g, i) => { const k = guardKind(g.kind);
       return { id: i + 1, kind: g.kind || 'guard', ...k, turnT: g.kind === 'sentinel' ? k.turnT : k.turnT * this.turnK, x: g.x, y: g.y, face: g.face, x0: g.x0, x1: g.x1, state: 'patrol', t: 0, throwT: 0, lost: 0, reach: this.beam, saw: false }; });
+    this.jewels = m.jewels.map((j) => ({ id: j.id, x: j.x, y: j.y, rune: j.rune, held: false, set: false }));
+    this.setN = 0; this.sealed = m.jewels.length > 0; this.flares = 0; this.slashNow = false;
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
     this.shots = []; this.nextShot = 1;
     this.shards = m.shards.map((c) => ({ x: c.x, y: c.y, got: false }));
@@ -314,6 +344,7 @@ export class VaultSim {
       p.atk = { kind, t: 0, face: p.face, hit: [] };
       p.atkCD = SLASH_CD; p.slashBuf = 0;
       ev.push({ type: 'slash', kind });
+      this.slashNow = true;                             // (a socket in reach takes its jewel: stepCrown)
     }
 
     const wasGround = p.ground;
@@ -358,6 +389,9 @@ export class VaultSim {
       ev.push({ type: 'opal', x: o.x, y: o.y, all: this.opals.every((q) => q.got) });
     }
 
+    // the crown jewels, and the crown lock's sockets by the door
+    this.stepCrown(pb);
+    if (p.dead) return ev;
     // the ember key: every gate and hatch on the level opens, and so does the vault door
     if (!this.keyGot && overlap(pb, keyBox(m.key))) {
       this.keyGot = true;
@@ -376,10 +410,42 @@ export class VaultSim {
     // the vault door: the way out (locked until he has the key)
     if (this.lockedT > 0) this.lockedT -= DT;
     if (atExit(p, m) && p.ground) {
-      if (this.keyGot) { this.done = true; p.atk = null; ev.push({ type: 'exit', x: p.x, y: p.y, hp: p.hp, ghost: !this.seen }); }
-      else if (this.lockedT <= 0) { this.lockedT = 2; ev.push({ type: 'locked', x: m.exit.x, y: m.exit.y }); }
+      if (this.keyGot && !this.sealed) { this.done = true; p.atk = null; ev.push({ type: 'exit', x: p.x, y: p.y, hp: p.hp, ghost: !this.seen }); }
+      else if (this.lockedT <= 0) { this.lockedT = 2; ev.push({ type: 'locked', x: m.exit.x, y: m.exit.y, sealed: this.sealed, key: this.keyGot }); }
     }
     return ev;
+  }
+
+  /** The crown jewels: touch one to pick it up; slash its socket holding it to set it (in the runes'
+   *  order from ORDER_FROM: out of turn, the lock flares and the jewels set so far come back to him). */
+  stepCrown(pb) {
+    const p = this.p, m = this.m, ev = this.ev;
+    if (!this.jewels.length) { this.slashNow = false; return; }
+    for (const j of this.jewels) {
+      if (j.held || j.set || !overlap(pb, jewelBox(j))) continue;
+      j.held = true;
+      ev.push({ type: 'jewel', id: j.id, x: j.x, y: j.y, rune: j.rune, n: this.jewels.filter((q) => q.held || q.set).length, of: this.jewels.length });
+    }
+    const slashed = this.slashNow; this.slashNow = false;
+    const q = slashed ? m.sockets.find((o) => overlap(pb, socketBox(o))) : null;
+    if (!q) return;
+    const id = q.id, j = this.jewels.find((o) => o.id === id);
+    if (j.set) return;
+    if (!j.held) { ev.push({ type: 'needJewel', id, x: q.x, y: q.y - 24, rune: q.rune }); return; }
+    const ordered = this.level >= ORDER_FROM, next = m.order[this.setN];
+    if (!ordered || id === next) {
+      j.held = false; j.set = true; this.setN++;
+      ev.push({ type: 'set', id, x: q.x, y: q.y - 24, rune: q.rune, n: this.setN, of: this.jewels.length });
+      if (this.setN === this.jewels.length) { this.sealed = false; ev.push({ type: 'unseal', x: m.exit.x, y: m.exit.y }); }
+      return;
+    }
+    // out of turn: the lock flares, and the jewels set so far come back to him
+    this.flares++;
+    for (const o of this.jewels) if (o.set) { o.set = false; o.held = true; }
+    this.setN = 0;
+    ev.push({ type: 'flare', id, want: next, x: q.x, y: q.y - 24, rune: q.rune });
+    p.inv = Math.max(p.inv, INV_T * 0.5); p.vx = (p.x < q.x ? -1 : 1) * KB_VX * 0.7; p.vy = KB_VY * 0.6; p.kbT = KB_T; p.ground = false; p.jumped = false; p.coyote = 0; p.atk = null;
+    this.meltBy(Math.max(0, Math.min(FLARE_DMG, p.hp - 6)));        // a burst of heat, never his last ice
   }
 
   stepVents() {

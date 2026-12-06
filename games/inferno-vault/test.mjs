@@ -24,11 +24,16 @@
 //      him rings the alarm (its floor's other guards turn on him, and the heat melts him outside an
 //      alcove); the blade bounces off a brute even from behind, but a frozen brute shatters; a
 //      sentinel stands its ground and turns round
+//    • the crown lock (puzzles, 6 Dec 2026): the door stays sealed until every crown jewel is set;
+//      a jewel is picked up by touch; walking past its socket does nothing, slashing it sets the
+//      jewel (or, without the jewel, only says which is needed); from ORDER_FROM a jewel set out of
+//      turn flares (a burst of heat that never takes his last ice) and every jewel set so far comes
+//      back to him; set in the runes' order, the door opens; a lost heart puts the jewels back
 // ─────────────────────────────────────────────────────────────
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { VaultSim, guardsFor, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T } from './world.js';
+import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T } from './world.js';
 import { mapFor, ALL_MAPS } from './levels.js';
 
 const G = await loadGame('inferno-vault');
@@ -347,13 +352,66 @@ const poolOf = (m) => {                                  // the first lava pool 
   r.check(s.game.finale, 'the crystal finale should start');
 }
 
+// ── 8. the crown lock (puzzles, section 1) ──
+{
+  const at = (sim, x, y) => Object.assign(sim.p, { x, y, vx: 0, vy: 0, ground: true, inv: 0, kbT: 0, atk: null, atkCD: 0 });
+  const run = (sim, inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...sim.step({ ...NONE, ...inp })); return ev; };
+  for (const L of [1, 4, 5]) {
+    const m = mapFor(L), sim = new VaultSim(m, L);
+    sim.guards.length = 0;                                       // (this is about the lock, not the guards)
+    // sealed: at the door with nothing set, the door stays shut
+    at(sim, m.exit.x, m.exit.y);
+    let ev = run(sim, {}, 10);
+    r.check(!sim.done && ev.some((e) => e.type === 'locked' && e.sealed), `level ${L}: the sealed door let him out (or said nothing)`);
+    // a socket slashed without its jewel only says which jewel it needs
+    const s0 = m.sockets.find((q) => q.id === m.order[0]);
+    at(sim, s0.x, s0.y); ev = run(sim, { slashPress: true }, 2);
+    r.check(ev.some((e) => e.type === 'needJewel' && e.id === s0.id) && !sim.jewels.some((j) => j.set), `level ${L}: slashing an empty socket did something`);
+    // jewels are picked up by touch
+    for (const j of m.jewels) { at(sim, j.x, j.y + 20); ev = run(sim, {}, 2); r.check(ev.some((e) => e.type === 'jewel' && e.id === j.id), `level ${L}: touching the ${j.id === 1 ? 'ruby' : j.id === 2 ? 'sapphire' : 'emerald'} did not pick it up`); }
+    r.check(sim.jewels.every((j) => j.held), `level ${L}: not every jewel held after touching them all`);
+    // walking past a socket does nothing
+    at(sim, s0.x - 30, s0.y); run(sim, { dir: 1 }, 30);
+    r.check(!sim.jewels.some((j) => j.set), `level ${L}: walking past a socket set its jewel`);
+    if (m.jewels.length > 1 && L >= ORDER_FROM) {
+      // out of turn: the lock flares, a burst of heat, and the set jewels come back
+      const sFirst = m.sockets.find((q) => q.id === m.order[0]), sSecond = m.sockets.find((q) => q.id === m.order[1]);
+      at(sim, sFirst.x, sFirst.y); ev = run(sim, { slashPress: true }, 2);
+      r.check(ev.some((e) => e.type === 'set') && sim.setN === 1, `level ${L}: the first jewel in the runes' order would not set`);
+      // a jewel set out of turn (the second before the first): the lock flares, and the set ones come back
+      const sim2 = new VaultSim(m, L); sim2.guards.length = 0;
+      for (const j of sim2.jewels) j.held = true;
+      sim2.p.hp = 60; at(sim2, sSecond.x, sSecond.y); ev = run(sim2, { slashPress: true }, 2);
+      r.check(ev.some((e) => e.type === 'flare') && sim2.setN === 0 && sim2.jewels.every((j) => j.held && !j.set), `level ${L}: a jewel set out of turn did not flare (or kept jewels set)`);
+      r.check(sim2.p.hp <= 60 - FLARE_DMG + 1e-9 && sim2.p.hp > 0, `level ${L}: a flare melted him ${(60 - sim2.p.hp).toFixed(1)} (want ${FLARE_DMG})`);
+      // a flare never takes his last ice
+      const sim3 = new VaultSim(m, L); sim3.guards.length = 0; for (const j of sim3.jewels) j.held = true;
+      sim3.p.hp = 8; at(sim3, sSecond.x, sSecond.y); run(sim3, { slashPress: true }, 2);
+      r.check(!sim3.p.dead && sim3.p.hp > 0, `level ${L}: a flare melted him away`);
+      // one set, then a socket already set slashed again: nothing happens
+      run(sim, {}, 60); at(sim, sFirst.x, sFirst.y); ev = run(sim, { slashPress: true }, 2);
+      r.check(!ev.some((e) => e.type === 'flare') && sim.setN === 1, `level ${L}: slashing a socket already set did something`);
+    }
+    // set in the runes' order: the door opens
+    const sim5 = new VaultSim(m, L); sim5.guards.length = 0; for (const j of sim5.jewels) j.held = true;
+    for (const id of m.order) { const q = m.sockets.find((o) => o.id === id); at(sim5, q.x, q.y); run(sim5, { slashPress: true }, 2); run(sim5, {}, 50); }
+    r.check(!sim5.sealed && sim5.jewels.every((j) => j.set), `level ${L}: the jewels set in the runes' order did not unseal the door`);
+    at(sim5, m.exit.x, m.exit.y); run(sim5, {}, 4);
+    r.check(sim5.done, `level ${L}: the unsealed door did not let him out`);
+    // a lost heart puts the jewels back where they were
+    sim5.reset();
+    r.check(sim5.sealed && sim5.jewels.every((j) => !j.held && !j.set), `level ${L}: after a lost heart the jewels were not back in place`);
+  }
+}
+
 // ── 7. every level is a real vault: guards from level 2, more of them deeper ──
 r.check(mapFor(1).guards.length === 0 && mapFor(2).guards.length === 1, 'level 1 should have no guard and level 2 one');
 r.check(mapFor(7).jets.length > 0 && mapFor(8).lamps.length > 0, 'level 7 should have flame jets and level 8 heat lamps');
 r.check([11, 12, 13, 14, 15].every((L) => mapFor(L).key), 'every level from 11 should have an ember key');
 r.check(mapFor(12).guards.some((g) => g.kind === 'sentinel') && mapFor(13).guards.some((g) => g.kind === 'brute'), 'level 12 should bring sentinels and level 13 brutes');
-r.check(mapFor(5).guards.length >= 3, 'level 5 should have at least three guards');
+r.check(mapFor(5).guards.length >= 2, 'level 5 should have at least two guards');   // (half what it had: owner, 6 Dec 2026, "fewer guards, more puzzle")
+r.check([1, 2, 3, 4, 5].every((L) => mapFor(L).jewels.length >= (L >= ORDER_FROM ? 2 : 1)), 'levels 1–5 should have their crown jewels (two from level 4)');
 r.check(STAGES.length === 4 && bodyH(1) < 3 * TILE, 'the full-size Iceman should fit in a 3-tile alcove');
 r.check(GUARD_H < 3 * TILE, 'a guard should fit under a 3-tile ceiling');
 
-r.done(`${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);
+r.done(`the crown lock holds (sealed until every jewel is set, slashed in the runes' order, a flare never his last ice); ${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);
