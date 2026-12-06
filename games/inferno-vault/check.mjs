@@ -27,16 +27,16 @@
 //      behind a secret: with them all shut it can't be reached
 //  Exit code 1 if any level fails.
 // ─────────────────────────────────────────────────────────────
-import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P, ORDER_FROM, socketBox, jewelBox } from './world.js';
+import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P, ORDER_FROM, socketBox, jewelBox, ordersFitting } from './world.js';
 import { ALL_MAPS } from './levels.js';
-import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap, crownGoals, switchReach, swTag, plateHasGuard } from './plan.js';
+import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap, crownGoals, switchReach, swTag, plateHasGuard, spotOf } from './plan.js';
 
 let bad = 0;
 const fail = (m, msg) => { bad++; console.log(`✗ ${m.name}: ${msg}`); };
 const t0 = Date.now();
 
 const LEVEL = new Map(ALL_MAPS().map((m, i) => [m, i + 1]));
-let jewelsN = 0, deadEnds = 0, hiddenN = 0;
+let jewelsN = 0, deadEnds = 0, hiddenN = 0, tabletsN = 0;
 for (const m of ALL_MAPS()) {
   const level = LEVEL.get(m);
   if (m.jewels.length && level >= ORDER_FROM && !m.heart) {
@@ -44,6 +44,13 @@ for (const m of ALL_MAPS()) {
     if (!m.orderGiven) fail(m, `level ${level} has no order of its own for the runes over the door`);
   }
   jewelsN += m.jewels.length;
+  // rune tablets: read together, they settle the order (exactly one), and it is the lock's
+  if (m.tablets.length) {
+    const fit = ordersFitting(m.jewels.map((j) => j.id), m.tablets.map((q) => q.clue));
+    if (fit.length !== 1) fail(m, `the tablets allow ${fit.length} orders (${fit.map((o) => o.join('')).join(', ')}): they must settle one`);
+    else if (fit[0].join() !== m.order.join()) fail(m, `the tablets settle ${fit[0]}, but the lock wants ${m.order}`);
+    tabletsN += m.tablets.length;
+  }
   // the deep vault hides one of its jewels behind a secret: with every cracked wall, false floor and false wall shut, one is out of reach;
   // before it (levels 1–10) a secret is only a bonus nook: every jewel and the door can be reached with them all shut
   const secrets = m.cracked.length + m.falseFloors.length + m.illusions.length;
@@ -148,7 +155,12 @@ function switchRoute(m, st, S) {
     }
   }
   if (st.k === 1) {                                      // every switch can be thrown
-    if (m.levers.length && !S.states.some((sw) => sw.lever && S.reach.get(swTag(sw)).size)) fail(m, 'the lever can never be pulled');
+    for (const q of m.levers) {                          // (a timed lever: its spot can be reached; an untimed one: a state with it over)
+      const pulled = q.timed ? S.states.some((sw) => S.reach.get(swTag(sw)).has(spotOf(m, q))) : S.states.some((sw) => sw.lever & q.bit && S.reach.get(swTag(sw)).size);
+      if (!pulled) fail(m, `lever ${q.id} can never be pulled`);
+    }
+    for (const g of m.combos) if (!S.states.some((sw) => (sw.lever & g.mask) === g.val && S.reach.get(swTag(sw)).size) && !m.levers.some((q) => q.timed && g.mask & q.bit))
+      fail(m, `combination gate '${g.ch}' can never open`);
     if (m.plates.length && !S.states.some((sw) => sw.held && S.reach.get(swTag(sw)).size)) fail(m, 'no statue can ever hold the pressure plate');
   }
 }
@@ -183,4 +195,4 @@ function keyRoute(m, st, start, notes) {
 }
 
 if (bad) { console.log(`✗ inferno-vault level checker: ${bad} problem(s)`); process.exit(1); }
-console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove; ${jewelsN} crown jewels, each (with its socket and the door) reachable from anywhere he can get to, at every size: no dead ends; ${hiddenN} of them hidden behind secrets in the deep vault (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove; ${jewelsN} crown jewels, each (with its socket and the door) reachable from anywhere he can get to, at every size: no dead ends; ${hiddenN} of them hidden behind secrets in the deep vault; ${tabletsN} rune tablets, each level's settling one order (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

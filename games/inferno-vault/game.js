@@ -43,12 +43,12 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS, LEVER_PTS, PLATE_PTS, SECRET_PTS } from './world.js';
+import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS, LEVER_PTS, PLATE_PTS, SECRET_PTS, TABLET_PTS } from './world.js';
 import { mapFor, nameFor } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, drawCrystal, drawShot, PAL } from '../magma-escape/art.js';
 import { preloadCrystal, drawCrystal as drawZoneCrystal } from '../../assets/js/eggs.js';
 import { Legends, crownHolders } from '../../assets/js/legends.js';
-import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME, drawSwitchGates, drawLever, drawPlate, drawFalseWalls } from './art.js';
+import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME, drawSwitchGates, drawLever, drawPlate, drawFalseWalls, drawTablet, drawCluePicto } from './art.js';
 
 const ID = 'inferno-vault';
 const SECRET = 16, ZONE = 6;                // the secret level, and the zone whose Frost Crystal it holds
@@ -96,11 +96,11 @@ const LEVEL_INFO = {
   5: 'Read the runes, then set the jewels. Get through unseen for the Ghost bonus.',
   6: 'NEW: FREEZE (F, or the ❄ button) turns lava to ice for a while. And a LEVER: slash it to swing its gates.',
   7: 'A pressure plate: its hatch opens while a guard walks over it. Freeze the guard on the plate and it stays open.',
-  8: 'Heat lamps swing on their chains. The lever opens one gate and shuts the other: which first?',
+  8: 'Two levers now, and violet gates that need both just right. The hourglass lever swings back by itself: pull it, then race.',
   9: 'A guard\'s plate holds the door to a jewel. Freeze it there, or put it out, and the door is yours.',
   10: 'The Furnace: a plate, a lever, lava, fire and lamps. Every freeze costs you a little ice.',
   11: 'Deep vault: the ember key opens the hatch; blue mist freezes you back up. A scratched arrow marks a cracked wall: slash it.',
-  12: 'A scratched cross marks a false floor: stand on it and it gives way. Sentinels turn round now and then.',
+  12: 'The crown over the door hides its order now. Rune tablets on the walls tell it in pieces: find and read every one.',
   13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
   14: 'A guard on every floor. If one sees you the alarm rings, and its heat reaches even into the alcoves.',
   15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
@@ -145,6 +145,8 @@ const sfx = {
   locked: () => sfx.play(() => { Sound.tone({ freq: 160, to: 120, dur: 0.12, type: 'square', vol: 0.06 }); Sound.noise({ dur: 0.1, vol: 0.06, freq: 1200, to: 500 }); }),
   chill: () => sfx.play(() => Sound.noise({ dur: 0.25, vol: 0.03, freq: 5000, to: 7000, type: 'bandpass' })),
   alarm: () => sfx.play(() => { for (let i = 0; i < 4; i++) { Sound.tone({ freq: 880, dur: 0.16, type: 'square', vol: 0.05, delay: i * 0.32 }); Sound.tone({ freq: 660, dur: 0.16, type: 'square', vol: 0.05, delay: i * 0.32 + 0.16 }); } }),
+  tick: (late) => sfx.play(() => Sound.tone({ freq: late ? 1400 : 1000, dur: 0.035, type: 'square', vol: 0.025 })),
+  tablet: () => sfx.play(() => [0, 3, 7, 10].forEach((n, i) => Sound.tone({ freq: Sound.note(69 + n), dur: 0.22, type: 'triangle', vol: 0.045, delay: i * 0.08 }))),
   lever: (on) => sfx.play(() => { Sound.noise({ dur: 0.12, vol: 0.08, freq: 1800, to: 600 }); Sound.tone({ freq: on ? 330 : 260, to: on ? 440 : 196, dur: 0.12, type: 'square', vol: 0.05, delay: 0.05 }); }),
   gate: (open) => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.07, freq: open ? 300 : 600, to: open ? 900 : 200 }); Sound.tone({ freq: open ? 110 : 90, to: open ? 160 : 60, dur: 0.3, type: 'sawtooth', vol: 0.03 }); }),
   plate: (on) => sfx.play(() => Sound.tone({ freq: on ? 180 : 140, to: on ? 120 : 200, dur: 0.1, type: 'square', vol: 0.05 })),
@@ -288,6 +290,12 @@ class InfernoVault {
     this.updateCamera(dt);
     if (this.hintT > 0) this.hintT -= dt;
     if (this.gateSoundT > 0) this.gateSoundT = Math.max(0, this.gateSoundT - dt);
+    // a timed lever over: its clock ticks, faster near the end
+    const left = Math.max(0, ...this.sim.leverT);
+    if (left > 0 && this.s.state === 'playing') {
+      const step = left < 1.2 ? 0.25 : 0.5, k = Math.floor(left / step);
+      if (k !== this.tickK) { this.tickK = k; sfx.tick(left < 1.2); }
+    } else this.tickK = null;
   }
   idle(dt) {
     this.t += dt;
@@ -449,6 +457,11 @@ class InfernoVault {
   }
 
   scr(x, y) { return [x, y - this.cam.y]; }
+  /** A tablet's clue in words: the runes' names (the rune of each jewel: on the jewel and its socket). */
+  clueText(q) {
+    const r = (id) => this.m.runes[id - 1].toUpperCase();
+    return q.kind === 'before' ? `THE ${r(q.a)} BEFORE THE ${r(q.b)}` : q.kind === 'first' ? `THE ${r(q.a)} GOES FIRST` : `THE ${r(q.a)} GOES LAST`;
+  }
   jewelGlow(id) { return ['', 'rgba(255,42,85,0.8)', 'rgba(42,123,255,0.8)', 'rgba(24,192,106,0.8)'][id]; }
   near(y) { const sy = y - this.cam.y; return sy > -100 && sy < this.viewH() + 100; }
 
@@ -593,8 +606,19 @@ class InfernoVault {
       case 'lever': {
         sfx.lever(e.on);
         const [sx, sy] = this.scr(e.x, e.y);
+        if (e.back) { if (this.near(e.y)) s.fx.text(clamp(sx, 110, W - 110), sy - 30, 'THE LEVER SWINGS BACK', { color: '#8fd3f0', size: 13, life: 1.1 }); break; }
         s.award(LEVER_PTS * L, sx, sy - 16, { color: e.on ? '#ffb060' : '#8fd3f0', size: 14 });
+        if (e.timed && e.on) s.fx.text(clamp(sx, 90, W - 90), sy - 40, `${this.m.timer} SECONDS!`, { color: '#ffd27a', size: 16, life: 1.2 });
         this.sparks(e.x, e.y, 8, '#ffd27a', 90);
+        break;
+      }
+      case 'tablet': {                                  // a rune tablet read: its clue in words, and kept in the HUD
+        sfx.tablet();
+        const [sx, sy] = this.scr(e.x, e.y);
+        s.award(TABLET_PTS * L, clamp(sx, 60, W - 60), sy - 20, { color: '#ffd27a', size: 13 });
+        s.fx.text(clamp(sx, 150, W - 150), sy - 46, this.clueText(e.clue), { color: '#ffd27a', size: 15, life: 2.8, rise: 18 });
+        if (e.n === e.of) s.fx.text(clamp(sx, 150, W - 150), sy - 68, 'EVERY TABLET READ', { color: '#cfe8f5', size: 12, life: 2.8, rise: 18 });
+        this.sparks(e.x, e.y, 12, '#ffd27a', 80);
         break;
       }
       case 'gateOpen': case 'gateShut': {
@@ -770,16 +794,17 @@ class InfernoVault {
     if (!sim.keyGot) drawGates(ctx, m, r0, r1, t);
     if (m.levers.length || m.plates.length) {           // levers, pressure plates and their gates
       drawSwitchGates(ctx, m, sim.m.t, r0, r1, t);
-      for (const q of m.levers) if (this.near(q.y)) drawLever(ctx, q, sim.lever, t);
+      for (const q of m.levers) if (this.near(q.y)) drawLever(ctx, q, !!(sim.lever & q.bit), t, q.timed ? sim.leverT[q.id - 1] / m.timer : 0, m.levers.length > 1);
       for (const q of m.plates) if (this.near(q.y)) drawPlate(ctx, q, sim.pressed, sim.held, t);
     }
     if (m.heart) { this.drawNameWall(ctx, m.exit); this.drawAltar(ctx, m.exit, t, glow('rgba(255,150,60,0.75)')); }
     else drawDoor(ctx, m.exit, t, glow('rgba(255,150,60,0.6)'), sim.done ? 1 : 0, !sim.keyGot);
     if (m.jewels.length) {                                // the crown lock: the crown over the door, its sockets, the jewels
-      if (this.near(m.exit.y) && !m.heart) drawCrownLock(ctx, m.exit, m.order.map((id) => m.runes[id - 1]), sim.setN, t, this.level >= ORDER_FROM);
+      if (this.near(m.exit.y) && !m.heart) drawCrownLock(ctx, m.exit, m.order.map((id) => m.runes[id - 1]), sim.setN, t, this.level >= ORDER_FROM, m.cryptic);
       for (const q of m.sockets) if (this.near(q.y)) { const j = sim.jewels.find((o) => o.id === q.id); drawSocket(ctx, q, j.set, j.held, t, glow(this.jewelGlow(q.id))); }
       for (const j of sim.jewels) if (!j.held && !j.set && this.near(j.y)) drawJewel(ctx, j.x, j.y, j.id, t, glow(this.jewelGlow(j.id)), j.rune);
     }
+    if (m.tablets.length) { const tg = glow('rgba(255,210,122,0.7)'); for (const q of m.tablets) if (this.near(q.y)) drawTablet(ctx, q, m.runes, sim.read.has(q.id), t, tg); }
     const vg = glow('rgba(143,211,240,0.6)');
     for (const v of m.vents) if (this.near(v.y)) drawVent(ctx, v, t, vg);
     if (m.key && !sim.keyGot && this.near(m.key.y)) drawKey(ctx, m.key, t, glow('rgba(255,150,60,0.85)'));
@@ -948,6 +973,13 @@ class InfernoVault {
         if (j.set) { ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, TAU); ctx.stroke(); }
         drawRune(ctx, j.rune, cx, cy + 14, 3.6, j.held || j.set ? JEWEL_COL[j.id][2] : '#6a6478', 1.3);
       });
+      if (m.tablets.length && sim.sealed) {               // the rune tablets: how many read, and their clues (to keep in mind)
+        const bw2 = n * cw + 66, read = m.tablets.filter((q) => sim.read.has(q.id));
+        ctx.fillStyle = 'rgba(5,5,10,.62)'; roundRect(ctx, jx, y + 74, bw2, 24, 8); ctx.fill();
+        ctx.font = '800 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = read.length === m.tablets.length ? '#ffd27a' : '#a89eba';
+        ctx.fillText(`RUNES ${read.length}/${m.tablets.length}`, jx + 9, y + 86.5);
+        read.slice(0, 3).forEach((q, i) => drawCluePicto(ctx, q.clue, m.runes, jx + 92 + i * 34, y + 86, 0.8, '#ffd27a'));
+      }
     }
     // the freeze: ready, cooling down, or too little ice (keyboards; phones see it on the button)
     if (sim.canFreeze && !this.touchUI()) {
@@ -978,11 +1010,11 @@ class InfernoVault {
       : L === 3 ? ['Slash a guard from BEHIND to put it out.', 'From the front, the blade bounces off its flame.']
       : L === 4 ? ['Two jewels: the runes over the door give the order.', 'Set one out of turn and the crown lock flares.']
       : L === 6 ? [touch ? 'NEW: ❄ FREEZE — face a lava pool and tap it.' : 'NEW: F (or L) to FREEZE — face a lava pool and press it.', 'A LEVER in the wall: slash it to swing its gates.']
-      : L === 8 ? ['Heat lamps melt you while their light is on you.', touch ? 'Hold ▲ (JUMP) and tap ❄ to freeze a lamp above you.' : 'Hold ↑ and press F to freeze a lamp above you.']
+      : L === 8 ? ['Violet gates need two levers set just right.', 'The hourglass lever swings back by itself: then race.']
       : L === 7 ? ['A guard walking over a pressure plate opens its hatch.', 'Freeze the guard ON the plate: the statue holds it open.']
       : L === 9 ? ['Freeze a guard into an ice statue: it can\'t see you.', 'On a pressure plate, a statue stays frozen.']
       : L === 11 ? ['Cracked walls break under your blade: slash them.', 'A scratched arrow on the wall points at a secret.']
-      : L === 12 ? ['A scratched cross marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
+      : L === 12 ? ['The crown hides its order: stand at a RUNE TABLET', 'to read a piece of it. A cross marks a false floor.']
       : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
       : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Its settings show the order to set the jewels.']
       : ['A guard that sees you rings the ALARM: its floor turns on you,', 'and the vault heats up, even in the alcoves. Stay unseen.'];

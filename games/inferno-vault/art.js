@@ -26,7 +26,7 @@ export function paintMap(base, scale, live = null) {
   cv.width = Math.ceil(m.w * scale); cv.height = Math.ceil(m.h * scale);
   const g = cv.getContext('2d');
   g.scale(scale, scale);
-  const gates = new Set([...(m.gates || []), ...(m.leverOn || []), ...(m.leverOff || []), ...(m.plateGates || [])]);   // (switch gates too: drawSwitchGates)
+  const gates = new Set([...(m.gates || []), ...(m.leverOn || []), ...(m.leverOff || []), ...(m.plateGates || []), ...(m.combos || []).map((g) => g.i)]);   // (switch gates too: drawSwitchGates)
   const fake = new Set(m.illusions || []), cracked = new Set(m.cracked || []), falseF = new Set(m.falseFloors || []);
   for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) {
     const i = r * m.C + c;
@@ -569,7 +569,7 @@ export function drawSocket(ctx, q, set, held, t, glow) {
 
 /** The Fire King's crown over the vault door: its sockets (left to right: the order, from ORDER_FROM),
  *  each with the rune of the jewel that goes there, lit once that jewel is set. */
-export function drawCrownLock(ctx, d, runes, setCount, t, ordered) {
+export function drawCrownLock(ctx, d, runes, setCount, t, ordered, cryptic = false) {
   const n = runes.length, x = d.x, y = d.y - 96, w = 26 + n * 26;
   ctx.save();
   ctx.fillStyle = '#3a2a1a'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
@@ -581,7 +581,10 @@ export function drawCrownLock(ctx, d, runes, setCount, t, ordered) {
   for (let i = 0; i < n; i++) {
     const sx = x - ((n - 1) * 26) / 2 + i * 26, lit = i < setCount;
     ctx.fillStyle = lit ? 'rgba(255,210,122,.35)' : 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(sx, y + 1, 9, 0, TAU); ctx.fill();
-    drawRune(ctx, runes[i], sx, y + 1, 6, lit ? '#ffd27a' : `rgba(255,150,60,${(0.65 + 0.35 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.7);
+    if (cryptic && !lit) {                              // round 2: the order is on the rune tablets, not here
+      ctx.font = '900 11px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(255,150,60,${(0.65 + 0.35 * Math.sin(t * 3 + i)).toFixed(3)})`; ctx.fillText('?', sx, y + 1.5);
+    } else drawRune(ctx, runes[i], sx, y + 1, 6, lit ? '#ffd27a' : `rgba(255,150,60,${(0.65 + 0.35 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.7);
     if (ordered && i < n - 1) { ctx.fillStyle = '#ffb060'; ctx.beginPath(); ctx.moveTo(sx + 12, y - 2); ctx.lineTo(sx + 15, y + 1); ctx.lineTo(sx + 12, y + 4); ctx.fill(); }
   }
   ctx.restore();
@@ -589,9 +592,10 @@ export function drawCrownLock(ctx, d, runes, setCount, t, ordered) {
 
 // ── Freeze-and-switch (puzzles, section 2) ─────────────────
 /** The gates that levers and plates work: iron bars where shut (sliding up out of sight as they open),
- *  a lever gate's bars banded in the colour of its lever's side (Z amber, z blue), a plate gate's in steel. */
+ *  a lever gate's bars banded in the colour of its lever's side (Z amber, z blue), a plate gate's in steel,
+ *  a combination gate's (round 2) in violet. */
 export function drawSwitchGates(ctx, m, live, r0, r1, t) {
-  const kinds = [[m.leverOn, '#c98a3a'], [m.leverOff, '#5a9ad0'], [m.plateGates, '#8a8a98']];
+  const kinds = [[m.leverOn, '#c98a3a'], [m.leverOff, '#5a9ad0'], [m.plateGates, '#8a8a98'], [(m.combos || []).map((g) => g.i), '#a070d0']];   // (combination gates: violet)
   for (const [list, band] of kinds) for (const i of list || []) {
     const c = i % m.C, r = Math.floor(i / m.C);
     if (r < r0 || r > r1) continue;
@@ -606,11 +610,23 @@ export function drawSwitchGates(ctx, m, live, r0, r1, t) {
   }
 }
 /** A lever in the wall: a plate with a handle, swung back (left, its z gates open) or over (right, its Z gates open). */
-export function drawLever(ctx, q, on, t) {
+export function drawLever(ctx, q, on, t, left = 0, numbered = false) {
   const x = q.x, y = q.y - 22;
   ctx.save();
   ctx.fillStyle = '#2a2024'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
   ctx.fillRect(x - 9, y - 10, 18, 20); ctx.strokeRect(x - 9, y - 10, 18, 20);
+  if (numbered) {                                     // round 2: levers numbered I, II, III over their plates
+    ctx.font = '700 8px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#c8b8a8'; ctx.fillText(['I', 'II', 'III', 'IV'][q.id - 1] || String(q.id), x, y - 15);
+  }
+  if (q.timed) {                                      // a timed lever: an hourglass on its plate, and the time left as a ring
+    ctx.strokeStyle = '#d8c8a0'; ctx.lineWidth = 1.2; ctx.beginPath();
+    ctx.moveTo(x - 4, y - 8); ctx.lineTo(x + 4, y - 8); ctx.lineTo(x - 4, y - 2); ctx.lineTo(x + 4, y - 2); ctx.closePath(); ctx.stroke();
+    if (left > 0) {
+      ctx.strokeStyle = left < 0.3 && Math.floor(t * 8) % 2 ? '#ff5a2a' : '#ffd27a'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x, y + 4, 13, -Math.PI / 2, -Math.PI / 2 + TAU * left); ctx.stroke();
+    }
+  }
   ctx.fillStyle = on ? '#c98a3a' : '#5a9ad0'; ctx.beginPath(); ctx.arc(x, y + 4, 3, 0, TAU); ctx.fill();
   ctx.translate(x, y + 4); ctx.rotate(on ? 0.7 : -0.7);
   ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -16); ctx.stroke();
@@ -626,5 +642,41 @@ export function drawPlate(ctx, q, pressed, held, t) {
   ctx.fillStyle = pressed ? '#9aa0b0' : '#6a6478'; ctx.fillRect(x - 13, y - 4 + sink, 26, 4 - sink);
   ctx.fillStyle = held ? '#cfe8f5' : pressed ? '#ffd27a' : `rgba(255,150,60,${(0.4 + 0.3 * Math.sin(t * 3)).toFixed(3)})`;
   ctx.fillRect(x - 3, y - 3 + sink, 6, 2);
+  ctx.restore();
+}
+
+// ── Round 2: rune tablets ──────────────────────────────────
+/** A clue as a picture: 'before' rune → rune; 'first' the rune in the first of three places; 'last' in
+ *  the last. (x, y) its middle; s its scale; col the runes' colour. */
+export function drawCluePicto(ctx, clue, runes, x, y, s, col) {
+  const r = (id) => runes[id - 1];
+  ctx.save();
+  if (clue.kind === 'before') {
+    drawRune(ctx, r(clue.a), x - 9 * s, y, 4 * s, col, 1.3 * s);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2 * s;
+    ctx.beginPath(); ctx.moveTo(x - 3 * s, y); ctx.lineTo(x + 3 * s, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 3.5 * s, y); ctx.lineTo(x + 1 * s, y - 2 * s); ctx.lineTo(x + 1 * s, y + 2 * s); ctx.closePath(); ctx.fill();
+    drawRune(ctx, r(clue.b), x + 9 * s, y, 4 * s, col, 1.3 * s);
+  } else {
+    const at = clue.kind === 'first' ? 0 : 2;
+    for (let i = 0; i < 3; i++) {
+      const px = x + (i - 1) * 8 * s;
+      if (i === at) drawRune(ctx, r(clue.a), px, y, 3.6 * s, col, 1.3 * s);
+      else { ctx.fillStyle = col; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(px, y, 1.1 * s, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+  }
+  ctx.restore();
+}
+/** A rune tablet on the back wall: a slab of dark stone with its clue carved in it; once read, the
+ *  carving glows. */
+export function drawTablet(ctx, q, runes, read, t, glow) {
+  const x = q.x, y = q.y - 26, w = 28, h = 34;
+  ctx.save();
+  if (read && glow) { ctx.globalAlpha = 0.35; ctx.drawImage(glow, x - 26, y - 26, 52, 52); ctx.globalAlpha = 1; }
+  ctx.fillStyle = '#2a2226'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - w / 2, y + h / 2); ctx.lineTo(x - w / 2, y - h / 2 + 6); ctx.quadraticCurveTo(x, y - h / 2 - 4, x + w / 2, y - h / 2 + 6); ctx.lineTo(x + w / 2, y + h / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 + 3, y - h / 2 + 7, w - 6, h - 10);
+  const col = read ? '#ffd27a' : `rgba(200,180,170,${(0.55 + 0.15 * Math.sin(t * 2 + x)).toFixed(3)})`;
+  drawCluePicto(ctx, q.clue, runes, x, y + 2, 1, col);
   ctx.restore();
 }

@@ -33,8 +33,8 @@
 //  gets it closer, it breaks a cracked wall beside it with the blade, or stands on a false floor until
 //  it gives way.
 // ─────────────────────────────────────────────────────────────
-import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap, canReach, swTag, spotOf, plateHasGuard } from './plan.js';
-import { socketBox, leverBox, onPlate, ORDER_FROM, GIVE_T } from './world.js';
+import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap, canReach, swTag, spotOf, plateHasGuard, timedHelps, timedBits } from './plan.js';
+import { socketBox, leverBox, onPlate, ORDER_FROM, GIVE_T, ordersFitting } from './world.js';
 import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, LAVA, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH, isHidden, GUARD_HW, MAX_SHOTS, FREEZE_COST, FREEZE_R, ventBoxOf, playerBox, overlap } from './world.js';
 
@@ -164,12 +164,20 @@ function switchFor(sim, goal) {
   const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw, ffOf(sim)); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
   if (!m.levers.length && !m.plates.length) return null;
   if (Number.isFinite(here(goal))) return null;
+  if (sw.lever & timedBits(m)) for (const q of m.levers) {                   // a timed lever's window is open: another lever that opens the way now
+    if (q.timed || !Number.isFinite(here({ kind: 'lever', id: q.id }))) continue;
+    const pm = planMap(m, sim.keyGot, goal, { ...sw, lever: sw.lever ^ q.bit }, ffOf(sim));
+    if (Number.isFinite(graphFor(pm, p.k).dist.get(spotOf(m, q)))) return { kind: 'lever', id: q.id };
+  }
+  const still = { lever: sw.lever & ~timedBits(m), held: sw.held };          // (a timed lever swings back: plan as if it had)
   for (const q of m.levers) {
-    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...sw, lever: sw.lever ? 0 : 1 }));
-    if (ok?.has(spotOf(m, q)) && Number.isFinite(here({ kind: 'lever', id: q.id }))) return { kind: 'lever', id: q.id };
+    if (!Number.isFinite(here({ kind: 'lever', id: q.id }))) continue;
+    if (q.timed) { if (!(sw.lever & q.bit) && timedHelps(m, p.k, still, q, goal, sim.keyGot)) return { kind: 'lever', id: q.id }; continue; }
+    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...still, lever: still.lever ^ q.bit }));
+    if (ok?.has(spotOf(m, q))) return { kind: 'lever', id: q.id };
   }
   if (!sw.held) for (const q of m.plates) {
-    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...sw, held: true }));
+    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...still, held: true }));
     if (plateHasGuard(m, q) && ok?.has(spotOf(m, q)) && Number.isFinite(here({ kind: 'plate', id: q.id }))) return { kind: 'plate', id: q.id };
   }
   return null;
@@ -244,22 +252,40 @@ export function platePolicy(pid) {
  *  order it believes the runes give. */
 function crownGoal(sim, b, B) {
   if (!sim.jewels.length || !sim.sealed) return null;
-  const p = sim.p, left = sim.jewels.filter((j) => !j.held && !j.set);
-  if (left.length) {
-    let best = null, bd = Infinity;
-    for (const j of left) {
-      const pm = planMap(sim.base, sim.keyGot, { kind: 'jewel', id: j.id }, null, ffOf(sim)), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
-      if (d < bd) { bd = d; best = j; }
-    }
-    if (!best && !sim.keyGot) return null;                 // every jewel it hasn't got is behind the gates: the ember key first
-    return { kind: 'jewel', id: (best || left[0]).id };
+  const m = sim.base, p = sim.p, P = player(b), left = sim.jewels.filter((j) => !j.held && !j.set);
+  const unread = m.tablets.filter((q) => !sim.read.has(q.id));
+  const dist = (goal) => { const pm = planMap(m, sim.keyGot, goal, null, ffOf(sim)); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
+  // every jewel in hand and a rune tablet still unread: a less careful player guesses the order instead
+  // (until the lock flares)
+  let skip = false;
+  if (unread.length && !left.length) {
+    if (B.skipOf !== sim) { B.skipOf = sim; B.skip = P.notice < 1 && (b.rand ? b.rand() : 0.5) > P.notice + 0.25; }
+    skip = B.skip && !sim.flares;
   }
-  // the order as it read it off the runes (a less skilled player now and then reads it wrong; after a flare, it knows)
-  if (!B.order || B.flares !== sim.flares || B.orderOf !== sim) {
-    const P = player(b), m = sim.base, right = m.order;
-    const wrong = sim.level >= ORDER_FROM && right.length > 1 && B.flares === undefined && P.notice < 1 && (b.rand ? b.rand() : 0.5) > P.notice + 0.25;
-    B.order = wrong ? [right[1], right[0], ...right.slice(2)] : right;
-    B.flares = sim.flares; B.orderOf = sim;
+  if (left.length || (unread.length && !skip)) {                // the nearest jewel it hasn't got (or tablet it hasn't read)
+    let best = null, bd = Infinity;
+    for (const goal of [...left.map((j) => ({ kind: 'jewel', id: j.id })), ...unread.map((q) => ({ kind: 'tablet', id: q.id }))]) {
+      const d = dist(goal);
+      if (d < bd) { bd = d; best = goal; }
+    }
+    if (!best && !sim.keyGot) return null;                 // every one left is behind the gates: the ember key first
+    return best || (left.length ? { kind: 'jewel', id: left[0].id } : { kind: 'tablet', id: unread[0].id });
+  }
+  // the order: as it read it off the runes over the door (a less skilled player now and then reads it
+  // wrong; after a flare, it knows), or on a level with tablets, the one the tablets it has read allow
+  // (a guess among them while they allow more than one; never one that has flared)
+  if (!B.order || B.flares !== sim.flares || B.orderOf !== sim || (m.cryptic && B.readN !== sim.read.size)) {
+    const right = m.order;
+    if (B.orderOf !== sim) B.tried = [];
+    if (B.order && B.flares !== undefined && sim.flares > B.flares) B.tried.push(B.order.join());
+    if (m.cryptic) {
+      const fit = ordersFitting(m.jewels.map((j) => j.id), m.tablets.filter((q) => sim.read.has(q.id)).map((q) => q.clue)).filter((o) => !B.tried.includes(o.join()));
+      B.order = fit.length ? fit[Math.floor((b.rand ? b.rand() : 0) * fit.length) % fit.length] : right;
+    } else {
+      const wrong = sim.level >= ORDER_FROM && right.length > 1 && B.flares === undefined && P.notice < 1 && (b.rand ? b.rand() : 0.5) > P.notice + 0.25;
+      B.order = wrong && B.orderOf !== sim ? [right[1], right[0], ...right.slice(2)] : right;
+    }
+    B.flares = sim.flares; B.orderOf = sim; B.readN = sim.read.size;
   }
   const set = new Set(sim.jewels.filter((j) => j.set).map((j) => j.id)), id = B.order.find((i) => !set.has(i));
   if (id && !sim.keyGot) {                                 // a socket behind the gates: the ember key first
@@ -386,7 +412,7 @@ export function botStep(s, b, mem) {
   const onSpot = graphFor(planMap(sim.base, sim.keyGot, null, swOf(sim), ffOf(sim)), p.k).nodes.has(nodeOf(sim.base, p)) && p.ground;
   const doneWith = (q) => !q || (q.kind === 'jewel' ? sim.jewels.find((j) => j.id === q.id)?.held || sim.jewels.find((j) => j.id === q.id)?.set
     : q.kind === 'socket' ? sim.jewels.find((j) => j.id === q.id)?.set || !sim.jewels.find((j) => j.id === q.id)?.held
-    : q.kind === 'lever' ? sim.lever !== B.goalLever : q.kind === 'plate' ? sim.held : false);
+    : q.kind === 'lever' ? sim.lever !== B.goalLever : q.kind === 'plate' ? sim.held : q.kind === 'tablet' ? sim.read.has(q.id) : false);
   if (onSpot || doneWith(B.goal) || B.goalSealed !== sim.sealed) {
     let want = crownGoal(sim, b, B);
     const sw = (sim.base.levers.length || sim.base.plates.length) ? switchFor(sim, want) : null;

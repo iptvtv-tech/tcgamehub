@@ -53,6 +53,16 @@
 //  Once every guard whose patrol crosses a plate has been put out (or shattered), nothing can hold it
 //  down again: its gates fall open for good, so a takedown never locks him out.
 //
+//  ROUND 2 (6 Dec 2026, owner's choice: harder puzzles). Every LEVER has a state of its own (sim.lever
+//  is a bit mask: bit 0 lever 1, bit 1 lever 2…); Z and z follow lever 1. COMBINATION GATES (m, n, p)
+//  need several levers at once: opts.combo gives each its levers as a string, one place per lever
+//  ('1' over, '0' back, '.' either), e.g. { m: '10' } opens while lever 1 is over and lever 2 back.
+//  A TIMED LEVER (y) swings back by itself TIMER_T s after it is pulled over (its gates with it).
+//  RUNE TABLETS (T) carry the crown lock's order in pieces (opts.tablets, in reading order: '1<2'
+//  the ruby's rune before the sapphire's, '3^' the emerald first, '2_' the sapphire last): on a level
+//  with tablets the crown over the door shows no order, only blank settings. He reads one by standing
+//  at it.
+//
 //  HIDDEN ROUTES (puzzles, section 3): a CRACKED WALL (C) is rock the blade breaks (the whole cracked
 //  stretch at once); a FALSE FLOOR (F) looks like the floor but gives way once he stands on it a moment;
 //  a FALSE WALL (%) is no wall at all, only drawn as one. Scratches on the walls give them away: an
@@ -121,6 +131,10 @@ export const JEWEL_PTS = 150, SET_PTS = 50, UNSEAL_PTS = 200;
 // Freeze-and-switch (puzzles, section 2)
 export const PLATE_HW = 14;                   // a pressure plate: this far either side of its middle (px)
 export const LEVER_PTS = 20, PLATE_PTS = 100;
+// Round 2: timed levers and rune tablets
+export const TIMER_T = 5;                     // a timed lever swings back this long after it is pulled over (opts.timer)
+export const TABLET_PTS = 40;
+export const COMBO = 'mnp';                   // the combination gates' letters
 // Hidden routes (puzzles, section 3)
 export const GIVE_T = 0.45;                   // a false floor gives way once he has stood on it this long
 export const SECRET_PTS = 150;
@@ -135,7 +149,8 @@ export function parseMap(rows, name = '', opts = {}) {
   const t = new Uint8Array(R * C), stops = new Set();
   const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, shards: [], opals: [], guards: [], jets: [], lamps: [], vents: [], gates: [], key: null, freeze: !!opts.freeze, heart: !!opts.heart,
     jewels: [], sockets: [], order: null, runes: opts.runes || ['flame', 'wave', 'leaf'],
-    levers: [], plates: [], leverOn: [], leverOff: [], plateGates: [], cracked: [], falseFloors: [], illusions: [], clues: [] };
+    levers: [], plates: [], leverOn: [], leverOff: [], plateGates: [], cracked: [], falseFloors: [], illusions: [], clues: [],
+    combos: [], tablets: [], timer: opts.timer || TIMER_T };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -159,7 +174,15 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === 'L') m.lamps.push({ c, r, x: cx, y: r * TILE });
       else if (ch >= '1' && ch <= '3') m.jewels.push({ id: +ch, c, r, x: cx, y: cy });
       else if (ch >= '4' && ch <= '6') m.sockets.push({ id: +ch - 3, c, r, x: cx, y: feet });
-      else if (ch === 'Y') m.levers.push({ c, r, x: cx, y: feet });
+      else if (ch === 'Y' || ch === 'y') m.levers.push({ c, r, x: cx, y: feet, timed: ch === 'y' });
+      else if (COMBO.includes(ch)) {                                                  // a combination gate (opts.combo)
+        const need = opts.combo?.[ch];
+        if (!need) throw new Error(`${name}: combination gate '${ch}' has no opts.combo entry`);
+        let mask = 0, val = 0;
+        [...need].forEach((d, k) => { if (d === '1') { mask |= 1 << k; val |= 1 << k; } else if (d === '0') mask |= 1 << k; });
+        t[r * C + c] = val === 0 ? AIR : ROCK; m.combos.push({ i: r * C + c, mask, val, ch });   // (as it stands with every lever back)
+      }
+      else if (ch === 'T') m.tablets.push({ c, r, x: cx, y: feet });
       else if (ch === '_') m.plates.push({ c, r, x: cx, y: feet });
       else if (ch === 'Z') { t[r * C + c] = ROCK; m.leverOn.push(r * C + c); }      // open while the lever is over
       else if (ch === 'z') m.leverOff.push(r * C + c);                             // open while it is back (as drawn)
@@ -180,7 +203,16 @@ export function parseMap(rows, name = '', opts = {}) {
   if ([...m.order].sort().join() !== [...m.jewels.map((j) => j.id)].sort().join()) throw new Error(`${name}: the order ${m.order} must name every jewel once`);
   for (const q of m.sockets) if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the socket for jewel ${q.id} has no floor under it`);
   for (const j of m.jewels) j.rune = m.runes[j.id - 1];
-  m.levers.forEach((q, i) => { q.id = i + 1; if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the lever at col ${q.c}, row ${q.r} has no floor under it`); });
+  m.levers.forEach((q, i) => { q.id = i + 1; q.bit = 1 << i; if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the lever at col ${q.c}, row ${q.r} has no floor under it`); });
+  for (const g of m.combos) if (g.mask >= 1 << m.levers.length) throw new Error(`${name}: combination gate '${g.ch}' names a lever the level hasn't got`);
+  // the rune tablets: each one's clue, in reading order; together they must agree with the order
+  if (m.tablets.length !== (opts.tablets || []).length) throw new Error(`${name}: ${m.tablets.length} tablets but ${(opts.tablets || []).length} clues in opts.tablets`);
+  m.tablets.forEach((q, i) => {
+    q.id = i + 1; q.clue = parseClue(opts.tablets[i], name);
+    if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the tablet at col ${q.c}, row ${q.r} has no floor under it`);
+  });
+  m.cryptic = m.tablets.length > 0;
+  if (m.cryptic && !orderFits(m.order, m.tablets.map((q) => q.clue))) throw new Error(`${name}: the tablets don't agree with the order ${m.order}`);
   m.plates.forEach((q, i) => { q.id = i + 1; if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the pressure plate at col ${q.c}, row ${q.r} has no floor under it`); });
   if ((m.leverOn.length || m.leverOff.length) && !m.levers.length) throw new Error(`${name}: lever gates but no lever`);
   if (m.plateGates.length && !m.plates.length) throw new Error(`${name}: plate gates but no pressure plate`);
@@ -230,13 +262,39 @@ export const atExit = (p, m) => Math.abs(p.x - m.exit.x) < 22 && Math.abs(p.y - 
 
 export const guardBox = (g) => { const hw = g.hw || GUARD_HW; return [g.x - hw, g.y - (g.h || GUARD_H), g.x + hw, g.y]; };
 export const keyBox = (k) => [k.x - 11, k.y - 11, k.x + 11, k.y + 11];
-/** The tiles with the switches thrown: lever over (lever 1) or back, plates held or not. */
+/** The tiles with the switches thrown: lever = the levers over (a bit each; Z and z follow lever 1),
+ *  plates held or not. */
 export function switchTiles(m, t, lever, held) {
-  for (const i of m.leverOn) t[i] = lever ? AIR : ROCK;
-  for (const i of m.leverOff) t[i] = lever ? ROCK : AIR;
+  for (const i of m.leverOn) t[i] = lever & 1 ? AIR : ROCK;
+  for (const i of m.leverOff) t[i] = lever & 1 ? ROCK : AIR;
+  for (const g of m.combos) t[g.i] = (lever & g.mask) === g.val ? AIR : ROCK;
   for (const i of m.plateGates) t[i] = held ? AIR : ROCK;
   return t;
 }
+/** Every gate a lever works (Z, z and the combination gates). */
+export const leverGates = (m) => [...m.leverOn, ...m.leverOff, ...m.combos.map((g) => g.i)];
+
+/** A tablet's clue: '1<2' (jewel 1's rune before jewel 2's), '3^' (jewel 3 first), '2_' (jewel 2 last). */
+export function parseClue(str, name = '') {
+  const s = String(str || '').trim();
+  let mm = /^([1-3])<([1-3])$/.exec(s);
+  if (mm && mm[1] !== mm[2]) return { kind: 'before', a: +mm[1], b: +mm[2] };
+  mm = /^([1-3])([\^_])$/.exec(s);
+  if (mm) return { kind: mm[2] === '^' ? 'first' : 'last', a: +mm[1] };
+  throw new Error(`${name}: a tablet's clue '${str}' should be like '1<2', '3^' or '2_'`);
+}
+/** Does an order (jewel ids, first to last) fit every clue? */
+export function orderFits(order, clues) {
+  return clues.every((q) => (q.kind === 'before' ? order.indexOf(q.a) < order.indexOf(q.b) && order.includes(q.a) && order.includes(q.b)
+    : q.kind === 'first' ? order[0] === q.a : order[order.length - 1] === q.a));
+}
+/** Every order of these jewels that fits the clues (one, when the tablets settle it). */
+export function ordersFitting(ids, clues) {
+  const out = [], perm = (a, rest) => { if (!rest.length) { if (orderFits(a, clues)) out.push(a); return; } rest.forEach((x, i) => perm([...a, x], rest.filter((_, j) => j !== i))); };
+  perm([], ids);
+  return out;
+}
+export const tabletBox = (q) => [q.x - 10, q.y - 44, q.x + 10, q.y - 4];
 export const leverBox = (q) => [q.x - 10, q.y - 40, q.x + 10, q.y - 6];
 /** Something stands on the plate: feet on its floor, within PLATE_HW of its middle. */
 export const onPlate = (q, x, y) => Math.abs(x - q.x) < PLATE_HW && Math.abs(y - q.y) < 3;
@@ -360,7 +418,8 @@ export class VaultSim {
       return { id: i + 1, kind: g.kind || 'guard', ...k, turnT: g.kind === 'sentinel' ? k.turnT : k.turnT * this.turnK, x: g.x, y: g.y, face: g.face, x0: g.x0, x1: g.x1, state: 'patrol', t: 0, throwT: 0, lost: 0, reach: this.beam, saw: false }; });
     this.jewels = m.jewels.map((j) => ({ id: j.id, x: j.x, y: j.y, rune: j.rune, held: false, set: false }));
     this.setN = 0; this.sealed = m.jewels.length > 0; this.flares = 0; this.slashNow = false;
-    this.lever = 0; this.pressed = false; this.held = false; this.leverPulls = 0;
+    this.lever = 0; this.pressed = false; this.held = false; this.leverPulls = 0; this.leverT = m.levers.map(() => 0);
+    this.read = new Set();                                   // the tablets he has read
     this.standT = 0; this.secrets = 0; this.fakeFound = new Set();
     this.keepers = m.plates.length ? this.guards.filter((g) => m.plates.some((q) => Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x)).map((g) => g.id) : [];
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
@@ -440,6 +499,11 @@ export class VaultSim {
     this.stepSwitches(pb);
     if (m.falseFloors.length) this.stepFalseFloors();
     if (m.illusions.length) this.stepFalseWalls(pb);
+    for (const q of m.tablets) {                              // a rune tablet: read by standing at it
+      if (this.read.has(q.id) || !p.ground || !overlap(pb, tabletBox(q))) continue;
+      this.read.add(q.id);
+      ev.push({ type: 'tablet', id: q.id, clue: q.clue, x: q.x, y: q.y - 30, n: this.read.size, of: m.tablets.length });
+    }
     // the crown jewels, and the crown lock's sockets by the door
     this.stepCrown(pb);
     if (p.dead) return ev;
@@ -522,7 +586,17 @@ export class VaultSim {
     if (!m.levers.length && !m.plates.length) return;
     if (this.slashNow) {
       const q = m.levers.filter((o) => overlap(pb, leverBox(o))).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
-      if (q) { this.slashNow = false; this.lever ^= 1; this.leverPulls++; ev.push({ type: 'lever', id: q.id, on: this.lever, x: q.x, y: q.y - 24 }); }
+      if (q) {
+        this.slashNow = false; this.lever ^= q.bit; this.leverPulls++;
+        const on = !!(this.lever & q.bit);
+        this.leverT[q.id - 1] = on && q.timed ? m.timer : 0;
+        ev.push({ type: 'lever', id: q.id, on, timed: q.timed, x: q.x, y: q.y - 24 });
+      }
+    }
+    for (const q of m.levers) {                              // a timed lever swings back by itself
+      const k = q.id - 1;
+      if (this.leverT[k] <= 0) continue;
+      if ((this.leverT[k] -= DT) <= 0) { this.leverT[k] = 0; if (this.lever & q.bit) { this.lever &= ~q.bit; ev.push({ type: 'lever', id: q.id, on: false, timed: true, back: true, x: q.x, y: q.y - 24 }); } }
     }
     let pressed = false, held = false;
     for (const q of m.plates) {
@@ -538,8 +612,9 @@ export class VaultSim {
     if (pressed !== this.pressed) { this.pressed = pressed; ev.push({ type: 'plate', on: pressed, x: m.plates[0].x, y: m.plates[0].y }); }
     this.held = held;
     // the gates: where they should stand, unless someone is in the way of one shutting
-    const want = (i) => (m.leverOn.includes(i) ? !!this.lever : m.leverOff.includes(i) ? !this.lever : pressed);
-    for (const i of [...m.leverOn, ...m.leverOff, ...m.plateGates]) {
+    const combo = (i) => m.combos.find((g) => g.i === i);
+    const want = (i) => (m.leverOn.includes(i) ? !!(this.lever & 1) : m.leverOff.includes(i) ? !(this.lever & 1) : combo(i) ? (this.lever & combo(i).mask) === combo(i).val : pressed);
+    for (const i of [...leverGates(m), ...m.plateGates]) {
       const open = want(i), now = m.t[i] !== ROCK;
       if (open === now) continue;
       if (open) { m.t[i] = AIR; ev.push({ type: 'gateOpen', i }); continue; }

@@ -26,7 +26,7 @@
 //  floor only opens from above: planMap(…, ff) names the ones still whole, and no move rises up
 //  through those (the bot passes them; check.mjs plans as if each had given way when he went through it).
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox, leverBox, switchTiles, PLATE_HW } from './world.js';
+import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox, leverBox, tabletBox, switchTiles, PLATE_HW } from './world.js';
 
 /** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open".
  *  goal (a crown jewel { kind: 'jewel', id } or a socket { kind: 'socket', id }): plan to touch it instead. */
@@ -41,7 +41,7 @@ export function planMap(m, keyGot, goal = null, sw = null, ff = null) {
     }
   }
   if (sw && (sw.lever || sw.held) && (m.levers.length || m.plates.length)) {                // the switches thrown
-    const tag = `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`, cache = (m._sw ||= new Map());
+    const tag = swTag(sw), cache = (m._sw ||= new Map());
     if (!cache.has(tag)) cache.set(tag, { ...m, t: switchTiles(m, m.t.slice(), sw.lever, sw.held), name: `${m.name} #${tag}`, _sw: null, _open: null, _toKey: null, _goals: null });
     m = cache.get(tag);
   }
@@ -55,15 +55,15 @@ export function planMap(m, keyGot, goal = null, sw = null, ff = null) {
   if (!goal) return base;
   const tag = `${goal.kind}${goal.id}`, cache = (base._goals ||= new Map());
   if (!cache.has(tag)) {
-    const list = { jewel: m.jewels, socket: m.sockets, lever: m.levers, plate: m.plates }[goal.kind], q = list.find((o) => o.id === goal.id);
-    const box = goal.kind === 'jewel' ? jewelBox(q) : goal.kind === 'socket' ? socketBox(q) : goal.kind === 'lever' ? leverBox(q) : [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y];
-    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: box, goalStand: goal.kind === 'socket' || goal.kind === 'lever', goalParent: base, goalTag: tag });   // (a socket or lever: standing at it, to slash it)
+    const list = { jewel: m.jewels, socket: m.sockets, lever: m.levers, plate: m.plates, tablet: m.tablets }[goal.kind], q = list.find((o) => o.id === goal.id);
+    const box = goal.kind === 'jewel' ? jewelBox(q) : goal.kind === 'socket' ? socketBox(q) : goal.kind === 'lever' ? leverBox(q) : goal.kind === 'tablet' ? tabletBox(q) : [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y];
+    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: box, goalStand: goal.kind === 'socket' || goal.kind === 'lever' || goal.kind === 'tablet', goalParent: base, goalTag: tag });   // (a socket or lever: standing at it, to slash it)
   }
   return cache.get(tag);
 }
 /** The targets of the crown lock, in a sensible order for a solver: every jewel, then the sockets in
  *  the order the runes give. */
-export const crownGoals = (m) => [...m.jewels.map((j) => ({ kind: 'jewel', id: j.id })), ...m.order.map((id) => ({ kind: 'socket', id }))];
+export const crownGoals = (m) => [...m.jewels.map((j) => ({ kind: 'jewel', id: j.id })), ...m.order.map((id) => ({ kind: 'socket', id })), ...m.tablets.map((q) => ({ kind: 'tablet', id: q.id }))];
 
 export const EXIT = -1;
 
@@ -151,6 +151,7 @@ export const itemsOf = (m) => [...m.shards, ...m.opals];
 export const targetsOf = (m) => [
   ...m.jewels.map((q) => ({ tag: `jewel${q.id}`, box: jewelBox(q) })), ...m.sockets.map((q) => ({ tag: `socket${q.id}`, box: socketBox(q), stand: true })),
   ...m.levers.map((q) => ({ tag: `lever${q.id}`, box: leverBox(q), stand: true })), ...m.plates.map((q) => ({ tag: `plate${q.id}`, box: [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y] })),
+  ...m.tablets.map((q) => ({ tag: `tablet${q.id}`, box: tabletBox(q), stand: true })),
 ];
 /** A goal's graph, worked out from its parent map's graph (the moves are the same; only the end differs):
  *  each spot's distance to a move that touches the goal on the way. */
@@ -192,7 +193,7 @@ export function graphFor(m, k) {
       res.hit.forEach((j) => { if (!(n.touch.get(j) <= wt)) n.touch.set(j, wt); });
       if (res.node !== EXIT && (res.node === id || !nodes.has(res.node))) continue;
       const w = WEIGHT[mac.kind] + res.t * 0.05, old = best.get(res.node);
-      if (!old || w < old.w) best.set(res.node, { to: res.node, w, mac });
+      if (!old || w < old.w) best.set(res.node, { to: res.node, w, mac, t: res.t });
     }
     n.edges = [...best.values()];
   }
@@ -247,14 +248,20 @@ export function bestMove(m, p, filter = null) {
 export const distHere = (m, p) => graphFor(m, p.k).dist.get(nodeOf(m, p)) ?? Infinity;
 export const SIZES = STAGES.map((s) => s.k);
 
-/** The switch states of a level: lever back or over, plates held (by a statue) or not. */
+/** The switch states of a level: each lever back or over (sw.lever, a bit each), plates held (by a
+ *  statue) or not. A timed lever is always back in a state: pulling it opens a window (switchReach). */
 export const switchStates = (m) => {
-  const out = [{ lever: 0, held: false }];
-  if (m.levers.length) out.push({ lever: 1, held: false });
-  if (m.plates.length) { out.push({ lever: 0, held: true }); if (m.levers.length) out.push({ lever: 1, held: true }); }
+  const masks = [0];
+  for (const q of m.levers) if (!q.timed) for (const x of [...masks]) masks.push(x | q.bit);
+  const out = masks.map((lever) => ({ lever, held: false }));
+  if (m.plates.length) out.push(...masks.map((lever) => ({ lever, held: true })));
   return out;
 };
-export const swTag = (sw) => `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`;
+export function swTag(sw) { return `L${sw.lever || 0}${sw.held ? 'H' : ''}`; }
+/** How much of a timed lever's time a fair route may take (the rest is slack for a person). */
+export const WINDOW_FAIR = 0.65;
+/** What pulling a lever costs him in a timed window (s). */
+export const LEVER_T = 0.35;
 /** A guard's patrol crosses the plate (so it can be frozen into a statue on it). */
 export const plateHasGuard = (m, q) => m.guards.some((g) => g.kind !== 'sentinel' && Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x);
 /** The standing spot at a lever or a plate (its floor tile). */
@@ -271,20 +278,53 @@ export function switchReach(m, k, start, keyGot = true) {
   const graph = (sw, goal = null) => { const pm = planMap(m, keyGot, goal, sw); return { pm, g: graphFor(pm, k) }; };
   const grow = (sw, from) => {
     const R = reach.get(swTag(sw)), base = graph(sw);
-    const { seen } = reachableFrom(base.pm, base.g, from);
     let added = false;
-    for (const id of seen) if (!R.has(id)) { R.add(id); added = true; }
+    for (const f of [from].flat()) {
+      if (R.has(f) && f !== start) continue;
+      const { seen } = reachableFrom(base.pm, base.g, f);
+      for (const id of seen) if (!R.has(id)) { R.add(id); added = true; }
+    }
     return added;
   };
+  // a timed lever pulled in state sw: where he can get before it swings back (WINDOW_FAIR of its time),
+  // throwing the other levers on the way if need be (LEVER_T s each), and which targets (and the door) he
+  // touches on the way. Each spot comes with the levers as he left them (then the timed one swings back).
+  const windows = new Map(), untimed = m.levers.filter((o) => !o.timed);
+  const windowOf = (sw, q) => {
+    const key = `${swTag(sw)}|${q.id}`;
+    if (windows.has(key)) return windows.get(key);
+    const limit = m.timer * WINDOW_FAIR, from = spotOf(m, q), k0 = `${sw.lever}|${from}`;
+    const at = new Map([[k0, 0]]), open = [[sw.lever, from, 0]], touch = new Set(), spots = [];
+    let exit = false, targets = null;
+    while (open.length) {
+      open.sort((a, b) => b[2] - a[2]);
+      const [mask, id, t] = open.pop();
+      if (t > at.get(`${mask}|${id}`)) continue;
+      const { g } = graph({ lever: mask | q.bit, held: sw.held }), n = g.nodes.get(id);
+      targets ||= g.targets;
+      if (!n) continue;
+      spots.push([mask, id]);
+      n.touch.forEach((_, j) => touch.add(`${mask}|${j}`));
+      const go = (m2, id2, t2) => { const kk = `${m2}|${id2}`; if (t2 <= limit && !(t2 >= at.get(kk))) { at.set(kk, t2); open.push([m2, id2, t2]); } };
+      for (const e of n.edges) { if (e.to === EXIT) { if (t + (e.t ?? 1) <= limit) exit = true; continue; } go(mask, e.to, t + (e.t ?? 1)); }
+      for (const o of untimed) if (spotOf(m, o) === id) go(mask ^ o.bit, id, t + LEVER_T);
+    }
+    const w = { spots, touch, exit, targets: targets || [] };
+    windows.set(key, w);
+    return w;
+  };
+  const windowTouches = (w, tag) => { const j = w.targets.findIndex((o) => o.tag === tag); return j >= 0 && [...w.touch].some((x) => x.endsWith(`|${j}`)); };
   grow(states[0], start);
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 12; pass++) {
     let more = false;
     for (const sw of states) {
       const R = reach.get(swTag(sw));
       if (!R.size) continue;
       for (const q of m.levers) {
         const { g } = graph(sw, { kind: 'lever', id: q.id });
-        if ([...R].some((id) => Number.isFinite(g.dist.get(id)))) more = grow({ ...sw, lever: sw.lever ? 0 : 1 }, spotOf(m, q)) || more;
+        if (![...R].some((id) => Number.isFinite(g.dist.get(id)))) continue;
+        if (q.timed) { for (const [mask, id] of windowOf(sw, q).spots) more = grow({ ...sw, lever: mask }, id) || more; }
+        else more = grow({ ...sw, lever: sw.lever ^ q.bit }, spotOf(m, q)) || more;
       }
       if (!sw.held) for (const q of m.plates) {
         if (!plateHasGuard(m, q)) continue;
@@ -295,13 +335,19 @@ export function switchReach(m, k, start, keyGot = true) {
     if (!more) break;
   }
   const can = (goal) => {
+    const tag = goal ? `${goal.kind}${goal.id}` : null;
     const ok = new Map(states.map((sw) => { const { g } = graph(sw, goal); return [swTag(sw), new Set([...g.dist].filter(([, d]) => Number.isFinite(d)).map(([id]) => id))]; }));
-    for (let pass = 0; pass < 6; pass++) {
+    for (let pass = 0; pass < 12; pass++) {
       let more = false;
       for (const sw of states) {
         const S = ok.get(swTag(sw)), fromSpot = (to, spot) => ok.get(swTag(to)).has(spot);
         const via = [];
-        for (const q of m.levers) if (fromSpot({ ...sw, lever: sw.lever ? 0 : 1 }, spotOf(m, q))) via.push({ kind: 'lever', id: q.id });
+        for (const q of m.levers) {
+          if (!q.timed) { if (fromSpot({ ...sw, lever: sw.lever ^ q.bit }, spotOf(m, q))) via.push({ kind: 'lever', id: q.id }); continue; }
+          if (S.has(spotOf(m, q))) continue;
+          const w = windowOf(sw, q);
+          if ((tag ? windowTouches(w, tag) : w.exit) || w.spots.some(([mask, id]) => ok.get(swTag({ ...sw, lever: mask })).has(id))) via.push({ kind: 'lever', id: q.id });
+        }
         if (!sw.held) for (const q of m.plates) if (plateHasGuard(m, q) && fromSpot({ ...sw, held: true }, spotOf(m, q))) via.push({ kind: 'plate', id: q.id });
         for (const v of via) { const { g } = graph(sw, v); for (const [id, d] of g.dist) if (Number.isFinite(d) && !S.has(id)) { S.add(id); more = true; } }
       }
@@ -309,14 +355,30 @@ export function switchReach(m, k, start, keyGot = true) {
     }
     return ok;
   };
-  return { states, reach, can };
+  return { states, reach, can, windowOf, windowTouches };
 }
 
 /** From where (in which switch state) a goal can be reached, throwing switches on the way: the `can`
  *  of switchReach, cached per map, size and goal (it does not depend on where he started). */
 const cans = new Map();
+const reaches = new Map();
+const reachOf = (m, k, keyGot) => {
+  const key = `${m.name}|${k}|${keyGot}`;
+  if (!reaches.has(key)) reaches.set(key, switchReach(m, k, nodeId(m, Math.floor(m.spawn.x / TILE), Math.round(m.spawn.y / TILE)), keyGot));
+  return reaches.get(key);
+};
 export function canReach(m, k, goal, keyGot = true) {
   const key = `${m.name}|${k}|${keyGot}|${goal ? goal.kind + goal.id : 'door'}`;
-  if (!cans.has(key)) cans.set(key, switchReach(m, k, nodeId(m, Math.floor(m.spawn.x / TILE), Math.round(m.spawn.y / TILE)), keyGot).can(goal));
+  if (!cans.has(key)) cans.set(key, reachOf(m, k, keyGot).can(goal));
   return cans.get(key);
 }
+/** A timed lever pulled in state sw: does the window get him to the goal, or somewhere it can be reached
+ *  from once the lever is back (directly, in state sw)? (The bots ask before pulling one.) */
+export function timedHelps(m, k, sw, q, goal, keyGot = true) {
+  const R = reachOf(m, k, keyGot), still = { lever: sw.lever & ~timedBits(m), held: sw.held };
+  const w = R.windowOf(still, q), tag = goal ? `${goal.kind}${goal.id}` : null;
+  if (tag ? R.windowTouches(w, tag) : w.exit) return true;
+  const ok = canReach(m, k, goal, keyGot);
+  return w.spots.some(([mask, id]) => mask === still.lever ? Number.isFinite(graphFor(planMap(m, keyGot, goal, { ...still, lever: mask }), k).dist.get(id)) : ok.get(swTag({ ...still, lever: mask }))?.has(id));
+}
+export const timedBits = (m) => m.levers.reduce((a, q) => (q.timed ? a | q.bit : a), 0);

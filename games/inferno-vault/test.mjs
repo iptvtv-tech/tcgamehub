@@ -37,7 +37,7 @@
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, ALARM_DPS, SENTRY_T, GIVE_T, parseMap, tileAtPx, isHidden } from './world.js';
+import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, ALARM_DPS, SENTRY_T, GIVE_T, parseMap, tileAtPx, isHidden, ordersFitting, parseClue } from './world.js';
 import { mapFor, ALL_MAPS, MAPS } from './levels.js';
 import { planMap } from './plan.js';
 
@@ -466,6 +466,45 @@ const poolOf = (m) => {                                  // the first lava pool 
     r.check(sim.held && open(sim, H), 'level 9: with the plate\'s guard put out, its gate stayed shut (a dead end)');
   }
   r.check([6, 7, 8, 9, 10].every((L) => mapFor(L).levers.length + mapFor(L).plates.length > 0 && mapFor(L).jewels.length >= 2), 'levels 6–10 should each have a lever or a plate, and two jewels');
+}
+
+// ── 12. round 2 (6 Dec 2026): levers of their own, combination gates, timed levers, rune tablets ──
+{
+  const rows = ['####################', '#..................#', '#..................#', '#..1..2............#', '#.S.Y.y.m.n.Z.T.45D#', '####################'];
+  const m = parseMap(rows, 'round 2 test', { combo: { m: '1.', n: '01' }, tablets: ['2<1'], order: [2, 1], timer: 3 }), sim = new VaultSim(m, 8);
+  const at = (x) => Object.assign(sim.p, { x, y: 5 * TILE, vx: 0, vy: 0, ground: true, inv: 0, kbT: 0, atk: null, atkCD: 0 });
+  const run = (inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...sim.step({ ...NONE, ...inp })); return ev; };
+  const open = (ch) => { const g = m.combos.find((o) => o.ch === ch); return sim.m.t[g ? g.i : m.leverOn[0]] !== ROCK; };
+  const [L1, L2] = m.levers, pull = (q) => { at(q.x); const ev = run({ slashPress: true }, 2); run({}, 40); return ev; };
+  r.check(!L1.timed && L2.timed && m.combos.length === 2 && m.cryptic, 'round 2: the test level did not parse (levers, a timed one, two combination gates, a tablet)');
+  r.check(!open('m') && !open('n') && !open('Z'), 'round 2: combination gates and Z should start shut');
+  pull(L1);
+  r.check(sim.lever === 1 && open('Z') && open('m') && !open('n'), `round 2: lever 1 over should open Z and m (lever 1 over), not n (lever 1 back + lever 2 over) (${sim.lever})`);
+  let ev = pull(L2);
+  r.check(ev.some((e) => e.type === 'lever' && e.id === 2 && e.on && e.timed) && sim.lever === 3 && !open('n') && open('m'), 'round 2: each lever should keep a state of its own');
+  ev = run({}, Math.round(3.2 * 120));
+  r.check(ev.some((e) => e.type === 'lever' && e.id === 2 && e.back) && sim.lever === 1, 'round 2: a timed lever should swing back by itself after its time');
+  pull(L1); pull(L2);
+  r.check(sim.lever === 2 && open('n') && !open('m') && !open('Z'), 'round 2: lever 1 back and lever 2 over should open n only');
+  run({}, Math.round(3.2 * 120));
+  r.check(sim.lever === 0 && !open('n'), 'round 2: the timed lever swinging back should shut its gate');
+  // the gate never shuts on him: in n when the timed lever swings back
+  pull(L2); const ni = m.combos.find((o) => o.ch === 'n').i; at((ni % m.C) * TILE + TILE / 2);
+  run({}, Math.round(3.2 * 120));
+  r.check(sim.lever === 0 && open('n'), 'round 2: a timed gate shut on him');
+  at(2 * TILE); run({}, 2);
+  r.check(!open('n'), 'round 2: a timed gate jammed open by him should shut once he is out of it');
+  // a rune tablet: read by standing at it, not by jumping past
+  const T = m.tablets[0];
+  Object.assign(sim.p, { x: T.x, y: 3 * TILE, vy: 0, ground: false }); run({}, 1);
+  r.check(!sim.read.has(1) || sim.p.ground, 'round 2: a tablet was read in mid-air');
+  at(T.x); ev = run({}, 2);
+  r.check(sim.read.has(1) && ev.some((e) => e.type === 'tablet' && e.clue.kind === 'before' && e.clue.a === 2 && e.clue.b === 1), 'round 2: standing at a tablet should read it');
+  // the clues: they must agree with the order, and the parser refuses nonsense
+  let threw = 0;
+  for (const bad of [{ tablets: ['1<2'], order: [2, 1] }, { tablets: ['1<1'], order: [2, 1] }, { tablets: [], order: [2, 1] }]) { try { parseMap(rows, 'bad', { combo: { m: '1.', n: '01' }, timer: 3, ...bad }); } catch { threw++; } }
+  r.check(threw === 3, `round 2: tablets that disagree with the order, nonsense clues and a missing clue should be refused (${threw}/3)`);
+  r.check(ordersFitting([1, 2, 3], [parseClue('1<2'), parseClue('3_')]).length === 1 && ordersFitting([1, 2, 3], [parseClue('1<2')]).length === 3, 'round 2: the orders that fit the clues are wrong');
 }
 
 // ── 11. the route planner: a plan never depends on what was planned before it ──
