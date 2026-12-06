@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './lib/headless.mjs';
 import { NEWS, RELEASE_DAY } from '../assets/js/news.js';
+const TODAY = new Date().toISOString().slice(0, 10);       // a release after the held one is dated its own day (6 Dec 2026)
 import { GAMES, builtClassics, CROWN_OF_FIVE_UNTIL } from '../assets/js/games.js';
 
 const fails = [];
@@ -26,7 +27,7 @@ const titles = new Set();
 NEWS.forEach((n, i) => {
   const tag = `entry ${i + 1} "${n.title}"`;
   check(isDay(n.date), `${tag}: date "${n.date}"`);
-  check(n.date <= RELEASE_DAY, `${tag}: dated after the release day`);
+  check(n.date <= RELEASE_DAY || n.date <= TODAY, `${tag}: dated after the release day (and still to come)`);
   check(n.icon && n.title && n.text && n.href, `${tag}: missing icon, title, text or link`);
   check(!titles.has(n.title), `${tag}: the title is used twice`);
   titles.add(n.title);

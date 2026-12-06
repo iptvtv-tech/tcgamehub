@@ -3,7 +3,8 @@
 //  tools/build-pages.mjs; tools/check-news.mjs checks it). Newest first. One short entry per thing a
 //  player would notice: a new game, a new Classic, a feature. Write it the way the site talks.
 //
-//  date: 'YYYY-MM-DD' — the day it went live. Work that has not gone live yet says RELEASE: the day the
+//  date: 'YYYY-MM-DD' — the day it went live (a release after the held one: its own day, never one still to
+//  come; tools/check-news.mjs). Work that has not gone live yet says RELEASE: the day the
 //  held release goes out (CROWN_OF_FIVE_UNTIL in games.js is the end of that day — move both together, and
 //  if the held work goes out in steps, give each entry its own day). href: from the site root.
 // ─────────────────────────────────────────────────────────────
@@ -13,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-06', icon: '👑', title: 'Inferno Vault: the Fire King\'s puzzles', href: 'games/inferno-vault/',
+    text: 'Every vault door is sealed with the Fire King\'s crown now: find its jewels and set them in the order the rune tablets give. Levers, hourglass levers, pressure plates, cracked walls and false floors, and his own crown at the heart of the vault.' },
+  { date: '2026-12-06', icon: '🏜️', title: 'Dune Skiff: rivals, tricks and sandstorms', href: 'games/dune-skiff/',
+    text: 'Race the Fire King\'s skiffs Ember, Cinder and Sulfur, ride their slipstream, roll and grab off the dune crests, hit the boost pads, and hunt for treasure in the sandstorms.' },
   { date: '2026-12-05', icon: '🕹️', title: 'A new look for the Retro Vault, and three more games', href: 'retro-vault/',
     text: 'The Iceman keeps the Vault now. Games carry on where you left them, two players can share one keyboard, and Double Action Blaster Guys, Libbet and the Magic Floor and the fighter Super Tilt Bro. join the shelf.' },
   { date: RELEASE, icon: '🏠', title: 'TC Arcade has moved to tcarcade.com', href: 'about/',

@@ -23,7 +23,7 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   LEGENDS game. Zones 1–5 are full; Zone 6 (*Inferno*) opened on 30 Oct 2026 with Magma
   Escape; Avalanche Run joined on 20 Nov 2026 and was rebuilt side-on on 21 Nov 2026 (flips off kickers of four
   sizes, a sword for the yetis, an avalanche always in the picture; wolves and the giant yeti to come). Inferno
-  Vault (slot 36, a side-on stealth game) is Zone 6's Legends game and holds the Inferno Crystal (its secret
+  Vault (slot 36, a side-on stealth-and-puzzle game: crown jewels, rune tablets, levers, secrets) is Zone 6's Legends game and holds the Inferno Crystal (its secret
   level 16, The Heart of the Vault). Dune Skiff (slot 33), Obsidian Bridge (34) and Sunken Tomb (35, a push-block
   tomb puzzle, built in sections from 29 Nov 2026) fill the zone. A zone with no game yet (Zone 7) stays in `ZONES`
   but is not shown on the home page until its first game is registered.
@@ -53,6 +53,7 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   latest three. Every game or Classic flagged NEW needs an entry linking it (`tools/check-news.mjs`).
   Work not live yet is dated `RELEASE_DAY` (the held release: Sat 5 Dec 2026); `CROWN_OF_FIVE_UNTIL` is the
   end of that day, and Ice Path's `FIRST_DAY` and `CLASSICS_FIRST_DAY` are that day — move all four together.
+  A later release dates its entries with its own day instead (never one still to come; leave those four alone).
 
 ## The move from tcgamehub.win (Dec 2026)
 
@@ -144,7 +145,7 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   run) and flags bots that can't measure yet: a share that barely moves with skill, or an expert that
   loses more than 0.5 lives a level besides its one mistake. All of this is on the GitHub
   run summary and **reported only** until the games are retuned; then a game out of band will fail
-  "all tests passed" (owner-approved exceptions written in its bench.mjs as `band: { lo?, hi?, why }`; Dune Skiff up to 50%).
+  "all tests passed" (owner-approved exceptions written in its bench.mjs as `band: { lo?, hi?, why }`; Dune Skiff up to 50%; Inferno Vault up to 95%, since its bots know every puzzle answer).
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
