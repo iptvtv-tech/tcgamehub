@@ -36,11 +36,27 @@
 //       Worm Dodger for finishing a course with sand worms without one ever hitting you
 //  13 · the picture: a frame draws without an error anywhere along every course, from the start
 //       line to the oasis past the finish, and in the quicksand
+//  16 · boost pads (5 Dec 2026): one gives a burst over top speed for BOOST_T, a spin-out ends it,
+//       a boosted skiff leaves the sand no faster than AIR_MAX, a scoring flight landed is a burst too
+//  17 · rivals (more to do, section 2): from course 2 the Fire King's racers line up ahead at
+//       RIVAL_OFF, at every start and restart; side by side on the sand is a bump (speed and a shove,
+//       never a spin-out or a life); a moment in one's wake is a slipstream burst; passing one is an
+//       overtake and moves you up a place; they ride the safe line's clear sand, fly off the crests,
+//       and stop in the oasis past the finish
+//  18 · tricks (more to do, section 3): off a dune crest JUMP again in the air rolls the skiff over in
+//       ROLL_T (again for a double); landed whole it scores and lengthens the burst by ROLL_BURST a
+//       roll; landed less than ROLL_BAIL round he just pulls out; ROLL_OK or more round he rights it
+//       (sketchy); anything between is a wipe-out (a spin-out, never a life); a hop on the flat cannot
+//       roll; a sail grab is TUCK pressed in the air (held from the ground it is not)
+//  19 · sandstorms and treasure (more to do, section 4): from course 4 a storm's wind drifts an
+//       unsteered skiff across at its strength (blowing up and dying down at its ends), and nowhere
+//       else; riding over a treasure chest scoops it up (n of the course's chests), riding past it
+//       or flying high over it does not; the mirage rushes have neither
 //  10 · phone buttons: each finger presses the button nearest to it, two thumbs work together, and no
 //       button sits in the strips at the screen's side edges where iPhones start their own swipes
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { groundAt, lineAt, meltK, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { groundAt, lineAt, laneAt, flightFrom, stormAt, windAt, STORM_RAMP, CHEST_R, ROLL_T, ROLL_BAIL, ROLL_OK, ROLL_BURST, GRAB_MIN, LAND_BOOST_T, meltK, RIVAL_OFF, RIVAL_HIT_X, BUMP_SLOW, BUMP_VX, DRAFT_T, DRAFT_BOOST_T, BOOST_K, BOOST_T, AIR_MAX, HALF, EDGE, SOFT, TUCK, BANK, NO_TUCK_UNTIL, SPIN_T, SAFE_T, MERCY_T, STEER, STEER_TUCK, AIR_PAY, HOT, MELT_SLOW, ICE_COOL, OASIS_COOL, WATER_SLOW, SHADE_COOL, GATE_COOL, RESTART_HEAT, QS_V, WALL_H, HOP_VY, GRAV, SCORP_V, SCORP_WAKE, WORM_STIR, WORM_RISE, WORM_UP, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('dune-skiff');
 const B = (await import('./bench.mjs')).default;
@@ -211,6 +227,15 @@ for (const level of BONUS_LEVELS) {
   t.check(done && fin.length === 1 && fin[0].left > 0, `course 1: a rider on the safe line did not finish in time (${fin.map((e) => e.left.toFixed(1))})`);
   t.check(sim.spins === 0 && s.livesLost === 0, `course 1: the safe line had ${sim.spins} spin-outs and cost ${s.livesLost} lives`);
   void c;
+  // crossing the line in the very step the clock runs out is a finish, with the clock at nought, not below
+  // (found by the benchmark, 6 Dec 2026: the clock was left a hair below zero)
+  const r2 = begin(3), p2 = r2.sim.p;
+  Object.assign(p2, { z: r2.c.len - 0.1, x: lineAt(r2.c.knots, r2.c.len), y: groundAt(r2.c, r2.c.len - 0.1), v: 30 });
+  r2.sim.gate = r2.c.gates.length - 1; r2.sim.clock = STEP / 2;
+  r2.sim.step({}, STEP);
+  const f2 = r2.saw('finish');
+  t.check(f2.length === 1 && r2.saw('timeout').length === 0, 'course 3: crossing the line as the clock ran out was not a finish');
+  t.check(r2.sim.clock >= 0 && (f2[0]?.left ?? 0) >= 0, `course 3: the clock finished at ${r2.sim.clock.toFixed(4)} s (below nought)`);
 }
 
 // ── 11 · the sun ──
@@ -386,9 +411,10 @@ for (const level of BONUS_LEVELS) {
     if (!t.check(!!w0, `course ${level}: no sand worms`)) continue;
     const safe = lineAt(r0.c.knots, w0.z);
     const r = at(level, safe, w0.z - 150, v, true), w = r.c.worms[0];
+    r.c.pads.length = 0;                                  // (this is about the worm's timing at cruising speed: no boost pads)
     let stirAt = null, upAt = null;
     for (let i = 0; i < 8 / STEP && r.p.z < w.z + 20 && r.s.state === 'playing'; i++) {
-      cruise(r, STEP, lineAt(r.c.knots, r.p.z + 8));
+      cruise(r, STEP, lineAt(r.c.knots, r.p.z + 8)); r.p.boost = 0;            // (no burst from a big landing either)
       if (w.state === 'stir' && stirAt == null) stirAt = w.z - r.p.z;
       if (w.state === 'up' && upAt == null) upAt = w.z - r.p.z;
     }
@@ -450,12 +476,224 @@ for (const level of BONUS_LEVELS) {
     c.worms.forEach((w, i) => { w.state = ['stir', 'up', 'dive'][i % 3]; w.t = 0.3; spots.push([w.z - 40, 0], [w.z - 8, 0]); });
     c.scorpions.forEach((q, i) => { q.state = i % 2 ? 'walk' : 'flee'; q.t = 0.1; spots.push([q.z - 20, 0]); });
     for (const [z, x] of spots) {
+      g.sim.rivals.forEach((q, i) => Object.assign(q, { z: z + [-2, 6, 30][i], x: x + [1.5, -1, 0][i], y: groundAt(c, z + [-2, 6, 30][i]), air: i === 2 && z % 30 === 0 }));
       Object.assign(p, { z, x: Math.max(-HALF, Math.min(HALF, x)), y: groundAt(c, z), sand: c.pits.find((q) => z > q.z && z < q.z + q.l && x > q.x0 && x < q.x1) || null, sink: 0.4 });
       g.snapCamera();
       try { g.render(CTX); frames++; } catch (e) { t.check(false, `course ${level}: drawing at ${z.toFixed(0)} m failed: ${e.message}`); break; }
     }
   }
   t.check(frames > 1000, `only ${frames} frames drawn`);
+}
+
+// ── 16 · boost pads and a big landing (more to do, section 1, 5 Dec 2026) ──
+{
+  for (const level of [3, 12]) {
+    const r = begin(level), { s, sim, p, c } = r, q = c.pads.find((o) => !c.dunes.some((d) => d.crest > o.z - 30 && d.crest < o.z + 160)) || c.pads[0];   // (one with no dune just after it)
+    if (!t.check(!!q, `course ${level}: no boost pads`)) continue;
+    c.scorpions.length = 0; c.storms.length = 0; sim.rivals.length = 0;       // (this is about the pad: nothing scuttles across, no rivals, no wind)
+    Object.assign(p, { x: q.x, z: q.z - 25, y: groundAt(c, q.z - 25), v: sim.R.top, vx: 0 }); sim.i0 = 0; sim.clock = 99;
+    let topV = 0, onFor = 0;
+    for (let i = 0; i < 4 / STEP && s.state === 'playing'; i++) {
+      const dx = lineAt(c.knots, p.z + Math.max(6, p.v * 0.35)) - p.x;      // (along the safe line, tucked)
+      s.hold(Math.abs(dx) > 0.25 ? ['down', dx > 0 ? 'right' : 'left'] : ['down']); s.tick();
+      if (p.boost > 0) onFor += STEP;
+      topV = Math.max(topV, p.v);
+    }
+    t.check(r.saw('boost').length === 1, `course ${level}: riding over a boost pad gave ${r.saw('boost').length} boosts`);
+    t.check(topV > sim.R.top * 1.1 && topV <= sim.R.top * BOOST_K + 1e-6, `course ${level}: boosted, the skiff reached ${topV.toFixed(1)} m/s (top ${sim.R.top.toFixed(1)}, boosted at most ${(sim.R.top * BOOST_K).toFixed(1)})`);
+    t.check(Math.abs(onFor - BOOST_T) < 0.05, `course ${level}: the boost lasted ${onFor.toFixed(2)} s (it should be ${BOOST_T})`);
+    // a spin-out ends the boost at once
+    const r2 = begin(level), q2 = r2.c.pads[0];
+    Object.assign(r2.p, { x: q2.x, z: q2.z - 5, y: groundAt(r2.c, q2.z - 5), v: r2.sim.R.top, vx: 0 }); r2.sim.i0 = 0; r2.sim.clock = 99;
+    r2.s.hold(['down']); r2.s.run(0.6);
+    if (t.check(r2.p.boost > 0, `course ${level}: no boost after riding over the pad`)) { r2.sim.spinOut([], { kind: 'rock' }); t.check(r2.p.boost === 0, `course ${level}: a spin-out kept the boost (${r2.p.boost.toFixed(2)} s)`); }
+  }
+  // a boosted skiff leaves the sand no faster than AIR_MAX of top speed, so every flight lands where its dune keeps clear sand
+  // (and it does leave it: found 6 Dec 2026, a skiff boosted over a crest stuck to the slip face instead of flying)
+  const r = begin(8), { s, sim, p, c } = r, d = c.dunes[0]; c.storms.length = 0; sim.rivals.length = 0;
+  Object.assign(c, { scorpions: [], worms: [], pits: [], walls: [] }); c.obstacles.length = 0;
+  Object.assign(p, { x: lineAt(c.knots, d.z - 5), z: d.z - 5, y: groundAt(c, d.z - 5), v: sim.R.top * BOOST_K, vx: 0, boost: 5 }); sim.i0 = 0; sim.clock = 99;
+  let left = null;
+  for (let i = 0; i < 6 / STEP && s.state === 'playing'; i++) { s.hold(['down']); s.tick(); if (p.air && left == null) left = p.v; if (left != null && !p.air) break; }
+  t.check(left != null && left <= sim.R.top * AIR_MAX + 1e-6, `course 8: a boosted skiff left the crest at ${left?.toFixed(1)} m/s (no faster than ${(sim.R.top * AIR_MAX).toFixed(1)})`);
+  // and a crest throws the skiff at every speed from cruising to boosted, wherever the step falls
+  for (const level of [3, 8, 14]) {
+    const rr = begin(level), c2 = rr.c; let stuck = 0, tried = 0;
+    for (const d of c2.dunes.slice(0, 4)) for (let v = rr.sim.R.cruise; v <= rr.sim.R.top * BOOST_K + 1e-9; v += 0.37) {
+      const sim2 = rr.sim, p2 = sim2.p; tried++;
+      Object.assign(p2, { z: d.crest - 2.13, x: 0, y: groundAt(c2, d.crest - 2.13), v, vx: 0, air: '', airT: 0, boost: 9, spinT: 0, sand: null });
+      let flew = false; for (let i = 0; i < 60 && !flew; i++) { sim2.step({ tuck: true }, STEP); flew = p2.air === 'crest'; p2.v = v; }
+      if (!flew) stuck++;
+    }
+    t.check(stuck === 0, `course ${level}: ${stuck} of ${tried} runs over a crest stuck to the slip face`);
+  }
+  // a scoring flight landed is a burst of speed
+  t.check(r.saw('air').length >= 1 ? r.saw('landBoost').length >= 1 : true, 'course 8: a long flight landed without its burst of speed');
+}
+
+// ── 17 · rivals (more to do, section 2, 5 Dec 2026) ──
+{
+  t.check(begin(1).sim.rivals.length === 0, 'course 1 has rivals (they come from course 2)');
+  for (const level of [2, 7, 14]) {
+    const r = begin(level), { s, sim, p, c } = r, n = level < 6 ? 2 : 3;
+    t.check(sim.rivals.length === n, `course ${level}: ${sim.rivals.length} rivals (want ${n})`);
+    sim.rivals.forEach((q, i) => t.check(Math.abs(q.z - p.z - RIVAL_OFF[i]) < 1e-9, `course ${level}: rival ${i} starts ${(q.z - p.z).toFixed(1)} m ahead (want ${RIVAL_OFF[i]})`));
+    t.check(sim.place() === n + 1, `course ${level}: you start ${sim.place()}th (want last, ${n + 1})`);
+    // they keep to the safe line's clear sand, on the sand or in a flight off a crest, never under it
+    let worst = 0, flew = false;
+    for (let i = 0; i < 20 / STEP; i++) {
+      sim.step({}, STEP);
+      for (const q of sim.rivals) {
+        worst = Math.max(worst, Math.abs(q.x - lineAt(c.knots, q.z) - laneAt(q.r, q.z)) - Math.abs(q.nudge));
+        t.check(q.y >= groundAt(c, q.z) - 1e-6 && Number.isFinite(q.x), `course ${level}: rival ${q.id} under the sand at ${q.z.toFixed(0)} m`);
+        if (q.air) flew = true;
+        if (Math.abs(q.x - lineAt(c.knots, q.z)) > 0.7 * sim.R.corridor + 0.6 + Math.abs(q.nudge)) { t.check(false, `course ${level}: rival ${q.id} left the clear sand at ${q.z.toFixed(0)} m`); break; }
+      }
+    }
+    t.check(worst < 1e-6, `course ${level}: a rival was ${worst.toFixed(2)} m off its lane`);
+    if (level === 7) t.check(flew, 'course 7: no rival flew off a crest in 20 s');
+    // a restart at a gate lines them up ahead of you again
+    sim.gate = 0; sim.lost = 0; sim.reset();
+    sim.rivals.forEach((q, i) => t.check(Math.abs(q.z - c.gates[0].z - RIVAL_OFF[i]) < 1e-9, `course ${level}: after a restart rival ${i} is ${(q.z - c.gates[0].z).toFixed(1)} m ahead`));
+    // they stop in the oasis past the finish
+    for (const q of sim.rivals) { q.z = c.len - 5; q.y = groundAt(c, q.z); q.air = false; }
+    p.z = 0; for (let i = 0; i < 6 / STEP; i++) sim.step({}, STEP);
+    sim.rivals.forEach((q, i) => t.check(q.z > c.len && q.z <= c.len + 25 + i * 6 + 1e-9, `course ${level}: rival ${i} rode on to ${(q.z - c.len).toFixed(1)} m past the finish`));
+  }
+  // a bump: side by side on the sand costs speed and shoves you aside, never a spin-out or a life
+  {
+    const r = begin(4), { s, sim, p, c } = r, q = sim.rivals[0], lives = s.lives;
+    c.scorpions.length = 0; sim.i0 = c.obstacles.length; sim.clock = 99;
+    const z = c.gates[0].z + 30;
+    q.r = { ...q.r, lanes: [{ z: -1e9, lane: 0 }] };       // (holding its lane: the safe line)
+    Object.assign(q, { z: z + 0.5, y: groundAt(c, z + 0.5), air: false, v: 20 });
+    Object.assign(p, { z, x: lineAt(c.knots, z + 0.5) - 0.8, y: groundAt(c, z), v: 30, vx: 0 });
+    sim.step({}, STEP);
+    const b = r.saw('bump');
+    t.check(b.length === 1, `a rival side by side gave ${b.length} bumps`);
+    t.check(Math.abs(p.v - 30 * BUMP_SLOW) < 1, `after a bump the skiff rides at ${p.v.toFixed(1)} m/s (want about ${(30 * BUMP_SLOW).toFixed(1)})`);
+    t.check(p.vx < -BUMP_VX * 0.8, `a bump from the right shoved the skiff at ${p.vx.toFixed(1)} m/s (want about −${BUMP_VX})`);
+    t.check(p.spinT <= 0 && r.saw('spin').length === 0 && s.lives === lives, 'a bump was a spin-out or cost a life');
+    p.x = q.x - 0.3; sim.step({}, STEP);
+    t.check(r.saw('bump').length === 1, 'a second bump came straight after the first');
+    // in the air you ride over it
+    const r2 = begin(4), q2 = r2.sim.rivals[0];
+    Object.assign(q2, { z: 300.5, y: groundAt(r2.c, 300.5), air: false });
+    Object.assign(r2.p, { z: 300, x: lineAt(r2.c.knots, 300.5) + laneAt(q2.r, 300.5), y: groundAt(r2.c, 300) + 2, air: 'hop', vy: 2, v: 30 });
+    r2.sim.step({}, STEP);
+    t.check(r2.saw('bump').length === 0, 'a skiff in the air bumped a rival');
+  }
+  // the slipstream: DRAFT_T s in a rival's wake is a burst of speed; overtaking moves you up a place
+  for (const level of [3, 12]) {
+    const r = begin(level), { s, sim, p, c } = r, q = sim.rivals[0];
+    c.scorpions.length = 0; c.pads.length = 0; sim.i0 = c.obstacles.length; sim.clock = 99;
+    const z = c.gates[0].z + 20;
+    sim.rivals.forEach((o, i) => Object.assign(o, { z: z + 300 + i * 50, y: groundAt(c, z + 300 + i * 50) }));   // (the others far ahead)
+    q.r = { ...q.r, lanes: [{ z: -1e9, lane: 0 }] };       // (holding its lane: the safe line)
+    Object.assign(q, { z: z + 8, y: groundAt(c, z + 8), air: false });
+    Object.assign(p, { z, x: lineAt(c.knots, z + 8), y: groundAt(c, z), v: q.v, vx: 0, boost: 0 });
+    let burst = null, before = sim.place(), after = null;
+    for (let i = 0; i < 6 / STEP && after == null; i++) {
+      const dx = (burst == null ? q.x : q.x + 2.4) - p.x;    // in its wake; then out of it, and past
+      s.hold(Math.abs(dx) > 0.5 ? [dx > 0 ? 'right' : 'left'] : Math.abs(dx) > 0.15 ? ['down', dx > 0 ? 'right' : 'left'] : ['down']); s.tick();
+      if (burst == null && r.saw('draft').length) { burst = p.boost; t.check(Math.abs(burst - DRAFT_BOOST_T) < 0.05, `course ${level}: a slipstream burst of ${burst.toFixed(2)} s (want ${DRAFT_BOOST_T})`); }
+      if (r.saw('overtake').length) after = sim.place();
+    }
+    t.check(burst != null, `course ${level}: ${DRAFT_T} s in a rival's wake gave no slipstream`);
+    t.check(after === before - 1 && r.saw('overtake')[0].pos === after, `course ${level}: overtaking took you from ${before} to ${after}`);
+    t.check(r.saw('bump').length === 0, `course ${level}: riding the wake and passing wide bumped the rival`);
+  }
+  // the mirage rushes have no rivals
+  t.check(begin(BONUS_LEVELS[0]).sim.rivals.length === 0, 'a mirage rush has rivals');
+}
+
+// ── 18 · tricks (more to do, section 3, 5 Dec 2026) ──
+{
+  /** A flight off a dune crest on an empty course; `act(left, p)` gives the keys each step (left: the
+   *  flight's seconds still to come). Returns what was seen on landing. */
+  const fly = (level, act, dune = null, tuckUp = false) => {
+    const r = begin(level), { s, sim, p, c } = r;
+    Object.assign(c, { scorpions: [], worms: [], pads: [], pits: [], walls: [], storms: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.i0 = 0; sim.clock = 99;
+    const d = dune != null ? c.dunes[dune] : longest(c, sim).d, z = d.crest - 30;
+    Object.assign(p, { z, x: lineAt(c.knots, z), y: groundAt(c, z), v: sim.R.top, vx: 0 });
+    const lives = s.lives; let flew = false, landed = false;
+    for (let i = 0; i < 6 / STEP && !landed; i++) {
+      const left = p.air ? flightFrom(c, p.z, p.y, p.v, p.vy).t : 9, keys = act(left, p) || {};
+      sim.step({ dir: 0, tuck: keys.tuck ?? tuckUp, jump: !!keys.jump }, STEP);
+      if (p.air === 'crest') flew = true; else if (flew) landed = true;
+    }
+    return { r, flew, lives: lives - s.lives, trick: r.saw('trick')[0], wipe: r.saw('spin').find((e) => e.by?.kind === 'roll'), rolls: r.saw('roll').length, boost: p.boost, p };
+  };
+  /** The dune with the longest flight at top speed. */
+  function longest(c, sim) { let best = { t: 0, d: null, i: 0 }; c.dunes.forEach((d, i) => { const v = sim.R.top, f = flightFrom(c, d.crest, groundAt(c, d.crest), v, v * slopeAtC(c, d.crest - 1)).t; if (f > best.t) best = { t: f, d, i }; }); return best; }
+  const slopeAtC = (c, z) => (groundAt(c, z + 0.5) - groundAt(c, z - 0.5));
+  // one roll, pressed early: landed whole
+  let pressed = 0;
+  const once = (when) => (left) => { if (left < 9 && pressed === 0 && left <= when) { pressed = 1; return { jump: true }; } return {}; };
+  pressed = 0; const a = fly(7, once(ROLL_T * 1.6));
+  t.check(a.flew && a.trick?.rolls === 1 && !a.trick.sketchy && !a.wipe, `course 7: a roll begun with time to spare did not land whole (${JSON.stringify(a.trick)})`);
+  t.check(Math.abs(a.boost - (LAND_BOOST_T + ROLL_BURST) + STEP) < 0.03, `course 7: a roll landed gave a ${a.boost.toFixed(2)} s burst (want ${LAND_BOOST_T + ROLL_BURST})`);
+  // begun too late: landed between ROLL_BAIL and ROLL_OK round is a wipe-out, never a life
+  pressed = 0; const w = fly(7, once(ROLL_T * (ROLL_BAIL + ROLL_OK) / 2));
+  t.check(!!w.wipe && !w.trick && w.lives === 0 && w.p.spinT > 0, `course 7: landing halfway round a roll was no wipe-out (or cost a life)`);
+  // barely begun: he pulls out of it (no trick, no wipe-out); nearly round: he rights it (sketchy)
+  pressed = 0; const b0 = fly(7, once(ROLL_T * ROLL_BAIL * 0.5));
+  t.check(!b0.wipe && !b0.trick && b0.rolls === 1, `course 7: a roll barely begun at the landing was ${b0.wipe ? 'a wipe-out' : 'scored'}`);
+  pressed = 0; const k = fly(7, once(ROLL_T * (ROLL_OK + 1) / 2));
+  t.check(!k.wipe && k.trick?.rolls === 1 && k.trick.sketchy, `course 7: a roll nearly round at the landing was not a sketchy landing (${JSON.stringify(k.trick)}, wipe ${!!k.wipe})`);
+  // a double: press again during the first roll, on a long flight
+  { let n = 0, first = 0; const two = fly(12, (left, p) => {
+      if (left < 9 && !first) first = left + p.airT;
+      if (left < 9 && p.airT > 0.15 && n === 0) { n = 1; return { jump: true }; }
+      if (n === 1 && p.roll > 0.4) { n = 2; return { jump: true }; }
+      return {}; });
+    t.check(two.trick?.rolls === 2 || first < ROLL_T * 2 + 0.2, `course 12: two presses on a ${first.toFixed(2)} s flight gave ${JSON.stringify(two.trick)}`); }
+  // a hop on the flat cannot roll
+  { const r = begin(3), { sim, p, c } = r; Object.assign(c, { scorpions: [], worms: [], pads: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.clock = 99;
+    const z = c.gates[0].z + 5; Object.assign(p, { z, x: lineAt(c.knots, z), y: groundAt(c, z), v: 20 });
+    sim.step({ jump: true }, STEP); sim.step({}, STEP); for (let i = 0; i < 20; i++) sim.step({ jump: i % 2 === 0 }, STEP);
+    t.check(p.air === 'hop' || r.saw('hop').length, 'course 3: no hop'); t.check(r.saw('roll').length === 0, 'course 3: a hop on the flat rolled'); }
+  // a sail grab: TUCK pressed in the air counts; held from the ground it does not
+  let rel = 0;
+  const g1 = fly(7, (left) => (left < 9 ? (rel++ < 3 ? { tuck: false } : { tuck: true }) : { tuck: true }));
+  t.check(g1.trick && g1.trick.grab >= GRAB_MIN && g1.trick.rolls === 0, `course 7: a sail grab pressed in the air did not count (${JSON.stringify(g1.trick)})`);
+  const g2 = fly(7, () => ({ tuck: true }));
+  t.check(!g2.trick, `course 7: tucking all the way from the ground was a sail grab (${JSON.stringify(g2.trick)})`);
+}
+
+// ── 19 · sandstorms and treasure (more to do, section 4, 6 Dec 2026) ──
+{
+  for (const level of [1, 3]) t.check(begin(level).c.storms.length === 0, `course ${level} has a sandstorm (they come from course 4)`);
+  for (const level of [4, 9, 14]) {
+    const r = begin(level), { sim, p, c } = r, q = c.storms[0];
+    if (!t.check(!!q, `course ${level}: no sandstorm`)) continue;
+    Object.assign(c, { scorpions: [], worms: [], pits: [], walls: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.clock = 99;
+    t.check(Math.abs(windAt(c, (q.z0 + q.z1) / 2) - q.wind) < 1e-9 && Math.abs(windAt(c, q.z0 + STORM_RAMP / 2) - q.wind / 2) < 1e-9 && windAt(c, q.z0 - 1) === 0, `course ${level}: the wind does not blow up over STORM_RAMP`);
+    // in its heart an unsteered skiff drifts across with the wind
+    const z = (q.z0 + q.z1) / 2 - 10; Object.assign(p, { z, x: 0, y: groundAt(c, z), v: 5, vx: 0, air: '', spinT: 0, sand: null });
+    for (let i = 0; i < 0.5 / STEP; i++) sim.step({}, STEP);
+    t.check(Math.abs(p.x - q.wind * 0.5) < 0.05, `course ${level}: half a second in the storm drifted the skiff ${p.x.toFixed(2)} m (want ${(q.wind * 0.5).toFixed(2)})`);
+    // outside it, nothing
+    const z2 = q.z0 - 60; Object.assign(p, { z: z2, x: 0, y: groundAt(c, z2), v: 5, vx: 0 });
+    if (stormAt(c, z2).k === 0) { for (let i = 0; i < 0.5 / STEP; i++) sim.step({}, STEP); t.check(Math.abs(p.x) < 1e-9, `course ${level}: the skiff drifted ${p.x.toFixed(2)} m outside the storm`); }
+  }
+  // treasure: over a chest scoops it up; past it, or flying high over it, does not
+  {
+    const r = begin(8), { sim, p, c } = r;
+    Object.assign(c, { scorpions: [], worms: [], pits: [], walls: [], storms: [] }); c.obstacles.length = 0; sim.rivals.length = 0; sim.clock = 99;
+    const [k0, k1, k2] = c.chests;
+    const pass = (k, dx, dy = 0) => { Object.assign(p, { z: k.z - 3, x: k.x + dx, y: groundAt(c, k.z - 3) + dy, v: 20, vx: 0, air: dy ? 'hop' : '', vy: dy ? 4 : 0, airT: 0, spinT: 0, sand: null }); for (let i = 0; i < 0.3 / STEP; i++) sim.step({}, STEP); };
+    pass(k0, CHEST_R + 0.3);
+    t.check(!k0.got && r.saw('chest').length === 0, 'course 8: riding past a chest scooped it up');
+    pass(k0, 0.4);
+    t.check(k0.got && r.saw('chest').length === 1 && r.saw('chest')[0].n === 1 && r.saw('chest')[0].of === c.chests.length, `course 8: riding over a chest did not scoop it up (${JSON.stringify(r.saw('chest').map((e) => [e.n, e.of]))})`);
+    if (k1) { pass(k1, 0, 3); t.check(!k1.got, 'course 8: flying high over a chest scooped it up'); }
+    for (const k of c.chests) if (!k.got) pass(k, 0);
+    const last = r.saw('chest').at(-1);
+    t.check(c.chests.every((k) => k.got) && last.n === last.of, 'course 8: scooping every chest did not count them all');
+    void k2;
+  }
+  t.check(begin(BONUS_LEVELS[0]).c.storms.length === 0 && begin(BONUS_LEVELS[0]).c.chests.length === 0, 'a mirage rush has storms or chests');
 }
 
 // ── 10 · phone buttons ──
@@ -469,4 +707,4 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
-t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; phone buttons read each finger`);
+t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; boost pads and big landings are bursts of speed; the rivals line up ahead, bump, give a slipstream and can be overtaken; a barrel roll landed scores and a half-done one is a wipe-out, a sail grab is TUCK in the air; sandstorms blow you across and treasure chests can be scooped up; phone buttons read each finger`);

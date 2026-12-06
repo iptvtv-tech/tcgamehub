@@ -11,7 +11,9 @@
 //  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
 //  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the quicksand's
 //  pull, an arch rushing past, an old wall crumbling, the checkpoint chime, the clock ticking down,
-//  the finish.
+//  the finish. The rivals: a whoosh past one, the thump of a bump, the rush of a slipstream. Tricks:
+//  a barrel roll's swoosh, the chime of one landed, the crunch of a wipe-out. Sandstorms: the gusts.
+//  Treasure: the chink of gold.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -57,6 +59,21 @@ export function makeSfx(S) {
     roar: play((pan) => { n({ dur: 0.9, vol: 0.28, freq: 900, to: 120, pan: pan * 0.7 }); t({ freq: 110, to: 52, dur: 0.8, type: 'sawtooth', vol: 0.09 }); t({ freq: 165, to: 70, dur: 0.6, type: 'square', vol: 0.04, delay: 0.05 }); }),
     chomp: play(() => { [0, 0.16].forEach((d) => { n({ dur: 0.14, vol: 0.2, freq: 600, to: 90, delay: d }); t({ freq: 90, to: 45, dur: 0.14, type: 'sine', vol: 0.12, delay: d }); }); }),
     dodge: play((pan) => { n({ dur: 0.3, vol: 0.1, freq: 400, to: 2400, type: 'bandpass', pan }); t({ freq: note(79), to: note(86), dur: 0.14, type: 'triangle', vol: 0.06, delay: 0.08 }); }),
+    // ── speed (more to do, section 1)
+    boost: play(() => { n({ dur: 0.5, vol: 0.16, freq: 600, to: 4200, type: 'bandpass' }); [0, 4, 7, 12].forEach((s, i) => t({ freq: note(72 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.035 })); }),
+    landBoost: play(() => { n({ dur: 0.3, vol: 0.1, freq: 900, to: 3200, type: 'bandpass' }); t({ freq: note(79), to: note(91), dur: 0.16, type: 'triangle', vol: 0.07 }); }),
+    // ── rivals (more to do, section 2)
+    overtake: play((place = 3) => { n({ dur: 0.35, vol: 0.12, freq: 2600, to: 500, type: 'bandpass' }); [0, 5, 9].slice(0, 4 - Math.min(3, place)).forEach((s, i) => t({ freq: note(81 + s), dur: 0.1, type: 'triangle', vol: 0.08, delay: 0.06 + i * 0.05 })); }),
+    bump: play((pan) => { n({ dur: 0.16, vol: 0.2, freq: 700, to: 140, pan }); t({ freq: 160, to: 90, dur: 0.12, type: 'square', vol: 0.06 }); n({ dur: 0.06, vol: 0.08, freq: 2400, to: 1200, type: 'bandpass', delay: 0.05, pan }); }),
+    draft: play(() => { n({ dur: 0.45, vol: 0.12, freq: 300, to: 3000, type: 'bandpass' }); t({ freq: note(67), to: note(79), dur: 0.3, type: 'sawtooth', vol: 0.04 }); }),
+    roarPast: play((pan) => n({ dur: 0.4, vol: 0.06, freq: 1400, to: 500, type: 'bandpass', pan })),           // a rival overtaking you
+    // ── tricks (more to do, section 3)
+    roll: play((k = 1) => { n({ dur: 0.45, vol: 0.09, freq: 500, to: 2200, type: 'bandpass' }); t({ freq: note(64 + 5 * k), to: note(76 + 5 * k), dur: 0.4, type: 'triangle', vol: 0.05 }); }),
+    trick: play((k = 1) => [0, 4, 7, 12, 16, 19].slice(0, 2 + Math.min(4, k)).forEach((s, i) => t({ freq: note(79 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.05 }))),
+    // ── sandstorms and treasure (more to do, section 4)
+    gust: play((k = 1, pan = 0) => n({ dur: 0.5, vol: 0.05 + 0.08 * k, freq: 500 + 300 * k, to: 1400, type: 'bandpass', pan: pan * 0.6 })),
+    chest: play((all) => { [0, 7, 12, 16].forEach((s, i) => t({ freq: note(84 + s), dur: 0.08, type: 'triangle', vol: 0.07, delay: i * 0.04 })); for (let i = 0; i < 5; i++) n({ dur: 0.04, vol: 0.05, freq: 7000, to: 4000, type: 'highpass', delay: 0.05 + i * 0.05 }); if (all) [0, 4, 7, 12].forEach((s, i) => t({ freq: note(72 + s), dur: 0.18, type: 'square', vol: 0.05, delay: 0.25 + i * 0.08 })); }),
+    wipe: play(() => { n({ dur: 0.5, vol: 0.22, freq: 900, to: 90 }); t({ freq: 300, to: 60, dur: 0.4, type: 'sawtooth', vol: 0.06 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),

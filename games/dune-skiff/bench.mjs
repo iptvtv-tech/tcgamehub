@@ -5,13 +5,18 @@
 // In the ruins it lines up with each wall's arch, steers round the quicksand beside the course,
 // jumps the quicksand right across it, and jumps a fallen column it is too late to miss. It jumps a
 // scorpion that will be in its way (or steers round it), and when the sand ripples it keeps to the
-// other side of the course from the worm.
+// other side of the course from the worm. It rides over a boost pad it sees coming. It sits in a
+// rival's wake it is catching until the slipstream slings it on, then passes it on the side nearer
+// the safe line. Off a dune crest it tries a barrel roll (another if there is time) when it judges
+// the flight long enough, a little off for a less skilled rider: a misjudged one is a wipe-out. In a
+// sandstorm it sees only as far as the dust lets it; it goes for a treasure chest it sees when nothing
+// is in the way.
 // Skill follows the shared player model (tools/lib/player.mjs): a less skilled rider looks less far
 // ahead, now and then doesn't notice a thing until it is close, acts a reaction time after it sees
 // it, rethinks its line only every so often, steers a little off the line it meant (and jumps a
 // little early or late), and now and then misses a thing altogether. Each thing gets its own draw,
 // afresh after a lost life. The expert has no limits.
-import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V } from './world.js';
+import { groundAt, lineAt, flightFrom, stormAt, STORM_SEE, ROLL_T, ROLL_MAX, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
 import { player, ready, gauss } from '../../tools/lib/player.mjs';
 
 /** What this rider makes of one thing ahead (`ahead` m away, seen from `horizon` m): null until it
@@ -46,19 +51,39 @@ function wormSafe(b, sim, c, p, goal, look) {
   return goal;
 }
 
+/** The rival the rider is catching (once seen), with where to be: in its wake while the slipstream
+ *  builds, then out to the side nearer the safe line to pass it. */
+function rivalPlan(b, sim, c, p, look) {
+  for (const q of sim.rivals || []) {
+    const ahead = q.z - p.z;
+    if (q.air || ahead < -1.5 || ahead > look * 1.6) continue;
+    if (p.v <= q.v && ahead > DRAFT_Z[0]) continue;                   // (not catching it)
+    const e = sight(b, sim, q, Math.max(0, ahead), look * 1.6);
+    if (!e || e.miss) continue;
+    const clear = (x) => !c.obstacles.some((o) => !o.out && !o.hit && o.z > p.z && o.z < p.z + look && Math.abs(o.x - x) < o.r + PR + 1.6);
+    if (p.boost <= 0 && ahead > DRAFT_Z[0] + 1.5) return clear(q.x) ? { goal: q.x + e.off * 0.4, busy: false } : null;   // in its wake (if nothing stands in it)
+    // pass it on the far side of the safe line's clear sand from it (there is always room there, and nothing else)
+    const line = lineAt(c.knots, q.z), side = Math.abs(q.x - line) > 0.3 ? Math.sign(line - q.x) : p.x >= q.x ? 1 : -1;
+    const goal = line + side * sim.R.corridor * (0.85 + 0.1 * e.off);
+    return clear(goal) ? { goal, busy: Math.abs(goal - p.x) > 1 } : null;
+  }
+  return null;
+}
+
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
 function plan(g, b) {
-  const sim = g.sim, p = sim.p, c = g.course, P = player(b), look = (0.45 + 0.4 * P.look) * p.v + 6;
+  const sim = g.sim, p = sim.p, c = g.course, P = player(b), storm = c.storms?.length ? stormAt(c, p.z).k : 0;
+  const fog = storm > 0 ? STORM_SEE / storm * 0.75 : Infinity, look = Math.min((0.45 + 0.4 * P.look) * p.v + 6, fog);   // (in a sandstorm: no further than the dust lets it see)
   let goal = p.x, jump = false, busy = false;
   // a pit right across the course: jump it, timed to come down past it (a little early or late)
   const wide = c.pits.find((q) => q.wide && q.z + q.l > p.z);
   if (wide && !p.air && !p.sand) {
-    const d = wide.z - p.z, far = p.v * 2 * HOP_VY / GRAV, e = sight(b, sim, wide, d, look * 1.6 + 10);
+    const d = wide.z - p.z, far = p.v * 2 * HOP_VY / GRAV, e = sight(b, sim, wide, d, Math.min(look * 1.6 + 10, fog));
     if (e && !e.miss && d > 0 && d <= (far - wide.l) / 2 - e.dt * p.v) jump = true;
   }
   // a wall ahead: line up with its arch (nothing else stands near a wall)
-  const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + look * 1.6 + 10);
-  const we = wall && sight(b, sim, wall, wall.z - p.z, look * 1.6 + 10);
+  const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + Math.min(look * 1.6 + 10, fog));
+  const we = wall && sight(b, sim, wall, wall.z - p.z, Math.min(look * 1.6 + 10, fog));
   if (we && !we.miss) { const x = wall.x + we.off * (wall.half - PR) * 0.5; return { goal: x, jump, busy: Math.abs(x - p.x) > 1.5 }; }
   // a scorpion that will be in the way when the skiff gets there: jump it when close, or steer round it
   for (const q of c.scorpions) {
@@ -100,12 +125,19 @@ function plan(g, b) {
     goal = (okL && (!okR || Math.abs(left - p.x) < Math.abs(right - p.x)) ? left : right) + he.off * 1.6;
     // too close to get round a rock or a fallen column: jump it
     if ((hit.kind === 'rock' || hit.kind === 'column') && ahead < Math.max(3, p.v * 0.37) - he.dt * p.v && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
+  } else if ((busy = rivalPlan(b, sim, c, p, look))) {
+    goal = busy.goal; busy = busy.busy;
   } else {
-    // nothing near: when warm, steer for the next ice block (or an oasis when hot); otherwise drift
-    // back towards the middle of the course
+    // nothing near: a boost pad coming up (once seen), or, when warm, the next ice block (or an oasis
+    // when hot); otherwise drift back towards the middle of the course
+    const pad = (c.pads || []).find((q) => !q.used && q.z + q.l > p.z + 1 && q.z < p.z + look * 1.6);
+    const pe = pad && sight(b, sim, pad, pad.z - p.z, look * 1.6);
     const block = p.heat > 0.3 && c.ice.find((q) => !q.got && q.z > p.z + 2 && q.z < p.z + look * 1.6 && Math.abs(q.x) < HALF - 1);
     const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
-    goal = pool ? pool.x : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
+    const next = c.gates.find((q, k) => k > sim.gate)?.z ?? c.len, spare = c.bonus ? 99 : sim.clock - (next - p.z) / Math.max(10, p.v);
+    const chest = spare > 4 && (c.chests || []).find((k) => !k.got && k.z > p.z + 3 && k.z < p.z + look * 1.6);   // (only with time to spare)
+    const ce = chest && sight(b, sim, chest, chest.z - p.z, look * 1.6);
+    goal = pool ? pool.x : pe && !pe.miss ? pad.x + pe.off * PAD_W * 0.5 : ce && !ce.miss ? chest.x + ce.off * 0.6 : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
   return { goal: wormSafe(b, sim, c, p, goal, look), jump, busy };
 }
@@ -113,9 +145,15 @@ function plan(g, b) {
 function bot(g, s, b) {
   const sim = g.sim, p = sim.p, m = b.mem, keys = [], P = player(b);
   const now = plan(g, b);
+  // tricks off a crest: tried on some flights (all of them for the expert), judged a little off
+  const fl = p.air === 'crest';
+  if (fl && !m.fl) { m.tricky = (b.rand ? b.rand() : 0) < 0.3 + 0.7 * b.skill; m.err = P.aim > 0 ? gauss(b) * P.aim * 0.15 : 0; }
+  m.fl = fl;
+  let roll = false;
+  if (fl && m.tricky && p.spinT <= 0 && p.roll >= p.rollTo && p.rollTo < ROLL_MAX) roll = flightFrom(g.course, p.z, p.y, p.v, p.vy).t + m.err > ROLL_T * 1.15;
   // the line is rethought only every so often (attention); a jump is pressed when it is due
   if (!m.line || ready(b, 'line') || (now.busy && !m.line.busy)) m.line = { goal: now.goal, busy: now.busy };
-  const { goal, busy } = m.line, jump = now.jump, late = P.react;
+  const { goal, busy } = m.line, jump = (now.jump && !p.air) || roll, late = P.react;
   const d = goal - p.x;
   if (Math.abs(d) > 0.35 + late) keys.push(d > 0 ? 'right' : 'left');
   if (!busy && Math.abs(d) < 2) keys.push('down');
@@ -127,7 +165,9 @@ export default {
   levels: 15,
   // owner-approved exception (5 Dec 2026): just over Zone 6's band (21–41%). From course 3 the clock is
   // as tight as is fair (a careful rider makes every stretch after one spin-out); tighter would let a
-  // careful rider's single spin-out cost a life. The average bot clears about 47%.
+  // careful rider's single spin-out cost a life. The average bot clears about 47%. After "more to do"
+  // (6 Dec 2026: pads, rivals, tricks, storms) the clock takes back the time the bursts on the safe line
+  // save (burstsIn), and it is about 47% again.
   band: { hi: 0.5, why: 'owner, 5 Dec 2026: the clock stays fair; about 47%, just over the Zone 6 band' },
   limit: (level) => 120 + level * 8,
   stuck: 20,                          // the skiff always moves: 20 s without getting further is stuck
@@ -135,13 +175,19 @@ export default {
   invariants(g) {
     const sim = g.sim, p = sim.p, R = sim.R, c = g.course;
     if (![p.x, p.y, p.z, p.v, p.vx, p.vy, sim.clock].every((v) => Number.isFinite(v) || v === Infinity)) return 'the skiff or the clock is at NaN';
-    if (p.v > R.top + 1e-6 || p.v < 0) return `the skiff rides at ${p.v.toFixed(1)} m/s (top speed ${R.top.toFixed(1)})`;
+    const top = R.top * BOOST_K;                                    // (boosted: a pad, or a big flight landed)
+    if (p.v > top + 1e-6 || p.v < 0) return `the skiff rides at ${p.v.toFixed(1)} m/s (top speed ${top.toFixed(1)} boosted)`;
     if (Math.abs(p.x) > EDGE + 1e-6) return `the skiff is ${p.x.toFixed(1)} m across (the dunes stop it at ${EDGE})`;
     const ground = groundAt(c, p.z);
     if (!p.air && Math.abs(p.y - ground) > 1e-6) return 'the skiff is off the sand but not in the air';
     if (p.y < ground - 0.5) return `the skiff is ${(ground - p.y).toFixed(1)} m under the sand`;
     if (!c.bonus && sim.clock < -1e-6) return 'the clock went below zero';
     if (!c.bonus && p.z > c.len + 200) return 'the skiff rode on past the finish';
+    for (const q of sim.rivals || []) {
+      if (![q.x, q.y, q.z].every(Number.isFinite)) return `rival ${q.id} is at NaN`;
+      if (Math.abs(q.x) > EDGE + 3) return `rival ${q.id} is ${q.x.toFixed(1)} m across`;
+      if (q.y < groundAt(c, q.z) - 1e-6) return `rival ${q.id} is under the sand`;
+    }
     return null;
   },
   bot,
