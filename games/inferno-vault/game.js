@@ -89,11 +89,11 @@ runGame({
 
 /** What's new on each level (shown under the level banner). */
 const LEVEL_INFO = {
-  1: 'The Fire King sealed the vault door with his crown. Find the ruby, then SLASH its socket by the door.',
-  2: 'A fire guard. Its lantern melts you: hide in the dark alcoves. The sapphire is on its floor.',
-  3: 'Slash a guard from behind to put it out. From the front, your blade bounces off. Find the emerald.',
-  4: 'Two jewels now: the runes over the door give the order. Missed one? Climb back up the ledges.',
-  5: 'Read the runes, then set the jewels. Get through unseen for the Ghost bonus.',
+  1: 'The Fire King sealed the vault door with his crown. Jump up for the ruby, then SLASH its socket by the door.',
+  2: 'The sapphire lies in the middle of a guard\'s walk. Hide in an alcove, wait for its back, then grab it.',
+  3: 'The emerald is walled in on the second floor. Find the way up to it from the floor below. (And a crack up top?)',
+  4: 'Two jewels, and the crown over the door hides their order. A rune tablet tells it: stand at it to read it.',
+  5: 'A shaft drops straight down to the door, but the jewels are off that way. Plan your route down.',
   6: 'NEW: FREEZE (F, or the ❄ button) turns lava to ice for a while. And a LEVER: slash it to swing its gates.',
   7: 'A pressure plate: its hatch opens while a guard walks over it. Freeze the guard on the plate and it stays open.',
   8: 'Two levers now, and violet gates that need both just right. The hourglass lever swings back by itself: pull it, then race.',
@@ -182,7 +182,7 @@ class InfernoVault {
     this.mapCv = null;
     this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0, walk: new Map() });
-    this.hintT = level <= 4 || (level >= 6 && level <= 9) || (level >= 11 && level <= 14) || level === SECRET ? 10 : 0;
+    this.hintT = level <= 9 || (level >= 11 && level <= 14) || level === SECRET ? 10 : 0;
     this.chilling = 0;
     this.spottedOnce = false; this.onIce = false; this.flared = false;
     this.layout();
@@ -1006,9 +1006,10 @@ class InfernoVault {
     const touch = this.touchUI(), L = this.level;
     const lines = L === 1
       ? (touch ? ['◀ ▶ move · JUMP (hold to jump higher) · SLASH', 'Find the ruby, then SLASH its socket by the vault door.'] : ['← → move · ↑ / Space jump · X or J slash (or click)', 'Find the ruby, then SLASH its socket by the vault door.'])
-      : L === 2 ? ['A lantern beam melts you, and the guard throws fire.', 'Stand in a dark alcove: you are hidden there.']
-      : L === 3 ? ['Slash a guard from BEHIND to put it out.', 'From the front, the blade bounces off its flame.']
-      : L === 4 ? ['Two jewels: the runes over the door give the order.', 'Set one out of turn and the crown lock flares.']
+      : L === 2 ? ['A lantern beam melts you, and the guard throws fire.', 'Hide in an alcove; take the sapphire behind its back.']
+      : L === 3 ? ['Slash a guard from BEHIND to put it out.', 'A jewel walled in? Find a way up from the floor below.']
+      : L === 4 ? ['Two jewels, in an order the crown hides:', 'stand at the rune TABLET to read it.']
+      : L === 5 ? ['The shaft drops straight to the vault door,', 'but the jewels lie the long way round.']
       : L === 6 ? [touch ? 'NEW: ❄ FREEZE — face a lava pool and tap it.' : 'NEW: F (or L) to FREEZE — face a lava pool and press it.', 'A LEVER in the wall: slash it to swing its gates.']
       : L === 8 ? ['Violet gates need two levers set just right.', 'The hourglass lever swings back by itself: then race.']
       : L === 7 ? ['A guard walking over a pressure plate opens its hatch.', 'Freeze the guard ON the plate: the statue holds it open.']
