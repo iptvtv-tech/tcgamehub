@@ -35,7 +35,7 @@
 //      crosses it is put out, its gates fall open for good
 // ─────────────────────────────────────────────────────────────
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
-import { botStep, rulesBroken } from './bot.js';
+import { botStep, rulesBroken, fork } from './bot.js';
 import BENCH from './bench.mjs';
 import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, ALARM_DPS, SENTRY_T, GIVE_T, parseMap, tileAtPx, isHidden, ordersFitting, parseClue } from './world.js';
 import { mapFor, ALL_MAPS, MAPS } from './levels.js';
@@ -505,6 +505,18 @@ const poolOf = (m) => {                                  // the first lava pool 
   for (const bad of [{ tablets: ['1<2'], order: [2, 1] }, { tablets: ['1<1'], order: [2, 1] }, { tablets: [], order: [2, 1] }]) { try { parseMap(rows, 'bad', { combo: { m: '1.', n: '01' }, timer: 3, ...bad }); } catch { threw++; } }
   r.check(threw === 3, `round 2: tablets that disagree with the order, nonsense clues and a missing clue should be refused (${threw}/3)`);
   r.check(ordersFitting([1, 2, 3], [parseClue('1<2'), parseClue('3_')]).length === 1 && ordersFitting([1, 2, 3], [parseClue('1<2')]).length === 3, 'round 2: the orders that fit the clues are wrong');
+}
+
+// ── 13. a bot's trial runs on a copy: it never changes the real level (bug, 6 Dec 2026: trials
+// counted down the real timed lever, which swung back after a second; a trial could read a real tablet) ──
+{
+  const rows = ['####################', '#..................#', '#..................#', '#..1..2............#', '#.S.Y.y.m.n.Z.T.45D#', '####################'];
+  const m = parseMap(rows, 'fork test', { combo: { m: '1.', n: '01' }, tablets: ['2<1'], order: [2, 1], timer: 3 }), sim = new VaultSim(m, 8);
+  sim.lever = 2; sim.leverT[1] = 3;
+  const T = m.tablets[0], f = fork(sim);
+  Object.assign(f.p, { x: T.x, y: 5 * TILE, vx: 0, vy: 0, ground: true });
+  for (let i = 0; i < 120; i++) f.step({ ...NONE });
+  r.check(sim.leverT[1] === 3 && sim.lever === 2 && !sim.read.size && f.read.size === 1 && f.leverT[1] < 3, `a trial changed the real level (timer ${sim.leverT[1]}, tablets read ${sim.read.size})`);
 }
 
 // ── 11. the route planner: a plan never depends on what was planned before it ──

@@ -377,8 +377,9 @@ export function canReach(m, k, goal, keyGot = true) {
 export function timedHelps(m, k, sw, q, goal, keyGot = true) {
   const R = reachOf(m, k, keyGot), still = { lever: sw.lever & ~timedBits(m), held: sw.held };
   const w = R.windowOf(still, q), tag = goal ? `${goal.kind}${goal.id}` : null;
-  if (tag ? R.windowTouches(w, tag) : w.exit) return true;
+  if (tag ? R.windowTouches(w, tag) : w.exit) return 'direct';
+  if (w.spots.some(([mask, id]) => Number.isFinite(graphFor(planMap(m, keyGot, goal, { ...still, lever: mask }), k).dist.get(id)))) return 'direct';
   const ok = canReach(m, k, goal, keyGot);
-  return w.spots.some(([mask, id]) => mask === still.lever ? Number.isFinite(graphFor(planMap(m, keyGot, goal, { ...still, lever: mask }), k).dist.get(id)) : ok.get(swTag({ ...still, lever: mask }))?.has(id));
+  return w.spots.some(([mask, id]) => ok.get(swTag({ ...still, lever: mask }))?.has(id)) ? 'later' : false;
 }
 export const timedBits = (m) => m.levers.reduce((a, q) => (q.timed ? a | q.bit : a), 0);

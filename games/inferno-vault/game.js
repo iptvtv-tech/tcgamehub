@@ -94,13 +94,13 @@ const LEVEL_INFO = {
   3: 'The emerald is walled in on the second floor. Find the way up to it from the floor below. (And a crack up top?)',
   4: 'Two jewels, and the crown over the door hides their order. A rune tablet tells it: stand at it to read it.',
   5: 'A shaft drops straight down to the door, but the jewels are off that way. Plan your route down.',
-  6: 'NEW: FREEZE (F, or the ❄ button) turns lava to ice for a while. And a LEVER: slash it to swing its gates.',
+  6: 'NEW: FREEZE (F, or the ❄ button) turns lava to ice for a while. A LEVER swings its gates. The rune tablet is across the lava.',
   7: 'A pressure plate: its hatch opens while a guard walks over it. Freeze the guard on the plate and it stays open.',
   8: 'Two levers now, and violet gates that need both just right. The hourglass lever swings back by itself: pull it, then race.',
-  9: 'A guard\'s plate holds the door to a jewel. Freeze it there, or put it out, and the door is yours.',
-  10: 'The Furnace: a plate, a lever, lava, fire and lamps. Every freeze costs you a little ice.',
+  9: 'A lamp swings over a guard\'s plate: put the lamp out (↑ + FREEZE), freeze the guard on the plate. A secret holds the clue.',
+  10: 'The Furnace: a plate, two levers (one an hourglass), fire and lamps, and the clue by the door. Plan your race.',
   11: 'Deep vault: the ember key opens the hatch; blue mist freezes you back up. A scratched arrow marks a cracked wall: slash it.',
-  12: 'The crown over the door hides its order now. Rune tablets on the walls tell it in pieces: find and read every one.',
+  12: 'A scratched cross marks a false floor: stand on it and it gives way. One of the two rune tablets waits below it.',
   13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
   14: 'A guard on every floor. If one sees you the alarm rings, and its heat reaches even into the alcoves.',
   15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
@@ -182,7 +182,7 @@ class InfernoVault {
     this.mapCv = null;
     this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0, walk: new Map() });
-    this.hintT = level <= 9 || (level >= 11 && level <= 14) || level === SECRET ? 10 : 0;
+    this.hintT = level <= 14 || level === SECRET ? 10 : 0;
     this.chilling = 0;
     this.spottedOnce = false; this.onIce = false; this.flared = false;
     this.layout();
@@ -1013,9 +1013,10 @@ class InfernoVault {
       : L === 6 ? [touch ? 'NEW: ❄ FREEZE — face a lava pool and tap it.' : 'NEW: F (or L) to FREEZE — face a lava pool and press it.', 'A LEVER in the wall: slash it to swing its gates.']
       : L === 8 ? ['Violet gates need two levers set just right.', 'The hourglass lever swings back by itself: then race.']
       : L === 7 ? ['A guard walking over a pressure plate opens its hatch.', 'Freeze the guard ON the plate: the statue holds it open.']
-      : L === 9 ? ['Freeze a guard into an ice statue: it can\'t see you.', 'On a pressure plate, a statue stays frozen.']
+      : L === 9 ? [touch ? 'Hold ▲ (JUMP) and tap ❄ to put out a lamp above you.' : 'Hold ↑ and press F to put out a lamp above you.', 'A statue on a pressure plate stays frozen.']
+      : L === 10 ? ['Two levers: the hatch needs them set just right.', 'The hourglass lever swings back by itself: race!']
       : L === 11 ? ['Cracked walls break under your blade: slash them.', 'A scratched arrow on the wall points at a secret.']
-      : L === 12 ? ['The crown hides its order: stand at a RUNE TABLET', 'to read a piece of it. A cross marks a false floor.']
+      : L === 12 ? ['A cross scratched on the wall marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
       : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
       : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Its settings show the order to set the jewels.']
       : ['A guard that sees you rings the ALARM: its floor turns on you,', 'and the vault heats up, even in the alcoves. Stay unseen.'];

@@ -58,7 +58,10 @@ export function fork(sim) {
   f.shots = sim.shots.map((b) => ({ ...b }));
   f.shards = sim.shards.map((c) => ({ ...c }));
   f.opals = sim.opals.map((c) => ({ ...c }));
-  f.jewels = sim.jewels.map((j) => ({ ...j }));            // (a trial must never set the real level's jewels)
+  f.jewels = sim.jewels.map((j) => ({ ...j }));            // (a trial must never set the real level's jewels,
+  f.leverT = sim.leverT.slice();                           //  count down its timed levers,
+  f.read = new Set(sim.read);                              //  read its tablets
+  f.fakeFound = new Set(sim.fakeFound);                    //  or find its false walls)
   f.ev = [];
   return f;
 }
@@ -160,8 +163,8 @@ const ffOf = (sim) => { const b = sim.base; if (!b.falseFloors?.length) return n
 const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null, swOf(sim), ffOf(sim));
 /** The goal can't be reached with the switches as they stand: the switch to throw first (a lever to
  *  slash, or a plate to freeze a guard on), or null. */
-function switchFor(sim, goal) {
-  const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw, ffOf(sim)); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
+function switchFor(sim, goal, B = {}) {
+  const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw, ffOf(sim)), g = graphFor(pm, p.k); return g.dist.get(nearNode(pm, g, p)) ?? Infinity; };
   if (!m.levers.length && !m.plates.length) return null;
   if (Number.isFinite(here(goal))) return null;
   if (sw.lever & timedBits(m)) for (const q of m.levers) {                   // a timed lever's window is open: another lever that opens the way now
@@ -170,18 +173,43 @@ function switchFor(sim, goal) {
     if (Number.isFinite(graphFor(pm, p.k).dist.get(spotOf(m, q)))) return { kind: 'lever', id: q.id };
   }
   const still = { lever: sw.lever & ~timedBits(m), held: sw.held };          // (a timed lever swings back: plan as if it had)
+  // the levers worth pulling: first those after which the goal is in reach outright (score 0), then those
+  // after which it can be reached throwing more switches (1); never straight back the lever it just
+  // pulled when nothing has changed since (that only swings to and fro)
+  const prog = progressOf(sim), cands = [];
   for (const q of m.levers) {
     if (!Number.isFinite(here({ kind: 'lever', id: q.id }))) continue;
-    if (q.timed) { if (!(sw.lever & q.bit) && timedHelps(m, p.k, still, q, goal, sim.keyGot)) return { kind: 'lever', id: q.id }; continue; }
-    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...still, lever: still.lever ^ q.bit }));
-    if (ok?.has(spotOf(m, q))) return { kind: 'lever', id: q.id };
+    let score = null;
+    if (q.timed) { if (!(sw.lever & q.bit)) { const h = timedHelps(m, p.k, still, q, goal, sim.keyGot); if (h) score = h === 'direct' ? 0 : 1; } }
+    else {
+      const to = { ...still, lever: still.lever ^ q.bit };
+      if (Number.isFinite(graphFor(planMap(m, sim.keyGot, goal, to, ffOf(sim)), p.k).dist.get(spotOf(m, q)))) score = 0;
+      else if (canReach(m, p.k, goal, sim.keyGot).get(swTag(to))?.has(spotOf(m, q))) score = 1;
+    }
+    if (score === null) continue;
+    if (score > 0 && B.lastPull?.id === q.id && B.lastPull.prog === prog) continue;
+    cands.push({ q, score });
   }
+  cands.sort((a, b) => a.score - b.score);
+  if (cands.length) return { kind: 'lever', id: cands[0].q.id };
   if (!sw.held) for (const q of m.plates) {
     const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...still, held: true }));
     if (plateHasGuard(m, q) && ok?.has(spotOf(m, q)) && Number.isFinite(here({ kind: 'plate', id: q.id }))) return { kind: 'plate', id: q.id };
   }
   return null;
 }
+/** The planner's spot he stands on, or (on an ice bridge over a lava pool, which the plan doesn't
+ *  know) the nearest one along the same floor, a few steps either way. */
+function nearNode(pm, g, p) {
+  const id = nodeOf(pm, p);
+  if (g.nodes.has(id)) return id;
+  const c = Math.floor(p.x / TILE), r = Math.round(p.y / TILE);
+  for (const d of [1, -1, 2, -2, 3, -3, 4, -4]) { const n = r * pm.C + c + d; if (g.nodes.has(n)) return n; }
+  return id;
+}
+/** What it has done on the level so far (jewels held and set, tablets read, the key): a lever pulled back
+ *  with none of it changed has only swung to and fro. */
+const progressOf = (sim) => `${sim.jewels.map((j) => (j.set ? 2 : j.held ? 1 : 0)).join('')}|${sim.read.size}|${sim.keyGot ? 1 : 0}|${sim.held ? 1 : 0}`;
 /** A secret in the way: a cracked wall beside him (break it), or a false floor under him or a step
  *  away (stand on it until it gives way). Only when no move gets him any closer. */
 function secretMove(sim) {
@@ -415,14 +443,14 @@ export function botStep(s, b, mem) {
     : q.kind === 'lever' ? sim.lever !== B.goalLever : q.kind === 'plate' ? sim.held : q.kind === 'tablet' ? sim.read.has(q.id) : false);
   if (onSpot || doneWith(B.goal) || B.goalSealed !== sim.sealed) {
     let want = crownGoal(sim, b, B);
-    const sw = (sim.base.levers.length || sim.base.plates.length) ? switchFor(sim, want) : null;
+    const sw = (sim.base.levers.length || sim.base.plates.length) ? switchFor(sim, want, B) : null;
     if (sw) want = sw;
     B.goal = want; B.goalLever = sim.lever; B.goalSealed = sim.sealed;
   }
   const goal = B.goal;
   if (goal?.kind === 'lever' && p.ground && !p.atk && p.atkCD <= 0) {
     const q = sim.base.levers.find((o) => o.id === goal.id);
-    if (overlap(playerBox(p), leverBox(q))) { s.hold([]); g.press.slash = true; B.plan = null; sim.botGoal = goal; return; }
+    if (overlap(playerBox(p), leverBox(q))) { s.hold([]); g.press.slash = true; B.plan = null; sim.botGoal = goal; B.lastPull = { id: q.id, prog: progressOf(sim) }; return; }
   }
   if (goal?.kind === 'plate' && p.ground && B.plan?.kind !== 'plate') {
     const q = sim.base.plates.find((o) => o.id === goal.id);
