@@ -303,7 +303,7 @@ export function switchReach(m, k, start, keyGot = true) {
       const { g } = graph({ lever: mask | q.bit, held: sw.held }), n = g.nodes.get(id);
       targets ||= g.targets;
       if (!n) continue;
-      spots.push([mask, id]);
+      if (graph({ lever: mask, held: sw.held }).g.nodes.has(id)) spots.push([mask, id]);   // (not inside a gate that shuts behind the window: he steps out of it)
       n.touch.forEach((_, j) => touch.add(`${mask}|${j}`));
       const go = (m2, id2, t2) => { const kk = `${m2}|${id2}`; if (t2 <= limit && !(t2 >= at.get(kk))) { at.set(kk, t2); open.push([m2, id2, t2]); } };
       for (const e of n.edges) { if (e.to === EXIT) { if (t + (e.t ?? 1) <= limit) exit = true; continue; } go(mask, e.to, t + (e.t ?? 1)); }

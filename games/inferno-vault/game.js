@@ -103,8 +103,8 @@ const LEVEL_INFO = {
   12: 'A scratched cross marks a false floor: stand on it and it gives way. One of the two rune tablets waits below it.',
   13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
   14: 'A guard on every floor. If one sees you the alarm rings, and its heat reaches even into the alcoves.',
-  15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
-  16: 'You never melted once. The Fire King\'s own crown holds the Inferno Crystal: find its three jewels and set them.',
+  15: 'The Fire King\'s Door. Two levers guard the sockets and the door, and the rune tablets hide in the vault\'s secrets.',
+  16: 'You never melted once. The Fire King\'s own crown holds the Inferno Crystal: find its jewels and the tablets that order them.',
 };
 
 /** Original sound effects on the shared synth (no audio files). */
@@ -404,7 +404,10 @@ class InfernoVault {
       const sx = x + (i - 1) * 26, sy = y - 8, j = sim.jewels.find((o) => o.id === id), rune = m.runes[id - 1];
       ctx.fillStyle = 'rgba(40,20,10,.85)'; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, TAU); ctx.fill();
       if (j?.set) drawJewel(ctx, sx, sy, id, 0, null, null, 0.62);
-      else drawRune(ctx, rune, sx, sy, 4.6, `rgba(255,170,80,${(0.7 + 0.3 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.5);
+      else if (m.cryptic) {                                // the order is on the rune tablets: the settings show only ?
+        ctx.font = '900 9px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(255,170,80,${(0.7 + 0.3 * Math.sin(t * 3 + i)).toFixed(3)})`; ctx.fillText('?', sx, sy + 0.5);
+      } else drawRune(ctx, rune, sx, sy, 4.6, `rgba(255,170,80,${(0.7 + 0.3 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.5);
       if (i < 2) { ctx.fillStyle = '#ffe2a8'; ctx.beginPath(); ctx.moveTo(sx + 11, sy - 3); ctx.lineTo(sx + 14, sy); ctx.lineTo(sx + 11, sy + 3); ctx.fill(); }
     });
     ctx.restore();
@@ -1018,7 +1021,7 @@ class InfernoVault {
       : L === 11 ? ['Cracked walls break under your blade: slash them.', 'A scratched arrow on the wall points at a secret.']
       : L === 12 ? ['A cross scratched on the wall marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
       : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
-      : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Its settings show the order to set the jewels.']
+      : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Two rune tablets, both hidden, give the order.']
       : ['A guard that sees you rings the ALARM: its floor turns on you,', 'and the vault heats up, even in the alcoves. Stay unseen.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;

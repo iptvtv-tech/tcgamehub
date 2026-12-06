@@ -586,7 +586,9 @@ const poolOf = (m) => {                                  // the first lava pool 
 // ── 7. every level is a real vault: guards from level 2, more of them deeper ──
 r.check(mapFor(1).guards.length === 0 && mapFor(2).guards.length === 1, 'level 1 should have no guard and level 2 one');
 r.check(mapFor(7).jets.length > 0 && mapFor(8).lamps.length > 0, 'level 7 should have flame jets and level 8 heat lamps');
-r.check([11, 12, 13, 14, 15].every((L) => mapFor(L).key), 'every level from 11 should have an ember key');
+r.check([11, 12, 13, 14].every((L) => mapFor(L).key), 'levels 11–14 should each have an ember key');
+r.check(mapFor(15).levers.some((q) => q.timed) && mapFor(15).combos.length > 0, 'level 15 should guard its door with levers (a timed one) instead of the key');
+r.check([11, 12, 13, 14, 15, 16].every((L) => mapFor(L).tablets.length >= 2), 'levels 11–16 should each give the order on rune tablets');
 r.check(mapFor(12).guards.some((g) => g.kind === 'sentinel') && mapFor(13).guards.some((g) => g.kind === 'brute'), 'level 12 should bring sentinels and level 13 brutes');
 r.check(mapFor(5).guards.length >= 2, 'level 5 should have at least two guards');   // (half what it had: owner, 6 Dec 2026, "fewer guards, more puzzle")
 r.check([1, 2, 3, 4, 5].every((L) => mapFor(L).jewels.length >= (L >= ORDER_FROM ? 2 : 1)), 'levels 1–5 should have their crown jewels (two from level 4)');
