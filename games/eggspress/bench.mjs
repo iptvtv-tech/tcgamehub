@@ -58,7 +58,7 @@ function mstep(m, th) {
     if (Math.abs(q.x - c.x) > 200) continue;
     m.mcd[i] = Math.max(0, m.mcd[i] - STEP);
     if (m.mcd[i] > 0) continue;
-    if (c.wheels.some((wh) => wh.on && Math.abs(wh.x - q.x) < 26)) { m.mcd[i] = 1.2; const boost = -720 - Math.max(0, c.vy); c.vy += boost; m.egg.vy += boost; }
+    if (c.wheels.some((wh) => wh.on && Math.abs(wh.x - q.x) < 26)) { m.mcd[i] = 1.2; m.mushBounce(); }
   }
   if (m.bonus) return false;
   const gp = m.gaps.find((q) => c.x > q.x0 - 30 && c.x < q.x1 + 30);
@@ -87,22 +87,24 @@ function policy(m, P, over, pwm) {
   if (on) {
     const cs = Math.cos(c.a), sn = Math.sin(c.a), v = c.vx * cs + c.vy * sn, x = c.x;
     let vT = P.vT;
-    if (over && x < over.until) vT = over.v;
+    const planned = over && x < over.until;
+    if (planned) vT = over.v;
     else {
       if (m.lowG.some((z) => x > z.x0 - 200 && x < z.x1)) vT = Math.min(vT, P.vLow);
       if (m.bumps.some((q) => x > q.x0 - 150 && x < q.x1)) vT = Math.min(vT, P.vBump);
-      for (const r of m.ramps) {
-        const u = r.x - x;
-        if (r.gap) { if (u > -60 && u < P.runUp) vT = Math.max(vT, P.vJump); }
-        else if (u > -40 && u < 350) vT = Math.min(vT, P.vRamp);
-      }
+      for (const r of m.ramps) if (!r.gap && r.x - x > -40 && r.x - x < 350) vT = Math.min(vT, P.vRamp);
       for (const q of m.mushrooms) if (q.x - x > -40 && q.x - x < 300) vT = Math.min(vT, P.vMush);
     }
+    // a chasm ahead always gets its fast run-up, unless the jump itself was planned (a plan for the
+    // bumps or a mushroom beside it slowed the truck to a crawl, and it tipped into the gap: 6 Dec 2026)
+    if (!(planned && over.kind === 'chasm')) for (const r of m.ramps) if (r.gap && r.x - x > -60 && r.x - x < P.runUp) vT = Math.max(vT, P.vJump);
     let th = v < vT - 10 ? 1 : v > vT + 25 ? -1 : 0;
-    // up a steep hill full gas throws the egg over the back: feather it (the egg sits on the back
-    // wall at about −12 px on any climb; past −13 it goes over)
+    // up a steep hill full gas can throw the egg over the back: while the egg is rolling back, feather
+    // it. (It always feathered until the 6 Dec 2026 retune: in the old, shallower cup the egg sat on the
+    // back wall at about −12 px on any climb and went over past −13. In the deeper cup it mostly sits
+    // still, and feathered gas could not get the truck up the steepest grade from rest.)
     const grade = -m.slope(x + 20);
-    if (th > 0 && grade > 0.3 && pwm) { pwm.a += grade > 0.5 ? 0.6 : 0.7; th = pwm.a >= 1 ? 1 : 0; pwm.a -= th; }
+    if (th > 0 && grade > 0.3 && pwm && ex < -6) { pwm.a += grade > 0.5 ? 0.6 : 0.7; th = pwm.a >= 1 ? 1 : 0; pwm.a -= th; }
     if (ex < -P.guardBack && th > 0) th = 0;
     if (ex > P.guardFwd && th < 0) th = 0;
     return th;
@@ -163,7 +165,12 @@ const SPEEDS = { chasm: [300, 340, 380, 440, 520], ramp: [60, 90, 130, 200, 300,
 function byEye(g, s, b) {
   const m = b.mem, c = g.car, P = (m.P ??= PARAMS(b.skill)), PL = player(b);
   if (!g.egg.alive && !g.bonus) return s.hold([]);
-  if (s.livesLost !== (m.lives ?? 0)) { m.lives = s.livesLost; m.over = null; m.planned = new Set(); m.until = null; m.duty = null; m.bestX = null; m.runup = null; m.tries = 0; }
+  if (s.livesLost !== (m.lives ?? 0)) {
+    // a lost egg: where it went is remembered (a player who loses an egg somewhere is ready for that spot next time)
+    (m.burnt ??= []).push(m.lastX ?? c.x);
+    m.lives = s.livesLost; m.over = null; m.planned = new Set(); m.until = null; m.duty = null; m.bestX = null; m.runup = null; m.tries = 0;
+  }
+  if (g.egg.alive) m.lastX = c.x;
   m.planned ??= new Set();
   const think = PL.notice;                                     // how often it notices what is coming and thinks ahead
   // 0. stalled on a climb (no new ground for a while, nose up the hill): roll back down for a run-up,
@@ -187,15 +194,19 @@ function byEye(g, s, b) {
     const f = m.runup?.go ? null : m.feats.find((q) => !m.planned.has(q.kind + q.x) && q.x - c.x < 420 && q.end > c.x);   // (not during a run-up charge)
     if (f) {
       m.planned.add(f.kind + f.x);
-      if (b.rand() < think) {
-        const base = model(g);
-        let best = null;
+      // where it has lost eggs before it always plans, and tries another way each time: the next best
+      // speed after the ones that already lost an egg there (a player who keeps losing eggs at one spot
+      // changes how they take it; the bot used to make the same choice every time, up to 29 eggs)
+      const lostHere = (m.burnt || []).filter((x) => x > f.x - 300 && x < f.end + 300).length;
+      // a planned chasm jump is not given up for whatever lies beside it (bumps, a mushroom, a moon patch)
+      if (!(m.over?.kind === 'chasm' && c.x < m.over.until) && (b.rand() < think || lostHere)) {
+        const base = model(g), tries = [];
         for (const v of SPEEDS[f.kind]) {
-          const over = { v, until: f.end + 60 };
-          const r = rollout(base, P, over, 3 + 3 * PL.look, { toX: f.end + 350 });
-          if (!best || r.v > best.v) best = { v: r.v, over };
+          const over = { v, until: f.end + 60, kind: f.kind };
+          tries.push({ v: rollout(base, P, over, 3 + 3 * PL.look, { toX: f.end + 350 }).v, over });
         }
-        m.over = best.over;
+        tries.sort((p, q) => q.v - p.v);
+        m.over = tries[lostHere % tries.length].over;
       }
     }
     if (m.over && c.x > m.over.until) m.over = null;
@@ -277,8 +288,11 @@ function bot(g, s, b) {
 export default {
   levels: 20,
   // delivery L is 380 + 55·L metres (L1 435 m … L19 1425 m); par is the distance at 13 m/s, and a
-  // careful run is ~10 m/s: 45 s at L1 to ~150 s at L19, plus a restart from the flag for a lost egg
-  limit: (level) => Math.round((380 + 55 * level) / 10 * 1.6 + 40),
+  // careful run is ~10 m/s: 45 s at L1 to ~150 s at L19. The game has no clock, so this is only where
+  // a run is called off: room for a careful driver to restart twice (from the flag or the start line).
+  // (It was the distance × 1.6 + 40 s until 6 Dec 2026, which cut off the average bot near the farm
+  // with lives to spare, and counted those deliveries as lost.)
+  limit: (level) => Math.round((380 + 55 * level) / 10 * 2.6 + 60),
   stuck: 30,                    // the truck gets 10 px further with this egg at least every 30 s
   letGo: true,                  // the driver releases the controls between eggs (a stored drive starts from rest)
   // distance driven with the current egg: the furthest point since the last start / restart

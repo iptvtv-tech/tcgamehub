@@ -22,6 +22,8 @@ const STEEP_RUN = 160, STEEP_REST = 100;   // the longest steep climb (grade ove
 const CHASM_PAD = 1650;          // a chasm's pad starts this far before its lip: after a 350 px lead-in, 980 px of flat run-up, then the kicker
 const WIND_SHELTER = [0.25, 0.45]; // a gust blowing down a slope fades from this grade and is gone by this one
 const RAMP_GRADE = 1.2;          // the steepest a ramp's kicker may get, the hill under it included
+const NOSE_TIP = 0.5, NOSE_RIGHT = 14;   // tipped further than this onto its nose, the truck is turned back (rad/s² per rad past it)
+const MUSH_SPIN = 0.3;            // the share of the truck's spin a mushroom bounce leaves it (1 until the 6 Dec 2026 retune)
 const SOFT_LANDING = 2.5;        // seconds after a mushroom bounce in which the first hard knock (the landing) cannot crack the egg
 const RAMP_HILL = [-0.4, 0.3];   // the hill's grade allowed over the 400 px before a ramp's lip (steepest drop, steepest climb)
 const PX_PER_M = 20;             // 20 px = 1 metre
@@ -43,8 +45,8 @@ const EGG_M = 1, EGG_I = EGG_M * (EA * EA + EB * EB) / 4;
 const CUP = [
   { p0: [-15, -15.5], p1: [0, -15], n: null },
   { p0: [0, -15], p1: [15, -15.5], n: null },
-  { p0: [-16, -20], p1: [-16, -14], n: [1, 0] },
-  { p0: [16, -14], p1: [16, -20], n: [-1, 0] },
+  { p0: [-16, -23.5], p1: [-16, -14], n: [1, 0] },            // (the walls stood to -20 until the 6 Dec 2026 retune:
+  { p0: [16, -14], p1: [16, -23.5], n: [-1, 0] },             //  a deeper cup, so the egg rides out more of the bumps)
   { p0: [-46, -12], p1: [-16, -12], n: [0, -1] },
   { p0: [16, -12], p1: [20, -12], n: [0, -1] },
   { p0: [20, -27], p1: [44, -27], n: [0, -1] },
@@ -125,7 +127,10 @@ class Eggspress {
   startLevel(level, bonus) {
     const r = this.s.rng;
     this.level = level; this.bonus = bonus;
-    this.d = clamp((level - 1) / 13, 0, 1);
+    // how hard the road is, 0 … 1: it rises quickly at first and gently later, full only on the last
+    // delivery. (Until the 6 Dec 2026 retune it rose in even steps to full at delivery 14, and the late
+    // deliveries were a wall; owner's choice, "ease it", Zone 3's band.)
+    this.d = Math.sqrt(clamp((level - 1) / 18, 0, 1));
     this.themeKey = bonus ? 'gold' : THEME_ORDER[(level - 1) % THEME_ORDER.length];
     this.goalX = bonus ? 1e9 : (380 + level * 55) * PX_PER_M;
     this.checkX = this.goalX * 0.5; this.respawnX = 60; this.flagged = false; this.flagPad = null;
@@ -160,7 +165,7 @@ class Eggspress {
     const r = this.s.rng, n = this.next, d = this.d, B = this.bonus;
     const clear = (x, pad) => !this.ramps.some((q) => Math.abs(q.x - x) < pad) && !this.gaps.some((q) => x > q.x0 - pad - 400 && x < q.x1 + pad) && !this.bumps.some((q) => x > q.x0 - pad && x < q.x1 + pad);
     while (n.bump < upto) {
-      if (n.bump < this.goalX - 600) this.bumps.push({ x0: n.bump, x1: n.bump + r.range(360, 560 + d * 300), k: 0.75 + d * 0.55 });
+      if (n.bump < this.goalX - 600) this.bumps.push({ x0: n.bump, x1: n.bump + r.range(360, 560 + d * 300), k: 0.75 + d * 0.35 });   // (k up to 1.3 until the 6 Dec 2026 retune)
       n.bump += r.range(2600 - d * 1200, 4200 - d * 1800) * (this.level === 1 ? 1.4 : 1);
     }
     while (n.gap < upto) {
@@ -168,8 +173,8 @@ class Eggspress {
       // for it: that leaves room for its long flat run-up on road that is not laid yet.)
       const x = n.gap + 500;
       if (!this.ramps.some((q) => q.x > x - CHASM_PAD - 300 && q.x < x + 1400) && !this.gaps.some((q) => Math.abs(q.x0 - x) < 2000) && x < this.goalX - 1900 && Math.abs(x - this.checkX) > 1700) {
-        const w = 90 + d * 45 + r.range(0, 15);
-        this.ramps.push({ x, h: 60 + d * 25, gap: true, w });
+        const w = 90 + d * 25 + r.range(0, 15);                         // (90 + 45d, kicker 60 + 25d until the 6 Dec 2026 retune)
+        this.ramps.push({ x, h: 60 + d * 12, gap: true, w });
         this.gaps.push({ x0: x, x1: x + w });
         // A chasm's run-up, jump and landing (the calm ground of baseHeight) carry nothing else: no
         // gust (in the air nothing holds the egg down, and a headwind in the run-up pushes it off the
@@ -179,10 +184,10 @@ class Eggspress {
         const off = (z) => z.x1 <= x - CHASM_PAD || z.x0 >= x + w + 760;
         this.winds = this.winds.filter(off); this.oils = this.oils.filter(off); this.lowG = this.lowG.filter(off);
       }
-      n.gap += r.range(3600 - d * 900, 5200 - d * 1200);
+      n.gap += r.range(3400 + d * 800, 5000 + d * 900);          // fewer as the road gets harder (3600 - 900d … 5200 - 1200d, more, until the 6 Dec 2026 retune)
     }
     while (n.ramp < upto) {
-      if (!this.bumps.some((b) => n.ramp > b.x0 - 300 && n.ramp < b.x1 + 400) && !this.ramps.some((q) => q.gap && n.ramp > q.x - CHASM_PAD - 300 && n.ramp < q.x + q.w + 900) && n.ramp < this.goalX - 800 && (B || Math.abs(n.ramp - this.checkX) > 600)) this.ramps.push({ x: n.ramp, h: 65 + d * 60 });
+      if (!this.bumps.some((b) => n.ramp > b.x0 - 300 && n.ramp < b.x1 + 400) && !this.ramps.some((q) => q.gap && n.ramp > q.x - CHASM_PAD - 300 && n.ramp < q.x + q.w + 900) && n.ramp < this.goalX - 800 && (B || Math.abs(n.ramp - this.checkX) > 600)) this.ramps.push({ x: n.ramp, h: 65 + d * 40 });   // (65 + 60d until the 6 Dec 2026 retune)
       n.ramp += B ? r.range(1100, 1500) : r.range(2400 - d * 900, 3800 - d * 1500);
     }
     // nothing lies on a chasm's pad, or where you restart at the checkpoint flag (a gust, a moon patch
@@ -205,10 +210,13 @@ class Eggspress {
   /** The hills as they roll on their own: no pads, bumps, ramps or farm yard. */
   wild(x) {
     const f = this.f, p = this.p, m = x / PX_PER_M, d = this.d;
-    const amp = Math.min(180, 50 + d * 100 + m * 0.05);
-    let y = 300 + clamp((x - 200) / 400, 0, 1) * (amp * Math.sin(x * f[0] + p[0]) + amp * 0.45 * Math.sin(x * f[1] + p[1])
+    // (6 Dec 2026 retune: the hills top out at 150 px, were 180, and the late sharp swell is a third
+    // lower. That swell also reached the start line, which the rest of the hills leave flat: from
+    // delivery 8 a truck could start in a dip below a long climb at the steepest grade.)
+    const amp = Math.min(150, 50 + d * 100 + m * 0.05), rise = clamp((x - 200) / 400, 0, 1);
+    let y = 300 + rise * (amp * Math.sin(x * f[0] + p[0]) + amp * 0.45 * Math.sin(x * f[1] + p[1])
       + amp * 0.2 * clamp((m - 20) / 100, 0, 1) * Math.sin(x * f[2] + p[2]) + amp * 0.9 * Math.sin(x * f[3] + p[3]));
-    if (d > 0.5) y += (d - 0.5) * 2 * amp * 0.45 * Math.sin(x * 0.009 + p[2]) ** 3;
+    if (d > 0.5) y += rise * (d - 0.5) * 2 * amp * 0.3 * Math.sin(x * 0.009 + p[2]) ** 3;
     return y;
   }
 
@@ -358,10 +366,12 @@ class Eggspress {
       }
       n.coin = (air ? air.x + 420 : n.coin) + (this.bonus ? r.range(300, 520) : r.range(650, 1050));
     }
+    // (no mushroom in or just before a moon patch or, from 6 Dec 2026, a gust: the bounce is a long flight
+    // with the egg loose, and the wind blew it out of the cup however the truck was flown)
     while (n.mush < b - 300) {
       const x = n.mush;
-      if (!this.ramps.some((rp) => Math.abs(rp.x - x) < 500) && !this.gaps.some((q) => x > q.x0 - CHASM_PAD && x < q.x1 + 760) && (this.bonus || Math.abs(x - this.checkX) > 400) && !this.lowG.some((z) => x > z.x0 - 250 && x < z.x1) && !this.bumps.some((q) => x > q.x0 - 100 && x < q.x1 + 100) && Math.abs(this.slope(x)) < 0.35 && x < this.goalX - 600) this.mushrooms.push({ x, cd: 0 });
-      n.mush += this.bonus ? r.range(900, 1400) : r.range(1400, 2400);
+      if (!this.ramps.some((rp) => Math.abs(rp.x - x) < 500) && !this.gaps.some((q) => x > q.x0 - CHASM_PAD && x < q.x1 + 760) && (this.bonus || Math.abs(x - this.checkX) > 400) && !this.lowG.some((z) => x > z.x0 - 250 && x < z.x1) && !this.winds.some((z) => x > z.x0 - 250 && x < z.x1) && !this.bumps.some((q) => x > q.x0 - 100 && x < q.x1 + 100) && Math.abs(this.slope(x)) < (this.bonus ? 0.35 : 0.15) && x < this.goalX - 600) this.mushrooms.push({ x, cd: 0 });   // (on slopes up to 0.35 until the 6 Dec 2026 retune)
+      n.mush += this.bonus ? r.range(900, 1400) : r.range(1400 + this.d * 500, 2400 + this.d * 800);     // fewer late (1400 … 2400 everywhere until the 6 Dec 2026 retune)
     }
     // scenery: trees and rocks behind the road, posts and tufts in front
     while (n.prop < b) {
@@ -492,8 +502,7 @@ class Eggspress {
       if (m.cd > 0) continue;
       if (c.wheels.some((wh) => wh.on && Math.abs(wh.x - m.x) < 26)) {
         m.cd = 1.2; m.squash = 1;
-        const boost = -720 - Math.max(0, c.vy);
-        c.vy += boost; this.egg.vy += boost; c.launched = true; this.egg.softT = SOFT_LANDING; this.egg.softCrack = true;
+        this.mushBounce(); c.launched = true;
         s.sound.play('bounce', 8); s.sound.tone({ freq: 200, to: 900, dur: 0.25, type: 'sine', vol: 0.15 });
         const [sx, sy] = this.scr(m.x, this.ground(m.x) - 40);
         s.fx.text(sx, sy - 40, 'BOING!', { color: '#fb7185', size: 26 });
@@ -584,11 +593,13 @@ class Eggspress {
     c.w *= 1 - (onCount ? 1.6 : 0.35) * dt;
     c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.w * dt;
 
+    let nosed = false;
     for (let it = 0; it < 2; it++) {
       for (const [lx, ly] of HULL) {
         const [px, py] = this.toWorld(lx, ly);
         const gy = this.ground(px);
         if (py <= gy) continue;
+        if (lx > 20) nosed = true;
         const [nx, ny] = this.normal(px);
         const depth = Math.min(30, (py - gy) * -ny);
         const rx = px - c.x, ry = py - c.y;
@@ -609,6 +620,12 @@ class Eggspress {
         c.x += nx * depth * 0.5; c.y += ny * depth * 0.5;
       }
     }
+
+    // Tipped onto its nose (front wheel or bumper on the road, tipped well past the slope), the truck
+    // falls back onto its wheels. (Before 6 Dec 2026 the bumper's drag held a moving truck there,
+    // scraping along on its nose for as long as it moved, gas or not; see test.mjs.)
+    const tip = c.a - Math.atan(clamp(this.slope(c.x), -3, 3));
+    if ((onCount || nosed) && tip > NOSE_TIP) c.w -= NOSE_RIGHT * (tip - NOSE_TIP) * dt;
 
     if (onCount === 0) c.air += dt;
     else {
@@ -702,6 +719,15 @@ class Eggspress {
       if (e.cracks >= 3) { this.breakEgg(e.x, e.y + EB); return true; }
     }
     return false;
+  }
+
+  /** A mushroom's bounce: truck and egg go up together, the truck flies nearly level (most of its spin
+   *  is taken out: a truck that hit the mushroom tilted went over backwards in the long flight, 6 Dec
+   *  2026), and the egg can't crack on the landing. (bench.mjs and road-search.mjs call it on their copies.) */
+  mushBounce() {
+    const c = this.car, boost = -720 - Math.max(0, c.vy);
+    c.vy += boost; this.egg.vy += boost; c.w *= MUSH_SPIN;
+    this.egg.softT = SOFT_LANDING; this.egg.softCrack = true;
   }
 
   breakEgg(x, y, lost = false) {

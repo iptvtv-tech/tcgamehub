@@ -40,6 +40,12 @@
 //     egg, even for a careful driver), then sprang it out of its cup. For 2.5 s after a bounce the
 //     egg now does not spring back off the truck, and the first hard knock (the landing) cannot
 //     crack it. Keeping the truck level in the air is still up to the driver.
+// 11. Nose stands (6 Dec 2026): tipped onto its nose, a moving truck stayed there, scraping along on
+//     its bumper, gas or not. It now falls back onto its wheels.
+// 12. The 6 Dec 2026 retune (Zone 3 band, owner: "ease it"): every delivery starts on flat road (the
+//     late hills' sharp swell reached the start line, and a truck could start below a long climb at
+//     the steepest grade), mushrooms stand on gentle ground (they stood on slopes up to 0.35) and not
+//     in or just before a gust, and a bounce takes most of the truck's spin out.
 // Ramp kickers (the 200–320 px run-up to each lip, meant to be jumped at speed) and the chasms are
 // left out of the climb check; everywhere else a climb stays within the cap, and nowhere does the
 // road jump in a single sample.
@@ -83,6 +89,8 @@ for (let level = 1; level <= LEVELS; level++) {
     for (const q of g.mushrooms) {
       const z = g.lowG.find((k) => q.x > k.x0 - 250 && q.x < k.x1);
       if (z && bad < 2) { bad++; t.fail(`delivery ${level} seed ${seed}: the mushroom at x=${q.x.toFixed(0)} stands in (or just before) the moon patch ${z.x0.toFixed(0)}–${z.x1.toFixed(0)}`); }
+      const w = g.winds.find((k) => q.x > k.x0 - 250 && q.x < k.x1);
+      if (w && bad < 2) { bad++; t.fail(`delivery ${level} seed ${seed}: the mushroom at x=${q.x.toFixed(0)} stands in (or just before) the gust ${w.x0.toFixed(0)}–${w.x1.toFixed(0)}`); }
     }
     for (const z of g.winds) {
       if (z.x0 > g.goalX) continue;
@@ -195,4 +203,55 @@ let softNote = '';
   softNote = `; ${bounces} mushroom bounces landed without a crack`;
 }
 
-t.done(`${roads} roads: no walls, steepest climb ${worstGrade.toFixed(2)} (cap ${GRADE}), longest steep climb ${longest} px (cap ${RUN}), biggest one-sample rise ${worstStep.toFixed(0)} px outside chasms; ${ramps} ramps on gentle ground, steepest kicker ${worstKick.toFixed(2)} (cap ${RAMP_GRADE}); ${chasms} chasms with a flat, clear run-up (steepest ${worstRunUp.toFixed(2)}); ${gusts} gusts, none on a steep slope against the truck; ${restarts} restarts at the flag keep their egg; ${oils} oil patches, none on a climb${wholeNote}${softNote}`);
+// ── 11 · tipped onto its nose, the truck falls back onto its wheels ──
+// (6 Dec 2026, found by the benchmark: tipped about 0.9 past the road, front wheel and bumper down, a
+// moving truck stayed on its nose, scraping along for as long as it kept moving, gas or not; the
+// bumper's drag held the nose down. Bots drove up to a chasm like that and dropped in.)
+let noseNote = '';
+{
+  let tried = 0;
+  for (const [tip, keys, v0] of [[0.9, ['right'], 200], [0.9, [], 200], [1.1, [], 250], [0.8, ['right'], 300], [0.9, ['left'], 200]]) {
+    const s = EG.start({ seed: 5, level: 1, unlimited: true }), g = s.game;
+    for (let i = 0; i < 30; i++) { s.hold([]); s.tick(); }
+    const c = g.car, x = 120;                                 // the start line is flat
+    Object.assign(c, { x, a: tip, w: 0, vx: v0, vy: 0, y: g.ground(x) - 22 });
+    Object.assign(g.egg, { x, y: c.y - 40, vx: v0, vy: 0 });
+    g.bonus = true;                                           // the egg rides glued in its cup (as in a bonus run): this is about the truck
+    let back = -1;
+    for (let i = 0; i < 1.5 * 120; i++) { s.hold(keys); s.tick(); if (back < 0 && c.wheels.every((w) => w.on) && Math.abs(c.a - Math.atan(g.slope(c.x))) < 0.3) back = i / 120; }
+    tried++;
+    t.check(back >= 0, `a truck tipped ${tip} onto its nose at ${v0} px/s (${keys.join('') || 'coasting'}) is still on its nose after 1.5 s (tipped ${(c.a - Math.atan(g.slope(c.x))).toFixed(2)}, wheels ${c.wheels.map((w) => +w.on).join('')})`);
+  }
+  noseNote = `; ${tried} trucks tipped onto their noses fall back onto their wheels`;
+}
+
+// ── 12 · the 6 Dec 2026 retune: flat start, mushrooms on gentle ground, bounces fly level ──
+let retuneNote = '';
+{
+  let starts = 0, mush = 0, steepest = 0;
+  for (let level = 1; level <= 19; level++) {
+    if (level % 5 === 0) continue;
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = EG.start({ seed: seed * 7919 + level * 31, level, unlimited: true }), g = s.game;
+      g.ensure(g.goalX);
+      let worst = 0;
+      for (let x = 0; x <= 200; x += STEP) worst = Math.max(worst, Math.abs(g.ground(x) - g.ground(0)));
+      starts++;
+      t.check(worst < 1, `delivery ${level} seed ${seed}: the start line is not flat (the road moves ${worst.toFixed(0)} px in its first 200 px)`);
+      for (const q of g.mushrooms) {
+        if (q.x > g.goalX) continue;
+        mush++;
+        const k = Math.abs(g.slope(q.x)); steepest = Math.max(steepest, k);
+        t.check(k < 0.15 + 1e-9, `delivery ${level} seed ${seed}: the mushroom at x=${q.x.toFixed(0)} stands on a slope of ${k.toFixed(2)} (at most 0.15)`);
+      }
+    }
+  }
+  // a truck that hits a mushroom spinning flies on with under a third of its spin, straight up
+  const s = EG.start({ seed: 3 * 7919 + 3 * 31, level: 3, unlimited: true }), g = s.game;
+  s.hold([]); s.tick();
+  Object.assign(g.car, { w: -2, vy: 0 }); g.mushBounce();
+  t.check(Math.abs(g.car.w) < 0.7 && g.car.vy < -700 && g.egg.softT > 0, `a mushroom bounce leaves a truck spinning at -2 rad/s with ${g.car.w.toFixed(2)} rad/s (most of the spin taken out) and ${g.car.vy.toFixed(0)} px/s up`);
+  retuneNote = `; ${starts} start lines flat; ${mush} mushrooms on gentle ground (steepest ${steepest.toFixed(2)}); a bounce takes the spin out`;
+}
+
+t.done(`${roads} roads: no walls, steepest climb ${worstGrade.toFixed(2)} (cap ${GRADE}), longest steep climb ${longest} px (cap ${RUN}), biggest one-sample rise ${worstStep.toFixed(0)} px outside chasms; ${ramps} ramps on gentle ground, steepest kicker ${worstKick.toFixed(2)} (cap ${RAMP_GRADE}); ${chasms} chasms with a flat, clear run-up (steepest ${worstRunUp.toFixed(2)}); ${gusts} gusts, none on a steep slope against the truck; ${restarts} restarts at the flag keep their egg; ${oils} oil patches, none on a climb${wholeNote}${softNote}${noseNote}${retuneNote}`);

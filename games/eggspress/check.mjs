@@ -16,10 +16,11 @@ import { findWay } from './road-search.mjs';
 const G = await loadGame('eggspress');
 const t = reporter('eggspress roads');
 // [delivery, road, x of the lip] (road n is game seed n × 7919 + delivery × 31, as the benchmark uses)
-const RAMPS = [[11, 1, 5719], [13, 23, 1800], [16, 29, 1800], [18, 6, 3968]];
-const CHASMS = [[8, 34, 12921], [13, 32, 6155], [16, 35, 18634], [19, 32, 6284]];
-const MORE_RAMPS = [[12, 10, 13993], [12, 30, 18150], [14, 17, 1800], [16, 6, 1800], [17, 15, 24453], [18, 22, 24405]];
-const MORE_CHASMS = [[6, 31, 11007], [9, 35, 6723], [11, 31, 2900], [14, 31, 20106], [17, 35, 24278], [18, 36, 9990]];
+// (the roads as laid since the 6 Dec 2026 retune)
+const RAMPS = [[11, 1, 5769], [13, 23, 1800], [16, 29, 1800], [18, 6, 4008]];
+const CHASMS = [[8, 34, 11388], [13, 32, 7570], [16, 35, 17395], [19, 32, 7994]];
+const MORE_RAMPS = [[12, 10, 9696], [14, 17, 15739], [14, 17, 1800], [16, 6, 1800], [17, 15, 24906], [18, 22, 26342]];
+const MORE_CHASMS = [[6, 31, 12228], [9, 35, 12757], [11, 31, 2900], [14, 31, 7486], [17, 35, 21683], [18, 36, 8716]];
 const all = process.argv.includes('--all');
 
 function cross(level, road, x, kind) {
