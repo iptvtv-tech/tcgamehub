@@ -12,7 +12,8 @@
 //  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the quicksand's
 //  pull, an arch rushing past, an old wall crumbling, the checkpoint chime, the clock ticking down,
 //  the finish. The rivals: a whoosh past one, the thump of a bump, the rush of a slipstream. Tricks:
-//  a barrel roll's swoosh, the chime of one landed, the crunch of a wipe-out.
+//  a barrel roll's swoosh, the chime of one landed, the crunch of a wipe-out. Sandstorms: the gusts.
+//  Treasure: the chink of gold.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -69,6 +70,9 @@ export function makeSfx(S) {
     // ── tricks (more to do, section 3)
     roll: play((k = 1) => { n({ dur: 0.45, vol: 0.09, freq: 500, to: 2200, type: 'bandpass' }); t({ freq: note(64 + 5 * k), to: note(76 + 5 * k), dur: 0.4, type: 'triangle', vol: 0.05 }); }),
     trick: play((k = 1) => [0, 4, 7, 12, 16, 19].slice(0, 2 + Math.min(4, k)).forEach((s, i) => t({ freq: note(79 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.05 }))),
+    // ── sandstorms and treasure (more to do, section 4)
+    gust: play((k = 1, pan = 0) => n({ dur: 0.5, vol: 0.05 + 0.08 * k, freq: 500 + 300 * k, to: 1400, type: 'bandpass', pan: pan * 0.6 })),
+    chest: play((all) => { [0, 7, 12, 16].forEach((s, i) => t({ freq: note(84 + s), dur: 0.08, type: 'triangle', vol: 0.07, delay: i * 0.04 })); for (let i = 0; i < 5; i++) n({ dur: 0.04, vol: 0.05, freq: 7000, to: 4000, type: 'highpass', delay: 0.05 + i * 0.05 }); if (all) [0, 4, 7, 12].forEach((s, i) => t({ freq: note(72 + s), dur: 0.18, type: 'square', vol: 0.05, delay: 0.25 + i * 0.08 })); }),
     wipe: play(() => { n({ dur: 0.5, vol: 0.22, freq: 900, to: 90 }); t({ freq: 300, to: 60, dur: 0.4, type: 'sawtooth', vol: 0.06 }); }),
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),

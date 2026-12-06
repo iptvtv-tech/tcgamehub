@@ -39,7 +39,10 @@
 //  side is a bump (speed, never a life), a moment in one's wake a slipstream burst, passing one an
 //  overtake. TRICKS (3): off a dune crest, JUMP again in the air for a BARREL ROLL (again for a
 //  double, a triple) and press TUCK in the air (and hold it) for a SAIL GRAB; land a roll and the burst is longer, land
-//  halfway round and it is a wipe-out (a spin-out).
+//  halfway round and it is a wipe-out (a spin-out). SANDSTORMS AND TREASURE (4): from course 4
+//  sandstorms blow across stretches of the course (their wind drifts you sideways; the sand in the
+//  air hides everything further than STORM_SEE), and every course has treasure chests off the safe
+//  line in clear sand, many of them in the storms, for the taking.
 //
 //  A hit (a rock, a cactus) is a SPIN-OUT: the skiff slews round for SPIN_T and drops to a crawl, so
 //  the clock gains on you (from course 3 one is about all a stretch forgives), but it never costs a
@@ -118,10 +121,16 @@ export const AIR_MAX = 1.05;
 // Tricks (section 3): off a dune crest, JUMP again in the air for a barrel roll; hold TUCK for a sail grab
 export const ROLL_T = 0.55;             // one roll takes this long (s); press again for another (up to ROLL_MAX)
 export const ROLL_MAX = 3;
+export const ROLL_FROM = 0.12;          // not in the first moment of a flight (a JUMP pressed a hair late for a hop does nothing)
 export const ROLL_BAIL = 0.3;           // land with less than this share of a roll turned and you just pull out of it …
 export const ROLL_OK = 0.8;             // … this much or more and he rights it on the way down (a sketchy landing);
                                         // anything between is a wipe-out (a spin-out: time, never a life)
 export const ROLL_BURST = 0.4;          // each roll landed adds this to the landing's burst of speed (s)
+// Sandstorms and treasure (section 4)
+export const STORM_SEE = 45;            // in the heart of a sandstorm you can see this far (m)
+export const STORM_RAMP = 40;           // a storm blows up over this many metres, and dies down over as many
+export const WIND_MAX = 3;              // its wind drifts the skiff sideways at up to this (m/s): steer against it
+export const CHEST_R = 1.4;             // ride this close to a treasure chest (across) to scoop it up
 export const GRAB_MIN = 0.3;            // a sail grab (TUCK pressed in the air) held this long (s) counts         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
                                      // (so every flight still lands on the clear sand each dune keeps for it)
 export const FINAL_LEVEL = 15;
@@ -158,6 +167,9 @@ export function runFor(level) {
     scorpions: n < 3 ? 0 : Math.min(10, n - 2),                       // scorpions under the sand (from course 3; was 7)
     pads: n < 2 ? 0 : Math.min(7, 2 + Math.floor(n / 3)),             // boost pads on the safe line
     rivals: n < 2 ? 0 : n < 6 ? 2 : 3,                                // rival skiffs racing you
+    storms: n < 4 ? 0 : Math.min(3, 1 + Math.floor((n - 4) / 4)),     // sandstorms
+    wind: Math.min(WIND_MAX, 1.6 + 0.1 * n),                          // … and how hard their wind blows (m/s)
+    chests: n < 3 ? 1 : Math.min(4, 1 + Math.floor(n / 4)),           // treasure chests off the safe line
     rivalK: Math.min(1.14, 1 + 0.01 * n),                              // … at this share of cruising speed
     worms: n < 11 ? 0 : n < 13 ? 1 : 2,                               // stretches where a sand worm lies in wait …
     rises: 3,                                                         // … and the times it comes up along each
@@ -188,6 +200,13 @@ export function laneAt(r, z) {
   const t = Math.max(0, Math.min(1, (z - (b.z - 12)) / 12));
   return a.lane + (b.lane - a.lane) * t * t * (3 - 2 * t);
 }
+/** How deep into a sandstorm z is (0 outside, 1 in its heart), and the storm. */
+export function stormAt(c, z) {
+  for (const q of c.storms || []) if (z > q.z0 && z < q.z1) return { k: Math.min(1, (z - q.z0) / STORM_RAMP, (q.z1 - z) / STORM_RAMP), q };
+  return { k: 0, q: null };
+}
+/** The wind across the course at z (m/s, + to the right). */
+export const windAt = (c, z) => { const s = stormAt(c, z); return s.q ? s.q.wind * s.k : 0; };
 /** Where the safe line is at z. */
 export function lineAt(knots, z) {
   if (z <= knots[0].z) return knots[0].x;
@@ -446,6 +465,31 @@ export function makeCourse(level, rng, bonus = false) {
     for (let z = -60; z < len + 200; z += rng.range(60, 140)) lanes.push({ z, lane: rng.pick([-0.7, 0, 0.7]) * R.corridor });
     c.rivals.push({ id: i, off: RIVAL_OFF[i], k: R.rivalK + rng.range(-0.02, 0.02), lanes });
   }
+  // ── sandstorms (after the rivals, so the rest of the course is as it was): stretches where a wind
+  //    blows across the course and the sand in the air hides everything further than STORM_SEE
+  const storms = [];
+  for (let i = 0, tries = 0; i < R.storms && tries < 300; tries++) {
+    const l = rng.range(180, 280), z0 = rng.range(CLEAR_START + 120, len - l - 120);
+    if (storms.some((q) => z0 < q.z1 + 150 && z0 + l > q.z0 - 150)) continue;
+    storms.push({ z0, z1: z0 + l, wind: rng.pick([-1, 1]) * R.wind }); i++;
+  }
+  storms.sort((a, b) => a.z0 - b.z0);
+  c.storms = storms;
+  // ── treasure: chests the wind has uncovered, off the safe line in clear sand (mostly every other one in a storm)
+  const chests = [];
+  for (let i = 0, tries = 0; i < R.chests && tries < 2000; tries++) {
+    const st = storms.length && i % 2 === 0 && tries % 4 !== 3 ? storms[(i >> 1) % storms.length] : null;   // (now and then anywhere: a storm can be crowded)
+    const z = st ? rng.range(st.z0 + STORM_RAMP, st.z1 - 20) : rng.range(CLEAR_START + 60, len - 80);
+    const x = lineAt(knots, z) + rng.pick([-1, 1]) * (R.corridor + PR + rng.range(1.5, 5));
+    if (Math.abs(x) > HALF - 1.5) continue;
+    if (obstacles.some((o) => !o.out && Math.abs(o.z - z) < 8 && Math.abs(o.x - x) < o.r + 2.5)) continue;
+    if (dunes.some((d) => z > d.z - 5 && z < d.land + 5) || walls.some((w) => Math.abs(w.z - z) < 25) || gates.some((g) => Math.abs(g.z - z) < 15)) continue;
+    if (pits.some((q) => z > q.z - 8 && z < q.z + q.l + 8 && x > q.x0 - 2.5 && x < q.x1 + 2.5) || worms.some((w) => Math.abs(w.z - z) < 30)) continue;
+    if (oases.some((q) => z > q.z - 6 && z < q.z + q.l + 6) || chests.some((q) => Math.abs(q.z - z) < 80)) continue;
+    chests.push({ z, x, got: false }); i++;
+  }
+  chests.sort((a, b) => a.z - b.z);
+  c.chests = chests;
   return c;
 }
 /** How much of its speed the skiff keeps at heat h: all of it up to HOT, then less, down to 1 − MELT_SLOW at the boiling point. */
@@ -458,7 +502,7 @@ function mirageRush(level, rng, R, bend) {
   const len = 2400, n = Math.ceil((len + BACK + 400) / STEP) + 2, G = new Float32Array(n), dunes = [];
   for (let z = 120; z < len; z += rng.range(110, 150)) { const h = rng.range(2.5, 4.5); dunes.push({ z, h, up: h * 11, down: h * 2.6 }); }
   for (let i = 0; i < n; i++) { const z = i * STEP - BACK; let y = 0; for (const d of dunes) if (z > d.z && z < d.z + d.up + d.down) y += duneHeight(d, z); G[i] = y; }
-  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [], worms: [], scorpions: [], pads: [], rivals: [] };
+  const c = { level, bonus: true, R, len: Infinity, knots: [{ z: -50, x: 0 }, { z: 1e9, x: 0 }], dunes, G, bend, gates: [], start: Infinity, obstacles: [], spires: [], oases: [], ice: [], walls: [], pits: [], avenues: [], worms: [], scorpions: [], pads: [], rivals: [], storms: [], chests: [] };
   for (const d of dunes) { d.crest = d.z + d.up; d.land = d.crest + 40; }
   const crystals = []; let x = 0;
   for (let k = 0; k < 600; k++) {
@@ -524,17 +568,21 @@ export class CourseSim {
       }
     }
     p.x += p.vx * dt;
+    if (c.storms.length) p.x += windAt(c, p.z) * dt;                      // a sandstorm's wind drifts you across
     if (p.x > EDGE - PR) { p.x = EDGE - PR; p.vx = Math.min(0, p.vx); }
     if (p.x < -EDGE + PR) { p.x = -EDGE + PR; p.vx = Math.max(0, p.vx); }
     // ── along, and up and down the dunes
     const z0 = p.z;
     if (!p.air) {
-      const s0 = slopeAt(c, p.z), nz = p.z + p.v * dt, g1 = groundAt(c, nz);
-      if ((jump && p.spinT <= 0 && !p.sand) || g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) p.v = Math.min(p.v, R.top * AIR_MAX);   // (taking off: see AIR_MAX)
+      // (the slope it is climbing: here, or just behind if steeper, so a step that lands just past a crest
+      //  still throws it, whatever the speed; found 6 Dec 2026, a boosted skiff stuck to the slip face)
+      const s0 = Math.max(slopeAt(c, p.z), slopeAt(c, p.z - 0.5)), nz = p.z + p.v * dt, g1 = groundAt(c, nz);
+      const leaves = g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02;
+      if ((jump && p.spinT <= 0 && !p.sand) || leaves) p.v = Math.min(p.v, R.top * AIR_MAX);   // (taking off: see AIR_MAX)
       if (jump && p.spinT <= 0 && !p.sand) {
         p.air = 'hop'; p.vy = p.v * s0 + HOP_VY; p.airT = 0; ev.push({ type: 'hop' });
         p.z = nz; p.y += p.vy * dt;
-      } else if (g1 < p.y + p.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) {
+      } else if (leaves) {
         // the sand falls away faster than the skiff can follow it: off the crest and into the air
         p.air = 'crest'; p.vy = p.v * s0; p.airT = 0; p.z = nz; p.y += p.vy * dt;
         if (p.v * s0 > 2) ev.push({ type: 'launch' });
@@ -543,7 +591,7 @@ export class CourseSim {
     if (p.air) {
       p.airT += dt; p.vy -= GRAV * dt; p.y += p.vy * dt;
       // tricks: off a crest, JUMP rolls him over (press again for another), TUCK held is a sail grab
-      if (jump && p.air === 'crest' && p.spinT <= 0 && p.rollTo < ROLL_MAX && p.rollTo - p.roll < 1.5) {
+      if (jump && p.air === 'crest' && p.airT > ROLL_FROM && p.spinT <= 0 && p.rollTo < ROLL_MAX && p.rollTo - p.roll < 1.5) {
         if (p.rollTo <= p.roll) p.rollDir = Math.sign(inp.dir || 0) || p.rollDir;
         p.rollTo = Math.floor(p.roll + 1e-9) + (p.rollTo > p.roll ? 2 : 1); ev.push({ type: 'roll', n: p.rollTo });
       }
@@ -575,7 +623,7 @@ export class CourseSim {
     for (let i = 0; i < this.rivals.length; i++) {
       const q = this.rivals[i], stop = c.len + 25 + i * 6, zq = Math.min(stop, q.z + q.v * dt);
       if (!q.air) {                                          // off a crest the way the skiff flies (they hold their line in the air)
-        const s0 = slopeAt(c, q.z), g1 = groundAt(c, zq);
+        const s0 = Math.max(slopeAt(c, q.z), slopeAt(c, q.z - 0.5)), g1 = groundAt(c, zq);
         if (g1 < q.y + q.v * s0 * dt - GRAV * dt * dt / 2 - 0.02) { q.air = true; q.vy = q.v * s0; q.y += q.vy * dt; } else q.y = g1;
       } else { q.vy -= GRAV * dt; q.y += q.vy * dt; const g = groundAt(c, zq); if (q.y <= g) { q.y = g; q.air = false; q.vy = 0; } }
       q.z = zq;
@@ -642,6 +690,11 @@ export class CourseSim {
       if (k.z < z0 - 1.5) continue;
       if (k.z > p.z + 1.5) break;
       if (!k.got && Math.abs(k.x - p.x) < 1.4 && Math.abs(k.y - (p.y + 0.9)) < 1.6) { k.got = true; ev.push({ type: 'crystal', k }); }
+    }
+    // ── treasure: ride over a chest (on the sand, or skimming low) to scoop it up
+    for (const k of c.chests) {
+      if (k.got || k.z > p.z || k.z < z0 - 0.5) continue;
+      if (Math.abs(k.x - p.x) < CHEST_R && p.y - groundAt(c, k.z) < 1.5) { k.got = true; ev.push({ type: 'chest', k, n: c.chests.filter((q) => q.got).length, of: c.chests.length }); }
     }
     if (c.bonus) return ev;
     // ── checkpoint gates, the finish, and the clock

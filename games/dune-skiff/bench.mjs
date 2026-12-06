@@ -8,13 +8,15 @@
 // other side of the course from the worm. It rides over a boost pad it sees coming. It sits in a
 // rival's wake it is catching until the slipstream slings it on, then passes it on the side nearer
 // the safe line. Off a dune crest it tries a barrel roll (another if there is time) when it judges
-// the flight long enough, a little off for a less skilled rider: a misjudged one is a wipe-out.
+// the flight long enough, a little off for a less skilled rider: a misjudged one is a wipe-out. In a
+// sandstorm it sees only as far as the dust lets it; it goes for a treasure chest it sees when nothing
+// is in the way.
 // Skill follows the shared player model (tools/lib/player.mjs): a less skilled rider looks less far
 // ahead, now and then doesn't notice a thing until it is close, acts a reaction time after it sees
 // it, rethinks its line only every so often, steers a little off the line it meant (and jumps a
 // little early or late), and now and then misses a thing altogether. Each thing gets its own draw,
 // afresh after a lost life. The expert has no limits.
-import { groundAt, lineAt, flightFrom, ROLL_T, ROLL_MAX, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
+import { groundAt, lineAt, flightFrom, stormAt, STORM_SEE, ROLL_T, ROLL_MAX, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
 import { player, ready, gauss } from '../../tools/lib/player.mjs';
 
 /** What this rider makes of one thing ahead (`ahead` m away, seen from `horizon` m): null until it
@@ -68,17 +70,18 @@ function rivalPlan(b, sim, c, p, look) {
 
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
 function plan(g, b) {
-  const sim = g.sim, p = sim.p, c = g.course, P = player(b), look = (0.45 + 0.4 * P.look) * p.v + 6;
+  const sim = g.sim, p = sim.p, c = g.course, P = player(b), storm = c.storms?.length ? stormAt(c, p.z).k : 0;
+  const fog = storm > 0 ? STORM_SEE / storm * 0.75 : Infinity, look = Math.min((0.45 + 0.4 * P.look) * p.v + 6, fog);   // (in a sandstorm: no further than the dust lets it see)
   let goal = p.x, jump = false, busy = false;
   // a pit right across the course: jump it, timed to come down past it (a little early or late)
   const wide = c.pits.find((q) => q.wide && q.z + q.l > p.z);
   if (wide && !p.air && !p.sand) {
-    const d = wide.z - p.z, far = p.v * 2 * HOP_VY / GRAV, e = sight(b, sim, wide, d, look * 1.6 + 10);
+    const d = wide.z - p.z, far = p.v * 2 * HOP_VY / GRAV, e = sight(b, sim, wide, d, Math.min(look * 1.6 + 10, fog));
     if (e && !e.miss && d > 0 && d <= (far - wide.l) / 2 - e.dt * p.v) jump = true;
   }
   // a wall ahead: line up with its arch (nothing else stands near a wall)
-  const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + look * 1.6 + 10);
-  const we = wall && sight(b, sim, wall, wall.z - p.z, look * 1.6 + 10);
+  const wall = c.walls.find((w) => !w.passed && w.z > p.z - 0.5 && w.z < p.z + Math.min(look * 1.6 + 10, fog));
+  const we = wall && sight(b, sim, wall, wall.z - p.z, Math.min(look * 1.6 + 10, fog));
   if (we && !we.miss) { const x = wall.x + we.off * (wall.half - PR) * 0.5; return { goal: x, jump, busy: Math.abs(x - p.x) > 1.5 }; }
   // a scorpion that will be in the way when the skiff gets there: jump it when close, or steer round it
   for (const q of c.scorpions) {
@@ -129,7 +132,9 @@ function plan(g, b) {
     const pe = pad && sight(b, sim, pad, pad.z - p.z, look * 1.6);
     const block = p.heat > 0.3 && c.ice.find((q) => !q.got && q.z > p.z + 2 && q.z < p.z + look * 1.6 && Math.abs(q.x) < HALF - 1);
     const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
-    goal = pool ? pool.x : pe && !pe.miss ? pad.x + pe.off * PAD_W * 0.5 : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
+    const chest = (c.chests || []).find((k) => !k.got && k.z > p.z + 3 && k.z < p.z + look * 1.6);
+    const ce = chest && sight(b, sim, chest, chest.z - p.z, look * 1.6);
+    goal = pool ? pool.x : pe && !pe.miss ? pad.x + pe.off * PAD_W * 0.5 : ce && !ce.miss ? chest.x + ce.off * 0.6 : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
   return { goal: wormSafe(b, sim, c, p, goal, look), jump, busy };
 }
