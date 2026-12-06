@@ -13,11 +13,14 @@
 //     a moment of gas / coast / brake first and takes what works best;
 //   · in the air it re-picks every 0.15 s how to hold the truck until it lands;
 //   · stalled on a climb, it rolls back for a run-up and takes the hill flat out.
-// Lower skill thinks ahead less often and less far (and sometimes not at all), holds speeds that
-// are a bit too high, reacts later to the egg rolling, and lines up landings late, so it cracks
-// more eggs on the jumps and loses them on the steep hills. The mistake: rock the truck (gas,
+// Skill follows the shared player model (tools/lib/player.mjs): a less skilled driver doesn't
+// always notice a feature coming (and so plans no approach for it), looks ahead less often (its
+// attention) and less far (its look-ahead), re-thinks a flight a reaction time apart, lines up a
+// landing less exactly (its aim), and holds speeds that are a bit too high, so it cracks more
+// eggs on the jumps and loses them on the steep hills. The mistake: rock the truck (gas,
 // brake, gas…) and slam the brakes at speed until the egg rolls off — a real lost egg and life.
 import { STEP } from '../../tools/lib/headless.mjs';
+import { player } from '../../tools/lib/player.mjs';
 import { model as searchCopy, mstep as searchStep } from './road-search.mjs';
 import { ROUTES } from './routes.js';
 
@@ -72,7 +75,7 @@ const PARAMS = (skill) => ({
   vJump: 340, runUp: 900,
   guardBack: 13 + (1 - skill) * 4,       // how far back the egg may roll before it eases off the gas
   guardFwd: 9 + (1 - skill) * 6,
-  lead: 0.25, tol: 0.05 + (1 - skill) * 0.12,
+  lead: 0.25, tol: 0.05 + 0.1 * player({ skill }).aim,
 });
 
 /** The throttle a careful player gives right now (+1 gas, 0 coast, −1 brake). `over` = a planned
@@ -158,11 +161,11 @@ function features(g) {
 const SPEEDS = { chasm: [300, 340, 380, 440, 520], ramp: [60, 90, 130, 200, 300, 420], mushroom: [50, 80, 120, 170, 240], moon: [60, 90, 130, 180], bumps: [80, 120, 170, 230], climb: [160, 230, 300, 380, 460, 560], drop: [50, 90, 140, 200] };
 
 function byEye(g, s, b) {
-  const m = b.mem, c = g.car, P = (m.P ??= PARAMS(b.skill));
+  const m = b.mem, c = g.car, P = (m.P ??= PARAMS(b.skill)), PL = player(b);
   if (!g.egg.alive && !g.bonus) return s.hold([]);
   if (s.livesLost !== (m.lives ?? 0)) { m.lives = s.livesLost; m.over = null; m.planned = new Set(); m.until = null; m.duty = null; m.bestX = null; m.runup = null; m.tries = 0; }
   m.planned ??= new Set();
-  const think = b.skill >= 0.9 ? 1 : b.skill * 0.6;          // how often it thinks ahead at all
+  const think = PL.notice;                                     // how often it notices what is coming and thinks ahead
   // 0. stalled on a climb (no new ground for a while, nose up the hill): roll back down for a run-up,
   //    then take it flat out — each try from further back
   if (m.bestX == null || c.x > m.bestX + 5) { m.bestX = c.x; m.bestT = b.t; }
@@ -189,7 +192,7 @@ function byEye(g, s, b) {
         let best = null;
         for (const v of SPEEDS[f.kind]) {
           const over = { v, until: f.end + 60 };
-          const r = rollout(base, P, over, b.skill >= 0.9 ? 6 : 3, { toX: f.end + 350 });
+          const r = rollout(base, P, over, 3 + 3 * PL.look, { toX: f.end + 350 });
           if (!best || r.v > best.v) best = { v: r.v, over };
         }
         m.over = best.over;
@@ -199,12 +202,12 @@ function byEye(g, s, b) {
   }
   // 2. a look at the next second: if the way it's going loses / cracks the egg, try a moment of gas, coast or brake first
   if (m.until == null || b.t >= m.until) {
-    const every = b.skill >= 0.9 ? 0.6 : 1.5;
+    const every = 0.6 + 4 * PL.every;                       // (its attention)
     m.until = b.t + every;
     m.duty = null;
     if (!g.bonus && b.rand() < think && (onGround || !(m.over && c.x < m.over.until))) {          // (a planned jump is flown as planned)
       // inside a planned stretch (a jump, a mushroom…) look far enough to see the landing
-      const base = model(g), H = (m.over && c.x < m.over.until ? 2.5 : 1.2) * (0.4 + 0.6 * b.skill);
+      const base = model(g), H = (m.over && c.x < m.over.until ? 2.5 : 1.2) * (0.4 + 0.6 * PL.look);
       const def = rollout(base, P, m.over, H);
       if (def.v < 40 * H) {
         let best = def.v;
@@ -216,12 +219,12 @@ function byEye(g, s, b) {
   // 3. in the air: how to hold the truck for the landing (the egg is loose up there), re-thought every moment
   if (!onGround && !g.bonus) {
     if (m.airAt == null || b.t >= m.airAt) {
-      m.airAt = b.t + (b.skill >= 0.9 ? 0.15 : 0.4);
+      m.airAt = b.t + 0.15 + PL.react;
       m.air = null;
       if (b.rand() < think) {
         const base = model(g);
         let best = -Infinity;
-        for (const d of b.skill >= 0.9 ? [1, 0.5, 0, -0.5, -1] : [1, 0, -1]) {
+        for (const d of PL.look >= 0.9 ? [1, 0.5, 0, -0.5, -1] : [1, 0, -1]) {
           const r = rollout(base, P, m.over, 2.5, { duty: d, untilLanded: true });
           if (r.v > best) { best = r.v; m.air = d; }
         }
@@ -292,9 +295,11 @@ export default {
     if (!g.bonus && !e.alive) return 'the egg is gone but the delivery is still going (no life lost)';
     if (e.cracks < 0 || e.cracks > 2) return `the egg has ${e.cracks} cracks and is still in play (3 = SPLAT)`;
     if (!g.bonus && Math.hypot(e.x - c.x, e.y - c.y) > 600) return `the egg is ${Math.hypot(e.x - c.x, e.y - c.y).toFixed(0)} px from the truck and still counts`;
-    // the truck rides on the road: its body is never pushed deep into the ground
-    const gy = g.ground(c.x);
-    if (gy < 1500 && c.y > gy + 12) return `the truck's centre is ${(c.y - gy).toFixed(0)} px under the road at x ${c.x.toFixed(0)}`;
+    // the truck rides on the road: its body is never pushed deep into the ground. (Not at a chasm's
+    // lip: a truck that creeps up to the edge tips over it nose first, and while it pivots on the
+    // lip its centre is below the road just behind the edge. Seen with the average bot, 6 Dec 2026.)
+    const gy = g.ground(c.x), lip = g.gaps.some((q) => c.x > q.x0 - 45 && c.x < q.x1 + 45);
+    if (gy < 1500 && !lip && c.y > gy + 12) return `the truck's centre is ${(c.y - gy).toFixed(0)} px under the road at x ${c.x.toFixed(0)}`;
     if (Math.hypot(c.vx, c.vy) > 3000) return `the truck moves at ${Math.hypot(c.vx, c.vy).toFixed(0)} px/s`;
     if (g.maxX + 1e-6 < c.x) return `furthest point ${g.maxX.toFixed(0)} is behind the truck at ${c.x.toFixed(0)}`;
     if (g.distPaid > g.maxX + 1e-6) return 'distance points paid past the furthest point reached';
