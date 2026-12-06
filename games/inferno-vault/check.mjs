@@ -22,6 +22,9 @@
 //      the switches thrown on the way (a lever swings both ways; a plate stays held by a statue): from
 //      anywhere he can get to in any switch state, every goal can still be reached; every plate
 //      has a guard whose patrol crosses it (to freeze on it), and every lever and plate is reachable
+//    • hidden routes (section 3): cracked walls and false floors count as open (he can break one he
+//      stands by, or stand on the other); every deep-vault level (11–15) hides at least one jewel
+//      behind a secret: with them all shut it can't be reached
 //  Exit code 1 if any level fails.
 // ─────────────────────────────────────────────────────────────
 import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P, ORDER_FROM, socketBox, jewelBox } from './world.js';
@@ -33,7 +36,7 @@ const fail = (m, msg) => { bad++; console.log(`✗ ${m.name}: ${msg}`); };
 const t0 = Date.now();
 
 const LEVEL = new Map(ALL_MAPS().map((m, i) => [m, i + 1]));
-let jewelsN = 0, deadEnds = 0;
+let jewelsN = 0, deadEnds = 0, hiddenN = 0;
 for (const m of ALL_MAPS()) {
   const level = LEVEL.get(m);
   if (m.jewels.length && level >= ORDER_FROM && !m.heart) {
@@ -41,6 +44,17 @@ for (const m of ALL_MAPS()) {
     if (!m.orderGiven) fail(m, `level ${level} has no order of its own for the runes over the door`);
   }
   jewelsN += m.jewels.length;
+  // the deep vault hides one of its jewels behind a secret: with every cracked wall, false floor and false wall shut, one is out of reach
+  if (level >= 11 && !m.heart && m.jewels.length) {
+    const t = m.t.slice(); for (const i of m.illusions) t[i] = 1;
+    for (const i of m.gates) t[i] = 0;
+    const shut = { ...m, t, name: `${m.name} #shut`, cracked: [], falseFloors: [], key: null, gates: [], _sw: null, _open: null, _toKey: null, _goals: null, _secrets: null };
+    const st0 = nodeId(m, Math.floor(m.spawn.x / TILE), Math.round(m.spawn.y / TILE)), gs = graphFor(shut, 1), { seen: open0 } = reachableFrom(shut, gs, st0);
+    const hidden = m.jewels.filter((j) => { const gg = graphFor(planMap(shut, true, { kind: 'jewel', id: j.id }), 1); return ![...open0].some((id) => Number.isFinite(gg.dist.get(id))); });
+    if (!hidden.length) fail(m, 'no crown jewel is hidden behind a secret (a cracked wall, a false floor or a false wall)');
+    hiddenN += hidden.length;
+    if (!m.cracked.length && !m.falseFloors.length && !m.illusions.length) fail(m, 'a deep-vault level with no secret');
+  }
   const sc = Math.floor(m.spawn.x / TILE), sr = Math.round(m.spawn.y / TILE);
   if (!isFloor(tileAt(m, sc, sr))) fail(m, `the start (col ${sc}) has no floor under it`);
   const dc = Math.floor(m.exit.x / TILE), dr = Math.round(m.exit.y / TILE);
@@ -76,15 +90,15 @@ for (const m of ALL_MAPS()) {
   const notes = [];
   for (const st of STAGES) {
     if (m.key) { keyRoute(m, st, nodeId(m, sc, sr), notes); continue; }
-    const g = graphFor(m, st.k), start = nodeId(m, sc, sr);
+    const pm0 = planMap(m, true), g = graphFor(pm0, st.k), start = nodeId(m, sc, sr);   // (pm0: cracked walls and false floors open)
     if (!g.nodes.has(start)) { fail(m, `the start has no room for the ${st.name} Iceman`); continue; }
-    let { seen, exit } = reachableFrom(m, g, start), S = null;
+    let { seen, exit } = reachableFrom(pm0, g, start), S = null;
     if (m.levers.length || m.plates.length) {               // with switches: what can be reached, throwing them
       S = switchReach(m, st.k, start);
       seen = new Set([...S.reach.values()].flatMap((R) => [...R]));
       exit = S.can(null).get(swTag(S.states[0])).has(start);
       switchRoute(m, st, S);
-    } else if (m.jewels.length) crownRoute(m, st, g, seen);
+    } else if (m.jewels.length) crownRoute(pm0, st, g, seen);
     if (!exit) fail(m, `the vault door can't be reached at size ${st.name}`);
     if (st.k === 1) {
       const got = new Set();
@@ -138,6 +152,15 @@ function keyRoute(m, st, start, notes) {
   for (const id of a.seen) {
     if (m.gates.includes(id)) continue;                  // standing on a hatch: it opens under him
     if (!Number.isFinite(go.dist.get(id))) { fail(m, `after taking the key at col ${id % m.C}, row ${Math.floor(id / m.C)}, the door can't be reached at size ${st.name}`); break; }
+    if (!Number.isFinite(gk.dist.get(id))) { deadEnds++; fail(m, `from col ${id % m.C}, row ${Math.floor(id / m.C)} (size ${st.name}) the ember key can't be reached: a dead end`); break; }
+  }
+  if (m.jewels.length) {                                 // the crown lock, once the key has opened the gates: from anywhere he can be, every goal
+    const start1 = [...a.seen].filter((id) => !m.gates.includes(id) && go.nodes.has(id)), after = new Set(start1), q = [...start1];   // (a hatch opens under him: not a spot any more)
+    while (q.length) { const n = go.nodes.get(q.pop()); if (!n) continue; for (const e of n.edges) if (e.to !== -1 && !after.has(e.to)) { after.add(e.to); q.push(e.to); } }
+    for (const goal of crownGoals(m)) {
+      const gg = graphFor(planMap(m, true, goal), st.k);
+      for (const id of after) if (!Number.isFinite(gg.dist.get(id))) { deadEnds++; fail(m, `from col ${id % m.C}, row ${Math.floor(id / m.C)} (size ${st.name}, key taken) the ${goal.kind} ${goal.id} can't be reached: a dead end`); break; }
+    }
   }
   if (st.k === 1) {
     const got = new Set(), b = reachableFrom(open, go, start);
@@ -149,4 +172,4 @@ function keyRoute(m, st, start, notes) {
 }
 
 if (bad) { console.log(`✗ inferno-vault level checker: ${bad} problem(s)`); process.exit(1); }
-console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove; ${jewelsN} crown jewels, each (with its socket and the door) reachable from anywhere he can get to, at every size: no dead ends (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+console.log(`✓ inferno-vault level checker — every level crossable at every size, every guard's floor has an alcove; ${jewelsN} crown jewels, each (with its socket and the door) reachable from anywhere he can get to, at every size: no dead ends; ${hiddenN} of them hidden behind secrets in the deep vault (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

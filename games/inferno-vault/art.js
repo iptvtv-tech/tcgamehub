@@ -4,7 +4,9 @@
 //  This file draws the vault: its stone and lava, the alcoves' shadow, the vault door, the fire
 //  opals, and the Fire King's guards with their lantern beams; from section 2 the ice bridges,
 //  ice statues, flame jets, heat lamps and the freeze's cold; from section 3 the cold vents, the
-//  ember key and its iron gates, the locked door, brutes and sentinels.
+//  ember key and its iron gates, the locked door, brutes and sentinels. Puzzles: the crown lock (its
+//  jewels, sockets and runes), levers, pressure plates and their gates, and the hidden routes'
+//  cracked walls, false floors, false walls and the scratches that give them away.
 // ─────────────────────────────────────────────────────────────
 import { TILE, ROCK, LEDGE, LAVA, SHADOW, tileAt, GUARD_H, BEAM_Y, beamHalf, ICE_WARN, STATUE_T, JET_H, JET_P, JET_OFF, JET_WARN, LAMP_R, LAMP_HALF, lampAt, VENT_H } from './world.js';
 
@@ -18,20 +20,92 @@ const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) ^ 0x5bd1e995; h
  * Paint a whole level's static tiles (rock, ledges, alcoves) onto a canvas of the map's size,
  * once per level. scale = device pixels per game pixel.
  */
-export function paintMap(m, scale) {
+export function paintMap(base, scale, live = null) {
+  const m = secretView(base, live);
   const cv = document.createElement('canvas');
   cv.width = Math.ceil(m.w * scale); cv.height = Math.ceil(m.h * scale);
   const g = cv.getContext('2d');
   g.scale(scale, scale);
   const gates = new Set([...(m.gates || []), ...(m.leverOn || []), ...(m.leverOff || []), ...(m.plateGates || [])]);   // (switch gates too: drawSwitchGates)
+  const fake = new Set(m.illusions || []), cracked = new Set(m.cracked || []), falseF = new Set(m.falseFloors || []);
   for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) {
-    if (gates.has(r * m.C + c)) continue;              // iron gates are drawn as they open (drawGates)
+    const i = r * m.C + c;
+    if (gates.has(i) || fake.has(i)) continue;         // iron gates are drawn as they open (drawGates); false walls each frame (drawFalseWalls)
     const k = tileAt(m, c, r), x = c * TILE, y = r * TILE;
     if (k === SHADOW) drawAlcove(g, m, c, r, x, y);
-    else if (k === ROCK) drawRock(g, m, c, r, x, y);
+    else if (k === ROCK) { drawRock(g, m, c, r, x, y); if (cracked.has(i)) drawCracks(g, c, r, x, y); else if (falseF.has(i)) drawFalseFloor(g, m, c, r, x, y); }
     else if (k === LEDGE) drawLedge(g, x, y, c, r);
   }
+  for (const q of m.clues || []) drawScratch(g, q.ch, q.c * TILE + TILE / 2, q.r * TILE + TILE / 2);
   return cv;
+}
+
+/** The map as it looks now: the secrets (cracked walls, false floors) as they stand in `live` (broken
+ *  ones gone), and a false wall drawn as the rock it pretends to be (so the stone round it joins up). */
+function secretView(m, live) {
+  if (!m.cracked?.length && !m.falseFloors?.length && !m.illusions?.length) return m;
+  const t = m.t.slice();
+  if (live) for (const i of [...m.cracked, ...m.falseFloors]) t[i] = live[i];
+  for (const i of m.illusions) t[i] = ROCK;
+  return { ...m, t };
+}
+
+// HIDDEN ROUTES (section 3): what gives a secret away to a careful eye
+/** A cracked wall: the same basalt, split by a dark crack with a thread of ember light in it. */
+function drawCracks(g, c, r, x, y) {
+  const h = hash(c + 7, r + 3), x0 = x + 7 + h * 10;
+  const pts = [[x0, y], [x0 - 4 + h * 3, y + 7], [x0 + 3, y + 12], [x0 - 2, y + 18], [x0 + 2 - h * 4, y + TILE]];
+  const path = () => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const [px, py] of pts.slice(1)) g.lineTo(px, py); };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  path(); g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 2.6; g.stroke();
+  path(); g.strokeStyle = 'rgba(255,120,40,.35)'; g.lineWidth = 0.9; g.stroke();
+  // a branch off the main crack
+  g.beginPath(); g.moveTo(pts[2][0], pts[2][1]); g.lineTo(pts[2][0] + 6, pts[2][1] - 3 + h * 4);
+  g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.4; g.stroke();
+}
+
+/** A false floor: a flagstone that doesn't sit quite right (a dark seam each side, a sag in its lit edge). */
+function drawFalseFloor(g, m, c, r, x, y) {
+  if (tileAt(m, c, r - 1) === ROCK) return;
+  g.fillStyle = 'rgba(0,0,0,.6)';
+  g.fillRect(x + 1, y + 2, 1.5, TILE - 4); g.fillRect(x + TILE - 2.5, y + 2, 1.5, TILE - 4);
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + 4, y + 3, TILE - 8, 1.5);
+  g.fillStyle = 'rgba(255,140,60,.12)'; g.fillRect(x + 5, y + 9, TILE - 10, 1);
+}
+
+/** A scratch on the back wall, left by an earlier thief: an arrow (< or >) points at a secret, a
+ *  cross (?) marks a false floor. */
+function drawScratch(g, ch, x, y) {
+  g.save(); g.translate(x, y);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const stroke = (draw) => {
+    for (const [col, w, dy] of [['rgba(0,0,0,.7)', 3, 1], ['rgba(200,180,170,.55)', 1.4, 0]]) {
+      g.save(); g.translate(0, dy); g.beginPath(); draw(); g.strokeStyle = col; g.lineWidth = w; g.stroke(); g.restore();
+    }
+  };
+  if (ch === '?') stroke(() => { g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); });
+  else {
+    const d = ch === '>' ? 1 : -1;
+    stroke(() => { g.moveTo(-8 * d, 0); g.lineTo(8 * d, 0); g.moveTo(3 * d, -5); g.lineTo(8 * d, 0); g.lineTo(3 * d, 5); });
+  }
+  g.restore();
+}
+
+/** False walls, drawn each frame over everything: stone that breathes, very faintly, like heat haze;
+ *  see-through when the Iceman is in it or beside it. */
+export function drawFalseWalls(ctx, m, r0, r1, t, p) {
+  if (!m.illusions?.length) return;
+  if (!m._fakeView) m._fakeView = secretView(m, null);
+  const v = m._fakeView;
+  for (const i of m.illusions) {
+    const c = i % m.C, r = Math.floor(i / m.C);
+    if (r < r0 || r > r1) continue;
+    const x = c * TILE, y = r * TILE;
+    const near = p && Math.abs(p.x - (x + TILE / 2)) < TILE * 1.4 && p.y > y - 4 && p.y - 60 < y + TILE;
+    ctx.globalAlpha = near ? 0.35 : 0.94 + 0.06 * Math.sin(t * 2.3 + c * 1.7 + r);
+    drawRock(ctx, v, c, r, x, y);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawRock(g, m, c, r, x, y) {

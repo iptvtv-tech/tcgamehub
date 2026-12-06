@@ -21,12 +21,18 @@
 //  sw.held a plate held down by a statue): the lever and plate gates as they then stand. A lever or a
 //  plate can be a goal too. crownSolve (check.mjs, the bot) works out which switch states can be
 //  reached from where, and from where every goal can still be reached.
+//  Hidden routes (section 3): cracked walls and false floors are planned as open (he can always break
+//  one he stands by, and stand on the other until it gives way); the bot does the breaking.
 // ─────────────────────────────────────────────────────────────
 import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox, leverBox, switchTiles, PLATE_HW } from './world.js';
 
 /** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open".
  *  goal (a crown jewel { kind: 'jewel', id } or a socket { kind: 'socket', id }): plan to touch it instead. */
 export function planMap(m, keyGot, goal = null, sw = null) {
+  if (m.cracked?.length || m.falseFloors?.length) {                                         // the routes behind cracked walls and false floors are routes
+    if (!m._secrets) { const t = m.t.slice(); for (const i of [...m.cracked, ...m.falseFloors]) t[i] = AIR; m._secrets = { ...m, t, name: `${m.name} #secrets`, cracked: [], falseFloors: [], _sw: null, _open: null, _toKey: null, _goals: null, _secrets: null }; }
+    m = m._secrets;
+  }
   if (sw && (sw.lever || sw.held) && (m.levers.length || m.plates.length)) {                // the switches thrown
     const tag = `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`, cache = (m._sw ||= new Map());
     if (!cache.has(tag)) cache.set(tag, { ...m, t: switchTiles(m, m.t.slice(), sw.lever, sw.held), name: `${m.name} #${tag}`, _sw: null, _open: null, _toKey: null, _goals: null });
@@ -44,7 +50,7 @@ export function planMap(m, keyGot, goal = null, sw = null) {
   if (!cache.has(tag)) {
     const list = { jewel: m.jewels, socket: m.sockets, lever: m.levers, plate: m.plates }[goal.kind], q = list.find((o) => o.id === goal.id);
     const box = goal.kind === 'jewel' ? jewelBox(q) : goal.kind === 'socket' ? socketBox(q) : goal.kind === 'lever' ? leverBox(q) : [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y];
-    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: box, goalParent: base, goalTag: tag });
+    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: box, goalStand: goal.kind === 'socket' || goal.kind === 'lever', goalParent: base, goalTag: tag });   // (a socket or lever: standing at it, to slash it)
   }
   return cache.get(tag);
 }
@@ -103,21 +109,22 @@ export function simMacro(m, p0, mac, items = null, tiles = null, targets = null)
   if (tiles) m = { ...m, t: tiles };
   if (mac.kind === 'freeze') {
     const t = m.t.slice(), ice = lavaToFreeze(m, t, freezeBox(p, mac.d1, false), p);
-    if (!ice.length) return null;
+    if (!ice.length && !tiles) return null;                 // (on the live tiles a freeze also holds an ice bridge that is there already)
     for (const i of ice) t[i] = ROCK;
     m = { ...m, t }; p.face = mac.d1;
   }
-  let airborne = false;
+  let airborne = false, touched = false;
   const got = items ? new Set() : null, hit = targets ? new Set() : null;
   for (let i = 0; i < 420; i++) {
     stepPlayer(p, macroInput(mac, i, p, airborne), m);
     if (!p.ground) airborne = true;
     if (inLava(m, p)) return null;
     if (got) { const b = playerBox(p); items.forEach((q, j) => { if (overlap(b, [q.x - 10, q.y - 10, q.x + 10, q.y + 10])) got.add(j); }); }
-    if (hit) { const b = playerBox(p); targets.forEach((q, j) => { if (overlap(b, q.box)) hit.add(j); }); }
-    if (m.goalBox ? overlap(playerBox(p), m.goalBox) : m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got, hit };
+    if (hit) { const b = playerBox(p); targets.forEach((q, j) => { if (overlap(b, q.box) && (!q.stand || p.ground)) hit.add(j); }); }
+    if (m.goalBox) { if (overlap(playerBox(p), m.goalBox) && (!m.goalStand || p.ground)) touched = true; }   // (a goal touched on the way counts once he has landed safely)
+    else if (m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got, hit };
     const moved = mac.kind === 'walk' || mac.kind === 'freeze' ? i * DT >= mac.t || airborne : airborne;
-    if (moved && p.ground && Math.abs(p.vx) < 1) return { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got, hit };
+    if ((moved || (touched && m.goalStand)) && p.ground && Math.abs(p.vx) < 1) return touched ? { exit: true, node: EXIT, t: i * DT, p, items: got, hit } : { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got, hit };
   }
   return null;
 }
@@ -126,8 +133,8 @@ export function simMacro(m, p0, mac, items = null, tiles = null, targets = null)
 export const itemsOf = (m) => [...m.shards, ...m.opals];
 /** Everything the crown lock and the switches have him touch: jewels, sockets, levers, plates (tag + box). */
 export const targetsOf = (m) => [
-  ...m.jewels.map((q) => ({ tag: `jewel${q.id}`, box: jewelBox(q) })), ...m.sockets.map((q) => ({ tag: `socket${q.id}`, box: socketBox(q) })),
-  ...m.levers.map((q) => ({ tag: `lever${q.id}`, box: leverBox(q) })), ...m.plates.map((q) => ({ tag: `plate${q.id}`, box: [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y] })),
+  ...m.jewels.map((q) => ({ tag: `jewel${q.id}`, box: jewelBox(q) })), ...m.sockets.map((q) => ({ tag: `socket${q.id}`, box: socketBox(q), stand: true })),
+  ...m.levers.map((q) => ({ tag: `lever${q.id}`, box: leverBox(q), stand: true })), ...m.plates.map((q) => ({ tag: `plate${q.id}`, box: [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y] })),
 ];
 /** A goal's graph, worked out from its parent map's graph (the moves are the same; only the end differs):
  *  each spot's distance to a move that touches the goal on the way. */

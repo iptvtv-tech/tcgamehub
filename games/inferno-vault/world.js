@@ -52,6 +52,12 @@
 //  frozen (the cold iron holds it) until it is shattered. A gate never shuts on anyone standing in it.
 //  Once every guard whose patrol crosses a plate has been put out (or shattered), nothing can hold it
 //  down again: its gates fall open for good, so a takedown never locks him out.
+//
+//  HIDDEN ROUTES (puzzles, section 3): a CRACKED WALL (C) is rock the blade breaks (the whole cracked
+//  stretch at once); a FALSE FLOOR (F) looks like the floor but gives way once he stands on it a moment;
+//  a FALSE WALL (%) is no wall at all, only drawn as one. Scratches on the walls give them away: an
+//  arrow (< >) points at a secret, a cross (?) marks a false floor. A deep-vault level hides one of its
+//  crown jewels behind one of them.
 // ─────────────────────────────────────────────────────────────
 import {
   TILE, COLS, DT, AIR, ROCK, LEDGE, isFloor, moveBody, stepPlayer, makePlayer, playerBox, overlap, halfW, bodyH,
@@ -115,6 +121,9 @@ export const JEWEL_PTS = 150, SET_PTS = 50, UNSEAL_PTS = 200;
 // Freeze-and-switch (puzzles, section 2)
 export const PLATE_HW = 14;                   // a pressure plate: this far either side of its middle (px)
 export const LEVER_PTS = 20, PLATE_PTS = 100;
+// Hidden routes (puzzles, section 3)
+export const GIVE_T = 0.45;                   // a false floor gives way once he has stood on it this long
+export const SECRET_PTS = 150;
 // Heat lamps: a brazier on a chain that swings, its light sweeping the floor below
 export const LAMP_R = 160, LAMP_HALF = 0.2, LAMP_SWING = 0.6, LAMP_P = 5.0, LAMP_CHAIN = 16, LAMP_DPS = 9, LAMP_OUT_T = 6;
 
@@ -126,7 +135,7 @@ export function parseMap(rows, name = '', opts = {}) {
   const t = new Uint8Array(R * C), stops = new Set();
   const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, shards: [], opals: [], guards: [], jets: [], lamps: [], vents: [], gates: [], key: null, freeze: !!opts.freeze, heart: !!opts.heart,
     jewels: [], sockets: [], order: null, runes: opts.runes || ['flame', 'wave', 'leaf'],
-    levers: [], plates: [], leverOn: [], leverOff: [], plateGates: [] };
+    levers: [], plates: [], leverOn: [], leverOff: [], plateGates: [], cracked: [], falseFloors: [], illusions: [], clues: [] };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -155,6 +164,10 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === 'Z') { t[r * C + c] = ROCK; m.leverOn.push(r * C + c); }      // open while the lever is over
       else if (ch === 'z') m.leverOff.push(r * C + c);                             // open while it is back (as drawn)
       else if (ch === 'H') { t[r * C + c] = ROCK; m.plateGates.push(r * C + c); }  // open while a plate is weighed down
+      else if (ch === 'C') { t[r * C + c] = ROCK; m.cracked.push(r * C + c); }    // a cracked wall: the blade breaks it
+      else if (ch === 'F') { t[r * C + c] = ROCK; m.falseFloors.push(r * C + c); } // a false floor: gives way under him
+      else if (ch === '%') m.illusions.push(r * C + c);                             // a false wall: drawn, not there
+      else if (ch === '<' || ch === '>' || ch === '?') m.clues.push({ c, r, ch });
       else if (ch !== '.') throw new Error(`${name}: unknown tile '${ch}' at row ${r}`);
     }
   });
@@ -348,6 +361,7 @@ export class VaultSim {
     this.jewels = m.jewels.map((j) => ({ id: j.id, x: j.x, y: j.y, rune: j.rune, held: false, set: false }));
     this.setN = 0; this.sealed = m.jewels.length > 0; this.flares = 0; this.slashNow = false;
     this.lever = 0; this.pressed = false; this.held = false; this.leverPulls = 0;
+    this.standT = 0; this.secrets = 0;
     this.keepers = m.plates.length ? this.guards.filter((g) => m.plates.some((q) => Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x)).map((g) => g.id) : [];
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
     this.shots = []; this.nextShot = 1;
@@ -387,7 +401,7 @@ export class VaultSim {
 
     if (p.atk) {
       p.atk.t += DT;
-      if (p.atk.t >= SLASH_ON[0] && p.atk.t <= SLASH_ON[1]) this.bladeHits();
+      if (p.atk.t >= SLASH_ON[0] && p.atk.t <= SLASH_ON[1]) { this.bladeHits(); if (m.cracked.length) this.breakWalls(); }
       if (p.atk && p.atk.t >= SLASH_T) p.atk = null;
     }
     if (p.grow) this.tryGrow();
@@ -422,8 +436,9 @@ export class VaultSim {
       ev.push({ type: 'opal', x: o.x, y: o.y, all: this.opals.every((q) => q.got) });
     }
 
-    // levers, pressure plates and their gates
+    // levers, pressure plates and their gates; false floors giving way
     this.stepSwitches(pb);
+    if (m.falseFloors.length) this.stepFalseFloors();
     // the crown jewels, and the crown lock's sockets by the door
     this.stepCrown(pb);
     if (p.dead) return ev;
@@ -451,13 +466,47 @@ export class VaultSim {
     return ev;
   }
 
+  /** The blade breaks a cracked wall it hits: that whole stretch of cracked rock at once. */
+  breakWalls() {
+    const m = this.m, box = slashBox(this.p);
+    for (const i of m.cracked) {
+      if (m.t[i] !== ROCK) continue;
+      const c = i % m.C, r = Math.floor(i / m.C);
+      if (!overlap(box, [c * TILE, r * TILE, (c + 1) * TILE, (r + 1) * TILE])) continue;
+      const run = this.connected(i, m.cracked);
+      for (const j of run) m.t[j] = AIR;
+      this.secrets++;
+      this.ev.push({ type: 'wallBreak', tiles: run, x: c * TILE + TILE / 2, y: r * TILE + TILE / 2 });
+      return;
+    }
+  }
+  /** A false floor gives way once he has stood on it for GIVE_T (that whole stretch of it). */
+  stepFalseFloors() {
+    const p = this.p, m = this.m;
+    if (!p.ground || p.dead) { this.standT = 0; return; }
+    const i = Math.round(p.y / TILE) * m.C + Math.floor(p.x / TILE);
+    if (m.t[i] !== ROCK || !m.falseFloors.includes(i)) { this.standT = 0; return; }
+    if ((this.standT += DT) < GIVE_T) { if (this.standT < DT * 1.5) this.ev.push({ type: 'creakFloor', x: p.x, y: p.y }); return; }
+    const run = this.connected(i, m.falseFloors);
+    for (const j of run) m.t[j] = AIR;
+    this.standT = 0; this.secrets++;
+    p.ground = false;
+    this.ev.push({ type: 'giveWay', tiles: run, x: p.x, y: p.y });
+  }
+  /** The tiles of `list` joined to tile i (side by side or one above another). */
+  connected(i, list) {
+    const set = new Set(list), out = new Set([i]), q = [i], C = this.m.C;
+    while (q.length) { const k = q.pop(); for (const n of [k - 1, k + 1, k - C, k + C]) if (set.has(n) && !out.has(n) && (Math.abs((n % C) - (k % C)) <= 1)) { out.add(n); q.push(n); } }
+    return [...out];
+  }
+
   /** Levers (slashed, they swing over or back) and pressure plates (held down by him, a guard, or a
    *  statue, which then stays frozen on it); the gates follow, but never shut on anyone in them. */
   stepSwitches(pb) {
     const p = this.p, m = this.m, ev = this.ev;
     if (!m.levers.length && !m.plates.length) return;
     if (this.slashNow) {
-      const q = m.levers.find((o) => overlap(pb, leverBox(o)));
+      const q = m.levers.filter((o) => overlap(pb, leverBox(o))).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
       if (q) { this.slashNow = false; this.lever ^= 1; this.leverPulls++; ev.push({ type: 'lever', id: q.id, on: this.lever, x: q.x, y: q.y - 24 }); }
     }
     let pressed = false, held = false;
@@ -496,7 +545,7 @@ export class VaultSim {
       ev.push({ type: 'jewel', id: j.id, x: j.x, y: j.y, rune: j.rune, n: this.jewels.filter((q) => q.held || q.set).length, of: this.jewels.length });
     }
     const slashed = this.slashNow; this.slashNow = false;
-    const q = slashed ? m.sockets.find((o) => overlap(pb, socketBox(o))) : null;
+    const q = slashed ? m.sockets.filter((o) => overlap(pb, socketBox(o))).sort((a, b) => Math.abs(a.x - this.p.x) - Math.abs(b.x - this.p.x))[0] : null;   // (the one he stands at)
     if (!q) return;
     const id = q.id, j = this.jewels.find((o) => o.id === id);
     if (j.set) return;

@@ -37,7 +37,7 @@
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T } from './world.js';
+import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T, GIVE_T } from './world.js';
 import { mapFor, ALL_MAPS } from './levels.js';
 
 const G = await loadGame('inferno-vault');
@@ -297,9 +297,10 @@ const poolOf = (m) => {                                  // the first lava pool 
   const ev2 = run(sim, 0.05);
   r.check(sim.keyGot && ev2.some((e) => e.type === 'key'), 'touching the ember key should take it');
   r.check(m.gates.every((i) => m.t[i] === AIR) && mapFor(11).t[m.gates[0]] === ROCK, 'the key should open the level\'s gates (in its own tiles, not the map)');
+  for (const j of sim.jewels) j.set = true; sim.setN = sim.jewels.length; sim.sealed = false;   // (the crown lock open: this is about the key)
   stand(p, m.exit.x, m.exit.y);
   const ev3 = run(sim, 0.1);
-  r.check(sim.done && ev3.some((e) => e.type === 'exit'), 'with the key, the vault door should open');
+  r.check(sim.done && ev3.some((e) => e.type === 'exit'), 'with the key (and the crown lock open), the vault door should open');
   sim.reset();
   r.check(!sim.keyGot && sim.m.gates.every((i) => sim.m.t[i] === ROCK), 'a fresh start should shut the gates and take the key back');
 }
@@ -312,7 +313,10 @@ const poolOf = (m) => {                                  // the first lava pool 
 }
 { // the alarm: from level 11, one guard's sighting turns its floor on him, and the vault heats up
   const { sim, p } = level(14);
-  const g = sim.guards.find((q) => q.kind === 'guard'), others = sim.guards.filter((q) => q !== g && Math.abs(q.y - g.y) < 4);
+  const g = sim.guards.find((q) => q.kind === 'guard');
+  // (since the puzzles, 6 Dec 2026, no deep-vault floor has two guards: a second one on its floor, for the rule)
+  sim.guards.push({ ...g, id: 99, kind: 'sentinel', x: 16 * TILE, x0: 16 * TILE, x1: 16 * TILE, face: -1, state: 'patrol', t: 0, speed: 0, turnT: 99 });
+  const others = sim.guards.filter((q) => q !== g && Math.abs(q.y - g.y) < 4);
   g.x = 8 * TILE; g.face = 1; g.state = 'patrol';
   stand(p, g.x + 90, g.y); p.inv = 99;
   const ev = run(sim, 0.1);
@@ -456,6 +460,58 @@ const poolOf = (m) => {                                  // the first lava pool 
   r.check([6, 7, 8, 9, 10].every((L) => mapFor(L).levers.length + mapFor(L).plates.length > 0 && mapFor(L).jewels.length >= 2), 'levels 6–10 should each have a lever or a plate, and two jewels');
 }
 
+// ── 10. hidden routes (puzzles, section 3) ──
+{
+  const at = (sim, x, y, face = 1) => Object.assign(sim.p, { x, y, vx: 0, vy: 0, ground: true, inv: 0, kbT: 0, atk: null, atkCD: 0, face });
+  const run = (sim, inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...sim.step({ ...NONE, ...inp })); return ev; };
+  const solid = (sim, i) => sim.m.t[i] === ROCK;
+  // a cracked wall: walking into it does nothing; the blade breaks the whole cracked stretch at once
+  { const m = mapFor(11), sim = new VaultSim(m, 11); sim.guards.length = 0;
+    const C = m.C, col = m.cracked[0] % C, rows = m.cracked.filter((i) => i % C === col).map((i) => Math.floor(i / C)), rf = Math.max(...rows) + 1;
+    const side = m.t[(rf - 1) * C + col - 1] === ROCK ? 1 : -1;                 // the open side he stands on
+    const x = (col + side) * TILE + TILE / 2, face = -side;
+    r.check(m.cracked.every((i) => solid(sim, i)), 'level 11: a cracked wall does not start solid');
+    at(sim, x, rf * TILE, face); run(sim, { dir: face }, 120);
+    r.check(m.cracked.every((i) => solid(sim, i)) && Math.abs(sim.p.x - x) < TILE, 'level 11: walking into a cracked wall broke it or let him through');
+    at(sim, x - face * 3 * TILE, rf * TILE, face); run(sim, { slashPress: true }, 1); run(sim, {}, 40);
+    r.check(m.cracked.every((i) => solid(sim, i)), 'level 11: a slash out of reach broke the cracked wall');
+    at(sim, x, rf * TILE, face); let ev = run(sim, { slashPress: true }, 1); ev.push(...run(sim, {}, 40));
+    r.check(ev.some((e) => e.type === 'wallBreak') && m.cracked.every((i) => !solid(sim, i)) && sim.secrets === 1, 'level 11: slashing the cracked wall did not break all of it');
+    run(sim, { dir: face }, 90);
+    r.check(Math.abs(sim.p.x - x) > TILE, 'level 11: he could not walk through the broken wall');
+    sim.reset();
+    r.check(m.cracked.every((i) => solid(sim, i)) && sim.secrets === 0, 'level 11: a lost heart did not put the cracked wall back');
+  }
+  // a false floor: it creaks at once, and gives way (the whole stretch) once he has stood on it GIVE_T; stepping off in time saves it
+  { const m = mapFor(12), sim = new VaultSim(m, 12); sim.guards.length = 0;
+    const C = m.C, i = m.falseFloors[0], c = i % C, rr = Math.floor(i / C);
+    const x = c * TILE + TILE / 2, y = rr * TILE;
+    const safe = [c - 2, c + 2, c - 3, c + 3].find((k) => m.t[rr * C + k] === ROCK && !m.falseFloors.includes(rr * C + k) && m.t[(rr - 1) * C + k] !== ROCK);
+    r.check(m.falseFloors.every((k) => solid(sim, k)), 'level 12: a false floor does not start solid');
+    let ev = [];
+    for (let n = 0; n < 3; n++) { at(sim, x, y); ev.push(...run(sim, {}, Math.round(GIVE_T * 0.7 * 120))); at(sim, safe * TILE + TILE / 2, y); run(sim, {}, 30); }
+    r.check(ev.some((e) => e.type === 'creakFloor') && m.falseFloors.every((k) => solid(sim, k)), 'level 12: stepping off a false floor in time did not save it (or it never creaked)');
+    at(sim, x, y); ev = run(sim, {}, Math.round((GIVE_T + 0.1) * 120));
+    r.check(ev.some((e) => e.type === 'giveWay') && m.falseFloors.every((k) => !solid(sim, k)) && sim.secrets === 1, 'level 12: standing on a false floor did not open all of it');
+    run(sim, {}, 30);
+    r.check(sim.p.y > y + TILE, 'level 12: he did not fall through the false floor');
+  }
+  // a false wall: drawn as stone, but he walks straight through it (and so does nothing else change)
+  { const m = mapFor(13), sim = new VaultSim(m, 13); sim.guards.length = 0;
+    const C = m.C, col = m.illusions[0] % C, rows = m.illusions.map((i) => Math.floor(i / C)), rf = Math.max(...rows) + 1;
+    r.check(m.illusions.every((i) => !solid(sim, i)), 'level 13: a false wall is solid');
+    const side = m.t[(rf - 1) * C + col + 1] === ROCK ? -1 : 1, x = (col + side) * TILE + TILE / 2;
+    at(sim, x, rf * TILE, -side); run(sim, { dir: -side }, 100);
+    r.check(Math.sign(sim.p.x - col * TILE - TILE / 2) === -side && Math.abs(sim.p.x - x) > 1.5 * TILE, 'level 13: he could not walk through the false wall');
+  }
+  // every deep-vault level hides a route, with a scratch that gives it away (check.mjs proves a jewel waits behind one)
+  for (let L = 11; L <= 15; L++) {
+    const m = mapFor(L);
+    r.check(m.cracked.length + m.falseFloors.length + m.illusions.length > 0 && m.clues.length > 0, `level ${L}: no hidden route, or no scratch to give it away`);
+  }
+  r.check([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((L) => !mapFor(L).cracked.length && !mapFor(L).falseFloors.length && !mapFor(L).illusions.length), 'levels 1–10 should have no hidden routes yet');
+}
+
 // ── 7. every level is a real vault: guards from level 2, more of them deeper ──
 r.check(mapFor(1).guards.length === 0 && mapFor(2).guards.length === 1, 'level 1 should have no guard and level 2 one');
 r.check(mapFor(7).jets.length > 0 && mapFor(8).lamps.length > 0, 'level 7 should have flame jets and level 8 heat lamps');
@@ -466,4 +522,4 @@ r.check([1, 2, 3, 4, 5].every((L) => mapFor(L).jewels.length >= (L >= ORDER_FROM
 r.check(STAGES.length === 4 && bodyH(1) < 3 * TILE, 'the full-size Iceman should fit in a 3-tile alcove');
 r.check(GUARD_H < 3 * TILE, 'a guard should fit under a 3-tile ceiling');
 
-r.done(`levers swing their gates and plates hold theirs (a statue for good, never a gate shut on him); the crown lock holds (sealed until every jewel is set, slashed in the runes' order, a flare never his last ice); ${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);
+r.done(`hidden routes open only as they should (a cracked wall to the blade, a false floor stood on, a false wall walked through; a lost heart seals them again); levers swing their gates and plates hold theirs (a statue for good, never a gate shut on him); the crown lock holds (sealed until every jewel is set, slashed in the runes' order, a flare never his last ice); ${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);

@@ -26,7 +26,11 @@
 //  crown lock: every vault door is sealed with the Fire King's crown. Find the level's crown jewels
 //  (ruby, sapphire, emerald), then SLASH each one's socket by the door to set it; from level 4 the
 //  runes over the door give the order (out of turn, the lock flares). Ledges under the drops let him
-//  climb back for a jewel he passed. Next: freeze-and-switch (6–10), hidden routes (11–15).
+//  climb back for a jewel he passed. Section 2, freeze-and-switch (6–10): a LEVER slashed swings its
+//  gates; a PRESSURE PLATE holds its gate open while a guard (or a guard frozen on it) weighs it down.
+//  Section 3, hidden routes (11–15): a CRACKED WALL breaks under the blade, a FALSE FLOOR gives way
+//  under him, a FALSE WALL is only painted on; scratches on the walls (an arrow, a cross) give them
+//  away, and each deep-vault level hides a crown jewel behind one.
 //
 //  Controls (as in Magma Escape): ← → move, ↑ or Space jump (hold for higher), X / J / click
 //  slash, F / L freeze (from level 6). Phone: ◀ ▶ under the left thumb, SLASH, FREEZE and JUMP
@@ -37,12 +41,12 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS, LEVER_PTS, PLATE_PTS } from './world.js';
+import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS, LEVER_PTS, PLATE_PTS, SECRET_PTS } from './world.js';
 import { mapFor, nameFor } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, drawCrystal, drawShot, PAL } from '../magma-escape/art.js';
 import { preloadCrystal, drawCrystal as drawZoneCrystal } from '../../assets/js/eggs.js';
 import { Legends, crownHolders } from '../../assets/js/legends.js';
-import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME, drawSwitchGates, drawLever, drawPlate } from './art.js';
+import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME, drawSwitchGates, drawLever, drawPlate, drawFalseWalls } from './art.js';
 
 const ID = 'inferno-vault';
 const SECRET = 16, ZONE = 6;                // the secret level, and the zone whose Frost Crystal it holds
@@ -93,11 +97,11 @@ const LEVEL_INFO = {
   8: 'Heat lamps swing on their chains. The lever opens one gate and shuts the other: which first?',
   9: 'A guard\'s plate holds the door to a jewel. Freeze it there, or put it out, and the door is yours.',
   10: 'The Furnace: a plate, a lever, lava, fire and lamps. Every freeze costs you a little ice.',
-  11: 'The deep vault. Find the ember key: it opens the hatch and the vault door. Cold vents freeze you back up.',
-  12: 'Sentinels stand guard and turn round now and then. Slip behind one while its back is turned.',
-  13: 'Brutes are too hot for your blade. Freeze one from behind, then shatter it.',
-  14: 'Three guards on one floor. If one sees you, the alarm rings and they all turn on you.',
-  15: 'The Fire King\'s Door. Everything the vault has stands between you and the Inferno Crystal.',
+  11: 'Deep vault: the ember key opens the hatch; blue mist freezes you back up. A scratched arrow marks a cracked wall: slash it.',
+  12: 'A scratched cross marks a false floor: stand on it and it gives way. Sentinels turn round now and then.',
+  13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
+  14: 'Three guards on one floor: if one sees you, the alarm rings. A jewel waits behind a cracked wall.',
+  15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
   16: 'You never melted once. The Inferno Crystal rests at the heart of the vault: take it.',
 };
 
@@ -125,6 +129,8 @@ const sfx = {
   freeze: () => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.12, freq: 7000, to: 2200, type: 'bandpass' }); [0, 3, 7].forEach((n, i) => Sound.tone({ freq: Sound.note(91 + n), dur: 0.16, type: 'sine', vol: 0.04, delay: i * 0.03 })); }),
   hide: () => sfx.play(() => { Sound.noise({ dur: 0.22, vol: 0.05, freq: 900, to: 260, type: 'lowpass' }); Sound.tone({ freq: 330, to: 220, dur: 0.18, type: 'sine', vol: 0.035 }); }),
   iceUp: () => sfx.play(() => { Sound.noise({ dur: 0.25, vol: 0.08, freq: 3000, to: 6000, type: 'highpass' }); Sound.tone({ freq: 1200, to: 1800, dur: 0.2, type: 'triangle', vol: 0.03 }); }),
+  crumble: () => sfx.play(() => { Sound.noise({ dur: 0.6, vol: 0.16, freq: 900, to: 120 }); Sound.tone({ freq: 90, to: 45, dur: 0.5, type: 'sawtooth', vol: 0.05 }); [0, 3, 7].forEach((n, i) => Sound.tone({ freq: Sound.note(79 + n), dur: 0.14, type: 'triangle', vol: 0.035, delay: 0.25 + i * 0.07 })); }),
+  floorCreak: () => sfx.play(() => { Sound.tone({ freq: 210, to: 150, dur: 0.32, type: 'sawtooth', vol: 0.035 }); Sound.noise({ dur: 0.25, vol: 0.05, freq: 600, to: 300, type: 'bandpass' }); }),
   creak: () => sfx.play(() => { Sound.noise({ dur: 0.2, vol: 0.06, freq: 2500, to: 1200 }); Sound.tone({ freq: 700, to: 500, dur: 0.15, type: 'square', vol: 0.02 }); }),
   thaw: () => sfx.play(() => Sound.noise({ dur: 0.5, vol: 0.08, freq: 5200, to: 1500, type: 'highpass' })),
   statue: () => sfx.play(() => { Sound.noise({ dur: 0.4, vol: 0.12, freq: 6000, to: 1800 }); [0, 5, 10].forEach((n, i) => Sound.tone({ freq: Sound.note(88 + n), dur: 0.14, type: 'triangle', vol: 0.05, delay: i * 0.05 })); }),
@@ -172,7 +178,7 @@ class InfernoVault {
     this.mapCv = null;
     this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0, walk: new Map() });
-    this.hintT = level <= 4 || (level >= 6 && level <= 9) || (level >= 11 && level <= 13) ? 10 : 0;
+    this.hintT = level <= 4 || (level >= 6 && level <= 9) || (level >= 11 && level <= 14) ? 10 : 0;
     this.chilling = 0;
     this.spottedOnce = false; this.onIce = false;
     this.layout();
@@ -599,6 +605,19 @@ class InfernoVault {
         this.ring(e.x, e.y - 60, '#ffd27a'); this.sparks(e.x, e.y - 96, 24, '#ffd27a', 160);
         break;
       }
+      case 'wallBreak': case 'giveWay': {                  // a hidden route opens
+        sfx.crumble(); s.fx.shake(e.type === 'giveWay' ? 4 : 5, 0.22);
+        for (const i of e.tiles) {
+          const x = (i % this.m.C) * TILE + TILE / 2, y = Math.floor(i / this.m.C) * TILE + TILE / 2;
+          this.puff(x, y, 7, ['#3a2a2c', '#22181c', '#5a4038'], 120, -60);
+          this.steam(x, y, 1);
+        }
+        const [sx, sy] = this.scr(e.x, e.y);
+        s.award(SECRET_PTS * L, clamp(sx, 70, W - 70), sy - 30, { color: '#ffd27a', size: 15 });
+        s.fx.text(clamp(sx, 90, W - 90), sy - 54, e.type === 'giveWay' ? 'A FALSE FLOOR!' : 'A SECRET WAY!', { color: '#ffd27a', size: 17, life: 1.2, rise: 24 });
+        break;
+      }
+      case 'creakFloor': sfx.floorCreak(); this.puff(e.x, e.y, 5, ['#3a2a2c', '#5a4038'], 50, -20); break;
       case 'chill': this.chilling = 0.4; sfx.chill(); this.drops(e.x, e.y - 30, 0); this.sparks(p.x, p.y - 20, 2, '#cfe8f5', 40); break;
       case 'alarm': {
         sfx.alarm(); s.fx.shake(4, 0.3); s.fx.flash('#ff3a1a', 0.2);
@@ -682,7 +701,10 @@ class InfernoVault {
     const s = this.s, sim = this.sim, m = this.m, vh = this.viewH(), t = this.t;
     const camY = Math.round(this.cam.y), glow = (c) => s.glowSprite(c);
     const scale = Math.min(2.5, Math.max(1, Math.round((ctx.canvas.width / W) * 4) / 4));   // device pixels per game pixel
-    if (!this.mapCv || this.mapScale !== scale) { this.mapCv = paintMap(m, scale); this.mapScale = scale; }
+    const mapKey = sim.secrets;                          // a secret broken open (or put back by a lost heart): repaint
+    if (!this.mapCv || this.mapScale !== scale || this.mapM !== sim.m || this.mapKey !== mapKey) {
+      this.mapCv = paintMap(m, scale, sim.m.t); this.mapScale = scale; this.mapM = sim.m; this.mapKey = mapKey;
+    }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, W, vh); ctx.clip();
     drawBackdrop(ctx, W, vh, camY, t);
@@ -731,6 +753,7 @@ class InfernoVault {
     for (const l of sim.lamps) if (this.near(l.y)) drawLamp(ctx, l, sim.t, lg);
     if (this.finale) this.drawFinaleBack(ctx);
     this.drawPlayer(ctx);
+    drawFalseWalls(ctx, m, r0, r1, t, sim.p.dead ? null : sim.p);
     if (this.anim.blast) this.drawBlast(ctx, this.anim.blast);
     if (this.finale) this.drawFinaleFront(ctx, glow('rgba(255,220,160,0.9)'));
     this.drawParts(ctx);
@@ -906,9 +929,10 @@ class InfernoVault {
       : L === 8 ? ['Heat lamps melt you while their light is on you.', touch ? 'Hold ▲ (JUMP) and tap ❄ to freeze a lamp above you.' : 'Hold ↑ and press F to freeze a lamp above you.']
       : L === 7 ? ['A guard walking over a pressure plate opens its hatch.', 'Freeze the guard ON the plate: the statue holds it open.']
       : L === 9 ? ['Freeze a guard into an ice statue: it can\'t see you.', 'On a pressure plate, a statue stays frozen.']
-      : L === 11 ? ['Take the ember key: it opens the hatch and the vault door.', 'Blue mist is a cold vent: stand in it to freeze back up.']
-      : L === 12 ? ['Down here a guard that sees you rings the ALARM:', 'every guard on that floor turns on you, and the vault heats up.']
-      : ['Brutes are too hot for your blade.', 'Freeze one from behind, then shatter it.'];
+      : L === 11 ? ['Cracked walls break under your blade: slash them.', 'A scratched arrow on the wall points at a secret.']
+      : L === 12 ? ['A scratched cross marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
+      : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
+      : ['Down here a guard that sees you rings the ALARM:', 'every guard on that floor turns on you, and the vault heats up.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
     ctx.fillStyle = 'rgba(5,5,10,.72)'; roundRect(ctx, 24, y, W - 48, 54, 12); ctx.fill();

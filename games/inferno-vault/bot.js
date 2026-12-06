@@ -29,9 +29,12 @@
 //  Freeze-and-switch (section 2): when its goal can't be reached with the switches as they stand, it
 //  throws the one that opens the way (canReach): it walks to a lever and slashes it, or waits hidden by
 //  a pressure plate until a guard walks onto it, then freezes the guard there (the statue holds it).
+//  Hidden routes (section 3): the planner counts cracked walls and false floors as open; when no move
+//  gets it closer, it breaks a cracked wall beside it with the blade, or stands on a false floor until
+//  it gives way.
 // ─────────────────────────────────────────────────────────────
 import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap, canReach, swTag, spotOf, plateHasGuard } from './plan.js';
-import { socketBox, leverBox, onPlate, ORDER_FROM } from './world.js';
+import { socketBox, leverBox, onPlate, ORDER_FROM, GIVE_T } from './world.js';
 import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, LAVA, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH, isHidden, GUARD_HW, MAX_SHOTS, FREEZE_COST, FREEZE_R, ventBoxOf, playerBox, overlap } from './world.js';
 
@@ -55,6 +58,7 @@ export function fork(sim) {
   f.shots = sim.shots.map((b) => ({ ...b }));
   f.shards = sim.shards.map((c) => ({ ...c }));
   f.opals = sim.opals.map((c) => ({ ...c }));
+  f.jewels = sim.jewels.map((j) => ({ ...j }));            // (a trial must never set the real level's jewels)
   f.ev = [];
   return f;
 }
@@ -168,6 +172,40 @@ function switchFor(sim, goal) {
   }
   return null;
 }
+/** A secret in the way: a cracked wall beside him (break it), or a false floor under him or a step
+ *  away (stand on it until it gives way). Only when no move gets him any closer. */
+function secretMove(sim) {
+  const m = sim.m, base = sim.base, p = sim.p, C = m.C;
+  if (!p.ground || (!base.cracked.length && !base.falseFloors.length)) return null;
+  const hw = halfW(p.k), h = bodyH(p.k);
+  for (const dir of [p.face, -p.face]) {
+    const c = Math.floor((p.x + dir * (hw + 8)) / TILE);
+    for (const y of [p.y - 8, p.y - h / 2, p.y - h + 8]) {
+      const i = Math.floor(y / TILE) * C + c;
+      if (base.cracked.includes(i) && m.t[i] === ROCK) return { kind: 'crack', dir, i: 0 };
+    }
+  }
+  const r = Math.round(p.y / TILE), c0 = Math.floor(p.x / TILE), ff = (i) => base.falseFloors.includes(i) && m.t[i] === ROCK;
+  for (const dc of [0, -1, 1, -2, 2]) if (ff(r * C + c0 + dc)) return { kind: 'onto', x: (c0 + dc) * TILE + TILE / 2, i: 0 };
+  return null;
+}
+/** The secret moves played forward (for the safety trial): onto a false floor and stand there till it
+ *  gives way; or face a cracked wall and slash it. */
+const ontoPolicy = (x) => (f, i) => {
+  const p = f.p, dx = x - p.x;
+  if (i > Math.round((GIVE_T + 1.2) * 120) || p.dead) return null;
+  return { ...NONE, dir: p.ground && Math.abs(dx) > 3 ? Math.sign(dx) : 0 };
+};
+const crackPolicy = (dir, st = {}) => (f, i) => {
+  const p = f.p;
+  if (p.dead || i > 150) return null;
+  if (i === 0) { st.x0 = p.x; return { ...NONE, dir }; }
+  if (i === 1) return { ...NONE, slashPress: true };
+  if (i < 36) return NONE;                                  // the blade swings, the wall crumbles
+  if (Math.abs(p.x - st.x0) > 2 * TILE) return null;      // through the gap, out of the way of what guarded it
+  return { ...NONE, dir };
+};
+
 /** Wait by plate `pid`, hidden if it can, until a guard walks onto it; then freeze it there. */
 export function platePolicy(pid) {
   return (f, i) => {
@@ -202,6 +240,7 @@ function crownGoal(sim, b, B) {
       const pm = planMap(sim.base, sim.keyGot, { kind: 'jewel', id: j.id }), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
       if (d < bd) { bd = d; best = j; }
     }
+    if (!best && !sim.keyGot) return null;                 // every jewel it hasn't got is behind the gates: the ember key first
     return { kind: 'jewel', id: (best || left[0]).id };
   }
   // the order as it read it off the runes (a less skilled player now and then reads it wrong; after a flare, it knows)
@@ -212,6 +251,10 @@ function crownGoal(sim, b, B) {
     B.flares = sim.flares; B.orderOf = sim;
   }
   const set = new Set(sim.jewels.filter((j) => j.set).map((j) => j.id)), id = B.order.find((i) => !set.has(i));
+  if (id && !sim.keyGot) {                                 // a socket behind the gates: the ember key first
+    const pm = planMap(sim.base, false, { kind: 'socket', id }), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
+    if (!Number.isFinite(d)) return null;
+  }
   return id ? { kind: 'socket', id } : null;
 }
 const distHere = (sim, p) => { const m = planOf(sim); return graphFor(m, p.k).dist.get(nodeOf(m, p)) ?? Infinity; };
@@ -349,10 +392,12 @@ export function botStep(s, b, mem) {
     if (Math.abs(q.y - p.y) < 4 && Math.abs(q.x - p.x) < 170) { sim.botGoal = goal; B.plan = { kind: 'plate', pid: q.id, i: 0 }; }
   }
   const tag = (q) => (q ? q.kind + q.id : '');
-  if (tag(goal) !== tag(sim.botGoal)) { sim.botGoal = goal; B.plan = null; B.cache = null; }
+  if (tag(goal) !== tag(sim.botGoal)) { sim.botGoal = goal; if (p.ground && B.plan?.kind !== 'mac') B.plan = null; B.cache = null; }   // (a move under way is finished first: it was judged safe)
   if (goal?.kind === 'socket' && p.ground && !p.atk && p.atkCD <= 0) {
     const q = sim.base.sockets.find((o) => o.id === goal.id);
-    if (overlap(playerBox(p), socketBox(q))) { s.hold([]); g.press.slash = true; B.plan = null; return; }
+    const near = sim.base.sockets.filter((o) => overlap(playerBox(p), socketBox(o))).sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0];
+    if (near === q) { s.hold([]); g.press.slash = true; B.plan = null; return; }
+    if (near && Math.abs(q.x - p.x) < 40) { s.hold([q.x < p.x ? 'left' : 'right']); B.plan = null; return; }   // the next socket along: step to it
   }
 
   // fireballs in reach in front: slash them (but never into a guard's face)
@@ -391,6 +436,14 @@ export function botStep(s, b, mem) {
       P.i++;
       return;
     }
+  } else if (P?.kind === 'crack') {                       // face the cracked wall, slash it, wait for the blade
+    const inp = crackPolicy(P.dir, P)(sim, P.i);           // the same frames as its safety trial: then on through the gap
+    if (inp) { s.hold(inp.dir < 0 ? ['left'] : inp.dir > 0 ? ['right'] : []); if (inp.slashPress) g.press.slash = true; P.i++; return; }
+    B.plan = null; B.cache = null;
+  } else if (P?.kind === 'onto') {                        // onto the middle of a false floor, and stand there until it gives way
+    const dx = P.x - p.x;
+    if (!p.ground || P.i > 240) { B.plan = null; B.cache = null; }
+    else { s.hold(Math.abs(dx) > 3 ? [dx < 0 ? 'left' : 'right'] : []); P.i++; return; }
   } else if (P?.kind === 'plate') {
     const inp = platePolicy(P.pid)(sim, P.i);
     if (!inp || sim.held) { B.plan = null; sim._wait = null; }
@@ -447,6 +500,9 @@ export function botStep(s, b, mem) {
   // the routes were planned from the middle of each tile: when no move gets closer from here, step to the middle
   const moves = rankMoves(sim, p, B), here = distHere(sim, p);
   if (!moves.length || moves[0].d >= here) {
+    const sec = secretMove(sim);                           // a cracked wall or a false floor in the way (when it is safe to)
+    if (sec && !trial(sim, sec.kind === 'onto' ? ontoPolicy(sec.x) : crackPolicy(sec.dir), { max: 4, tail: 0.6 + 1.2 * PL.look }).bad) { B.plan = sec; B.cache = null; return; }
+    if (sec) { B.plan = { kind: 'wait', n: 24 }; return; }
     const cx = Math.floor(p.x / TILE) * TILE + TILE / 2, dx = cx - p.x;
     if (Math.abs(dx) > 0.35 && B.lastCenter !== cx) {
       B.lastCenter = cx;
