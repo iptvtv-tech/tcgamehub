@@ -18,11 +18,15 @@
 //      he can get to, at every size, every jewel, every socket and the door can still be reached (so
 //      no jewel can be missed for good, and no wrong turn locks him out); from ORDER_FROM a level has
 //      two jewels or more and its own order (the runes over the door)
+//    • freeze-and-switch (section 2): with levers and pressure plates, all of the above holds with
+//      the switches thrown on the way (a lever swings both ways; a plate stays held by a statue): from
+//      anywhere he can get to in any switch state, every goal can still be reached; every plate
+//      has a guard whose patrol crosses it (to freeze on it), and every lever and plate is reachable
 //  Exit code 1 if any level fails.
 // ─────────────────────────────────────────────────────────────
 import { TILE, STAGES, SHADOW, tileAt, isFloor, isHidden, sees, bodyH, LAVA, litByLamp, LAMP_P, ORDER_FROM, socketBox, jewelBox } from './world.js';
 import { ALL_MAPS } from './levels.js';
-import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap, crownGoals } from './plan.js';
+import { graphFor, reachableFrom, nodeId, standable, itemsOf, planMap, crownGoals, switchReach, swTag, plateHasGuard } from './plan.js';
 
 let bad = 0;
 const fail = (m, msg) => { bad++; console.log(`✗ ${m.name}: ${msg}`); };
@@ -74,18 +78,24 @@ for (const m of ALL_MAPS()) {
     if (m.key) { keyRoute(m, st, nodeId(m, sc, sr), notes); continue; }
     const g = graphFor(m, st.k), start = nodeId(m, sc, sr);
     if (!g.nodes.has(start)) { fail(m, `the start has no room for the ${st.name} Iceman`); continue; }
-    const { seen, exit } = reachableFrom(m, g, start);
+    let { seen, exit } = reachableFrom(m, g, start), S = null;
+    if (m.levers.length || m.plates.length) {               // with switches: what can be reached, throwing them
+      S = switchReach(m, st.k, start);
+      seen = new Set([...S.reach.values()].flatMap((R) => [...R]));
+      exit = S.can(null).get(swTag(S.states[0])).has(start);
+      switchRoute(m, st, S);
+    } else if (m.jewels.length) crownRoute(m, st, g, seen);
     if (!exit) fail(m, `the vault door can't be reached at size ${st.name}`);
-    if (m.jewels.length) crownRoute(m, st, g, seen);
     if (st.k === 1) {
       const got = new Set();
-      for (const id of seen) for (const j of g.nodes.get(id).items) got.add(j);
+      if (S) for (const sw of S.states) { const gg = graphFor(planMap(m, true, null, sw), st.k); for (const id of S.reach.get(swTag(sw))) for (const j of gg.nodes.get(id)?.items || []) got.add(j); }
+      else for (const id of seen) for (const j of g.nodes.get(id).items) got.add(j);
       itemsOf(m).forEach((q, j) => { if (!got.has(j)) fail(m, `${j < m.shards.length ? 'frost shard' : 'fire opal'} at col ${Math.floor(q.x / TILE)}, row ${Math.floor(q.y / TILE)} can't be reached`); });
     }
     notes.push(`${st.name} ${g.dist.get(start).toFixed(1)}`);
   }
   const kinds = ['brute', 'sentinel'].map((k) => [k, m.guards.filter((g) => g.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`);
-  console.log(`  ${m.name}: ${m.R} rows, ${m.guards.length} guards${kinds.length ? ` (${kinds.join(', ')})` : ''}${m.jets.length ? `, ${m.jets.length} jets` : ''}${m.lamps.length ? `, ${m.lamps.length} lamps` : ''}${m.vents.length ? `, ${m.vents.length} vents` : ''}${m.key ? ', a key' : ''}${m.jewels.length ? `, ${m.jewels.length} jewel${m.jewels.length > 1 ? 's' : ''}${level >= ORDER_FROM ? ` (order ${m.order.map((id) => m.runes[id - 1]).join(' → ')})` : ''}` : ''}, ${m.shards.length} shards, ${m.opals.length} opals · start → ${m.key ? 'key + door' : 'door'} (moves): ${notes.join(', ')}`);
+  console.log(`  ${m.name}: ${m.R} rows, ${m.guards.length} guards${kinds.length ? ` (${kinds.join(', ')})` : ''}${m.jets.length ? `, ${m.jets.length} jets` : ''}${m.lamps.length ? `, ${m.lamps.length} lamps` : ''}${m.vents.length ? `, ${m.vents.length} vents` : ''}${m.key ? ', a key' : ''}${m.levers.length ? `, ${m.levers.length} lever${m.levers.length > 1 ? 's' : ''}` : ''}${m.plates.length ? `, ${m.plates.length} plate${m.plates.length > 1 ? 's' : ''}` : ''}${m.jewels.length ? `, ${m.jewels.length} jewel${m.jewels.length > 1 ? 's' : ''}${level >= ORDER_FROM ? ` (order ${m.order.map((id) => m.runes[id - 1]).join(' → ')})` : ''}` : ''}, ${m.shards.length} shards, ${m.opals.length} opals · start → ${m.key ? 'key + door' : 'door'} (moves): ${notes.join(', ')}`);
 }
 
 /** The crown lock: from every spot he can get to (at this size), every jewel, every socket and the door
@@ -97,6 +107,24 @@ function crownRoute(m, st, g, seen) {
       if (Number.isFinite(gg.dist.get(id))) continue;
       deadEnds++; fail(m, `from col ${id % m.C}, row ${Math.floor(id / m.C)} (size ${st.name}) ${what} can't be reached: a dead end`); break;
     }
+  }
+}
+
+/** With levers and plates: from every spot he can get to, in every switch state he can get it into,
+ *  every goal (each jewel, each socket, the door) can still be reached, throwing switches if need be. */
+function switchRoute(m, st, S) {
+  for (const q of m.plates) if (!plateHasGuard(m, q)) fail(m, `the pressure plate at col ${q.c} has no guard to freeze on it`);
+  const goals = [...crownGoals(m), null];
+  for (const goal of goals) {
+    const ok = S.can(goal), what = goal ? `the ${goal.kind} ${goal.id}` : 'the vault door';
+    for (const sw of S.states) {
+      const tag = swTag(sw);
+      for (const id of S.reach.get(tag)) if (!ok.get(tag).has(id)) { deadEnds++; fail(m, `from col ${id % m.C}, row ${Math.floor(id / m.C)} (size ${st.name}, switches ${tag}) ${what} can't be reached: a dead end`); break; }
+    }
+  }
+  if (st.k === 1) {                                      // every switch can be thrown
+    if (m.levers.length && !S.states.some((sw) => sw.lever && S.reach.get(swTag(sw)).size)) fail(m, 'the lever can never be pulled');
+    if (m.plates.length && !S.states.some((sw) => sw.held && S.reach.get(swTag(sw)).size)) fail(m, 'no statue can ever hold the pressure plate');
   }
 }
 

@@ -37,12 +37,12 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS } from './world.js';
+import { VaultSim, TILE, STAGES, sizeIdx, SLASH_T, bodyH, OPAL_PTS, SHARD_PTS, TAKEDOWN_PTS, FREEZE_COST, FREEZE_CD, KEY_PTS, ALARM_FROM, jetState, tileAtPx, tileAt, SHADOW, ORDER_FROM, JEWEL_PTS, SET_PTS, UNSEAL_PTS, LEVER_PTS, PLATE_PTS } from './world.js';
 import { mapFor, nameFor } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, drawCrystal, drawShot, PAL } from '../magma-escape/art.js';
 import { preloadCrystal, drawCrystal as drawZoneCrystal } from '../../assets/js/eggs.js';
 import { Legends, crownHolders } from '../../assets/js/legends.js';
-import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME } from './art.js';
+import { paintMap, drawBackdrop, drawLavaTiles, drawDoor, drawOpal, drawBeam, drawGuard, drawGuardSmoke, drawIce, drawJet, drawLamp, drawLampLight, drawVent, drawKey, drawGates, drawJewel, drawSocket, drawCrownLock, drawRune, JEWEL_COL, JEWEL_NAME, drawSwitchGates, drawLever, drawPlate } from './art.js';
 
 const ID = 'inferno-vault';
 const SECRET = 16, ZONE = 6;                // the secret level, and the zone whose Frost Crystal it holds
@@ -88,11 +88,11 @@ const LEVEL_INFO = {
   3: 'Slash a guard from behind to put it out. From the front, your blade bounces off. Find the emerald.',
   4: 'Two jewels now: the runes over the door give the order. Missed one? Climb back up the ledges.',
   5: 'Read the runes, then set the jewels. Get through unseen for the Ghost bonus.',
-  6: 'NEW: FREEZE (F, or the ❄ button). Freeze a lava pool into an ice bridge, then cross before it melts.',
-  7: 'Flame jets roar up from the floor. Wait for the fire to die down, or freeze the vent.',
-  8: 'Heat lamps swing on their chains. Stay out of their light, or freeze one out with ↑ + FREEZE.',
-  9: 'Freeze a guard into an ice statue: it can\'t see you, and one slash shatters it.',
-  10: 'The Furnace: lava, fire, lamps and guards. Every freeze costs you a little ice.',
+  6: 'NEW: FREEZE (F, or the ❄ button) turns lava to ice for a while. And a LEVER: slash it to swing its gates.',
+  7: 'A pressure plate: its hatch opens while a guard walks over it. Freeze the guard on the plate and it stays open.',
+  8: 'Heat lamps swing on their chains. The lever opens one gate and shuts the other: which first?',
+  9: 'A guard\'s plate holds the door to a jewel. Freeze it there, or put it out, and the door is yours.',
+  10: 'The Furnace: a plate, a lever, lava, fire and lamps. Every freeze costs you a little ice.',
   11: 'The deep vault. Find the ember key: it opens the hatch and the vault door. Cold vents freeze you back up.',
   12: 'Sentinels stand guard and turn round now and then. Slip behind one while its back is turned.',
   13: 'Brutes are too hot for your blade. Freeze one from behind, then shatter it.',
@@ -137,6 +137,9 @@ const sfx = {
   locked: () => sfx.play(() => { Sound.tone({ freq: 160, to: 120, dur: 0.12, type: 'square', vol: 0.06 }); Sound.noise({ dur: 0.1, vol: 0.06, freq: 1200, to: 500 }); }),
   chill: () => sfx.play(() => Sound.noise({ dur: 0.25, vol: 0.03, freq: 5000, to: 7000, type: 'bandpass' })),
   alarm: () => sfx.play(() => { for (let i = 0; i < 4; i++) { Sound.tone({ freq: 880, dur: 0.16, type: 'square', vol: 0.05, delay: i * 0.32 }); Sound.tone({ freq: 660, dur: 0.16, type: 'square', vol: 0.05, delay: i * 0.32 + 0.16 }); } }),
+  lever: (on) => sfx.play(() => { Sound.noise({ dur: 0.12, vol: 0.08, freq: 1800, to: 600 }); Sound.tone({ freq: on ? 330 : 260, to: on ? 440 : 196, dur: 0.12, type: 'square', vol: 0.05, delay: 0.05 }); }),
+  gate: (open) => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.07, freq: open ? 300 : 600, to: open ? 900 : 200 }); Sound.tone({ freq: open ? 110 : 90, to: open ? 160 : 60, dur: 0.3, type: 'sawtooth', vol: 0.03 }); }),
+  plate: (on) => sfx.play(() => Sound.tone({ freq: on ? 180 : 140, to: on ? 120 : 200, dur: 0.1, type: 'square', vol: 0.05 })),
   jewel: () => sfx.play(() => [0, 4, 7, 11, 14].forEach((n, i) => Sound.tone({ freq: Sound.note(81 + n), dur: 0.12, type: 'triangle', vol: 0.06, delay: i * 0.05 }))),
   setJewel: (n = 1) => sfx.play(() => { Sound.tone({ freq: 140, to: 90, dur: 0.12, type: 'square', vol: 0.05 }); [0, 7].forEach((k, i) => Sound.tone({ freq: Sound.note(72 + 5 * n + k), dur: 0.16, type: 'sine', vol: 0.06, delay: 0.08 + i * 0.07 })); }),
   flare: () => sfx.play(() => { Sound.noise({ dur: 0.6, vol: 0.18, freq: 900, to: 4200, type: 'bandpass' }); Sound.tone({ freq: 220, to: 110, dur: 0.4, type: 'sawtooth', vol: 0.06 }); }),
@@ -276,6 +279,7 @@ class InfernoVault {
     this.stepParts(dt);
     this.updateCamera(dt);
     if (this.hintT > 0) this.hintT -= dt;
+    if (this.gateSoundT > 0) this.gateSoundT = Math.max(0, this.gateSoundT - dt);
   }
   idle(dt) {
     this.t += dt;
@@ -538,6 +542,27 @@ class InfernoVault {
         s.fx.text(clamp(sx, 135, W - 135), sy, e.sealed ? 'SEALED · SET THE CROWN JEWELS' : 'LOCKED · FIND THE EMBER KEY', { color: '#ffb060', size: 14, life: 1.2 });
         break;
       }
+      case 'lever': {
+        sfx.lever(e.on);
+        const [sx, sy] = this.scr(e.x, e.y);
+        s.award(LEVER_PTS * L, sx, sy - 16, { color: e.on ? '#ffb060' : '#8fd3f0', size: 14 });
+        this.sparks(e.x, e.y, 8, '#ffd27a', 90);
+        break;
+      }
+      case 'gateOpen': case 'gateShut': {
+        const x = (e.i % this.m.C) * TILE + 12, y = Math.floor(e.i / this.m.C) * TILE + 12;
+        if (this.near(y) && !this.gateSoundT) { sfx.gate(e.type === 'gateOpen'); this.gateSoundT = 0.15; }
+        if (e.type === 'gateShut' && this.near(y)) this.puff(x, y + 10, 2, ['#5a4a46', '#8a8098'], 40, -10);
+        break;
+      }
+      case 'plate': if (this.near(e.y)) sfx.plate(e.on); break;
+      case 'plateStatue': {
+        sfx.statue();
+        const [sx, sy] = this.scr(e.x, e.y);
+        s.award(PLATE_PTS * L, sx, sy - 24, { color: '#cfe8f5', size: 16 });
+        s.fx.text(clamp(sx, 140, W - 140), sy - 50, 'THE STATUE HOLDS THE PLATE!', { color: '#cfe8f5', size: 14, life: 1.4 });
+        break;
+      }
       case 'jewel': {
         sfx.jewel();
         const [sx, sy] = this.scr(e.x, e.y);
@@ -669,6 +694,11 @@ class InfernoVault {
     drawLavaTiles(ctx, sim.m, r0, r1, t, glow('rgba(255,122,26,0.85)'));
     if (sim.ice.length) drawIce(ctx, sim.m, sim.ice, t);
     if (!sim.keyGot) drawGates(ctx, m, r0, r1, t);
+    if (m.levers.length || m.plates.length) {           // levers, pressure plates and their gates
+      drawSwitchGates(ctx, m, sim.m.t, r0, r1, t);
+      for (const q of m.levers) if (this.near(q.y)) drawLever(ctx, q, sim.lever, t);
+      for (const q of m.plates) if (this.near(q.y)) drawPlate(ctx, q, sim.pressed, sim.held, t);
+    }
     if (m.heart) { this.drawNameWall(ctx, m.exit); this.drawAltar(ctx, m.exit, t, glow('rgba(255,150,60,0.75)')); }
     else drawDoor(ctx, m.exit, t, glow('rgba(255,150,60,0.6)'), sim.done ? 1 : 0, !sim.keyGot);
     if (m.jewels.length) {                                // the crown lock: the crown over the door, its sockets, the jewels
@@ -872,10 +902,10 @@ class InfernoVault {
       : L === 2 ? ['A lantern beam melts you, and the guard throws fire.', 'Stand in a dark alcove: you are hidden there.']
       : L === 3 ? ['Slash a guard from BEHIND to put it out.', 'From the front, the blade bounces off its flame.']
       : L === 4 ? ['Two jewels: the runes over the door give the order.', 'Set one out of turn and the crown lock flares.']
-      : L === 6 ? [touch ? 'NEW: ❄ FREEZE — face a lava pool and tap it.' : 'NEW: F (or L) to FREEZE — face a lava pool and press it.', 'It turns to ice for a few seconds. Each freeze costs a little ice.']
-      : L === 7 ? ['Flame jets roar up from the floor now and then.', 'Wait for the fire to die down, or freeze the vent.']
+      : L === 6 ? [touch ? 'NEW: ❄ FREEZE — face a lava pool and tap it.' : 'NEW: F (or L) to FREEZE — face a lava pool and press it.', 'A LEVER in the wall: slash it to swing its gates.']
       : L === 8 ? ['Heat lamps melt you while their light is on you.', touch ? 'Hold ▲ (JUMP) and tap ❄ to freeze a lamp above you.' : 'Hold ↑ and press F to freeze a lamp above you.']
-      : L === 9 ? ['Freeze a guard into an ice statue: it can\'t see you.', 'One slash from any side shatters it.']
+      : L === 7 ? ['A guard walking over a pressure plate opens its hatch.', 'Freeze the guard ON the plate: the statue holds it open.']
+      : L === 9 ? ['Freeze a guard into an ice statue: it can\'t see you.', 'On a pressure plate, a statue stays frozen.']
       : L === 11 ? ['Take the ember key: it opens the hatch and the vault door.', 'Blue mist is a cold vent: stand in it to freeze back up.']
       : L === 12 ? ['Down here a guard that sees you rings the ALARM:', 'every guard on that floor turns on you, and the vault heats up.']
       : ['Brutes are too hot for your blade.', 'Freeze one from behind, then shatter it.'];

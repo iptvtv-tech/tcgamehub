@@ -23,7 +23,7 @@ export function paintMap(m, scale) {
   cv.width = Math.ceil(m.w * scale); cv.height = Math.ceil(m.h * scale);
   const g = cv.getContext('2d');
   g.scale(scale, scale);
-  const gates = new Set(m.gates || []);
+  const gates = new Set([...(m.gates || []), ...(m.leverOn || []), ...(m.leverOff || []), ...(m.plateGates || [])]);   // (switch gates too: drawSwitchGates)
   for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) {
     if (gates.has(r * m.C + c)) continue;              // iron gates are drawn as they open (drawGates)
     const k = tileAt(m, c, r), x = c * TILE, y = r * TILE;
@@ -510,5 +510,47 @@ export function drawCrownLock(ctx, d, runes, setCount, t, ordered) {
     drawRune(ctx, runes[i], sx, y + 1, 6, lit ? '#ffd27a' : `rgba(255,150,60,${(0.65 + 0.35 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.7);
     if (ordered && i < n - 1) { ctx.fillStyle = '#ffb060'; ctx.beginPath(); ctx.moveTo(sx + 12, y - 2); ctx.lineTo(sx + 15, y + 1); ctx.lineTo(sx + 12, y + 4); ctx.fill(); }
   }
+  ctx.restore();
+}
+
+// ── Freeze-and-switch (puzzles, section 2) ─────────────────
+/** The gates that levers and plates work: iron bars where shut (sliding up out of sight as they open),
+ *  a lever gate's bars banded in the colour of its lever's side (Z amber, z blue), a plate gate's in steel. */
+export function drawSwitchGates(ctx, m, live, r0, r1, t) {
+  const kinds = [[m.leverOn, '#c98a3a'], [m.leverOff, '#5a9ad0'], [m.plateGates, '#8a8a98']];
+  for (const [list, band] of kinds) for (const i of list || []) {
+    const c = i % m.C, r = Math.floor(i / m.C);
+    if (r < r0 || r > r1) continue;
+    const x = c * TILE, y = r * TILE, shut = live[i] === 1;
+    if (!shut) { ctx.fillStyle = 'rgba(90,80,90,.35)'; ctx.fillRect(x + 2, y, TILE - 4, 3); continue; }     // open: only the slot it slid into
+    ctx.fillStyle = 'rgba(10,8,12,.9)'; ctx.fillRect(x, y, TILE, TILE);
+    ctx.strokeStyle = band; ctx.lineWidth = 3; ctx.beginPath();
+    for (let k = 5; k < TILE; k += 7) { ctx.moveTo(x + k, y + 1); ctx.lineTo(x + k, y + TILE - 1); }
+    ctx.stroke();
+    ctx.strokeStyle = '#3a3036'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 1, y + TILE / 2); ctx.lineTo(x + TILE - 1, y + TILE / 2); ctx.stroke();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, y + 0.75, TILE - 1.5, TILE - 1.5);
+  }
+}
+/** A lever in the wall: a plate with a handle, swung back (left, its z gates open) or over (right, its Z gates open). */
+export function drawLever(ctx, q, on, t) {
+  const x = q.x, y = q.y - 22;
+  ctx.save();
+  ctx.fillStyle = '#2a2024'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillRect(x - 9, y - 10, 18, 20); ctx.strokeRect(x - 9, y - 10, 18, 20);
+  ctx.fillStyle = on ? '#c98a3a' : '#5a9ad0'; ctx.beginPath(); ctx.arc(x, y + 4, 3, 0, TAU); ctx.fill();
+  ctx.translate(x, y + 4); ctx.rotate(on ? 0.7 : -0.7);
+  ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -16); ctx.stroke();
+  ctx.strokeStyle = '#8a7a74'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -16); ctx.stroke();
+  ctx.fillStyle = on ? '#ffb060' : '#8fd3f0'; ctx.beginPath(); ctx.arc(0, -17, 4, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+/** A pressure plate in the floor: an iron slab, sunk and glowing while something weighs it down. */
+export function drawPlate(ctx, q, pressed, held, t) {
+  const x = q.x, y = q.y, sink = pressed ? 2 : 0;
+  ctx.save();
+  ctx.fillStyle = INK; ctx.fillRect(x - 15, y - 4, 30, 5);
+  ctx.fillStyle = pressed ? '#9aa0b0' : '#6a6478'; ctx.fillRect(x - 13, y - 4 + sink, 26, 4 - sink);
+  ctx.fillStyle = held ? '#cfe8f5' : pressed ? '#ffd27a' : `rgba(255,150,60,${(0.4 + 0.3 * Math.sin(t * 3)).toFixed(3)})`;
+  ctx.fillRect(x - 3, y - 3 + sink, 6, 2);
   ctx.restore();
 }

@@ -26,9 +26,12 @@
 //  it hasn't got, then each socket in the order it read off the runes over the door (it slashes the
 //  socket when it gets there). A less skilled bot sometimes reads the order wrong (the lock flares);
 //  after a flare it has the order right.
+//  Freeze-and-switch (section 2): when its goal can't be reached with the switches as they stand, it
+//  throws the one that opens the way (canReach): it walks to a lever and slashes it, or waits hidden by
+//  a pressure plate until a guard walks onto it, then freezes the guard there (the statue holds it).
 // ─────────────────────────────────────────────────────────────
-import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap } from './plan.js';
-import { socketBox, ORDER_FROM } from './world.js';
+import { macroInput, simMacro, graphFor, MACROS, EXIT, nodeOf, planMap, canReach, swTag, spotOf, plateHasGuard } from './plan.js';
+import { socketBox, leverBox, onPlate, ORDER_FROM } from './world.js';
 import { player, gauss } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, LAVA, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH, isHidden, GUARD_HW, MAX_SHOTS, FREEZE_COST, FREEZE_R, ventBoxOf, playerBox, overlap } from './world.js';
 
@@ -147,7 +150,47 @@ export function chasePolicy(gid) {
 
 /** The planner's distance (in moves) to the goal from where he stands, on the map as drawn: the door
  *  (or the ember key), or while the door is sealed, the crown jewel or socket it is after (sim.botGoal). */
-const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null);
+const swOf = (sim) => ({ lever: sim.lever || 0, held: !!sim.held });
+const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null, swOf(sim));
+/** The goal can't be reached with the switches as they stand: the switch to throw first (a lever to
+ *  slash, or a plate to freeze a guard on), or null. */
+function switchFor(sim, goal) {
+  const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
+  if (!m.levers.length && !m.plates.length) return null;
+  if (Number.isFinite(here(goal))) return null;
+  for (const q of m.levers) {
+    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...sw, lever: sw.lever ? 0 : 1 }));
+    if (ok?.has(spotOf(m, q)) && Number.isFinite(here({ kind: 'lever', id: q.id }))) return { kind: 'lever', id: q.id };
+  }
+  if (!sw.held) for (const q of m.plates) {
+    const ok = canReach(m, p.k, goal, sim.keyGot).get(swTag({ ...sw, held: true }));
+    if (plateHasGuard(m, q) && ok?.has(spotOf(m, q)) && Number.isFinite(here({ kind: 'plate', id: q.id }))) return { kind: 'plate', id: q.id };
+  }
+  return null;
+}
+/** Wait by plate `pid`, hidden if it can, until a guard walks onto it; then freeze it there. */
+export function platePolicy(pid) {
+  return (f, i) => {
+    const q = f.m.plates.find((o) => o.id === pid), p = f.p;
+    if (!q || f.held || p.dead || i > 2400) return null;
+    if (!p.ground) return { ...NONE };
+    if (!f._wait) {                                          // where to wait: the hidden spot nearest the plate, in reach of it
+      let best = null;
+      for (let c = 1; c < f.m.C - 1; c++) {
+        const x = c * TILE + TILE / 2, d = Math.abs(x - q.x);
+        if (d < TILE || d > FREEZE_R - 4) continue;
+        if (!isHidden(f.m, { x, y: q.y, k: p.k })) continue;
+        if (!best || d < best.d) best = { x, d };
+      }
+      f._wait = best ? best.x : q.x + (p.x < q.x ? -1 : 1) * (FREEZE_R - 30);
+    }
+    const g = f.guards.find((o) => (o.state === 'patrol' || o.state === 'turn') && onPlate(q, o.x, o.y)), side = Math.sign(q.x - p.x) || p.face;
+    if (g && p.frzCD <= 0 && Math.abs(g.x - p.x) < FREEZE_R + halfW(p.k) + 6) { if (p.hp <= FREEZE_COST + 1) return null; return { ...NONE, dir: side, freezePress: true }; }
+    const dx = f._wait - p.x;
+    if (Math.abs(dx) > 5) return { ...NONE, dir: Math.sign(dx) };
+    return { ...NONE };
+  };
+}
 /** What it is after next on a sealed level: the nearest jewel it hasn't got, then the sockets in the
  *  order it believes the runes give. */
 function crownGoal(sim, b, B) {
@@ -282,8 +325,29 @@ export function botStep(s, b, mem) {
   const PL = player(b);
   if (sim.t < (B.lastT ?? 0)) { B.plan = null; B.idle = 0; B.cache = null; }     // a fresh start after a lost heart
   B.lastT = sim.t;
-  // the crown lock: what it is after, and at a socket with its jewel, slash it
-  const goal = crownGoal(sim, b, B);
+  // the crown lock: what it is after (or the switch that opens the way to it), and at a socket with its
+  // jewel or at a lever, slash it; by a plate, freeze a guard onto it
+  // (worked out afresh only standing on one of the planner's spots, or once the last goal is done: on
+  //  an ice bridge or in mid-move it keeps the goal it had)
+  const onSpot = graphFor(planMap(sim.base, sim.keyGot, null, swOf(sim)), p.k).nodes.has(nodeOf(sim.base, p)) && p.ground;
+  const doneWith = (q) => !q || (q.kind === 'jewel' ? sim.jewels.find((j) => j.id === q.id)?.held || sim.jewels.find((j) => j.id === q.id)?.set
+    : q.kind === 'socket' ? sim.jewels.find((j) => j.id === q.id)?.set || !sim.jewels.find((j) => j.id === q.id)?.held
+    : q.kind === 'lever' ? sim.lever !== B.goalLever : q.kind === 'plate' ? sim.held : false);
+  if (onSpot || doneWith(B.goal) || B.goalSealed !== sim.sealed) {
+    let want = crownGoal(sim, b, B);
+    const sw = (sim.base.levers.length || sim.base.plates.length) ? switchFor(sim, want) : null;
+    if (sw) want = sw;
+    B.goal = want; B.goalLever = sim.lever; B.goalSealed = sim.sealed;
+  }
+  const goal = B.goal;
+  if (goal?.kind === 'lever' && p.ground && !p.atk && p.atkCD <= 0) {
+    const q = sim.base.levers.find((o) => o.id === goal.id);
+    if (overlap(playerBox(p), leverBox(q))) { s.hold([]); g.press.slash = true; B.plan = null; sim.botGoal = goal; return; }
+  }
+  if (goal?.kind === 'plate' && p.ground && B.plan?.kind !== 'plate') {
+    const q = sim.base.plates.find((o) => o.id === goal.id);
+    if (Math.abs(q.y - p.y) < 4 && Math.abs(q.x - p.x) < 170) { sim.botGoal = goal; B.plan = { kind: 'plate', pid: q.id, i: 0 }; }
+  }
   const tag = (q) => (q ? q.kind + q.id : '');
   if (tag(goal) !== tag(sim.botGoal)) { sim.botGoal = goal; B.plan = null; B.cache = null; }
   if (goal?.kind === 'socket' && p.ground && !p.atk && p.atkCD <= 0) {
@@ -327,6 +391,10 @@ export function botStep(s, b, mem) {
       P.i++;
       return;
     }
+  } else if (P?.kind === 'plate') {
+    const inp = platePolicy(P.pid)(sim, P.i);
+    if (!inp || sim.held) { B.plan = null; sim._wait = null; }
+    else { s.hold(inp.dir < 0 ? ['left'] : inp.dir > 0 ? ['right'] : []); if (inp.freezePress) g.press.freeze = true; P.i++; return; }
   } else if (P?.kind === 'chill') {
     if (P.i % 30 === 29 && trial(sim, chillPolicy(P.vid), { max: 9.5, tail: 0.3, lamp: 16 }).bad) B.plan = null;
     else {

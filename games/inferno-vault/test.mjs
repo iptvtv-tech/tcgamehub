@@ -29,6 +29,10 @@
 //      jewel (or, without the jewel, only says which is needed); from ORDER_FROM a jewel set out of
 //      turn flares (a burst of heat that never takes his last ice) and every jewel set so far comes
 //      back to him; set in the runes' order, the door opens; a lost heart puts the jewels back
+//    • freeze-and-switch (section 2): a lever, slashed, opens its Z gates and shuts its z gates (and
+//      back); a gate never shuts on him; a pressure plate holds its H gates open while he or a guard
+//      stands on it; a guard frozen on it stays frozen and holds it for good; once every guard that
+//      crosses it is put out, its gates fall open for good
 // ─────────────────────────────────────────────────────────────
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
@@ -404,6 +408,54 @@ const poolOf = (m) => {                                  // the first lava pool 
   }
 }
 
+// ── 9. freeze-and-switch (puzzles, section 2) ──
+{
+  const at = (sim, x, y) => Object.assign(sim.p, { x, y, vx: 0, vy: 0, ground: true, inv: 0, kbT: 0, atk: null, atkCD: 0 });
+  const run = (sim, inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...sim.step({ ...NONE, ...inp })); return ev; };
+  const open = (sim, i) => sim.m.t[i] !== ROCK;
+  // a lever: slashed, Z opens and z shuts; again, back
+  { const m = mapFor(6), sim = new VaultSim(m, 6); sim.guards.length = 0;
+    const q = m.levers[0], Z = m.leverOn[0], z = m.leverOff[0];
+    r.check(!open(sim, Z) && open(sim, z), 'level 6: the lever gates do not start shut (Z) and open (z)');
+    at(sim, q.x, q.y); let ev = run(sim, { slashPress: true }, 2);
+    r.check(ev.some((e) => e.type === 'lever') && sim.lever === 1 && open(sim, Z) && !open(sim, z), 'level 6: slashing the lever did not swing its gates');
+    run(sim, {}, 40); at(sim, q.x, q.y); run(sim, { slashPress: true }, 2);
+    r.check(sim.lever === 0 && !open(sim, Z) && open(sim, z), 'level 6: slashing the lever again did not swing them back');
+    // a gate never shuts on him: stand in a z gate, the lever swings, the gate waits for him to go
+    const zc = z % m.C, zr = Math.floor(z / m.C);
+    at(sim, zc * TILE + TILE / 2, (zr + 1) * TILE); sim.p.ground = false;
+    sim.lever = 1; sim.step(NONE);
+    r.check(open(sim, z) || sim.p.y > (zr + 1) * TILE, 'level 6: a gate shut on him');
+  }
+  // a pressure plate: open while he stands on it; a guard walking over it opens it; frozen on it, the guard holds it for good
+  { const m = mapFor(9), sim = new VaultSim(m, 9), q = m.plates[0], H = m.plateGates[0];
+    const g = sim.guards.find((o) => Math.abs(o.y - q.y) < 3 && o.x0 <= q.x && o.x1 >= q.x);
+    sim.guards = sim.guards.filter((o) => o === g);
+    r.check(!open(sim, H), 'level 9: the plate gate does not start shut');
+    // he stands on it (the guard parked far away)
+    Object.assign(g, { x: g.x0, state: 'turn', t: 99 });
+    at(sim, q.x, q.y); run(sim, {}, 3);
+    r.check(sim.pressed && open(sim, H), 'level 9: standing on the plate did not open its gate');
+    at(sim, q.x - 4 * TILE, q.y); run(sim, {}, 3);
+    r.check(!sim.pressed && !open(sim, H), 'level 9: stepping off the plate left its gate open');
+    // a guard walking over it opens it, and it shuts after
+    sim.p.x = 2 * TILE; Object.assign(g, { x: q.x - 2, face: 1, state: 'patrol' }); run(sim, {}, 2);
+    r.check(open(sim, H), 'level 9: a guard on the plate did not open its gate');
+    Object.assign(g, { x: q.x + 3 * TILE, state: 'turn', t: 99 }); run(sim, {}, 3);
+    r.check(!open(sim, H), 'level 9: the gate stayed open with the guard gone');
+    // frozen on it: the statue stays (well past STATUE_T) and the gate stays open
+    Object.assign(g, { x: q.x, state: 'frozen', t: STATUE_T }); run(sim, {}, Math.round((STATUE_T + 3) * 120));
+    r.check(g.state === 'frozen' && sim.held && open(sim, H), `level 9: a statue on the plate thawed (${g.state}) or let the gate shut`);
+  }
+  // the plate's guard put out: its gates fall open for good
+  { const m = mapFor(9), sim = new VaultSim(m, 9), q = m.plates[0], H = m.plateGates[0];
+    const g = sim.guards.find((o) => Math.abs(o.y - q.y) < 3 && o.x0 <= q.x && o.x1 >= q.x);
+    Object.assign(g, { x: g.x0, state: 'down' }); at(sim, 2 * TILE, q.y); run(sim, {}, 3);
+    r.check(sim.held && open(sim, H), 'level 9: with the plate\'s guard put out, its gate stayed shut (a dead end)');
+  }
+  r.check([6, 7, 8, 9, 10].every((L) => mapFor(L).levers.length + mapFor(L).plates.length > 0 && mapFor(L).jewels.length >= 2), 'levels 6–10 should each have a lever or a plate, and two jewels');
+}
+
 // ── 7. every level is a real vault: guards from level 2, more of them deeper ──
 r.check(mapFor(1).guards.length === 0 && mapFor(2).guards.length === 1, 'level 1 should have no guard and level 2 one');
 r.check(mapFor(7).jets.length > 0 && mapFor(8).lamps.length > 0, 'level 7 should have flame jets and level 8 heat lamps');
@@ -414,4 +466,4 @@ r.check([1, 2, 3, 4, 5].every((L) => mapFor(L).jewels.length >= (L >= ORDER_FROM
 r.check(STAGES.length === 4 && bodyH(1) < 3 * TILE, 'the full-size Iceman should fit in a 3-tile alcove');
 r.check(GUARD_H < 3 * TILE, 'a guard should fit under a 3-tile ceiling');
 
-r.done(`the crown lock holds (sealed until every jewel is set, slashed in the runes' order, a flare never his last ice); ${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);
+r.done(`levers swing their gates and plates hold theirs (a statue for good, never a gate shut on him); the crown lock holds (sealed until every jewel is set, slashed in the runes' order, a flare never his last ice); ${runs} levels finished after a mistake (avg ${(totalT / runs).toFixed(0)} s, ${takedowns} guards put out), ${ghosts}/${ALL_MAPS().length} levels unseen`);

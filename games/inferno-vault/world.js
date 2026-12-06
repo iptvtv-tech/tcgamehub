@@ -44,6 +44,14 @@
 //  the door give the order: a jewel set out of turn makes the lock FLARE (a burst of heat that never
 //  takes his last ice) and every jewel set so far comes back to him. The door opens once all are set
 //  (and, in the deep vault, once he has the ember key).
+//
+//  FREEZE-AND-SWITCH (puzzles, section 2): a LEVER (Y) in the wall, slashed, swings over and back:
+//  gates Z stand open while it is over, gates z while it is back (each is shut the other way). A
+//  PRESSURE PLATE (_) in the floor holds the plate gates (H) open while anything weighs it down: the
+//  Iceman, a guard walking over it, or a guard frozen into a statue on it. A statue on a plate stays
+//  frozen (the cold iron holds it) until it is shattered. A gate never shuts on anyone standing in it.
+//  Once every guard whose patrol crosses a plate has been put out (or shattered), nothing can hold it
+//  down again: its gates fall open for good, so a takedown never locks him out.
 // ─────────────────────────────────────────────────────────────
 import {
   TILE, COLS, DT, AIR, ROCK, LEDGE, isFloor, moveBody, stepPlayer, makePlayer, playerBox, overlap, halfW, bodyH,
@@ -104,6 +112,9 @@ export const RUNES = ['flame', 'wave', 'leaf', 'sun', 'moon', 'eye'];
 export const ORDER_FROM = 4;                  // from this level the jewels go in in the order the runes over the door give
 export const FLARE_DMG = 14;                  // a jewel set out of turn: the lock flares (never his last ice)
 export const JEWEL_PTS = 150, SET_PTS = 50, UNSEAL_PTS = 200;
+// Freeze-and-switch (puzzles, section 2)
+export const PLATE_HW = 14;                   // a pressure plate: this far either side of its middle (px)
+export const LEVER_PTS = 20, PLATE_PTS = 100;
 // Heat lamps: a brazier on a chain that swings, its light sweeping the floor below
 export const LAMP_R = 160, LAMP_HALF = 0.2, LAMP_SWING = 0.6, LAMP_P = 5.0, LAMP_CHAIN = 16, LAMP_DPS = 9, LAMP_OUT_T = 6;
 
@@ -114,7 +125,8 @@ export function parseMap(rows, name = '', opts = {}) {
   if (C !== COLS) throw new Error(`${name}: rows must be ${COLS} wide (got ${C})`);
   const t = new Uint8Array(R * C), stops = new Set();
   const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, shards: [], opals: [], guards: [], jets: [], lamps: [], vents: [], gates: [], key: null, freeze: !!opts.freeze, heart: !!opts.heart,
-    jewels: [], sockets: [], order: null, runes: opts.runes || ['flame', 'wave', 'leaf'] };
+    jewels: [], sockets: [], order: null, runes: opts.runes || ['flame', 'wave', 'leaf'],
+    levers: [], plates: [], leverOn: [], leverOff: [], plateGates: [] };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -138,6 +150,11 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === 'L') m.lamps.push({ c, r, x: cx, y: r * TILE });
       else if (ch >= '1' && ch <= '3') m.jewels.push({ id: +ch, c, r, x: cx, y: cy });
       else if (ch >= '4' && ch <= '6') m.sockets.push({ id: +ch - 3, c, r, x: cx, y: feet });
+      else if (ch === 'Y') m.levers.push({ c, r, x: cx, y: feet });
+      else if (ch === '_') m.plates.push({ c, r, x: cx, y: feet });
+      else if (ch === 'Z') { t[r * C + c] = ROCK; m.leverOn.push(r * C + c); }      // open while the lever is over
+      else if (ch === 'z') m.leverOff.push(r * C + c);                             // open while it is back (as drawn)
+      else if (ch === 'H') { t[r * C + c] = ROCK; m.plateGates.push(r * C + c); }  // open while a plate is weighed down
       else if (ch !== '.') throw new Error(`${name}: unknown tile '${ch}' at row ${r}`);
     }
   });
@@ -150,6 +167,10 @@ export function parseMap(rows, name = '', opts = {}) {
   if ([...m.order].sort().join() !== [...m.jewels.map((j) => j.id)].sort().join()) throw new Error(`${name}: the order ${m.order} must name every jewel once`);
   for (const q of m.sockets) if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the socket for jewel ${q.id} has no floor under it`);
   for (const j of m.jewels) j.rune = m.runes[j.id - 1];
+  m.levers.forEach((q, i) => { q.id = i + 1; if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the lever at col ${q.c}, row ${q.r} has no floor under it`); });
+  m.plates.forEach((q, i) => { q.id = i + 1; if (!isFloor(tileAt(m, q.c, q.r + 1))) throw new Error(`${name}: the pressure plate at col ${q.c}, row ${q.r} has no floor under it`); });
+  if ((m.leverOn.length || m.leverOff.length) && !m.levers.length) throw new Error(`${name}: lever gates but no lever`);
+  if (m.plateGates.length && !m.plates.length) throw new Error(`${name}: plate gates but no pressure plate`);
   for (const q of m.sockets) q.rune = m.runes[q.id - 1];
   // each guard's patrol: along its floor, up to a wall, a drop, lava or a | mark
   const gate = new Set(m.gates);
@@ -196,6 +217,16 @@ export const atExit = (p, m) => Math.abs(p.x - m.exit.x) < 22 && Math.abs(p.y - 
 
 export const guardBox = (g) => { const hw = g.hw || GUARD_HW; return [g.x - hw, g.y - (g.h || GUARD_H), g.x + hw, g.y]; };
 export const keyBox = (k) => [k.x - 11, k.y - 11, k.x + 11, k.y + 11];
+/** The tiles with the switches thrown: lever over (lever 1) or back, plates held or not. */
+export function switchTiles(m, t, lever, held) {
+  for (const i of m.leverOn) t[i] = lever ? AIR : ROCK;
+  for (const i of m.leverOff) t[i] = lever ? ROCK : AIR;
+  for (const i of m.plateGates) t[i] = held ? AIR : ROCK;
+  return t;
+}
+export const leverBox = (q) => [q.x - 10, q.y - 40, q.x + 10, q.y - 6];
+/** Something stands on the plate: feet on its floor, within PLATE_HW of its middle. */
+export const onPlate = (q, x, y) => Math.abs(x - q.x) < PLATE_HW && Math.abs(y - q.y) < 3;
 export const jewelBox = (j) => [j.x - 10, j.y - 10, j.x + 10, j.y + 10];
 /** A socket: a stone plaque in the wall at chest height over its floor tile. */
 export const socketBox = (q) => [q.x - 9, q.y - 40, q.x + 9, q.y - 6];
@@ -316,6 +347,8 @@ export class VaultSim {
       return { id: i + 1, kind: g.kind || 'guard', ...k, turnT: g.kind === 'sentinel' ? k.turnT : k.turnT * this.turnK, x: g.x, y: g.y, face: g.face, x0: g.x0, x1: g.x1, state: 'patrol', t: 0, throwT: 0, lost: 0, reach: this.beam, saw: false }; });
     this.jewels = m.jewels.map((j) => ({ id: j.id, x: j.x, y: j.y, rune: j.rune, held: false, set: false }));
     this.setN = 0; this.sealed = m.jewels.length > 0; this.flares = 0; this.slashNow = false;
+    this.lever = 0; this.pressed = false; this.held = false; this.leverPulls = 0;
+    this.keepers = m.plates.length ? this.guards.filter((g) => m.plates.some((q) => Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x)).map((g) => g.id) : [];
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
     this.shots = []; this.nextShot = 1;
     this.shards = m.shards.map((c) => ({ x: c.x, y: c.y, got: false }));
@@ -389,6 +422,8 @@ export class VaultSim {
       ev.push({ type: 'opal', x: o.x, y: o.y, all: this.opals.every((q) => q.got) });
     }
 
+    // levers, pressure plates and their gates
+    this.stepSwitches(pb);
     // the crown jewels, and the crown lock's sockets by the door
     this.stepCrown(pb);
     if (p.dead) return ev;
@@ -414,6 +449,40 @@ export class VaultSim {
       else if (this.lockedT <= 0) { this.lockedT = 2; ev.push({ type: 'locked', x: m.exit.x, y: m.exit.y, sealed: this.sealed, key: this.keyGot }); }
     }
     return ev;
+  }
+
+  /** Levers (slashed, they swing over or back) and pressure plates (held down by him, a guard, or a
+   *  statue, which then stays frozen on it); the gates follow, but never shut on anyone in them. */
+  stepSwitches(pb) {
+    const p = this.p, m = this.m, ev = this.ev;
+    if (!m.levers.length && !m.plates.length) return;
+    if (this.slashNow) {
+      const q = m.levers.find((o) => overlap(pb, leverBox(o)));
+      if (q) { this.slashNow = false; this.lever ^= 1; this.leverPulls++; ev.push({ type: 'lever', id: q.id, on: this.lever, x: q.x, y: q.y - 24 }); }
+    }
+    let pressed = false, held = false;
+    for (const q of m.plates) {
+      let on = p.ground && !p.dead && onPlate(q, p.x, p.y);
+      for (const g of this.guards) {
+        if (g.state === 'down' || !onPlate(q, g.x, g.y)) continue;
+        on = true;
+        if (g.state === 'frozen') { held = true; g.t = Math.max(g.t, 1); if (!g.plate) { g.plate = q.id; ev.push({ type: 'plateStatue', id: g.id, x: g.x, y: g.y - g.h / 2 }); } }
+      }
+      if (on) pressed = true;
+    }
+    if (this.keepers.length && this.keepers.every((id) => this.guards.find((g) => g.id === id).state === 'down')) { pressed = true; held = true; }   // no one left to hold it down: the gates fall open
+    if (pressed !== this.pressed) { this.pressed = pressed; ev.push({ type: 'plate', on: pressed, x: m.plates[0].x, y: m.plates[0].y }); }
+    this.held = held;
+    // the gates: where they should stand, unless someone is in the way of one shutting
+    const want = (i) => (m.leverOn.includes(i) ? !!this.lever : m.leverOff.includes(i) ? !this.lever : pressed);
+    for (const i of [...m.leverOn, ...m.leverOff, ...m.plateGates]) {
+      const open = want(i), now = m.t[i] !== ROCK;
+      if (open === now) continue;
+      if (open) { m.t[i] = AIR; ev.push({ type: 'gateOpen', i }); continue; }
+      const c = i % m.C, r = Math.floor(i / m.C), box = [c * TILE, r * TILE, (c + 1) * TILE, (r + 1) * TILE];
+      if (overlap(playerBox(p), box) || this.guards.some((g) => g.state !== 'down' && overlap(guardBox(g), box))) continue;   // jammed open
+      m.t[i] = ROCK; ev.push({ type: 'gateShut', i });
+    }
   }
 
   /** The crown jewels: touch one to pick it up; slash its socket holding it to set it (in the runes'

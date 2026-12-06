@@ -17,12 +17,21 @@
 //  gates are shut; after it, the goal is the door and the gates are open.
 //  The crown lock (puzzles, section 1): planMap(m, keyGot, goal) plans to a crown jewel or a socket
 //  instead of the door (goal: a box to touch, and a tag naming it), on its own copy of the graph.
+//  Freeze-and-switch (section 2): planMap(…, sw) plans with the switches thrown (sw.lever over or back,
+//  sw.held a plate held down by a statue): the lever and plate gates as they then stand. A lever or a
+//  plate can be a goal too. crownSolve (check.mjs, the bot) works out which switch states can be
+//  reached from where, and from where every goal can still be reached.
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox } from './world.js';
+import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox, leverBox, switchTiles, PLATE_HW } from './world.js';
 
 /** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open".
  *  goal (a crown jewel { kind: 'jewel', id } or a socket { kind: 'socket', id }): plan to touch it instead. */
-export function planMap(m, keyGot, goal = null) {
+export function planMap(m, keyGot, goal = null, sw = null) {
+  if (sw && (sw.lever || sw.held) && (m.levers.length || m.plates.length)) {                // the switches thrown
+    const tag = `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`, cache = (m._sw ||= new Map());
+    if (!cache.has(tag)) cache.set(tag, { ...m, t: switchTiles(m, m.t.slice(), sw.lever, sw.held), name: `${m.name} #${tag}`, _sw: null, _open: null, _toKey: null, _goals: null });
+    m = cache.get(tag);
+  }
   let base = m;
   if (m.key) {
     if (keyGot) {
@@ -33,8 +42,9 @@ export function planMap(m, keyGot, goal = null) {
   if (!goal) return base;
   const tag = `${goal.kind}${goal.id}`, cache = (base._goals ||= new Map());
   if (!cache.has(tag)) {
-    const q = goal.kind === 'jewel' ? m.jewels.find((j) => j.id === goal.id) : m.sockets.find((o) => o.id === goal.id);
-    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: goal.kind === 'jewel' ? jewelBox(q) : socketBox(q) });
+    const list = { jewel: m.jewels, socket: m.sockets, lever: m.levers, plate: m.plates }[goal.kind], q = list.find((o) => o.id === goal.id);
+    const box = goal.kind === 'jewel' ? jewelBox(q) : goal.kind === 'socket' ? socketBox(q) : goal.kind === 'lever' ? leverBox(q) : [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y];
+    cache.set(tag, { ...base, name: `${base.name} #${tag}`, goalKey: false, goalBox: box, goalParent: base, goalTag: tag });
   }
   return cache.get(tag);
 }
@@ -88,7 +98,7 @@ export const nodeOf = (m, p) => nodeId(m, Math.floor(p.x / TILE), Math.round(p.y
  * tiles: the level's live tiles (ice bridges), if not the map as drawn. A freeze macro freezes first (null if
  * there is no lava in reach to freeze).
  */
-export function simMacro(m, p0, mac, items = null, tiles = null) {
+export function simMacro(m, p0, mac, items = null, tiles = null, targets = null) {
   const p = { ...p0, atk: null, kbT: 0, buffer: 0, coyote: p0.ground ? 0.09 : 0 };
   if (tiles) m = { ...m, t: tiles };
   if (mac.kind === 'freeze') {
@@ -98,37 +108,65 @@ export function simMacro(m, p0, mac, items = null, tiles = null) {
     m = { ...m, t }; p.face = mac.d1;
   }
   let airborne = false;
-  const got = items ? new Set() : null;
+  const got = items ? new Set() : null, hit = targets ? new Set() : null;
   for (let i = 0; i < 420; i++) {
     stepPlayer(p, macroInput(mac, i, p, airborne), m);
     if (!p.ground) airborne = true;
     if (inLava(m, p)) return null;
     if (got) { const b = playerBox(p); items.forEach((q, j) => { if (overlap(b, [q.x - 10, q.y - 10, q.x + 10, q.y + 10])) got.add(j); }); }
-    if (m.goalBox ? overlap(playerBox(p), m.goalBox) : m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got };
+    if (hit) { const b = playerBox(p); targets.forEach((q, j) => { if (overlap(b, q.box)) hit.add(j); }); }
+    if (m.goalBox ? overlap(playerBox(p), m.goalBox) : m.goalKey ? overlap(playerBox(p), keyBox(m.key)) : p.ground && atExit(p, m)) return { exit: true, node: EXIT, t: i * DT, p, items: got, hit };
     const moved = mac.kind === 'walk' || mac.kind === 'freeze' ? i * DT >= mac.t || airborne : airborne;
-    if (moved && p.ground && Math.abs(p.vx) < 1) return { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got };
+    if (moved && p.ground && Math.abs(p.vx) < 1) return { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got, hit };
   }
   return null;
 }
 
 /** Everything to collect on a map (shards first, then opals). */
 export const itemsOf = (m) => [...m.shards, ...m.opals];
+/** Everything the crown lock and the switches have him touch: jewels, sockets, levers, plates (tag + box). */
+export const targetsOf = (m) => [
+  ...m.jewels.map((q) => ({ tag: `jewel${q.id}`, box: jewelBox(q) })), ...m.sockets.map((q) => ({ tag: `socket${q.id}`, box: socketBox(q) })),
+  ...m.levers.map((q) => ({ tag: `lever${q.id}`, box: leverBox(q) })), ...m.plates.map((q) => ({ tag: `plate${q.id}`, box: [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y] })),
+];
+/** A goal's graph, worked out from its parent map's graph (the moves are the same; only the end differs):
+ *  each spot's distance to a move that touches the goal on the way. */
+function goalGraph(m, k) {
+  const pg = graphFor(m.goalParent, k), idx = pg.targets.findIndex((q) => q.tag === m.goalTag);
+  if (pg.goalDist.has(idx)) return pg.goalDist.get(idx);
+  const dist = new Map([...pg.nodes.keys()].map((id) => [id, Infinity])), open = [];
+  for (const [id, n] of pg.nodes) { const w = n.touch.get(idx); if (w != null) { dist.set(id, w); open.push([id, w]); } }
+  const done = new Set();
+  while (open.length) {
+    open.sort((a, b) => b[1] - a[1]);
+    const [id, d] = open.pop();
+    if (done.has(id) || d > dist.get(id)) continue;
+    done.add(id);
+    for (const { from, w } of pg.into.get(id) || []) if (d + w < dist.get(from)) { dist.set(from, d + w); open.push([from, d + w]); }
+  }
+  const g = { k, nodes: pg.nodes, dist, targets: pg.targets };
+  pg.goalDist.set(idx, g);
+  return g;
+}
 
 /** The graph for one body size: every standing spot, the moves between them, each spot's distance (in moves) to the door. */
 const graphs = new Map();
 export function graphFor(m, k) {
   const key = `${m.name}|${k}|${m.freeze ? 'F' : ''}`;
   if (graphs.has(key)) return graphs.get(key);
-  const nodes = new Map(), items = itemsOf(m);
-  for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) if (standable(m, c, r, k)) nodes.set(nodeId(m, c, r), { c, r, edges: [], items: new Set() });
+  if (m.goalBox && m.goalParent) { const g = goalGraph(m, k); graphs.set(key, g); return g; }
+  const nodes = new Map(), items = itemsOf(m), targets = targetsOf(m);
+  for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) if (standable(m, c, r, k)) nodes.set(nodeId(m, c, r), { c, r, edges: [], items: new Set(), touch: new Map() });
   for (const [id, n] of nodes) {
     const p0 = { x: n.c * TILE + TILE / 2, y: n.r * TILE, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buffer: 0, jumpHeld: false, jumped: false, air: 0, kbT: 0, k, atk: null };
     const best = new Map();
     for (const mac of MACROS) {
       if (mac.kind === 'freeze' && !m.freeze) continue;
-      const res = simMacro(m, p0, mac, items);
+      const res = simMacro(m, p0, mac, items, null, targets);
       if (!res) continue;
       res.items.forEach((j) => n.items.add(j));
+      const wt = WEIGHT[mac.kind] + res.t * 0.05;
+      res.hit.forEach((j) => { if (!(n.touch.get(j) <= wt)) n.touch.set(j, wt); });
       if (res.node !== EXIT && (res.node === id || !nodes.has(res.node))) continue;
       const w = WEIGHT[mac.kind] + res.t * 0.05, old = best.get(res.node);
       if (!old || w < old.w) best.set(res.node, { to: res.node, w, mac });
@@ -146,7 +184,7 @@ export function graphFor(m, k) {
     done.add(id);
     for (const { from, w } of into.get(id)) if (d + w < dist.get(from)) { dist.set(from, d + w); open.push([from, d + w]); }
   }
-  const g = { k, nodes, dist };
+  const g = { k, nodes, dist, into, targets, goalDist: new Map() };
   graphs.set(key, g);
   return g;
 }
@@ -185,3 +223,77 @@ export function bestMove(m, p, filter = null) {
 
 export const distHere = (m, p) => graphFor(m, p.k).dist.get(nodeOf(m, p)) ?? Infinity;
 export const SIZES = STAGES.map((s) => s.k);
+
+/** The switch states of a level: lever back or over, plates held (by a statue) or not. */
+export const switchStates = (m) => {
+  const out = [{ lever: 0, held: false }];
+  if (m.levers.length) out.push({ lever: 1, held: false });
+  if (m.plates.length) { out.push({ lever: 0, held: true }); if (m.levers.length) out.push({ lever: 1, held: true }); }
+  return out;
+};
+export const swTag = (sw) => `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`;
+/** A guard's patrol crosses the plate (so it can be frozen into a statue on it). */
+export const plateHasGuard = (m, q) => m.guards.some((g) => g.kind !== 'brute' && Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x);
+/** The standing spot at a lever or a plate (its floor tile). */
+export const spotOf = (m, q) => nodeId(m, q.c, q.r + 1);
+
+/**
+ * The switches, worked out for one body size k: which switch states can be reached, standing where
+ * (reach), and for a goal, from where (in which state) it can still be reached, throwing switches on
+ * the way if need be (can). A lever swings both ways; a plate, once a statue holds it, stays held.
+ * goal: null for the door, or a crown goal ({ kind, id }); keyGot as in planMap.
+ */
+export function switchReach(m, k, start, keyGot = true) {
+  const states = switchStates(m), reach = new Map(states.map((sw) => [swTag(sw), new Set()]));
+  const graph = (sw, goal = null) => { const pm = planMap(m, keyGot, goal, sw); return { pm, g: graphFor(pm, k) }; };
+  const grow = (sw, from) => {
+    const R = reach.get(swTag(sw)), base = graph(sw);
+    const { seen } = reachableFrom(base.pm, base.g, from);
+    let added = false;
+    for (const id of seen) if (!R.has(id)) { R.add(id); added = true; }
+    return added;
+  };
+  grow(states[0], start);
+  for (let pass = 0; pass < 6; pass++) {
+    let more = false;
+    for (const sw of states) {
+      const R = reach.get(swTag(sw));
+      if (!R.size) continue;
+      for (const q of m.levers) {
+        const { g } = graph(sw, { kind: 'lever', id: q.id });
+        if ([...R].some((id) => Number.isFinite(g.dist.get(id)))) more = grow({ ...sw, lever: sw.lever ? 0 : 1 }, spotOf(m, q)) || more;
+      }
+      if (!sw.held) for (const q of m.plates) {
+        if (!plateHasGuard(m, q)) continue;
+        const { g } = graph(sw, { kind: 'plate', id: q.id });
+        if ([...R].some((id) => Number.isFinite(g.dist.get(id)))) more = grow({ ...sw, held: true }, spotOf(m, q)) || more;
+      }
+    }
+    if (!more) break;
+  }
+  const can = (goal) => {
+    const ok = new Map(states.map((sw) => { const { g } = graph(sw, goal); return [swTag(sw), new Set([...g.dist].filter(([, d]) => Number.isFinite(d)).map(([id]) => id))]; }));
+    for (let pass = 0; pass < 6; pass++) {
+      let more = false;
+      for (const sw of states) {
+        const S = ok.get(swTag(sw)), fromSpot = (to, spot) => ok.get(swTag(to)).has(spot);
+        const via = [];
+        for (const q of m.levers) if (fromSpot({ ...sw, lever: sw.lever ? 0 : 1 }, spotOf(m, q))) via.push({ kind: 'lever', id: q.id });
+        if (!sw.held) for (const q of m.plates) if (plateHasGuard(m, q) && fromSpot({ ...sw, held: true }, spotOf(m, q))) via.push({ kind: 'plate', id: q.id });
+        for (const v of via) { const { g } = graph(sw, v); for (const [id, d] of g.dist) if (Number.isFinite(d) && !S.has(id)) { S.add(id); more = true; } }
+      }
+      if (!more) break;
+    }
+    return ok;
+  };
+  return { states, reach, can };
+}
+
+/** From where (in which switch state) a goal can be reached, throwing switches on the way: the `can`
+ *  of switchReach, cached per map, size and goal (it does not depend on where he started). */
+const cans = new Map();
+export function canReach(m, k, goal, keyGot = true) {
+  const key = `${m.name}|${k}|${keyGot}|${goal ? goal.kind + goal.id : 'door'}`;
+  if (!cans.has(key)) cans.set(key, switchReach(m, k, nodeId(m, Math.floor(m.spawn.x / TILE), Math.round(m.spawn.y / TILE)), keyGot).can(goal));
+  return cans.get(key);
+}
