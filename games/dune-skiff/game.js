@@ -218,7 +218,7 @@ class DuneSkiff {
         const all = e.n === e.of;
         s.award(200 * L, sx + (e.k.x > p.x ? 50 : -50), sy - 30, { chain: true, color: '#fcd34d', size: 22 });
         s.fx.text(W / 2, 214, all ? `ALL THE TREASURE!  ${e.n}/${e.of}` : `TREASURE!  ${e.n}/${e.of}`, { color: '#fef3c7', size: all ? 26 : 22, life: 1.2 });
-        if (all) { s.award(500 * L, W / 2, 300, { color: '#fde047', size: 24 }); s.fx.flash('#fde68a', 0.12); }
+        if (all) { s.award(500 * L, W / 2, 300, { color: '#fde047', size: 24 }); s.fx.flash('#fde68a', 0.12); s.unlock('treasure'); }
         this.sfx.chest(all); this.puff(18, '#fcd34d');
       } else if (e.type === 'roll') {
         this.sfx.roll(e.n);
@@ -227,7 +227,7 @@ class DuneSkiff {
         const pts = Math.round((120 * e.rolls * e.rolls * (e.sketchy ? 0.5 : 1) + (grab ? 40 + 100 * Math.min(1.5, e.grab) : 0)) * L);
         s.award(pts, sx, sy - 60, { chain: true, color: '#f0abfc', size: 24 });
         s.fx.text(W / 2, 214, `${name}${name && grab ? ' + ' : ''}${grab ? 'SAIL GRAB' : ''}${e.sketchy ? '  (sketchy)' : '!'}`, { color: '#fae8ff', size: e.rolls > 1 ? 26 : 22, life: 1.2 });
-        this.sfx.trick(e.rolls + (grab ? 1 : 0)); if (e.rolls) { this.puff(22, '#f5d0fe'); s.fx.shake(3, 0.15); }
+        this.sfx.trick(e.rolls + (grab ? 1 : 0)); if (e.rolls) { this.puff(22, '#f5d0fe'); s.fx.shake(3, 0.15); s.unlock('roll'); }
       } else if (e.type === 'landBoost') {
         s.fx.text(sx, sy - 100, 'CLEAN LANDING: +SPEED', { color: '#99f6e4', size: 16, life: 0.9 }); this.sfx.landBoost();
       } else if (e.type === 'ice') {
@@ -271,6 +271,7 @@ class DuneSkiff {
         if (sim.peak <= HOT) s.unlock('cool');
         if (this.course.worms.length && !this.wormHit) s.unlock('worms');
         s.unlock('first');
+        if (sim.rivals.length && sim.place() === 1) s.unlock('winner');   // ahead of every rival skiff over the line
         if (L >= FINAL_LEVEL) s.unlock('crossed');
         this.sfx.finish();
         this.arrive = ARRIVE_T; this.arrived = true;
