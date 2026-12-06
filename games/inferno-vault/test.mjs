@@ -21,8 +21,8 @@
 //      frozen; a heat lamp melts him in its light, not in an alcove, and ↑ + FREEZE puts it out
 //    • the deep vault (11–15): the vault door stays locked until he has the ember key, which also
 //      opens every gate and hatch; a cold vent freezes him back up; from level 11 a guard that sees
-//      him rings the alarm (its floor's other guards turn on him, and the heat melts him outside an
-//      alcove); the blade bounces off a brute even from behind, but a frozen brute shatters; a
+//      him rings the alarm (its floor's other guards turn on him, and the heat melts him, even in an
+//      alcove: 6 Dec 2026, the deep vault toughened); the blade bounces off a brute even from behind, but a frozen brute shatters; a
 //      sentinel stands its ground and turns round
 //    • the crown lock (puzzles, 6 Dec 2026): the door stays sealed until every crown jewel is set;
 //      a jewel is picked up by touch; walking past its socket does nothing, slashing it sets the
@@ -37,8 +37,9 @@
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, SENTRY_T, GIVE_T } from './world.js';
-import { mapFor, ALL_MAPS } from './levels.js';
+import { VaultSim, guardsFor, ORDER_FROM, FLARE_DMG, BEAM, TILE, MAX_HP, STAGES, BEAM_DPS, SPOT_T, SEARCH_T, SHARD_HP, GUARD_H, bodyH, LAVA, ROCK, AIR, FREEZE_COST, FREEZE_FROM, ICE_T, STATUE_T, JET_DMG, jetState, LAMP_P, litByLamp, lampAt, ALARM_FROM, ALARM_T, ALARM_DPS, SENTRY_T, GIVE_T, parseMap, tileAtPx, isHidden } from './world.js';
+import { mapFor, ALL_MAPS, MAPS } from './levels.js';
+import { planMap } from './plan.js';
 
 const G = await loadGame('inferno-vault');
 const r = reporter('inferno-vault game test');
@@ -325,6 +326,13 @@ const poolOf = (m) => {                                  // the first lava pool 
   const quiet = level(ALARM_FROM - 1), qg = quiet.sim.guards[0];
   qg.face = 1; qg.state = 'patrol'; stand(quiet.p, qg.x + 90, qg.y); quiet.p.inv = 99;
   r.check(!run(quiet.sim, 0.1).some((e) => e.type === 'alarm'), `there should be no alarm before level ${ALARM_FROM}`);
+  // the alarm's heat reaches into the alcoves (and stops when it ends)
+  { const { sim: a, p: q } = level(14); a.guards.forEach((o) => { o.state = 'down'; }); a.alarmT = ALARM_T;
+    const al = (() => { for (let c = 1; c < a.m.C - 1; c++) for (let rr = 1; rr < a.m.R - 1; rr++) { const x = c * TILE + TILE / 2, y = (rr + 1) * TILE; if (tileAtPx(a.m, x, y + 2) === ROCK && isHidden(a.m, { x, y, k: q.k })) return { x, y }; } return null; })();
+    stand(q, al.x, al.y); const hp0 = q.hp; run(a, 2, () => { q.vx = 0; return NONE; });
+    r.check(q.hidden && q.hp < hp0 - ALARM_DPS * 1.5, `the alarm's heat should reach him in an alcove (hp ${hp0.toFixed(0)} → ${q.hp.toFixed(0)}, hidden ${q.hidden})`);
+    a.alarmT = 0; const hp1 = q.hp; run(a, 1, () => { q.vx = 0; return NONE; });
+    r.check(q.hp >= hp1 - 0.01, 'the heat should stop with the alarm'); }
 }
 { // a brute: the blade bounces off it even from behind; frozen, it shatters
   const { sim, p } = level(13), b = sim.guards.find((q) => q.kind === 'brute');
@@ -458,6 +466,16 @@ const poolOf = (m) => {                                  // the first lava pool 
     r.check(sim.held && open(sim, H), 'level 9: with the plate\'s guard put out, its gate stayed shut (a dead end)');
   }
   r.check([6, 7, 8, 9, 10].every((L) => mapFor(L).levers.length + mapFor(L).plates.length > 0 && mapFor(L).jewels.length >= 2), 'levels 6–10 should each have a lever or a plate, and two jewels');
+}
+
+// ── 11. the route planner: a plan never depends on what was planned before it ──
+// (bug, 6 Dec 2026: after one run, the average bot stood by the open hatch on level 13 with every jewel and
+// melted away; on its own, the same run went through. The key's "gates open" map shared the "gates shut"
+// map's goal plans, so whichever was planned first won.)
+{
+  const d = MAPS[12], m = parseMap(d.rows, d.name, d.opts), goal = { kind: 'socket', id: m.order[0] };
+  const shut = planMap(m, false, goal), open = planMap(m, true, goal);
+  r.check(shut !== open && m.gates.every((i) => shut.t[i] === ROCK && open.t[i] === AIR), 'planner: a goal planned with the key found the plan made without it (gates shut)');
 }
 
 // ── 10. hidden routes (puzzles, section 3) ──

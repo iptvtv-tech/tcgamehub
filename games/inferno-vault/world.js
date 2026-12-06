@@ -108,7 +108,7 @@ export const STATUE_T = 5;                    // a frozen guard thaws after this
 // Flame jets: a vent in the floor that roars up every JET_P seconds (off, then a sputter, then fire)
 export const JET_H = 3 * TILE, JET_HW = 10, JET_DMG = 20, JET_P = 3.0, JET_OFF = 1.6, JET_WARN = 0.45, JET_FROZEN_T = 6;
 // The deep vault (section 3)
-export const ALARM_FROM = 11, ALARM_T = 8, ALARM_DPS = 2.5;   // the alarm, from level 11: how long, and the heat
+export const ALARM_FROM = 11, ALARM_T = 8, ALARM_DPS = 5;     // the alarm, from level 11: how long, and the heat (hidden or not)
 export const COLD_HPS = 14, VENT_H = 2 * TILE;                // a cold vent freezes him back up this fast, this high
 export const SENTRY_T = 2.6;                                  // a sentinel turns round this often
 export const BRUTE_HW = 14, BRUTE_H = 56, BRUTE_DMG = 30, BRUTE_SPEED = 0.75;
@@ -454,7 +454,7 @@ export class VaultSim {
     // the alarm: the vault heats up around him while it rings
     if (this.alarmT > 0) {
       this.alarmT -= DT;
-      if (!p.hidden && !p.dead) this.meltBy(ALARM_DPS * DT);
+      if (!p.dead) this.meltBy(ALARM_DPS * DT);
       if (this.alarmT <= 0) ev.push({ type: 'alarmOff' });
       if (p.dead) return ev;
     }

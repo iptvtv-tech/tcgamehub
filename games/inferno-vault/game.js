@@ -102,7 +102,7 @@ const LEVEL_INFO = {
   11: 'Deep vault: the ember key opens the hatch; blue mist freezes you back up. A scratched arrow marks a cracked wall: slash it.',
   12: 'A scratched cross marks a false floor: stand on it and it gives way. Sentinels turn round now and then.',
   13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
-  14: 'Three guards on one floor: if one sees you, the alarm rings. A jewel waits behind a cracked wall.',
+  14: 'A guard on every floor. If one sees you the alarm rings, and its heat reaches even into the alcoves.',
   15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
   16: 'You never melted once. The Fire King\'s own crown holds the Inferno Crystal: find its three jewels and set them.',
 };
@@ -985,7 +985,7 @@ class InfernoVault {
       : L === 12 ? ['A scratched cross marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
       : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
       : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Its settings show the order to set the jewels.']
-      : ['Down here a guard that sees you rings the ALARM:', 'every guard on that floor turns on you, and the vault heats up.'];
+      : ['A guard that sees you rings the ALARM: its floor turns on you,', 'and the vault heats up, even in the alcoves. Stay unseen.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
     ctx.fillStyle = 'rgba(5,5,10,.72)'; roundRect(ctx, 24, y, W - 48, 54, 12); ctx.fill();

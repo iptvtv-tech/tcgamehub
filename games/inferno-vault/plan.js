@@ -48,7 +48,7 @@ export function planMap(m, keyGot, goal = null, sw = null, ff = null) {
   let base = m;
   if (m.key) {
     if (keyGot) {
-      if (!m._open) { const t = m.t.slice(); for (const i of m.gates) t[i] = AIR; m._open = { ...m, t, name: `${m.name} #open`, key: null, gates: [] }; }
+      if (!m._open) { const t = m.t.slice(); for (const i of m.gates) t[i] = AIR; m._open = { ...m, t, name: `${m.name} #open`, key: null, gates: [], _goals: null, _toKey: null }; }   // (its own goal plans: never the gates-shut ones)
       base = m._open;
     } else if (!goal) return (m._toKey ||= { ...m, name: `${m.name} #key`, goalKey: true });
   }

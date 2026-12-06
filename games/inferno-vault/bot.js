@@ -189,6 +189,14 @@ function secretMove(sim) {
   }
   const r = Math.round(p.y / TILE), c0 = Math.floor(p.x / TILE), ff = (i) => base.falseFloors.includes(i) && m.t[i] === ROCK;
   for (const dc of [0, -1, 1, -2, 2]) if (ff(r * C + c0 + dc)) return { kind: 'onto', x: (c0 + dc) * TILE + TILE / 2, i: 0 };
+  // a cracked wall a few steps along this floor (nothing in between): walk up to it first
+  for (const dir of [p.face, -p.face]) for (let d = 2; d <= 3; d++) {
+    const c = c0 + dir * d, i = (r - 1) * C + c;
+    if (!base.cracked.includes(i) || m.t[i] !== ROCK) continue;
+    let clear = true;
+    for (let k = 1; k < d; k++) { const cc = c0 + dir * k; if (m.t[(r - 1) * C + cc] === ROCK || m.t[r * C + cc] !== ROCK) clear = false; }
+    if (clear) return { kind: 'near', x: (c - dir) * TILE + TILE / 2, i: 0 };
+  }
   return null;
 }
 /** The secret moves played forward (for the safety trial): onto a false floor and stand there till it
@@ -198,6 +206,7 @@ const ontoPolicy = (x) => (f, i) => {
   if (i > Math.round((GIVE_T + 1.2) * 120) || p.dead) return null;
   return { ...NONE, dir: p.ground && Math.abs(dx) > 3 ? Math.sign(dx) : 0 };
 };
+const nearPolicy = (x) => (f, i) => { const dx = x - f.p.x; return i > 120 || f.p.dead || Math.abs(dx) < 3 ? null : { ...NONE, dir: Math.sign(dx) }; };
 const crackPolicy = (dir, st = {}) => (f, i) => {
   const p = f.p;
   if (p.dead || i > 150) return null;
@@ -442,6 +451,10 @@ export function botStep(s, b, mem) {
     const inp = crackPolicy(P.dir, P)(sim, P.i);           // the same frames as its safety trial: then on through the gap
     if (inp) { s.hold(inp.dir < 0 ? ['left'] : inp.dir > 0 ? ['right'] : []); if (inp.slashPress) g.press.slash = true; P.i++; return; }
     B.plan = null; B.cache = null;
+  } else if (P?.kind === 'near') {                        // up to a cracked wall a step or two away
+    const inp = nearPolicy(P.x)(sim, P.i);
+    if (inp && p.ground) { s.hold(inp.dir < 0 ? ['left'] : ['right']); P.i++; return; }
+    B.plan = null; B.cache = null;
   } else if (P?.kind === 'onto') {                        // onto the middle of a false floor, and stand there until it gives way
     const dx = P.x - p.x;
     if (!p.ground || P.i > 240) { B.plan = null; B.cache = null; }
@@ -503,7 +516,7 @@ export function botStep(s, b, mem) {
   const moves = rankMoves(sim, p, B), here = distHere(sim, p);
   if (!moves.length || moves[0].d >= here) {
     const sec = secretMove(sim);                           // a cracked wall or a false floor in the way (when it is safe to)
-    if (sec && !trial(sim, sec.kind === 'onto' ? ontoPolicy(sec.x) : crackPolicy(sec.dir), { max: 4, tail: 0.6 + 1.2 * PL.look }).bad) { B.plan = sec; B.cache = null; return; }
+    if (sec && !trial(sim, sec.kind === 'onto' ? ontoPolicy(sec.x) : sec.kind === 'near' ? nearPolicy(sec.x) : crackPolicy(sec.dir), { max: 4, tail: 0.6 + 1.2 * PL.look }).bad) { B.plan = sec; B.cache = null; return; }
     if (sec) { B.plan = { kind: 'wait', n: 24 }; return; }
     const cx = Math.floor(p.x / TILE) * TILE + TILE / 2, dx = cx - p.x;
     if (Math.abs(dx) > 0.35 && B.lastCenter !== cx) {

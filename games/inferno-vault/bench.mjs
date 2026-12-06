@@ -10,6 +10,11 @@ export default {
   levels: 16,                          // the 15 levels and the secret one (The Heart of the Vault)
   limit: () => 240,                    // seconds the expert may take on a level (it takes well under a minute)
   stuck: 45,                           // 45 s without getting deeper, a takedown or an opal = stuck
+  // owner-approved exception (6 Dec 2026): far over Zone 6's band (21–41%). Since the puzzles the bots know
+  // every answer (where each jewel hides, the runes' order, which switch to throw), which a player has to
+  // work out; the owner tunes the difficulty by playing it. About 93% (levels 11–15 toughened: a guard
+  // more on 11, 12 and 14, and the alarm's heat reaches into the alcoves).
+  band: { hi: 0.95, why: 'owner, 6 Dec 2026: the bots know every puzzle answer; tuned by playing it (about 93%)' },
 
   // how deep he has got since his last start, plus the guards put out and the opals taken
   progress: (g) => {
