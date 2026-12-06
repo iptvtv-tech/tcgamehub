@@ -9,9 +9,10 @@
 //
 //  BEAT THE CLOCK: the clock starts with the time for the first stretch; every checkpoint gate
 //  adds the time for the next one (what is left over is kept: all of it on courses 1–2, at most BANK
-//  seconds from course 3, where the clock is tight). If it runs out you lose a life, and
-//  you start again at the last gate you passed with that gate's time (and a few seconds more for
-//  every life the course has cost you).
+//  seconds from course 3, where the clock is tight; from course 3 each stretch is also short by the
+//  time the bursts of speed on its safe line save, its boost pads and its dunes' landings: burstsIn).
+//  If it runs out you lose a life, and you start again at the last gate you passed with that gate's
+//  time (and a few seconds more for every life the course has cost you).
 //
 //  DUNES: each dune is a long gentle rise into the wind and a steep slip face behind its crest. Hit
 //  one fast and you fly off the crest: the longer the flight, the more points.
@@ -112,12 +113,14 @@ export const LAND_BOOST_T = 0.9;     // a scoring flight (AIR_PAY or longer) lan
 export const RIVAL_OFF = [18, 42, 66];  // they start this far ahead (m), at every start and restart
 export const RIVAL_HIT_Z = 2.2, RIVAL_HIT_X = 1.4;   // overlap this close (along, across) and you bump
 export const BUMP_SLOW = 0.85;          // a bump keeps this share of your speed …
-export const BUMP_VX = 6;               // … and shoves you aside this fast (m/s); never a spin-out, never a life
+export const BUMP_VX = 3;               // … and shoves you aside this fast (m/s); never a spin-out, never a life
 export const DRAFT_Z = [3, 14];         // ride this far behind a rival (m) …
 export const DRAFT_X = 1.1;             // … this close across …
 export const DRAFT_T = 0.7;             // … for this long (s), and its slipstream slings you on:
 export const DRAFT_BOOST_T = 1.0;       // a burst of this long
-export const AIR_MAX = 1.05;
+export const BURST_CLOCK = 1;        // the clock takes back this share of the time the bursts on the safe line save (from course 3)
+export const AIR_MAX = 1.05;         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
+                                     // (so every flight still lands on the clear sand each dune keeps for it)
 // Tricks (section 3): off a dune crest, JUMP again in the air for a barrel roll; hold TUCK for a sail grab
 export const ROLL_T = 0.55;             // one roll takes this long (s); press again for another (up to ROLL_MAX)
 export const ROLL_MAX = 3;
@@ -131,8 +134,7 @@ export const STORM_SEE = 45;            // in the heart of a sandstorm you can s
 export const STORM_RAMP = 40;           // a storm blows up over this many metres, and dies down over as many
 export const WIND_MAX = 3;              // its wind drifts the skiff sideways at up to this (m/s): steer against it
 export const CHEST_R = 1.4;             // ride this close to a treasure chest (across) to scoop it up
-export const GRAB_MIN = 0.3;            // a sail grab (TUCK pressed in the air) held this long (s) counts         // leaving the sand, a boosted skiff's sail spills the extra: no faster than this share of top speed
-                                     // (so every flight still lands on the clear sand each dune keeps for it)
+export const GRAB_MIN = 0.3;            // a sail grab (TUCK pressed in the air) held this long (s) counts
 export const FINAL_LEVEL = 15;
 
 /** The numbers of one course. */
@@ -446,6 +448,9 @@ export function makeCourse(level, rng, bonus = false) {
   }
   pads.sort((a, b) => a.z - b.z);
   c.pads = pads;
+  // the clock again, now that the pads are down: each stretch less the time its bursts save
+  c.start = allow(R, gates[0] ? gates[0].z : len, burstsIn(c, 0, gates[0] ? gates[0].z : len));
+  gates.forEach((g, k) => { const b = gates[k + 1] ? gates[k + 1].z : len; g.t = allow(R, b - g.z, burstsIn(c, g.z, b)); });
   // ── crystals: a line of seven on the safe line every 110 m or so, and an arc over each crest
   const crystals = [];
   for (let z = CLEAR_START + 20; z < len - 40; z += rng.range(90, 130)) {
@@ -495,7 +500,15 @@ export function makeCourse(level, rng, bonus = false) {
 /** How much of its speed the skiff keeps at heat h: all of it up to HOT, then less, down to 1 − MELT_SLOW at the boiling point. */
 export const meltK = (h) => (h > HOT ? 1 - MELT_SLOW * (h - HOT) / (1 - HOT) : 1);
 /** The seconds a stretch of `m` metres is allowed. */
-export const allow = (R, m) => Math.round((m / (R.cruise * R.pace) + 2) * 10) / 10;
+export const allow = (R, m, saved = 0) => Math.round((m / (R.cruise * R.pace) + 2 - saved) * 10) / 10;
+/** The seconds the bursts of speed on the safe line between z0 and z1 save a rider who takes them (a
+ *  boost pad, a big flight landed off each dune), as much of it as the clock takes back (BURST_CLOCK;
+ *  none up to course NO_TUCK_UNTIL). The retune after "more to do", 6 Dec 2026. */
+export function burstsIn(c, z0, z1) {
+  if (c.level <= NO_TUCK_UNTIL) return 0;
+  const pads = (c.pads || []).filter((q) => q.z >= z0 && q.z < z1).length, dunes = c.dunes.filter((d) => d.crest >= z0 && d.crest < z1).length;
+  return BURST_CLOCK * (BOOST_K - 1) * (pads * BOOST_T + dunes * LAND_BOOST_T);
+}
 
 /** A mirage rush (courses 5 and 10): no clock, nothing to hit, lines of crystals weaving over the dunes. */
 function mirageRush(level, rng, R, bend) {
@@ -558,7 +571,7 @@ export class CourseSim {
       p.tuck = false;
     } else {
       p.tuck = !!inp.tuck && !p.sand;
-      const grip = p.air ? AIR_STEER : 1, want = (inp.dir || 0) * (p.tuck ? STEER_TUCK : STEER) * grip, d = want - p.vx, lim = STEER_ACC * grip * dt;
+      const grip = (p.air ? AIR_STEER : 1) * Math.max(1, p.v / R.top), want = (inp.dir || 0) * (p.tuck ? STEER_TUCK : STEER) * grip, d = want - p.vx, lim = STEER_ACC * grip * dt;   // (over top speed, a burst, the steering keeps pace: the same line per metre)
       p.vx += Math.max(-lim, Math.min(lim, d));
       if (!p.air) {
         const soft = Math.abs(p.x) > HALF;

@@ -60,10 +60,12 @@ function rivalPlan(b, sim, c, p, look) {
     if (p.v <= q.v && ahead > DRAFT_Z[0]) continue;                   // (not catching it)
     const e = sight(b, sim, q, Math.max(0, ahead), look * 1.6);
     if (!e || e.miss) continue;
-    if (p.boost <= 0 && ahead > DRAFT_Z[0] + 1.5) return { goal: q.x + e.off * 0.4, busy: false };   // in its wake
+    const clear = (x) => !c.obstacles.some((o) => !o.out && !o.hit && o.z > p.z && o.z < p.z + look && Math.abs(o.x - x) < o.r + PR + 1.6);
+    if (p.boost <= 0 && ahead > DRAFT_Z[0] + 1.5) return clear(q.x) ? { goal: q.x + e.off * 0.4, busy: false } : null;   // in its wake (if nothing stands in it)
+    // pass it on the far side of the safe line's clear sand from it (there is always room there, and nothing else)
     const line = lineAt(c.knots, q.z), side = Math.abs(q.x - line) > 0.3 ? Math.sign(line - q.x) : p.x >= q.x ? 1 : -1;
-    const goal = q.x + side * (RIVAL_HIT_X + PR + 0.6 + e.off * 0.6);
-    return { goal, busy: Math.abs(goal - p.x) > 1 };
+    const goal = line + side * sim.R.corridor * (0.85 + 0.1 * e.off);
+    return clear(goal) ? { goal, busy: Math.abs(goal - p.x) > 1 } : null;
   }
   return null;
 }
@@ -132,7 +134,8 @@ function plan(g, b) {
     const pe = pad && sight(b, sim, pad, pad.z - p.z, look * 1.6);
     const block = p.heat > 0.3 && c.ice.find((q) => !q.got && q.z > p.z + 2 && q.z < p.z + look * 1.6 && Math.abs(q.x) < HALF - 1);
     const pool = p.heat > 0.6 && c.oases.find((q) => q.z + q.l > p.z + 2 && q.z < p.z + look * 1.6);
-    const chest = (c.chests || []).find((k) => !k.got && k.z > p.z + 3 && k.z < p.z + look * 1.6);
+    const next = c.gates.find((q, k) => k > sim.gate)?.z ?? c.len, spare = c.bonus ? 99 : sim.clock - (next - p.z) / Math.max(10, p.v);
+    const chest = spare > 4 && (c.chests || []).find((k) => !k.got && k.z > p.z + 3 && k.z < p.z + look * 1.6);   // (only with time to spare)
     const ce = chest && sight(b, sim, chest, chest.z - p.z, look * 1.6);
     goal = pool ? pool.x : pe && !pe.miss ? pad.x + pe.off * PAD_W * 0.5 : ce && !ce.miss ? chest.x + ce.off * 0.6 : block ? block.x : Math.max(-HALF + 3, Math.min(HALF - 3, p.x * 0.98));
   }
@@ -162,7 +165,9 @@ export default {
   levels: 15,
   // owner-approved exception (5 Dec 2026): just over Zone 6's band (21–41%). From course 3 the clock is
   // as tight as is fair (a careful rider makes every stretch after one spin-out); tighter would let a
-  // careful rider's single spin-out cost a life. The average bot clears about 47%.
+  // careful rider's single spin-out cost a life. The average bot clears about 47%. After "more to do"
+  // (6 Dec 2026: pads, rivals, tricks, storms) the clock takes back the time the bursts on the safe line
+  // save (burstsIn), and it is about 47% again.
   band: { hi: 0.5, why: 'owner, 5 Dec 2026: the clock stays fair; about 47%, just over the Zone 6 band' },
   limit: (level) => 120 + level * 8,
   stuck: 20,                          // the skiff always moves: 20 s without getting further is stuck
