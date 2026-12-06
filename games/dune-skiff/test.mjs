@@ -707,4 +707,32 @@ for (const level of BONUS_LEVELS) {
   for (const [n, b] of Object.entries(g.ctl)) t.check(b.x - b.r >= 26 && b.x + b.r <= 480 - 26, `phone: the ${n} button is within 26 px of the screen's side edge`);
 }
 
+// ── badges for "more to do" (6 Dec 2026): a barrel roll landed, all the treasure on a course, a race won ──
+{
+  const badges = (level, setup) => {
+    const s = G.start({ seed: 2, level }), g = s.game, got = new Set();
+    s.unlock = (id) => got.add(id);
+    for (let i = 0; i < 400 && s.state !== 'playing'; i++) s.tick();
+    setup(g, s);
+    for (let i = 0; i < 30; i++) s.tick();
+    return got;
+  };
+  const fake = (list) => (g) => { const real = g.sim.step.bind(g.sim); let once = list; g.sim.step = (...a) => { const ev = real(...a); if (once) { ev.push(...once); once = null; } return ev; }; };
+  let got = badges(4, fake([{ type: 'trick', rolls: 1, grab: 0, sketchy: false }]));
+  t.check(got.has('roll'), 'a barrel roll landed should win the Barrel Roll badge');
+  got = badges(4, fake([{ type: 'trick', rolls: 0, grab: 0.6, sketchy: false }, { type: 'trick', rolls: 1, grab: 0, sketchy: false, wipe: true }].slice(0, 1)));
+  t.check(!got.has('roll'), 'a sail grab alone should not win the Barrel Roll badge');
+  got = badges(4, (g) => fake([{ type: 'chest', k: { x: g.sim.p.x, z: g.sim.p.z }, n: 1, of: 2 }])(g));
+  t.check(!got.has('treasure'), 'one chest of two should not win the Treasure Hunter badge');
+  got = badges(4, (g) => fake([{ type: 'chest', k: { x: g.sim.p.x, z: g.sim.p.z }, n: 2, of: 2 }])(g));
+  t.check(got.has('treasure'), 'all the treasure on a course should win the Treasure Hunter badge');
+  const finish = (ahead) => (g) => { const sim = g.sim; sim.p.z = g.course.len - 0.05; sim.rivals.forEach((q) => { q.z = ahead ? g.course.len + 5 : 0; }); };
+  got = badges(4, finish(false));
+  t.check(got.has('winner') && got.has('first'), `finishing ahead of every rival should win First Past the Post (${[...got]})`);
+  got = badges(4, finish(true));
+  t.check(!got.has('winner'), 'finishing behind a rival should not win First Past the Post');
+  got = badges(1, finish(false));
+  t.check(!got.has('winner'), 'a course with no rivals is no race to win');
+}
+
 t.done(`${runs} courses finished after a real spin-out (${spins} spin-outs in all); a spin-out costs speed and time, never a life; every gate adds its time and keeps what was left; running out costs one life and restarts you at the last gate with its time and a little mercy; a jump clears a rock but not a cactus; the soft sand beyond the posts holds you back; a dune crest taken fast is a flight; tuck is faster; the sun heats him, the shade, ice, oases and gates cool him, too hot slows him but never takes a life; the mirage rushes cannot be lost; the finish ends the course; quicksand is a crawl and a jump clears it right across; the arch is clean, the wall's stone a spin-out no jump clears; pillars stand, columns can be jumped; scorpions pop out and scuttle across (a jump clears one), sand worms stir, burst out on their side and dive again; every frame draws all along every course; boost pads and big landings are bursts of speed; the rivals line up ahead, bump, give a slipstream and can be overtaken; a barrel roll landed scores and a half-done one is a wipe-out, a sail grab is TUCK in the air; sandstorms blow you across and treasure chests can be scooped up; phone buttons read each finger`);
