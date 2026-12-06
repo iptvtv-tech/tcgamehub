@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-06', icon: '🥚', title: 'Eggspress: a fairer road to the farm', href: 'games/eggspress/',
+    text: 'Rounded hilltops instead of knife edges, gentle ground in the moon patches with no gusts over them, mushrooms that launch you level, and fewer, narrower chasms later on. A truck tipped onto its nose now drops back onto its wheels.' },
+  { date: '2026-12-06', icon: '🏁', title: 'Dune Skiff: three new badges', href: 'badges/',
+    text: 'Barrel Roll, Treasure Hunter and First Past the Post: land a roll off a dune crest, take all the treasure on one course, and finish a course ahead of every rival skiff.' },
   { date: '2026-12-06', icon: '👑', title: 'Inferno Vault: the Fire King\'s puzzles', href: 'games/inferno-vault/',
     text: 'Every vault door is sealed with the Fire King\'s crown now: find its jewels and set them in the order the rune tablets give. Levers, hourglass levers, pressure plates, cracked walls and false floors, and his own crown at the heart of the vault.' },
   { date: '2026-12-06', icon: '🏜️', title: 'Dune Skiff: rivals, tricks and sandstorms', href: 'games/dune-skiff/',
