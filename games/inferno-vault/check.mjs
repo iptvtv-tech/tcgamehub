@@ -44,7 +44,18 @@ for (const m of ALL_MAPS()) {
     if (!m.orderGiven) fail(m, `level ${level} has no order of its own for the runes over the door`);
   }
   jewelsN += m.jewels.length;
-  // the deep vault hides one of its jewels behind a secret: with every cracked wall, false floor and false wall shut, one is out of reach
+  // the deep vault hides one of its jewels behind a secret: with every cracked wall, false floor and false wall shut, one is out of reach;
+  // before it (levels 1–10) a secret is only a bonus nook: every jewel and the door can be reached with them all shut
+  const secrets = m.cracked.length + m.falseFloors.length + m.illusions.length;
+  if (level < 11 && secrets) {
+    const t = m.t.slice(); for (const i of m.illusions) t[i] = 1;
+    const shut = { ...m, t, name: `${m.name} #shut`, cracked: [], falseFloors: [], illusions: [], _sw: null, _open: null, _toKey: null, _goals: null, _secrets: null };
+    const st0 = nodeId(m, Math.floor(m.spawn.x / TILE), Math.round(m.spawn.y / TILE));
+    const sr = switchReach(shut, 1, st0, true), s0 = swTag(sr.states[0]);       // (throwing switches on the way if need be)
+    for (const goal of [...m.jewels.map((j) => ({ kind: 'jewel', id: j.id })), null]) {
+      if (!sr.can(goal).get(s0).has(st0)) fail(m, `${goal ? `jewel ${goal.id}` : 'the door'} is only reached through a secret (before level 11 a secret is a bonus)`);
+    }
+  }
   if (level >= 11 && !m.heart && m.jewels.length) {
     const t = m.t.slice(); for (const i of m.illusions) t[i] = 1;
     for (const i of m.gates) t[i] = 0;

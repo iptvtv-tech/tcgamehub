@@ -501,15 +501,17 @@ const poolOf = (m) => {                                  // the first lava pool 
     const C = m.C, col = m.illusions[0] % C, rows = m.illusions.map((i) => Math.floor(i / C)), rf = Math.max(...rows) + 1;
     r.check(m.illusions.every((i) => !solid(sim, i)), 'level 13: a false wall is solid');
     const side = m.t[(rf - 1) * C + col + 1] === ROCK ? -1 : 1, x = (col + side) * TILE + TILE / 2;
-    at(sim, x, rf * TILE, -side); run(sim, { dir: -side }, 100);
+    at(sim, x, rf * TILE, -side); const ev = run(sim, { dir: -side }, 100);
     r.check(Math.sign(sim.p.x - col * TILE - TILE / 2) === -side && Math.abs(sim.p.x - x) > 1.5 * TILE, 'level 13: he could not walk through the false wall');
+    r.check(ev.filter((e) => e.type === 'falseWall').length === 1 && sim.secrets === 1, 'level 13: walking through the false wall did not find it (once)');
   }
   // every deep-vault level hides a route, with a scratch that gives it away (check.mjs proves a jewel waits behind one)
   for (let L = 11; L <= 15; L++) {
     const m = mapFor(L);
     r.check(m.cracked.length + m.falseFloors.length + m.illusions.length > 0 && m.clues.length > 0, `level ${L}: no hidden route, or no scratch to give it away`);
   }
-  r.check([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((L) => !mapFor(L).cracked.length && !mapFor(L).falseFloors.length && !mapFor(L).illusions.length), 'levels 1–10 should have no hidden routes yet');
+  // before the deep vault a secret is a bonus nook (an opal), never the way to a jewel or the door (check.mjs proves it)
+  r.check([3, 9].every((L) => mapFor(L).cracked.length + mapFor(L).illusions.length > 0 && mapFor(L).clues.length > 0), 'levels 3 and 9 should each hide a bonus nook, with its scratch');
 }
 
 // ── 7. every level is a real vault: guards from level 2, more of them deeper ──

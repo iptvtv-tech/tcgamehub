@@ -22,16 +22,23 @@
 //  plate can be a goal too. crownSolve (check.mjs, the bot) works out which switch states can be
 //  reached from where, and from where every goal can still be reached.
 //  Hidden routes (section 3): cracked walls and false floors are planned as open (he can always break
-//  one he stands by, and stand on the other until it gives way); the bot does the breaking.
+//  one he stands by, and stand on the other until it gives way); the bot does the breaking. A false
+//  floor only opens from above: planMap(…, ff) names the ones still whole, and no move rises up
+//  through those (the bot passes them; check.mjs plans as if each had given way when he went through it).
 // ─────────────────────────────────────────────────────────────
 import { TILE, DT, ROCK, AIR, isFloor, tileAt, stepPlayer, bodyH, atExit, playerBox, overlap, inLava, STAGES, freezeBox, lavaToFreeze, keyBox, jewelBox, socketBox, leverBox, switchTiles, PLATE_HW } from './world.js';
 
 /** The map to plan on: as drawn, or for a level with a key, "to the key, gates shut" / "to the door, gates open".
  *  goal (a crown jewel { kind: 'jewel', id } or a socket { kind: 'socket', id }): plan to touch it instead. */
-export function planMap(m, keyGot, goal = null, sw = null) {
+export function planMap(m, keyGot, goal = null, sw = null, ff = null) {
   if (m.cracked?.length || m.falseFloors?.length) {                                         // the routes behind cracked walls and false floors are routes
-    if (!m._secrets) { const t = m.t.slice(); for (const i of [...m.cracked, ...m.falseFloors]) t[i] = AIR; m._secrets = { ...m, t, name: `${m.name} #secrets`, cracked: [], falseFloors: [], _sw: null, _open: null, _toKey: null, _goals: null, _secrets: null }; }
+    if (!m._secrets) { const t = m.t.slice(); for (const i of [...m.cracked, ...m.falseFloors]) t[i] = AIR; m._secrets = { ...m, t, name: `${m.name} #secrets`, cracked: [], falseFloors: [], _sw: null, _open: null, _toKey: null, _goals: null, _secrets: null, _ff: null }; }
     m = m._secrets;
+    if (ff?.length) {                                                                        // false floors still whole: no rising up through them
+      const tag = ff.join('.'), cache = (m._ff ||= new Map());
+      if (!cache.has(tag)) cache.set(tag, { ...m, _falseUp: new Set(ff), name: `${m.name} #ff${tag}`, _sw: null, _open: null, _toKey: null, _goals: null, _ff: null });
+      m = cache.get(tag);
+    }
   }
   if (sw && (sw.lever || sw.held) && (m.levers.length || m.plates.length)) {                // the switches thrown
     const tag = `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`, cache = (m._sw ||= new Map());
@@ -114,11 +121,12 @@ export function simMacro(m, p0, mac, items = null, tiles = null, targets = null)
     m = { ...m, t }; p.face = mac.d1;
   }
   let airborne = false, touched = false;
-  const got = items ? new Set() : null, hit = targets ? new Set() : null;
+  const got = items ? new Set() : null, hit = targets ? new Set() : null, up = m._falseUp;
   for (let i = 0; i < 420; i++) {
     stepPlayer(p, macroInput(mac, i, p, airborne), m);
     if (!p.ground) airborne = true;
     if (inLava(m, p)) return null;
+    if (up && p.vy < 0 && throughFalseFloor(m, p, up)) return null;      // up through a false floor: no
     if (got) { const b = playerBox(p); items.forEach((q, j) => { if (overlap(b, [q.x - 10, q.y - 10, q.x + 10, q.y + 10])) got.add(j); }); }
     if (hit) { const b = playerBox(p); targets.forEach((q, j) => { if (overlap(b, q.box) && (!q.stand || p.ground)) hit.add(j); }); }
     if (m.goalBox) { if (overlap(playerBox(p), m.goalBox) && (!m.goalStand || p.ground)) touched = true; }   // (a goal touched on the way counts once he has landed safely)
@@ -127,6 +135,14 @@ export function simMacro(m, p0, mac, items = null, tiles = null, targets = null)
     if ((moved || (touched && m.goalStand)) && p.ground && Math.abs(p.vx) < 1) return touched ? { exit: true, node: EXIT, t: i * DT, p, items: got, hit } : { exit: false, node: nodeOf(m, p), t: i * DT, p, items: got, hit };
   }
   return null;
+}
+
+/** Is any part of him inside one of the false floors (tile indexes in `up`)? */
+function throughFalseFloor(m, p, up) {
+  const [x0, y0, x1, y1] = playerBox(p);
+  for (let r = Math.floor(y0 / TILE); r <= Math.floor((y1 - 0.01) / TILE); r++)
+    for (let c = Math.floor(x0 / TILE); c <= Math.floor((x1 - 0.01) / TILE); c++) if (up.has(r * m.C + c)) return true;
+  return false;
 }
 
 /** Everything to collect on a map (shards first, then opals). */
@@ -240,7 +256,7 @@ export const switchStates = (m) => {
 };
 export const swTag = (sw) => `L${sw.lever ? 1 : 0}${sw.held ? 'H' : ''}`;
 /** A guard's patrol crosses the plate (so it can be frozen into a statue on it). */
-export const plateHasGuard = (m, q) => m.guards.some((g) => g.kind !== 'brute' && Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x);
+export const plateHasGuard = (m, q) => m.guards.some((g) => g.kind !== 'sentinel' && Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x);
 /** The standing spot at a lever or a plate (its floor tile). */
 export const spotOf = (m, q) => nodeId(m, q.c, q.r + 1);
 

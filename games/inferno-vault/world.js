@@ -361,7 +361,7 @@ export class VaultSim {
     this.jewels = m.jewels.map((j) => ({ id: j.id, x: j.x, y: j.y, rune: j.rune, held: false, set: false }));
     this.setN = 0; this.sealed = m.jewels.length > 0; this.flares = 0; this.slashNow = false;
     this.lever = 0; this.pressed = false; this.held = false; this.leverPulls = 0;
-    this.standT = 0; this.secrets = 0;
+    this.standT = 0; this.secrets = 0; this.fakeFound = new Set();
     this.keepers = m.plates.length ? this.guards.filter((g) => m.plates.some((q) => Math.abs(g.y - q.y) < 3 && g.x0 - PLATE_HW <= q.x && g.x1 + PLATE_HW >= q.x)).map((g) => g.id) : [];
     this.keyGot = !m.key; this.alarmT = 0; this.alarms = 0; this.chillT = 0; this.lockedT = 0;
     this.shots = []; this.nextShot = 1;
@@ -439,6 +439,7 @@ export class VaultSim {
     // levers, pressure plates and their gates; false floors giving way
     this.stepSwitches(pb);
     if (m.falseFloors.length) this.stepFalseFloors();
+    if (m.illusions.length) this.stepFalseWalls(pb);
     // the crown jewels, and the crown lock's sockets by the door
     this.stepCrown(pb);
     if (p.dead) return ev;
@@ -492,6 +493,20 @@ export class VaultSim {
     this.standT = 0; this.secrets++;
     p.ground = false;
     this.ev.push({ type: 'giveWay', tiles: run, x: p.x, y: p.y });
+  }
+  /** Walking into a false wall finds it (once): that whole stretch of it. */
+  stepFalseWalls(pb) {
+    const m = this.m;
+    for (const i of m.illusions) {
+      if (this.fakeFound.has(i)) continue;
+      const c = i % m.C, r = Math.floor(i / m.C);
+      if (!overlap(pb, [c * TILE + 6, r * TILE, (c + 1) * TILE - 6, (r + 1) * TILE])) continue;
+      const run = this.connected(i, m.illusions);
+      for (const j of run) this.fakeFound.add(j);
+      this.secrets++;
+      this.ev.push({ type: 'falseWall', tiles: run, x: c * TILE + TILE / 2, y: this.p.y - 30 });
+      return;
+    }
   }
   /** The tiles of `list` joined to tile i (side by side or one above another). */
   connected(i, list) {

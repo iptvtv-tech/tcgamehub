@@ -155,11 +155,13 @@ export function chasePolicy(gid) {
 /** The planner's distance (in moves) to the goal from where he stands, on the map as drawn: the door
  *  (or the ember key), or while the door is sealed, the crown jewel or socket it is after (sim.botGoal). */
 const swOf = (sim) => ({ lever: sim.lever || 0, held: !!sim.held });
-const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null, swOf(sim));
+/** The false floors still whole (no rising up through those), or null. */
+const ffOf = (sim) => { const b = sim.base; if (!b.falseFloors?.length) return null; const a = b.falseFloors.filter((i) => sim.m.t[i] === ROCK); return a.length ? a : null; };
+const planOf = (sim) => planMap(sim.base, sim.keyGot, sim.botGoal || null, swOf(sim), ffOf(sim));
 /** The goal can't be reached with the switches as they stand: the switch to throw first (a lever to
  *  slash, or a plate to freeze a guard on), or null. */
 function switchFor(sim, goal) {
-  const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
+  const m = sim.base, p = sim.p, sw = swOf(sim), here = (q) => { const pm = planMap(m, sim.keyGot, q, sw, ffOf(sim)); return graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity; };
   if (!m.levers.length && !m.plates.length) return null;
   if (Number.isFinite(here(goal))) return null;
   for (const q of m.levers) {
@@ -237,7 +239,7 @@ function crownGoal(sim, b, B) {
   if (left.length) {
     let best = null, bd = Infinity;
     for (const j of left) {
-      const pm = planMap(sim.base, sim.keyGot, { kind: 'jewel', id: j.id }), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
+      const pm = planMap(sim.base, sim.keyGot, { kind: 'jewel', id: j.id }, null, ffOf(sim)), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
       if (d < bd) { bd = d; best = j; }
     }
     if (!best && !sim.keyGot) return null;                 // every jewel it hasn't got is behind the gates: the ember key first
@@ -252,7 +254,7 @@ function crownGoal(sim, b, B) {
   }
   const set = new Set(sim.jewels.filter((j) => j.set).map((j) => j.id)), id = B.order.find((i) => !set.has(i));
   if (id && !sim.keyGot) {                                 // a socket behind the gates: the ember key first
-    const pm = planMap(sim.base, false, { kind: 'socket', id }), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
+    const pm = planMap(sim.base, false, { kind: 'socket', id }, null, ffOf(sim)), d = graphFor(pm, p.k).dist.get(nodeOf(pm, p)) ?? Infinity;
     if (!Number.isFinite(d)) return null;
   }
   return id ? { kind: 'socket', id } : null;
@@ -372,7 +374,7 @@ export function botStep(s, b, mem) {
   // jewel or at a lever, slash it; by a plate, freeze a guard onto it
   // (worked out afresh only standing on one of the planner's spots, or once the last goal is done: on
   //  an ice bridge or in mid-move it keeps the goal it had)
-  const onSpot = graphFor(planMap(sim.base, sim.keyGot, null, swOf(sim)), p.k).nodes.has(nodeOf(sim.base, p)) && p.ground;
+  const onSpot = graphFor(planMap(sim.base, sim.keyGot, null, swOf(sim), ffOf(sim)), p.k).nodes.has(nodeOf(sim.base, p)) && p.ground;
   const doneWith = (q) => !q || (q.kind === 'jewel' ? sim.jewels.find((j) => j.id === q.id)?.held || sim.jewels.find((j) => j.id === q.id)?.set
     : q.kind === 'socket' ? sim.jewels.find((j) => j.id === q.id)?.set || !sim.jewels.find((j) => j.id === q.id)?.held
     : q.kind === 'lever' ? sim.lever !== B.goalLever : q.kind === 'plate' ? sim.held : false);

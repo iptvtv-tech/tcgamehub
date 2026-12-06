@@ -19,8 +19,10 @@
 //  before the blade can shatter them; sentinels stand still and turn round now and then.
 //
 //  Section 4 (Legends): finish all 15 levels from level 1 without losing a life and the secret
-//  level 16 opens, The Heart of the Vault. At its bottom the Inferno Crystal rests on an altar:
-//  take it (legendFound) and the vault freezes over. It is Zone 6's Frost Crystal.
+//  level 16 opens, The Heart of the Vault. At its bottom the Fire King's own crown rests on an altar,
+//  holding the Inferno Crystal: set the crown's three jewels in the order its settings show and the
+//  crystal rises free; take it (legendFound) and the vault freezes over. It is Zone 6's Frost Crystal,
+//  a new jewel for the Frost Crown.
 //
 //  Puzzles (6 Dec 2026, owner's choice: keep it side-on, add puzzles; fewer guards). Section 1, the
 //  crown lock: every vault door is sealed with the Fire King's crown. Find the level's crown jewels
@@ -102,7 +104,7 @@ const LEVEL_INFO = {
   13: 'Not every wall is real: one only looks like stone. Brutes must be frozen before your blade can shatter them.',
   14: 'Three guards on one floor: if one sees you, the alarm rings. A jewel waits behind a cracked wall.',
   15: 'The Fire King\'s Door. Everything the vault hides stands between you and his crown.',
-  16: 'You never melted once. The Inferno Crystal rests at the heart of the vault: take it.',
+  16: 'You never melted once. The Fire King\'s own crown holds the Inferno Crystal: find its three jewels and set them.',
 };
 
 /** Original sound effects on the shared synth (no audio files). */
@@ -178,16 +180,16 @@ class InfernoVault {
     this.mapCv = null;
     this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0, walk: new Map() });
-    this.hintT = level <= 4 || (level >= 6 && level <= 9) || (level >= 11 && level <= 14) ? 10 : 0;
+    this.hintT = level <= 4 || (level >= 6 && level <= 9) || (level >= 11 && level <= 14) || level === SECRET ? 10 : 0;
     this.chilling = 0;
-    this.spottedOnce = false; this.onIce = false;
+    this.spottedOnce = false; this.onIce = false; this.flared = false;
     this.layout();
     this.snapCamera();
   }
 
   /** A heart lost: the level starts again, full size, every guard back on patrol. */
   onLifeLost() {
-    this.sim.reset(); this.parts = [];
+    this.sim.reset(); this.parts = []; this.flared = false;
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, flash: 0 });
     this.spottedOnce = false;
     this.snapCamera();
@@ -303,6 +305,8 @@ class InfernoVault {
     s.fx.flash('#ffe2a8', 0.65); s.fx.shake(5, 0.4);
     sfx.statue(); sfx.key();
     this.ring(d.x, d.y - 60, '#ffd27a'); this.ring(d.x, d.y - 60, '#cfe8f5');
+    const crowned = (() => { try { return Legends.hasGoldenCrown(); } catch { return false; } })();
+    if (crowned) s.fx.text(W / 2, this.viewH() * 0.26 - 40, 'A NEW JEWEL FOR YOUR FROST CROWN', { color: '#cfe8f5', size: 16, life: 3 });
     s.legendFound();
   }
   stepFinale(dt) {
@@ -334,7 +338,7 @@ class InfernoVault {
   }
   /** A slab of ice above the altar with the Frost Crown holders' names carved in it (the Crown Room's Ice Wall). */
   drawNameWall(ctx, d) {
-    const names = this.carvedNames(), w = 168, h = 42, x0 = d.x - w / 2, y0 = d.y - 142;   // just under the ceiling, clear of the floating crystal
+    const names = this.carvedNames(), w = 168, h = 38, x0 = d.x - w / 2, y0 = d.y - 144;   // just under the ceiling, clear of the crown and its crystal
     ctx.save();
     const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
     g.addColorStop(0, 'rgba(226,244,252,0.92)'); g.addColorStop(1, 'rgba(126,188,230,0.88)');
@@ -350,13 +354,16 @@ class InfernoVault {
     carve('CROWNED IN ICE', d.x, y0 + 7.5, 6.5);
     const shown = names.length > 6 ? names.slice(0, 5) : names;
     const cells = [...shown.map((n) => n.toUpperCase()), ...(names.length > 6 ? [`+ ${names.length - 5} MORE`] : [])];
-    if (!cells.length) carve('the ice is still smooth', d.x, y0 + 28, 7);
-    cells.forEach((n, i) => { const col = cells.length > 3 ? i % 2 : -1, row = cells.length > 3 ? Math.floor(i / 2) : i; carve(n, col < 0 ? d.x : d.x + (col ? 40 : -40), y0 + 20 + row * 9 + (cells.length > 3 ? 0 : (3 - cells.length) * 4.5), 7.5); });
+    if (!cells.length) carve('the ice is still smooth', d.x, y0 + 26, 7);
+    cells.forEach((n, i) => { const col = cells.length > 3 ? i % 2 : -1, row = cells.length > 3 ? Math.floor(i / 2) : i; carve(n, col < 0 ? d.x : d.x + (col ? 40 : -40), y0 + 19 + row * 8 + (cells.length > 3 ? 0 : (3 - cells.length) * 4), 7.5); });
     ctx.restore();
   }
-  /** The altar at the heart of the vault, with the Inferno Crystal floating over it (until he takes it). */
+  /** The altar at the heart of the vault, the Fire King's crown on it and the Inferno Crystal held in the
+   *  crown. Its three settings carry the runes in the order to set the jewels (left to right) and fill
+   *  as they are set; while it is sealed, fire licks up round the crystal. Unsealed, the crystal rises
+   *  free over the crown (until he takes it). */
   drawAltar(ctx, d, t, glow) {
-    const x = d.x, y = d.y;
+    const x = d.x, y = d.y, sim = this.sim, m = this.m, free = !sim.sealed;
     ctx.save();
     ctx.fillStyle = '#2b2226'; ctx.strokeStyle = '#07050a'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x - 26, y); ctx.lineTo(x - 18, y - 12); ctx.lineTo(x + 18, y - 12); ctx.lineTo(x + 26, y); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -364,9 +371,44 @@ class InfernoVault {
     ctx.fillStyle = '#4a3c3a'; ctx.fillRect(x - 18, y - 36, 36, 6); ctx.strokeRect(x - 18, y - 36, 36, 6);
     ctx.fillStyle = '#ff9a3c'; ctx.fillRect(x - 8, y - 24, 16, 2);
     if (!this.finale) {
-      const bob = Math.sin(t * 2) * 4;
-      if (glow) { ctx.globalAlpha = 0.8 + Math.sin(t * 3) * 0.15; ctx.drawImage(glow, x - 60, y - 130 + bob, 120, 120); ctx.globalAlpha = 1; }
-      drawZoneCrystal(ctx, x, y - 70 + bob, 54, ZONE);
+      // the crystal: held in the crown, or risen free of it
+      const bob = free ? Math.sin(t * 2) * 3 : 0, cy = free ? y - 80 + bob : y - 66;
+      if (glow) { ctx.globalAlpha = free ? 0.8 + Math.sin(t * 3) * 0.15 : 0.5; ctx.drawImage(glow, x - 55, cy - 55, 110, 110); ctx.globalAlpha = 1; }
+      if (!free) this.drawCrownFire(ctx, x, y - 54, t);
+      drawZoneCrystal(ctx, x, cy, free ? 40 : 36, ZONE);
+    }
+    this.drawKingsCrown(ctx, x, y - 36, t, free);
+    ctx.restore();
+  }
+  /** The Fire King's crown, its band's bottom at (x, y): five points, three settings with their runes. */
+  drawKingsCrown(ctx, x, y, t, free) {
+    const sim = this.sim, m = this.m, w = 76, h = 16;
+    ctx.save();
+    const g = ctx.createLinearGradient(0, y - h - 14, 0, y);
+    g.addColorStop(0, '#ffd27a'); g.addColorStop(0.5, '#d08a2a'); g.addColorStop(1, '#7a4410');
+    ctx.fillStyle = g; ctx.strokeStyle = '#07050a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2, y - h);
+    for (let i = 1; i <= 8; i++) ctx.lineTo(x - w / 2 + (w * i) / 8, i % 2 ? y - h - 14 + (i === 1 || i === 7 ? 4 : 0) : y - h);
+    ctx.lineTo(x + w / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 1; i <= 7; i += 2) { ctx.fillStyle = free ? '#cfe8f5' : '#ff7a1a'; ctx.beginPath(); ctx.arc(x - w / 2 + (w * i) / 8, y - h - 12 + (i === 1 || i === 7 ? 4 : 0), 2.4, 0, TAU); ctx.fill(); }
+    // the settings, in the runes' order
+    m.order.forEach((id, i) => {
+      const sx = x + (i - 1) * 26, sy = y - 8, j = sim.jewels.find((o) => o.id === id), rune = m.runes[id - 1];
+      ctx.fillStyle = 'rgba(40,20,10,.85)'; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, TAU); ctx.fill();
+      if (j?.set) drawJewel(ctx, sx, sy, id, 0, null, null, 0.62);
+      else drawRune(ctx, rune, sx, sy, 4.6, `rgba(255,170,80,${(0.7 + 0.3 * Math.sin(t * 3 + i)).toFixed(3)})`, 1.5);
+      if (i < 2) { ctx.fillStyle = '#ffe2a8'; ctx.beginPath(); ctx.moveTo(sx + 11, sy - 3); ctx.lineTo(sx + 14, sy); ctx.lineTo(sx + 11, sy + 3); ctx.fill(); }
+    });
+    ctx.restore();
+  }
+  /** While the crown is sealed: flames lick up round the crystal it holds. */
+  drawCrownFire(ctx, x, y, t) {
+    ctx.save();
+    for (let i = 0; i < 5; i++) {
+      const fx = x + (i - 2) * 12, fl = 14 + 8 * Math.sin(t * 9 + i * 1.7), sway = Math.sin(t * 6 + i) * 3;
+      const g = ctx.createLinearGradient(0, y - fl, 0, y);
+      g.addColorStop(0, 'rgba(255,220,120,0)'); g.addColorStop(0.5, 'rgba(255,150,40,.75)'); g.addColorStop(1, 'rgba(255,80,20,.9)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx - 5, y); ctx.quadraticCurveTo(fx - 4 + sway, y - fl * 0.6, fx + sway, y - fl); ctx.quadraticCurveTo(fx + 4 + sway, y - fl * 0.6, fx + 5, y); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
   }
@@ -545,7 +587,7 @@ class InfernoVault {
       case 'locked': {
         sfx.locked();
         const [sx, sy] = this.scr(e.x, e.y - 70);
-        s.fx.text(clamp(sx, 135, W - 135), sy, e.sealed ? 'SEALED · SET THE CROWN JEWELS' : 'LOCKED · FIND THE EMBER KEY', { color: '#ffb060', size: 14, life: 1.2 });
+        s.fx.text(clamp(sx, 135, W - 135), sy, this.m.heart ? 'THE CROWN HOLDS IT · SET ITS JEWELS' : e.sealed ? 'SEALED · SET THE CROWN JEWELS' : 'LOCKED · FIND THE EMBER KEY', { color: '#ffb060', size: 14, life: 1.2 });
         break;
       }
       case 'lever': {
@@ -563,7 +605,7 @@ class InfernoVault {
       }
       case 'plate': if (this.near(e.y)) sfx.plate(e.on); break;
       case 'plateStatue': {
-        sfx.statue();
+        sfx.statue(); s.unlock('deadweight');
         const [sx, sy] = this.scr(e.x, e.y);
         s.award(PLATE_PTS * L, sx, sy - 24, { color: '#cfe8f5', size: 16 });
         s.fx.text(clamp(sx, 140, W - 140), sy - 50, 'THE STATUE HOLDS THE PLATE!', { color: '#cfe8f5', size: 14, life: 1.4 });
@@ -586,7 +628,7 @@ class InfernoVault {
         break;
       }
       case 'flare': {
-        sfx.flare(); s.fx.shake(5, 0.25); s.fx.flash('#ff7a1a', 0.18);
+        sfx.flare(); s.fx.shake(5, 0.25); s.fx.flash('#ff7a1a', 0.18); this.flared = true;
         const [sx, sy] = this.scr(e.x, e.y);
         s.fx.text(clamp(sx, 150, W - 150), sy - 46, 'WRONG ORDER! READ THE RUNES', { color: '#ff9a3c', size: 15, life: 1.6 });
         this.sparks(e.x, e.y, 26, '#ff7a1a', 220); this.steam(p.x, p.y - 20, 6);
@@ -599,14 +641,24 @@ class InfernoVault {
         break;
       }
       case 'unseal': {
-        sfx.unseal(); s.fx.shake(3, 0.3);
+        sfx.unseal(); s.fx.shake(3, 0.3); s.unlock('crownlock');
+        if (this.sim.jewels.length >= 3 && !this.flared) s.unlock('runes');
         s.award(UNSEAL_PTS * L, W / 2, vh * 0.3, { color: '#ffd27a', size: 18 });
-        s.fx.text(W / 2, vh * 0.3 - 28, 'THE CROWN LOCK OPENS', { color: '#ffd27a', size: 18, life: 1.6 });
-        this.ring(e.x, e.y - 60, '#ffd27a'); this.sparks(e.x, e.y - 96, 24, '#ffd27a', 160);
+        s.fx.text(W / 2, vh * 0.3 - 28, this.m.heart ? 'THE CROWN LETS THE CRYSTAL GO' : 'THE CROWN LOCK OPENS', { color: '#ffd27a', size: 18, life: 1.6 });
+        this.ring(e.x, e.y - 60, '#ffd27a'); this.sparks(e.x, e.y - (this.m.heart ? 66 : 96), 24, '#ffd27a', 160);
+        if (this.m.heart) { this.steam(e.x, e.y - 60, 14); this.sparks(e.x, e.y - 66, 16, '#cfe8f5', 120); }
+        break;
+      }
+      case 'falseWall': {                                 // walked into a wall that isn't there
+        sfx.chime(); s.unlock('secret');
+        const [sx, sy] = this.scr(e.x, e.y);
+        s.award(SECRET_PTS * L, clamp(sx, 70, W - 70), sy - 30, { color: '#ffd27a', size: 15 });
+        s.fx.text(clamp(sx, 90, W - 90), sy - 54, 'A FALSE WALL!', { color: '#ffd27a', size: 17, life: 1.2, rise: 24 });
+        for (const i of e.tiles) this.sparks((i % this.m.C) * TILE + TILE / 2, Math.floor(i / this.m.C) * TILE + TILE / 2, 4, '#ffd27a', 60);
         break;
       }
       case 'wallBreak': case 'giveWay': {                  // a hidden route opens
-        sfx.crumble(); s.fx.shake(e.type === 'giveWay' ? 4 : 5, 0.22);
+        sfx.crumble(); s.unlock('secret'); s.fx.shake(e.type === 'giveWay' ? 4 : 5, 0.22);
         for (const i of e.tiles) {
           const x = (i % this.m.C) * TILE + TILE / 2, y = Math.floor(i / this.m.C) * TILE + TILE / 2;
           this.puff(x, y, 7, ['#3a2a2c', '#22181c', '#5a4038'], 120, -60);
@@ -724,7 +776,7 @@ class InfernoVault {
     if (m.heart) { this.drawNameWall(ctx, m.exit); this.drawAltar(ctx, m.exit, t, glow('rgba(255,150,60,0.75)')); }
     else drawDoor(ctx, m.exit, t, glow('rgba(255,150,60,0.6)'), sim.done ? 1 : 0, !sim.keyGot);
     if (m.jewels.length) {                                // the crown lock: the crown over the door, its sockets, the jewels
-      if (this.near(m.exit.y)) drawCrownLock(ctx, m.exit, m.order.map((id) => m.runes[id - 1]), sim.setN, t, this.level >= ORDER_FROM);
+      if (this.near(m.exit.y) && !m.heart) drawCrownLock(ctx, m.exit, m.order.map((id) => m.runes[id - 1]), sim.setN, t, this.level >= ORDER_FROM);
       for (const q of m.sockets) if (this.near(q.y)) { const j = sim.jewels.find((o) => o.id === q.id); drawSocket(ctx, q, j.set, j.held, t, glow(this.jewelGlow(q.id))); }
       for (const j of sim.jewels) if (!j.held && !j.set && this.near(j.y)) drawJewel(ctx, j.x, j.y, j.id, t, glow(this.jewelGlow(j.id)), j.rune);
     }
@@ -932,6 +984,7 @@ class InfernoVault {
       : L === 11 ? ['Cracked walls break under your blade: slash them.', 'A scratched arrow on the wall points at a secret.']
       : L === 12 ? ['A scratched cross marks a FALSE FLOOR:', 'stand on it a moment and it gives way.']
       : L === 13 ? ['Some walls are only painted on: walk into them.', 'Brutes: freeze one from behind, then shatter it.']
+      : L === SECRET ? ['The crown on the altar holds the Inferno Crystal.', 'Its settings show the order to set the jewels.']
       : ['Down here a guard that sees you rings the ALARM:', 'every guard on that floor turns on you, and the vault heats up.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
