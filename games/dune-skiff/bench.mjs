@@ -5,13 +5,15 @@
 // In the ruins it lines up with each wall's arch, steers round the quicksand beside the course,
 // jumps the quicksand right across it, and jumps a fallen column it is too late to miss. It jumps a
 // scorpion that will be in its way (or steers round it), and when the sand ripples it keeps to the
-// other side of the course from the worm. It rides over a boost pad it sees coming.
+// other side of the course from the worm. It rides over a boost pad it sees coming. It sits in a
+// rival's wake it is catching until the slipstream slings it on, then passes it on the side nearer
+// the safe line.
 // Skill follows the shared player model (tools/lib/player.mjs): a less skilled rider looks less far
 // ahead, now and then doesn't notice a thing until it is close, acts a reaction time after it sees
 // it, rethinks its line only every so often, steers a little off the line it meant (and jumps a
 // little early or late), and now and then misses a thing altogether. Each thing gets its own draw,
 // afresh after a lost life. The expert has no limits.
-import { groundAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W } from './world.js';
+import { groundAt, lineAt, HALF, PR, EDGE, HOP_VY, GRAV, SCORP_R, SCORP_V, BOOST_K, PAD_W, RIVAL_HIT_X, DRAFT_Z } from './world.js';
 import { player, ready, gauss } from '../../tools/lib/player.mjs';
 
 /** What this rider makes of one thing ahead (`ahead` m away, seen from `horizon` m): null until it
@@ -44,6 +46,23 @@ function wormSafe(b, sim, c, p, goal, look) {
     return w.side > 0 ? Math.min(goal, w.x0 - PR - 1.4 + e.off) : Math.max(goal, w.x0 + PR + 1.4 + e.off);
   }
   return goal;
+}
+
+/** The rival the rider is catching (once seen), with where to be: in its wake while the slipstream
+ *  builds, then out to the side nearer the safe line to pass it. */
+function rivalPlan(b, sim, c, p, look) {
+  for (const q of sim.rivals || []) {
+    const ahead = q.z - p.z;
+    if (q.air || ahead < -1.5 || ahead > look * 1.6) continue;
+    if (p.v <= q.v && ahead > DRAFT_Z[0]) continue;                   // (not catching it)
+    const e = sight(b, sim, q, Math.max(0, ahead), look * 1.6);
+    if (!e || e.miss) continue;
+    if (p.boost <= 0 && ahead > DRAFT_Z[0] + 1.5) return { goal: q.x + e.off * 0.4, busy: false };   // in its wake
+    const line = lineAt(c.knots, q.z), side = Math.abs(q.x - line) > 0.3 ? Math.sign(line - q.x) : p.x >= q.x ? 1 : -1;
+    const goal = q.x + side * (RIVAL_HIT_X + PR + 0.6 + e.off * 0.6);
+    return { goal, busy: Math.abs(goal - p.x) > 1 };
+  }
+  return null;
 }
 
 /** Where the bot wants to be across the course, and whether to jump, given what lies ahead. */
@@ -100,6 +119,8 @@ function plan(g, b) {
     goal = (okL && (!okR || Math.abs(left - p.x) < Math.abs(right - p.x)) ? left : right) + he.off * 1.6;
     // too close to get round a rock or a fallen column: jump it
     if ((hit.kind === 'rock' || hit.kind === 'column') && ahead < Math.max(3, p.v * 0.37) - he.dt * p.v && Math.abs(p.x - hit.x) < hit.r + PR + 0.3) jump = true;
+  } else if ((busy = rivalPlan(b, sim, c, p, look))) {
+    goal = busy.goal; busy = busy.busy;
   } else {
     // nothing near: a boost pad coming up (once seen), or, when warm, the next ice block (or an oasis
     // when hot); otherwise drift back towards the middle of the course
@@ -145,6 +166,11 @@ export default {
     if (p.y < ground - 0.5) return `the skiff is ${(ground - p.y).toFixed(1)} m under the sand`;
     if (!c.bonus && sim.clock < -1e-6) return 'the clock went below zero';
     if (!c.bonus && p.z > c.len + 200) return 'the skiff rode on past the finish';
+    for (const q of sim.rivals || []) {
+      if (![q.x, q.y, q.z].every(Number.isFinite)) return `rival ${q.id} is at NaN`;
+      if (Math.abs(q.x) > EDGE + 3) return `rival ${q.id} is ${q.x.toFixed(1)} m across`;
+      if (q.y < groundAt(c, q.z) - 1e-6) return `rival ${q.id} is under the sand`;
+    }
     return null;
   },
   bot,

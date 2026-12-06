@@ -15,6 +15,18 @@ const SKIFF = {
 };
 /** The Iceman's colours are Magma Escape's; the skiff adds its own. */
 export const PAL = { ice: { ...ICEMAN.ice, ...SKIFF.ice }, gold: { ...ICEMAN.gold, ...SKIFF.gold } };
+/** The rivals: the Fire King's racers, embers in his own shape, on black-sailed skiffs (section 2 of "more to do"). */
+const FIRE = (body, light, shade, ears, earLit, sail, stripe, hull) => ({
+  body, light, shade, back: shade, head: body, headTop: light, headLo: shade, headLo2: shade, ears, earLit,
+  collar: '#292524', collarLo: '#1c1917', scarf: ears, scarfLine: earLit, blade: '#57534e', bladeEdge: '#f97316', guard: '#f97316',
+  crystal: earLit, frost: earLit, crack: '#1c1917', rim: earLit,
+  hull, hullLit: shade, beam: '#292524', tyre: '#0c0a09', hub: '#78716c', sail, sailLo: '#44403c', stripe, mast: '#1c1917', sheet: earLit,
+});
+export const RIVALS = [
+  { name: 'EMBER', pal: FIRE('#dc2626', '#f87171', '#991b1b', '#f97316', '#fde047', '#292524', '#ef4444', '#57534e'), flag: '#ef4444' },
+  { name: 'CINDER', pal: FIRE('#44403c', '#78716c', '#292524', '#ea580c', '#fdba74', '#1c1917', '#f97316', '#3f3f46'), flag: '#f97316' },
+  { name: 'SULFUR', pal: FIRE('#ca8a04', '#fde047', '#854d0e', '#facc15', '#fef9c3', '#3f2a0a', '#facc15', '#713f12'), flag: '#facc15' },
+];
 
 const path = (ctx, pts) => { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); };
 const shape = (ctx, pts, fill, line = 2.6) => { path(ctx, pts); ctx.fillStyle = fill; ctx.fill(); if (line) { ctx.strokeStyle = INK; ctx.lineWidth = line; ctx.stroke(); } };

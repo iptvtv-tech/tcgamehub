@@ -36,8 +36,13 @@
 //       clear sand, never by a pit, a pillar, a wall or a worm; and the careful rider (who jumps a
 //       scorpion in its way) is never stung and never hits a worm, from the start, from every gate,
 //       after a spin-out and after a lost life
+//  11 · BOOST PADS (more to do, section 1): on the safe line, on flat sand, clear of everything
+//  12 · RIVALS (more to do, section 2): from course 2 the course has its rivals (two, three from course
+//       6), each lane on the safe line's clear sand, each pace a little over cruising and well under a
+//       tucked skiff's; the careful rider of 6 rides with them on the course (bumps and slipstreams
+//       and all)
 import { makeRng } from '../../assets/js/rng.js';
-import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, NO_TUCK_PACE, NO_TUCK_UNTIL, PACE_MAX, TUCK, BOOST_K, PAD_L, PAD_W, SCORP_R, SCORP_V, WORM_R, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { makeCourse, CourseSim, lineAt, groundAt, slopeAt, flightFrom, allow, runFor, HALF, PR, STEER_TUCK, CLEAR_START, GATE_CLEAR, HOT, HOP_VY, GRAV, COLUMN_H, ARCH_SPARE, NO_TUCK_PACE, NO_TUCK_UNTIL, PACE_MAX, TUCK, BOOST_K, PAD_L, PAD_W, laneAt, RIVAL_OFF, SCORP_R, SCORP_V, WORM_R, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
 
 const arg = process.argv.find((a) => a.startsWith('--seeds='));
 const SEEDS = arg ? +arg.slice(8) : 40;
@@ -82,7 +87,7 @@ function stretch(c, k, { tuck = true, spin = false, lost = 0, peak = null } = {}
   return { why: 'never got there' };
 }
 
-let scorpN = 0, wormN = 0, stung = 0, padsN = 0;
+let scorpN = 0, wormN = 0, stung = 0, padsN = 0, rivalsN = 0;
 let courses = 0, gates = 0, rocks = 0, cacti = 0, dunes = 0, crystals = 0, tightest = 99, tightCruise = 99, flights = 0, oases = 0, spires = 0, blocks = 0, hottest = 0, pitsN = 0, wallsN = 0, pillarsN = 0, columnsN = 0, jumpWin = 9;
 /** A careful rider over the whole course from the start (picking up the ice on the safe line): its peak heat. */
 function wholeCourse(c, tuck) {
@@ -241,6 +246,14 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
       if (c.obstacles.some((o) => !o.out && o.z > q.z - 3 && o.z < q.z + q.l + 3 && Math.abs(o.x - q.x) < o.r + PAD_W + 1)) fail(`${tag}: something stands on the boost pad at z=${Math.round(q.z)}`);
     }
     if ((c.pads || []).length < Math.min(R.pads, 2)) fail(`${tag}: only ${(c.pads || []).length} boost pads (the course calls for ${R.pads})`);
+    // 12 · rivals
+    if (c.rivals.length !== (level < 2 ? 0 : level < 6 ? 2 : 3)) fail(`${tag}: ${c.rivals.length} rivals`);
+    for (const r of c.rivals) {
+      rivalsN++;
+      if (r.off !== RIVAL_OFF[r.id]) fail(`${tag}: rival ${r.id} starts ${r.off} m ahead`);
+      if (r.k < 1 - 1e-9 || r.k > TUCK * 0.95) fail(`${tag}: rival ${r.id} rides at ${r.k.toFixed(3)} of cruising (a tucked skiff makes ${TUCK})`);
+      for (let z = 0; z < c.len + 60; z += 2) if (Math.abs(laneAt(r, z)) > 0.7 * R.corridor + 1e-9) { fail(`${tag}: rival ${r.id} leaves the clear sand at z=${z}`); break; }
+    }
     // 6
     for (let k = -1; k < c.gates.length; k++) {
       const peak = { v: 0 };
@@ -257,4 +270,4 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 // (the pace itself, course by course)
 for (let level = 1; level <= FINAL_LEVEL; level++) if (runFor(level).pace > runFor(level + 1).pace + 1e-9 && level < FINAL_LEVEL) fail(`course ${level + 1}: the clock is kinder than on course ${level}`);
 if (problems.length) { console.log(`✗ dune-skiff courses: ${problems.length} problem(s)`); for (const p of problems) console.log('    ' + p); process.exit(1); }
-console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and up to course ${NO_TUCK_UNTIL} so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump; ${scorpN} scorpions and ${wormN} times a sand worm comes up, never on the safe line, and the careful rider (jumping the scorpions in its way) is never stung or hit; ${padsN} boost pads on the safe line, on flat sand, clear of everything`);
+console.log(`✓ dune-skiff courses — ${courses} courses built (${FINAL_LEVEL} courses × ${SEEDS} seeds): ${gates} checkpoint gates on flat sand, each stretch timed at the course's pace; ${rocks} rocks and ${cacti} cacti, none on the safe line, by a gate or where a flight comes down; ${dunes} dunes, every flight off them (${flights} speeds tried) landing on clear sand; a careful rider makes every stretch in time after a spin-out (at least ${tightest.toFixed(1)} s to spare), and up to course ${NO_TUCK_UNTIL} so does one who never tucks (at least ${tightCruise.toFixed(1)} s); ${crystals} crystals over the sand; the mirage rushes have nothing to hit; ${oases} oases and ${spires} spires' shadows where they should be, ${blocks} ice blocks, and a careful rider on the safe line never gets too hot (at most ${hottest.toFixed(2)} of the way to boiling); ${pitsN} quicksand pits (the ones right across jumpable with at least ${jumpWin.toFixed(2)} s to time it), ${wallsN} ruined walls with the arch on the safe line, ${pillarsN} pillars beside it and ${columnsN} fallen columns low enough to jump; ${scorpN} scorpions and ${wormN} times a sand worm comes up, never on the safe line, and the careful rider (jumping the scorpions in its way) is never stung or hit; ${padsN} boost pads on the safe line, on flat sand, clear of everything; ${rivalsN} rivals, every one on the safe line's clear sand and slower than a tucked skiff, on the course with the careful rider`);

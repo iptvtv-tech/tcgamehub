@@ -16,14 +16,18 @@
 //  Desert creatures (section 4): scorpions pop out of the sand and scuttle across (jump them), and
 //  sand worms burst out on one side of the course after another (a ripple warns you which).
 //
+//  More to do (after the difficulty retune): boost pads on the safe line, and a burst of speed off a
+//  clean landing (1); the Fire King's racers, rival skiffs to overtake, bump and ride the slipstream
+//  of (2).
+//
 //  Fifteen courses; courses 5 and 10 are mirage rushes with no clock.
 //
 //  The rules live in world.js (pure, shared with check.mjs, test.mjs and bench.mjs). This file is
 //  input, camera, drawing, sound and points.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, PAD_W, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
-import { drawSkiff, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, scorpionSprite, STONE, WORM, PAL } from './art.js';
+import { CourseSim, makeCourse, groundAt, bendAt, HALF, EDGE, HOT, PAD_W, DRAFT_X, DRAFT_T, WALL_H, WORM_R, WORM_STIR, WORM_RISE, BONUS_LEVELS, FINAL_LEVEL } from './world.js';
+import { drawSkiff, RIVALS, cactusSprite, rockSprite, palmSprite, spireSprite, iceSprite, pillarSprite, scorpionSprite, STONE, WORM, PAL } from './art.js';
 import { MUSIC, tuneFor, makeSfx } from './sfx.js';
 
 const ID = 'dune-skiff';
@@ -37,6 +41,7 @@ const FAR = 230;                     // how far ahead the sand is drawn (m)
 const ARRIVE_T = 1.4;                // seconds rolling into the oasis after the finish line
 const PANEL = 96;                    // height of the touch buttons when they sit on the picture
 const TAU = Math.PI * 2;
+const ORD = ['', '1st', '2nd', '3rd', '4th'];
 const INK = '#05050a';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -192,6 +197,18 @@ class DuneSkiff {
       } else if (e.type === 'boost') {
         s.award(25 * L, sx, sy + 10, { chain: true, color: '#5eead4', size: 18 });
         s.fx.text(W / 2, 250, 'BOOST!', { color: '#ccfbf1', size: 26, life: 0.9 }); this.sfx.boost(); this.puff(30, '#99f6e4'); s.fx.shake(2, 0.15);
+      } else if (e.type === 'overtake') {
+        s.award(40 * L, sx, sy - 20, { chain: true, color: RIVALS[e.q.id].flag, size: 20 });
+        s.fx.text(W / 2, 250, `PASSED ${RIVALS[e.q.id].name}!  ${ORD[e.pos]}`, { color: '#fef3c7', size: 20, life: 1.1 });
+        this.sfx.overtake(e.pos); if (e.pos === 1) this.puff(18, '#fde68a');
+      } else if (e.type === 'passedBy') {
+        this.sfx.roarPast(clamp((e.q.x - p.x) / 4, -1, 1));
+      } else if (e.type === 'bump') {
+        this.sfx.bump(clamp((e.q.x - p.x) / 3, -1, 1)); s.fx.shake(5, 0.2); this.puff(16, '#f3d19a');
+        s.fx.text(sx, sy - 40, 'BUMP!', { color: '#fed7aa', size: 20, life: 0.7 });
+      } else if (e.type === 'draft') {
+        s.award(15 * L, sx, sy + 10, { chain: true, color: '#99f6e4', size: 18 });
+        s.fx.text(W / 2, 250, 'SLIPSTREAM!', { color: '#ccfbf1', size: 24, life: 0.9 }); this.sfx.draft(); this.puff(20, '#99f6e4');
       } else if (e.type === 'landBoost') {
         s.fx.text(sx, sy - 100, 'CLEAN LANDING: +SPEED', { color: '#99f6e4', size: 16, life: 0.9 }); this.sfx.landBoost();
       } else if (e.type === 'ice') {
@@ -318,6 +335,7 @@ class DuneSkiff {
     for (const k of c.crystals) { if (k.z < z0) continue; if (k.z > z1) break; if (!k.got) list.push({ z: k.z, kind: 'crystal', k }); }
     for (const b of c.ice) { if (b.z < z0) continue; if (b.z > z1) break; if (!b.got) list.push({ z: b.z, kind: 'ice', b }); }
     for (const q of c.pads || []) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pad', q });
+    for (const q of sim.rivals) if (q.z > z0 && q.z < z1 && Math.abs(q.z - p.z) > 0.01) list.push({ z: q.z, kind: 'rival', x: q.x, q });
     for (const q of c.spires) if (q.z1 > z0 && q.z0 < z1) { list.push({ z: q.z1, kind: 'shadow', q }); if (q.z > z0) list.push({ z: q.z, kind: 'spire', q }); }
     for (const q of c.pits) if (q.z + q.l > z0 && q.z < z1) list.push({ z: Math.min(q.z + q.l, z1), kind: 'pit', q });
     for (const w of c.walls) if (w.z > z0 && w.z < z1) list.push({ z: w.z, kind: 'wall', w });
@@ -355,6 +373,7 @@ class DuneSkiff {
       else if (it.kind === 'pool') this.drawPool(ctx, it.q, z0);
       else if (it.kind === 'pit') this.drawPit(ctx, it.q, z0);
       else if (it.kind === 'pad') this.drawPad(ctx, it.q, z0);
+      else if (it.kind === 'rival') this.drawRival(ctx, it.q, q);
       else if (it.kind === 'wall') this.drawWall(ctx, it.w);
       else if (it.kind === 'worm') this.drawWorm(ctx, it.w);
       else if (it.kind === 'scorpion') this.drawScorpion(ctx, it.q, q);
@@ -749,6 +768,29 @@ class DuneSkiff {
       for (let r = 1; r <= 2; r++) { const rr = (40 + r * 18 + (this.t * 30) % 18) * u; ctx.beginPath(); ctx.ellipse(g[0], g[1], rr, rr * 0.2, 0, 0, TAU); ctx.stroke(); }
     }
   }
+  /** A rival on its skiff, with its sand plume; a wake of wind behind it while you ride in its slipstream. */
+  drawRival(ctx, r, g) {
+    const p = this.sim.p, q = this.project(r.x, r.y, r.z) || g, [x, y, sc] = q, u = 1.45 * sc / 100, look = RIVALS[r.id];
+    if (x < -120 * u || x > W + 120 * u) return;
+    const up = Math.max(0, g[1] - y);
+    ctx.fillStyle = 'rgba(90,50,20,0.3)'; ctx.beginPath(); ctx.ellipse(g[0], g[1] + 2, 60 * u / (1 + up / 120), 9 * u / (1 + up / 120), 0, 0, TAU); ctx.fill();
+    if (!r.air) {                                          // the sand it throws up
+      ctx.fillStyle = 'rgba(243,209,154,0.35)';
+      for (let i = 0; i < 4; i++) { const ph = (this.t * 2.4 + i * 0.25 + r.id * 0.3) % 1; ctx.beginPath(); ctx.arc(x + (i % 2 ? 40 : -40) * u + Math.sin(i * 7 + this.t) * 6 * u, y - 6 * u + ph * 10 * u, (8 + ph * 22) * u, 0, TAU); ctx.fill(); }
+    }
+    if (p.draft > 0 && r.z > p.z && Math.abs(r.x - p.x) < DRAFT_X) {     // its wake, pulling you on
+      ctx.save(); ctx.strokeStyle = `rgba(153,246,228,${(0.25 + 0.5 * p.draft / DRAFT_T).toFixed(3)})`; ctx.lineWidth = Math.max(1.5, 3 * u);
+      for (let i = -2; i <= 2; i++) { const ph = (this.t * 4 + i * 0.21) % 1; ctx.beginPath(); ctx.moveTo(x + i * 22 * u, y - (60 + ph * 40) * u); ctx.lineTo(x + i * 30 * u, y + (20 + ph * 60) * u); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.save(); ctx.translate(x, y); ctx.rotate(clamp(r.vx * 0.05, -0.2, 0.2)); ctx.scale(u, u);
+    drawSkiff(ctx, { t: this.t + r.id * 0.7, lean: clamp(r.vx / 4, -1, 1), tuck: true, air: r.air, boost: false, heat: 0 }, look.pal);
+    // its pennant at the masthead
+    ctx.fillStyle = look.flag; ctx.strokeStyle = '#05050a'; ctx.lineWidth = 2;
+    const fl = Math.sin(this.t * 8 + r.id) * 4;
+    ctx.beginPath(); ctx.moveTo(0, -168); ctx.lineTo(-30, -160 + fl); ctx.lineTo(0, -152); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
   /** Heat shimmer over the far sand (for the eye only). */
   drawHaze(ctx) {
     ctx.strokeStyle = 'rgba(255,250,235,0.18)'; ctx.lineWidth = 2;
@@ -791,6 +833,17 @@ class DuneSkiff {
     ctx.fillText(next ? `Checkpoint ${Math.max(0, Math.round(next.z - p.z))} m` : `Finish ${Math.max(0, Math.round(c.len - p.z))} m`, x0 + 2, 88);
     ctx.textAlign = 'right';
     ctx.fillText(`${Math.round(p.v * 3.6)} km/h${p.tuck && !p.air ? ' · TUCK' : ''}${p.soft ? ' · SOFT SAND' : ''}`, x0 + w - 2, 88);
+    if (sim.rivals.length) {                               // your place in the race, and the rivals on the bar
+      for (const r of sim.rivals) { ctx.fillStyle = RIVALS[r.id].flag; ctx.beginPath(); ctx.arc(at(r.z), 67, 4, 0, TAU); ctx.fill(); ctx.strokeStyle = '#05050a'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      const place = sim.place(), n = sim.rivals.length + 1;
+      ctx.fillStyle = 'rgba(40,24,12,0.6)'; roundRect(ctx, x0 + w - 84, 100, 84, 28, 12); ctx.fill();
+      ctx.fillStyle = place === 1 ? '#fde047' : '#fef3c7'; ctx.font = '900 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`${ORD[place]} / ${n}`, x0 + w - 42, 115);
+      if (p.draft > 0) {                                   // the slipstream charging
+        ctx.fillStyle = 'rgba(255,255,255,0.2)'; roundRect(ctx, x0 + w - 84, 132, 84, 6, 3); ctx.fill();
+        ctx.fillStyle = '#5eead4'; roundRect(ctx, x0 + w - 84, 132, Math.max(6, 84 * Math.min(1, p.draft / DRAFT_T)), 6, 3); ctx.fill();
+      }
+    }
   }
 
   drawButtons(ctx) {

@@ -11,7 +11,7 @@
 //  wind in the sail, a flight off a crest and the thump of the landing, a spin-out, the soft sand,
 //  an ice block crunched, the splash of an oasis, the sizzle of a melting Iceman, the quicksand's
 //  pull, an arch rushing past, an old wall crumbling, the checkpoint chime, the clock ticking down,
-//  the finish.
+//  the finish. The rivals: a whoosh past one, the thump of a bump, the rush of a slipstream.
 // ─────────────────────────────────────────────────────────────
 export const MUSIC = {
   dunes: { bpm: 126, style: 'dunes', lead: 'triangle', arp: [0, 1, 2, 1, 0, 2, 1, 2], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'drive' },
@@ -60,6 +60,11 @@ export function makeSfx(S) {
     // ── speed (more to do, section 1)
     boost: play(() => { n({ dur: 0.5, vol: 0.16, freq: 600, to: 4200, type: 'bandpass' }); [0, 4, 7, 12].forEach((s, i) => t({ freq: note(72 + s), dur: 0.1, type: 'square', vol: 0.05, delay: i * 0.035 })); }),
     landBoost: play(() => { n({ dur: 0.3, vol: 0.1, freq: 900, to: 3200, type: 'bandpass' }); t({ freq: note(79), to: note(91), dur: 0.16, type: 'triangle', vol: 0.07 }); }),
+    // ── rivals (more to do, section 2)
+    overtake: play((place = 3) => { n({ dur: 0.35, vol: 0.12, freq: 2600, to: 500, type: 'bandpass' }); [0, 5, 9].slice(0, 4 - Math.min(3, place)).forEach((s, i) => t({ freq: note(81 + s), dur: 0.1, type: 'triangle', vol: 0.08, delay: 0.06 + i * 0.05 })); }),
+    bump: play((pan) => { n({ dur: 0.16, vol: 0.2, freq: 700, to: 140, pan }); t({ freq: 160, to: 90, dur: 0.12, type: 'square', vol: 0.06 }); n({ dur: 0.06, vol: 0.08, freq: 2400, to: 1200, type: 'bandpass', delay: 0.05, pan }); }),
+    draft: play(() => { n({ dur: 0.45, vol: 0.12, freq: 300, to: 3000, type: 'bandpass' }); t({ freq: note(67), to: note(79), dur: 0.3, type: 'sawtooth', vol: 0.04 }); }),
+    roarPast: play((pan) => n({ dur: 0.4, vol: 0.06, freq: 1400, to: 500, type: 'bandpass', pan })),           // a rival overtaking you
     // ── the clock
     gate: play(() => [0, 4, 7, 12].forEach((s, i) => t({ freq: note(76 + s), dur: 0.16, type: 'triangle', vol: 0.12, delay: i * 0.06 }))),
     tick: play((hi) => t({ freq: hi ? 1760 : 1320, dur: 0.05, type: 'square', vol: hi ? 0.06 : 0.04 })),
