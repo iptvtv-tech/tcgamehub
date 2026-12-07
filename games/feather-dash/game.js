@@ -67,8 +67,9 @@ class FeatherDash {
   startLevel(level, bonus) {
     this.level = level; this.bonus = bonus;
     this.theme = bonus ? BONUS_THEME : THEMES[Math.floor(((level - 1) % 20) / 5)];
-    this.scroll = 150 * this.s.speed(0.06, 2.1, level);
-    this.gap = Math.max(148, 245 - (level - 1) * 8);
+    // gentler since the difficulty standard (7 Dec 2026): was speed(0.06, 2.1) and gaps 245 → 148
+    this.scroll = 150 * this.s.speed(0.04, 1.8, level);
+    this.gap = Math.max(170, 275 - (level - 1) * 7);
     this.spacing = Math.max(215, 285 - level * 4);
     this.pillars = []; this.seeds = []; this.items = []; this.hawks = [];
     this.spawned = 0; this.passed = 0; this.need = need(level);

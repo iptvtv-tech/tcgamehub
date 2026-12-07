@@ -4,11 +4,11 @@
 // by layer, keeping the ones nearest the gap it is heading for, and it follows a plan that keeps
 // the bird clear (re-planning when something new appears). Skill follows the shared player model
 // (tools/lib/player.mjs): a less skilled player plans less far ahead and keeps fewer options (its
-// look-ahead), aims a little off the middle of the gap and stays further from the edges (its aim),
-// flaps a little late (its timing spread, aim × 0.05 s), steers round a hawk only a reaction time
-// after it appears (an attention span more if not noticed at once), takes a reaction time to get
-// going, and now and then (a slip) taps twice, so it clips more pillars as the gaps shrink and the
-// pace rises.
+// look-ahead), aims a little off the middle of the gap (its aim), flaps a little late (its timing
+// spread, aim × 0.05 s) and keeps enough room from the edges for that (two spreads at full fall),
+// steers round a hawk only a reaction time after it appears (an attention span more if not noticed
+// at once), takes a reaction time to get going, and now and then (a slip) taps twice, so it clips
+// more pillars as the gaps shrink and the pace rises.
 // The mistake: stop flapping and drop into the ground or a pillar.
 import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const W = 480, GROUND = 650, BIRD_X = 130, R = 15;
@@ -140,7 +140,7 @@ function bot(g, s, b) {
   m.queue ??= [];
   m.f = (m.f || 0) + 1;
   // flaps decided earlier go out after the reaction delay
-  while (m.queue.length && m.queue[0] <= b.t) { m.queue.shift(); flap(s); return; }
+  while (m.queue.length && m.queue[0].t <= b.t) { m.queue.shift(); flap(s); return; }
   if (g.hover) {                                       // start (or restart) flying after a moment
     m.plan = null;
     m.hoverSince ??= b.t;
@@ -156,7 +156,8 @@ function bot(g, s, b) {
   m.hawkSeen ??= new WeakMap();
   const hawks = g.hawks.filter((h) => { let t = m.hawkSeen.get(h); if (t == null) { t = b.t + P.react + (notices(b) ? 0 : P.every); m.hawkSeen.set(h, t); } return b.t >= t; });
   const sc = scene({ scroll: g.scroll, pillars: g.pillars, hawks, t: g.t, invuln: g.invuln }, horizon + EVERY), st = { y: g.bird.y, vy: g.bird.vy, k: 0 };
-  const margin = 2 + 16.7 * P.aim;                    // a sloppier player keeps further from the edges
+  // room it keeps from the edges: enough for its own late taps (two spreads of 0.05 s × aim at full fall)
+  const margin = 2 + 2 * MAX_FALL * 0.05 * P.aim;
   let plan = m.f % (EVERY * 12) ? check(sc, st, (m.plan || []).slice(1), horizon, margin, m.aim) : null;
   if (!plan) {
     // with a safety margin first, then with none (a tight squeeze beats a sure crash)
@@ -169,13 +170,14 @@ function bot(g, s, b) {
   const doFlap = plan ? plan[0] : wants(sc, st, m.aim);
   if (!doFlap) return;
   const delay = Math.abs(aimNoise(b, 0.05));          // the tap comes a little late
-  if (delay < DT) flap(s); else m.queue.push(b.t + delay);
-  if (slips(b)) m.queue.push(b.t + delay + 0.08 + 0.07 * b.rand());   // a slip: a second, nervous tap
-  m.queue.sort((p, q) => p - q);
+  if (delay < DT) flap(s); else m.queue.push({ t: b.t + delay });
+  if (slips(b)) m.queue.push({ t: b.t + delay + 0.08 + 0.07 * b.rand(), slip: true });   // a slip: a second, nervous tap
+  m.queue.sort((p, q) => p.t - q.t);
 }
 
 export default {
   levels: 20,
+  curveSeeds: 24,                       // pillars differ every run: on 12 runs a level read 0.2-0.5 lives either way (7 Dec 2026)
   // level L needs 6 + L pillars, one every ~1.9 s (L1) down to ~0.7 s (L15+), plus a few
   // seconds before the first pillar arrives; a crash costs ~2 s and slides the pillars back
   limit: (level) => 70 + level * 2,

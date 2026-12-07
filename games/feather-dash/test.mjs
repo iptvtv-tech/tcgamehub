@@ -5,6 +5,9 @@
 // gaps, sway) and then tries every flap-or-wait choice on every engine step (a search over all
 // heights and speeds the bird can have), from the first pillar to the last. If no bird survives,
 // the level has an impossible pillar.
+// Also pins the eased pace (difficulty standard, 7 Dec 2026): gaps 275 px on level 1, 7 px narrower a
+// level down to 170 (were 245 → 148), and the scroll speeds up 4% a level to at most 1.8 × (was 6%,
+// 2.1 ×).
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -82,4 +85,10 @@ for (let level = 1; level <= LEVELS; level++) {
     if (i >= 0) { bad++; const a = tl.pillars[i - 1], b = tl.pillars[i]; t.fail(`level ${level} seed ${seed}: no bird can get past pillar ${i + 1}${a ? ` (gap ${a.base.toFixed(0)}±${a.amp.toFixed(0)} → ${b.base.toFixed(0)}±${b.amp.toFixed(0)})` : ''}`); }
   }
 }
-t.done(`${levels} levels, ${pillarsChecked} pillars: a bird can always get through`);
+for (const [level, gap, pace] of [[1, 275, 1], [8, 226, 1.04 ** 7], [16, 170, Math.min(1.8, 1.04 ** 15)], [30, 170, 1.8]]) {
+  const g = FD.start({ seed: 1, level, unlimited: true }).game;
+  if (g.bonus) continue;
+  t.check(g.gap === gap, `level ${level}: gaps are ${g.gap} px, not ${gap}`);
+  t.check(Math.abs(g.scroll - 150 * pace) < 1e-6, `level ${level}: the pillars scroll at ${g.scroll.toFixed(1)} px/s, not ${(150 * pace).toFixed(1)}`);
+}
+t.done(`${levels} levels, ${pillarsChecked} pillars: a bird can always get through; gaps and pace as eased`);
