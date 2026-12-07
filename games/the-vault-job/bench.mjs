@@ -92,6 +92,9 @@ const best = new WeakMap();   // closest the thief has got to the way out, per l
 export default {
   // levels 1–15 (5 and 10 are the gift shop) + the secret vault (16); the fastest safe routes are
   // 4–10 s (tools/check-vault-levels.mjs) — waits for guards and a caught restart fit in 60 s
+  // owner, 7 Dec 2026: like Crypt of Crowns, the bot knows a guard's route as soon as it notices it,
+  // players have to learn it; so its 100% (and its crystal rate) overstate how easy the museum is
+  band: { hi: 1, why: 'owner, 7 Dec 2026: the bot knows a guard\'s route as soon as it notices it, players have to learn it; about 100%' },
   limit: () => 60,
   stuck: 25,                    // the longest safe wait for a gap is ~10 s
 
