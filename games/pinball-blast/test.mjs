@@ -140,4 +140,25 @@ let magnets = 0;
   t.check(magnets >= 60, `only ${magnets} magnets opened (test setup)`);
 }
 
-t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved; ${pairs} ball-on-ball collisions stay out of the bumpers and under the speed cap; ${magnets} magnets open clear of the bumpers`);
+// The eased table (7 Dec 2026, Zone 3 retune): a ball save on every level, black holes from level 9,
+// reversed flippers from 11 and glitches from 13, at most two missions until level 13, a clock of at
+// least 75 s, and a ball no more than 1.1x as fast as on level 1.
+let tables = 0;
+for (let level = 1; level <= 19; level++) {
+  if (level % 5 === 0) continue;
+  const s = P.start({ seed: level * 7, level, lives: 9 }), g = s.game;
+  tables++;
+  const at = `level ${level}`;
+  t.check(g.saveTime >= 2.5, `${at}: ball save ${g.saveTime} s (at least 2.5 s on every level)`);
+  t.check(!g.holes || level >= 9, `${at}: black holes before level 9`);
+  t.check(g.missions.length <= (level >= 14 ? 3 : 2), `${at}: ${g.missions.length} missions at once`);
+  t.check(g.mTimeMax >= 75, `${at}: a mission clock of ${g.mTimeMax} s (at least 75)`);
+  t.check(g.grav <= 860 * 1.1 + 1e-6, `${at}: gravity ${g.grav.toFixed(0)} (at most 1.1x level 1's)`);
+  // the chaos a level can throw
+  const kinds = new Set();
+  for (let k = 0; k < 400; k++) { g.endChaos(); g.magnet = null; g.startChaos(); if (g.chaos) kinds.add(g.chaos.kind); }
+  t.check(!kinds.has('reverse') || level >= 11, `${at}: reversed flippers before level 11`);
+  t.check(!kinds.has('glitch') || level >= 13, `${at}: flipper glitches before level 13`);
+}
+
+t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved; ${pairs} ball-on-ball collisions stay out of the bumpers and under the speed cap; ${magnets} magnets open clear of the bumpers; ${tables} levels on the eased table`);

@@ -10,10 +10,11 @@
 //
 //  Each level is a MISSION against the clock — run out of time and you lose a ball.
 //  Two saucer shots LOCK balls and start MULTIBALL (UFO hits = JACKPOTS).
-//    L1–3 centre post + kickback save you      L4+ post gone, ball save shrinks
-//    L6+  BLACK HOLES open and swallow balls    L7+ faster ball, harder slings
-//    L8+  a roaming bumper                      L10+ no ball save at all
-//  CHAOS every few seconds: 👻 ghost ball (L2) · 🌋 earthquake (L3) · 🧲 magnet (L4) · 🔀 reversed flippers (L5) · ⚡ flipper glitch (L7)
+//    L1–6 kickback, L1–9 centre post            L4+ ball save shrinks to 2.5 s
+//    L7+  harder slings                         L8+ a roaming bumper
+//    L9+  BLACK HOLES open and swallow balls    L10+ two objectives at once, L14+ three
+//  CHAOS every 9–14 s: 👻 ghost ball (L2) · 🌋 earthquake (L3) · 🧲 magnet (L4) · 🔀 reversed flippers (L11) · ⚡ flipper glitch (L13)
+//  (The table was eased for Zone 3's band on 7 Dec 2026: see startLevel and missionsFor.)
 //  Hidden 🚪 trap doors from L2 (secret passage to the top… or down the chute) · 🌀 teleport portals from L4
 //  Every 5th level: ★ MULTIBALL FRENZY — 3 balls, 15 s, drains don't count.
 // ─────────────────────────────────────────────────────────────
@@ -31,8 +32,8 @@ const CHAOS = {
   ghost:   { from: 2, dur: 3.5, label: '👻 GHOST BALL!',   col: '#e2e8f0' },
   quake:   { from: 3, dur: 3.5, label: '🌋 EARTHQUAKE!',   col: '#fb923c' },
   magnet:  { from: 4, dur: 4,   label: '🧲 MAGNET!',       col: '#f87171' },
-  reverse: { from: 5, dur: 5,   label: '🔀 FLIPPERS REVERSED!', col: '#a78bfa' },
-  glitch:  { from: 7, dur: 2.5, label: '⚡ FLIPPER GLITCH!', col: '#fde047' },
+  reverse: { from: 11, dur: 3.5, label: '🔀 FLIPPERS REVERSED!', col: '#a78bfa' },
+  glitch:  { from: 13, dur: 2.5, label: '⚡ FLIPPER GLITCH!', col: '#fde047' },
 };
 const W = 480, H = 720;
 const R = 9;                                  // ball radius
@@ -85,10 +86,10 @@ const MISSIONS = {
   spinner: { label: 'Spin the spinner', icon: '🌀', short: 'Spins' },
 };
 function missionsFor(level, rng) {
-  const fixed = { 1: ['bumpers'], 2: ['targets'], 3: ['ufo'], 4: ['spinner', 'bumpers'], 6: ['lanes', 'ufo'], 7: ['targets', 'spinner'], 8: ['saucer', 'ufo'], 9: ['bumpers', 'targets', 'ufo'] };
+  const fixed = { 1: ['bumpers'], 2: ['targets'], 3: ['ufo'], 4: ['spinner', 'bumpers'], 6: ['lanes', 'ufo'], 7: ['targets', 'spinner'], 8: ['saucer', 'ufo'], 9: ['bumpers', 'ufo'] };
   let list = fixed[level];
-  if (!list) { const all = Object.keys(MISSIONS); while (all.length > 3) all.splice(rng.int(0, all.length - 1), 1); list = all; }
-  const need = { lanes: 1 + Math.floor(level / 8), targets: 1 + Math.floor(level / 7), bumpers: 15 + level * 3, saucer: 1 + Math.floor(level / 4), ufo: 2 + Math.floor(level / 3), spinner: 25 + level * 4 };
+  if (!list) { const all = Object.keys(MISSIONS), k = level >= 14 ? 3 : 2; while (all.length > k) all.splice(rng.int(0, all.length - 1), 1); list = all; }
+  const need = { lanes: 1 + Math.floor(level / 12), targets: 1 + Math.floor(level / 12), bumpers: 15 + level, saucer: 1 + Math.floor(level / 8), ufo: 2 + Math.floor(level / 6), spinner: 25 + level };
   return list.map((id) => ({ id, need: need[id], have: 0 }));
 }
 
@@ -110,15 +111,15 @@ runGame({
     const extra = {
       2: '⚠️ CHAOS begins: 👻 the ball can vanish! 🚪 Hidden trap doors lurk somewhere on the table…',
       3: '🛸 A UFO patrols the top. 🌋 Earthquakes tilt the table!',
-      4: '🌀 Teleport portals and 🧲 magnets. The centre post and kickback are gone!',
-      5: '🔀 Watch out — your flippers can get REVERSED!',
-      6: '🕳️ BLACK HOLES open up — keep the ball away!',
-      7: '⚡ Flipper glitches! Faster ball, harder slingshots.',
+      4: '🌀 Teleport portals and 🧲 magnets!',
+      7: 'The kickback is gone. Harder slingshots!',
       8: 'One bumper roams the table.',
-      10: 'No ball save at all. Good luck.',
+      9: '🕳️ BLACK HOLES open up — keep the ball away! The centre post is gone.',
+      11: '🔀 Watch out — your flippers can get REVERSED!',
+      13: '⚡ Flipper glitches!',
     }[level] || '';
     if (level === 1) return `Flippers: ← → (or A / D, or tap left/right). Hold SPACE (or touch) to launch. Beat the clock! Mission: ${m}`;
-    return level >= 11 ? 'Three objectives at once — beat the clock!' : `${extra} Mission: ${m} — beat the clock!`;
+    return level >= 14 ? 'Three objectives at once — beat the clock!' : level >= 10 ? `${extra} Two objectives at once — beat the clock!` : `${extra} Mission: ${m} — beat the clock!`;
   },
   create: (shell) => new Pinball(shell),
 });
@@ -142,18 +143,26 @@ class Pinball {
     this.clearLater();
     const s = this.s;
     this.level = level; this.bonus = bonus;
-    this.grav = 860 * Math.min(1.5, s.speed(0.035));
+    // The Zone 3 retune (7 Dec 2026, owner: "ease it", rework the table from level 6): the average
+    // player lost 4-14 balls a level from level 7. Until then the ball sped up to 1.5x (now 1.1x),
+    // slings kicked up to +110 (+60), the ball save went at level 10 (2.5 s on every level from 4
+    // now), the outlane gaps widened to 24 px from level 7 (20 px), the kickback and centre post went
+    // at level 4 (7 and 10), black holes opened from level 6 every 9-18 s (level 9, every 14-22 s),
+    // chaos came every 5-15 s (9-17 s) with reversed flippers from level 5 for 5 s (level 11, 3.5 s)
+    // and glitches from 7 (13), the clock gave 45-96 s (75-107 s) and 40 s after a time-up (60 s),
+    // and from level 9 three missions came at once (two until 13) with bigger targets (missionsFor).
+    this.grav = 860 * Math.min(1.1, s.speed(0.035));
     this.flen = 68;
-    this.slingKick = 420 + Math.min(110, level * 8);
-    this.saveTime = bonus ? 99 : level <= 3 ? 5 : level <= 9 ? 2.5 : 0;
-    this.post = bonus || level <= 3;
+    this.slingKick = 420 + Math.min(60, level * 5);
+    this.saveTime = bonus ? 99 : level <= 3 ? 5 : 2.5;
+    this.post = bonus || level <= 9;
     // outlane pinches: closed early on, then a gap opens by the outer wall (ball = 18 px)
     //   the low end of each pinch overhangs its inlane guide, so a ball rolling off it is fed to the flipper;
     //   only a ball hugging the outer wall can slip through the gap next to the wall.
-    const gap = bonus || level <= 3 ? 0 : level <= 6 ? 20 : 24;
+    const gap = bonus || level <= 3 ? 0 : 20;
     this.pinchWalls = [[20 + gap, 426, 68, 462, 0.3], [424 - gap, 426, 372, 462, 0.3]];
-    this.kickback = !bonus && level <= 3;
-    this.holes = !bonus && level >= 6;
+    this.kickback = !bonus && level <= 6;
+    this.holes = !bonus && level >= 9;
     this.hole = null; this.holeT = 6;
     this.chaos = null; this.chaosT = bonus ? 99 : 8;
     this.gx = 0; this.deadFlipper = -1; this.magnet = null;
@@ -167,7 +176,7 @@ class Pinball {
     this.ufo = { x: 220, dir: 1, speed: 55 + level * 5, flash: 0, cool: 0 };
     this.spin = 0; this.spinA = 0; this.spinTick = 0;
     this.locks = 0; this.multiball = false;
-    this.mTimeMax = bonus ? 0 : Math.max(45, 100 - level * 4);
+    this.mTimeMax = bonus ? 0 : Math.max(75, 110 - level * 3);
     this.mTime = this.mTimeMax;
     this.missions = bonus ? [] : missionsFor(level, s.rng);
     this.lanesLit = [false, false, false, false];
@@ -287,7 +296,7 @@ class Pinball {
     if (this.holes && !this.plungerBall) {
       if (this.hole) { this.hole.t -= dt; if (this.hole.t <= 0) this.hole = null; }
       else if ((this.holeT -= dt) <= 0) {
-        this.holeT = Math.max(9, 18 - this.level * 0.4);
+        this.holeT = Math.max(14, 22 - this.level * 0.4);
         this.hole = { x: s.rng.range(110, 330), y: s.rng.range(380, 500), t: 4 };
         s.sound.tone({ freq: 300, to: 60, dur: 0.6, type: 'sawtooth', vol: 0.06 });
       }
@@ -663,7 +672,7 @@ class Pinball {
     s.fx.ring(...this.sp(SAUCER.x, SAUCER.y), { color: '#fde047', radius: 40 });
     if (!this.bonus && !this.multiball) {
       this.locks++;
-      if (this.level <= 3) this.kickback = true;                // saucer relights the kickback early on
+      if (this.level <= 6) this.kickback = true;                // saucer relights the kickback early on
       if (this.locks >= 2) this.startMultiball();
       else s.fx.text(...this.sp(SAUCER.x + 50, SAUCER.y + 20), 'BALL LOCKED 1/2', { color: '#a5f3fc', size: 16 });
     }
@@ -674,7 +683,7 @@ class Pinball {
   startChaos() {
     const s = this.s, L = this.level;
     const pool = Object.keys(CHAOS).filter((k) => L >= CHAOS[k].from);
-    this.chaosT = Math.max(5, 12 - L * 0.4) + s.rng.range(0, 3);
+    this.chaosT = Math.max(9, 14 - L * 0.3) + s.rng.range(0, 3);
     if (!pool.length) return;
     const kind = s.rng.pick(pool), c = CHAOS[kind];
     this.chaos = { kind, t: c.dur, max: c.dur };
@@ -786,7 +795,7 @@ class Pinball {
     // a completed bank or N·E·O·N whose reset was pending resets now (it could never re-arm otherwise)
     if (this.targetsDown.every(Boolean)) this.targetsDown = [false, false, false, false, false];
     if (this.lanesLit.every(Boolean)) this.lanesLit = [false, false, false, false];
-    if (this.mTime <= 0) this.mTime = Math.min(this.mTimeMax, 40);
+    if (this.mTime <= 0) this.mTime = Math.min(this.mTimeMax, 60);
     this.newBall();
   }
   onLevelClear() {}

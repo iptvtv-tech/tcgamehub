@@ -18,6 +18,7 @@ const W = 480, H = 720, R = 9, STEP = 1 / 120;
 const FL = [{ px: 140, py: 640, side: 1, key: 'left' }, { px: 300, py: 640, side: -1, key: 'right' }];
 const FLEN = 68, A_UP = -0.45, A_DOWN = 0.5;
 const UFO_Y = 206;
+const LEAD = 0.002;                     // the middle of the flip-timing window (see bot())
 const MISSION_IDS = ['lanes', 'targets', 'bumpers', 'saucer', 'ufo', 'spinner'];
 
 import { player, aimNoise, notices } from '../../tools/lib/player.mjs';
@@ -287,8 +288,9 @@ function bot(g, s, b) {
   m.charging = false; m.power = null;
   const balls = seen(g, b);
   const live = g.balls.filter((x) => x.inPlay && !x.limbo);
-  // lead the ball by this much (s): a flip works in a window of a few hundredths of a second, and
-  // the player's timing is off by about its aim × that window (drawn afresh for each ball coming in)
+  // lead the ball by this much (s): flipping anywhere from about 0.02 s late to 0.02 s early still
+  // sends the ball back up (measured with the expert on levels 4, 6 and 8, 7 Dec 2026), and the
+  // player's timing is off by about its aim × that slack, either way (drawn afresh for each ball)
   m.lead ??= [null, null];
   m.hold ??= [0, 0];
   for (let i = 0; i < 2; i++) {
@@ -305,10 +307,10 @@ function bot(g, s, b) {
         if (ball.held) continue;
         // one timing per ball coming in: drawn when a ball comes near this flipper after a quiet spell
         if (Math.hypot(ball.x - FL[i].px, ball.y - FL[i].py) < 160) {
-          if (!m.lead[i] || b.t - m.lead[i].t > 0.4) m.lead[i] = { v: 0.012 + Math.abs(aimNoise(b, 0.025)) };
+          if (!m.lead[i] || b.t - m.lead[i].t > 0.4) m.lead[i] = { v: LEAD + aimNoise(b, 0.02) };
           m.lead[i].t = b.t;
         }
-        const near = inReach(g, i, ball, (m.lead[i]?.v ?? 0.012) + (ball.guess ? 0.03 : 0));
+        const near = inReach(g, i, ball, (m.lead[i]?.v ?? LEAD) + (ball.guess ? 0.03 : 0));
         if (near) { press = true; break; }
       }
       // catch: raise the flipper before a ball drops onto it from its own side, so it settles in
@@ -397,6 +399,9 @@ export default {
   // one mission shot (a saucer, the last target of a bank) can take more than a whole mission
   // clock to make; a softlock (a bank that never resets, as on 29 Oct) never moves again
   stuck: 150,
+  // every run is a different table (random missions from level 10, chaos, black holes): on 6 runs the
+  // share moved 15 points from run to run (7 Dec 2026)
+  curveSeeds: 12,
   // mission progress (each mission as a fraction, so they weigh the same)
   progress: (g) => g.missions.reduce((a, m) => a + m.have / m.need, 0),
 
