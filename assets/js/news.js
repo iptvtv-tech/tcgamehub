@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-07', icon: '🚀', title: 'Star Strike: gentler sectors', href: 'games/star-strike/',
+    text: 'Waves come a little less often, cruisers and interceptors fire more slowly, enemy shots stop getting faster after sector 10, laser gates are wider, and interceptors take two hits only from sector 8.' },
+  { date: '2026-12-07', icon: '🏎️', title: 'Turbo Rush: thinner fog, lighter traffic', href: 'games/turbo-rush/',
+    text: 'You can see further down the road in the fog races, traffic from level 5 is a little lighter and only gets as busy as before by level 16, and fewer cars swerve across the lanes.' },
   { date: '2026-12-07', icon: '🪩', title: 'Pinball Blast: a fairer table', href: 'games/pinball-blast/',
     text: 'A ball save on every table, the centre post until table 9, black holes and reversed flippers later, a longer mission clock and two missions at once until table 13. Fixed too: a ball could get stuck inside a bumper.' },
   { date: '2026-12-07', icon: '🫧', title: 'Bubble Blitz: a calmer late game', href: 'games/bubble-blitz/',
