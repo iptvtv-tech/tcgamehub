@@ -37,6 +37,7 @@ const CHAOS = {
 const W = 480, H = 720;
 const R = 9;                                  // ball radius
 const MAX_SPEED = 2300;                       // px/s: the ball's speed cap
+const MAGNET_TOP = 338 + 24 + R + 1;          // the highest a magnet opens: just clear of the middle pop bumper (y 338, r 24)
 const LANE_X = 442, LANE_Y = 660;             // plunger rest spot
 const TAU = Math.PI * 2;
 
@@ -681,7 +682,8 @@ class Pinball {
     s.sound.tone({ freq: 660, to: 330, dur: 0.15, type: 'square', vol: 0.06 }); s.sound.tone({ freq: 660, to: 330, dur: 0.15, type: 'square', vol: 0.06, delay: 0.2 });
     if (kind === 'quake') { this.gx = (s.rng.chance(0.5) ? -1 : 1) * (320 + L * 12); s.sound.play('boom'); }
     if (kind === 'glitch') this.deadFlipper = s.rng.int(0, 1);
-    if (kind === 'magnet') { this.magnet = { x: s.rng.range(120, 320), y: s.rng.range(360, 480), t: c.dur }; this.chaos.t = c.dur; }
+    // (clear of the pop bumpers: from y 360 it could hold the ball inside the middle one, 7 Dec 2026)
+    if (kind === 'magnet') { this.magnet = { x: s.rng.range(120, 320), y: s.rng.range(MAGNET_TOP, 480), t: c.dur }; this.chaos.t = c.dur; }
   }
   endChaos() { this.chaos = null; this.gx = 0; this.deadFlipper = -1; }
 

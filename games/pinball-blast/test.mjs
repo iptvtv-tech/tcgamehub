@@ -118,4 +118,26 @@ let pairs = 0;
   }
 }
 
-t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved; ${pairs} ball-on-ball collisions stay out of the bumpers and under the speed cap`);
+// A magnet holding the ball inside a pop bumper (7 Dec 2026, found by the benchmark on level 19): a
+// magnet could open as little as 22 px below the middle bumper, which also roams from level 8, and it
+// held the ball there, inside the bumper, until it let go.
+let magnets = 0;
+{
+  const s = P.start({ seed: 11, level: 9, lives: 9 }), g = s.game;
+  s.run(0.5);
+  for (let k = 0; k < 4000 && magnets < 60; k++) {
+    g.endChaos(); g.magnet = null; g.startChaos();
+    if (!g.magnet) continue;
+    magnets++;
+    const m = g.magnet;
+    for (const bu of g.bumpers) {
+      // the closest the bumper comes to the magnet (the middle one roams 48 px either side from level 8)
+      const span = bu === g.bumpers[2] ? 48 : 0, x = Math.max(bu.x0 - span, Math.min(bu.x0 + span, m.x));
+      const d = Math.hypot(m.x - x, m.y - bu.y);
+      if (!t.check(d >= bu.r + 9, `a magnet at (${m.x.toFixed(0)}, ${m.y.toFixed(0)}) holds the ball ${(bu.r + 9 - d).toFixed(0)} px inside a pop bumper`)) break;
+    }
+  }
+  t.check(magnets >= 60, `only ${magnets} magnets opened (test setup)`);
+}
+
+t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved; ${pairs} ball-on-ball collisions stay out of the bumpers and under the speed cap; ${magnets} magnets open clear of the bumpers`);
