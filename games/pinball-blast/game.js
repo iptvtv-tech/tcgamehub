@@ -36,6 +36,7 @@ const CHAOS = {
 };
 const W = 480, H = 720;
 const R = 9;                                  // ball radius
+const MAX_SPEED = 2300;                       // px/s: the ball's speed cap
 const LANE_X = 442, LANE_Y = 660;             // plunger rest spot
 const TAU = Math.PI * 2;
 
@@ -466,8 +467,7 @@ class Pinball {
         if (u.cool <= 0) this.ufoHit(u);
       }
     }
-    const sp = Math.hypot(b.vx, b.vy);
-    if (sp > 2300) { b.vx *= 2300 / sp; b.vy *= 2300 / sp; }
+    this.capSpeed(b);
 
     for (const w of WALLS) this.hitSeg(b, w[0], w[1], w[2], w[3], w[4]);
     if (!this.gateOpen) this.hitSeg(b, ...GATE, 0.3);
@@ -575,7 +575,21 @@ class Pinball {
         a.x -= nx * o; a.y -= ny * o; c.x += nx * o; c.y += ny * o;
         const rv = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
         if (rv < 0) { a.vx += rv * nx; a.vy += rv * ny; c.vx -= rv * nx; c.vy -= rv * ny; }
+        // (7 Dec 2026: the push apart could shove a ball into a pop bumper, and two balls at the cap
+        // meeting at an angle came out at up to 3250 px/s; see test.mjs)
+        for (const b of [a, c]) { this.outOfBumpers(b); this.capSpeed(b); }
       }
+    }
+  }
+
+  /** Keep a ball under the speed cap. */
+  capSpeed(b) { const sp = Math.hypot(b.vx, b.vy); if (sp > MAX_SPEED) { b.vx *= MAX_SPEED / sp; b.vy *= MAX_SPEED / sp; } }
+
+  /** A ball pushed into a pop bumper (by another ball) is set back against its edge. */
+  outOfBumpers(b) {
+    for (const bu of this.bumpers) {
+      const dx = b.x - bu.x, dy = b.y - bu.y, d = Math.hypot(dx, dy);
+      if (d < bu.r + R && d > 0) { b.x = bu.x + dx / d * (bu.r + R); b.y = bu.y + dy / d * (bu.r + R); }
     }
   }
 

@@ -87,4 +87,35 @@ for (const level of [4, 12, 18]) {
 }
 t.check(chutes >= 20, `only ${chutes} chute exits tried`);
 t.check(saved >= chutes * 0.8, `the expert bot saved only ${saved} of ${chutes} balls that came "down the chute" (it must be playable, not a certain drain)`);
-t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved`);
+// Two balls colliding (7 Dec 2026, found by the benchmark during multiball): the collision pushed
+// the balls apart without looking at what was behind them, so one could end up inside a pop bumper,
+// and it swapped their speeds along the line between them, so two balls at the speed cap meeting at
+// an angle came out at up to 3250 px/s (cap 2300).
+let pairs = 0;
+{
+  const s = P.start({ seed: 3, level: 3, lives: 9 }), g = s.game;
+  s.run(0.5);
+  const bu = g.bumpers[0], R = 9, ball = (x, y, vx, vy) => ({ x, y, vx, vy, inPlay: true, saveUntil: 0, stuck: 0 });
+  // a ball resting against a bumper, knocked into it by another
+  for (const ang of [0, 0.6, -0.6, Math.PI / 2, Math.PI, 2.5]) {
+    const ax = bu.x + Math.cos(ang) * (bu.r + R + 0.5), ay = bu.y + Math.sin(ang) * (bu.r + R + 0.5);
+    const a = ball(ax, ay, 0, 0), c = ball(ax + Math.cos(ang) * 4, ay + Math.sin(ang) * 4, -Math.cos(ang) * 600, -Math.sin(ang) * 600);
+    g.balls = [a, c];
+    g.ballPairs();
+    pairs++;
+    for (const [k, b] of [['the resting ball', a], ['the other ball', c]]) {
+      const d = Math.hypot(b.x - bu.x, b.y - bu.y);
+      t.check(d >= bu.r + R - 0.5, `two balls colliding beside a pop bumper (at ${ang.toFixed(1)} rad): ${k} ends up ${(bu.r + R - d).toFixed(1)} px inside it`);
+    }
+  }
+  // two balls at the speed cap meeting at an angle
+  for (const [dx, dy] of [[16, 6], [12, 12], [6, 16], [17, 3]]) {
+    const a = ball(240, 500, 2300, 0), c = ball(240 + dx, 500 + dy, 0, -2300);
+    g.balls = [a, c];
+    g.ballPairs();
+    pairs++;
+    for (const b of [a, c]) { const sp = Math.hypot(b.vx, b.vy); t.check(sp <= 2300 + 1e-6, `two balls at the speed cap colliding (offset ${dx}, ${dy}): one leaves at ${sp.toFixed(0)} px/s (cap 2300)`); }
+  }
+}
+
+t.done(`target bank and N·E·O·N always re-arm; a saved ball always gets back into play; ${saved}/${chutes} chute exits saved; ${pairs} ball-on-ball collisions stay out of the bumpers and under the speed cap`);
