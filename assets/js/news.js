@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-07', icon: '🪩', title: 'Pinball Blast: a fairer table', href: 'games/pinball-blast/',
+    text: 'A ball save on every table, the centre post until table 9, black holes and reversed flippers later, a longer mission clock and two missions at once until table 13. Fixed too: a ball could get stuck inside a bumper.' },
+  { date: '2026-12-07', icon: '🫧', title: 'Bubble Blitz: a calmer late game', href: 'games/bubble-blitz/',
+    text: 'From level 10 new rows push in every 12 seconds at the fastest, instead of speeding up to every 8.' },
   { date: '2026-12-06', icon: '🥚', title: 'Eggspress: a fairer road to the farm', href: 'games/eggspress/',
     text: 'Rounded hilltops instead of knife edges, gentle ground in the moon patches with no gusts over them, mushrooms that launch you level, and fewer, narrower chasms later on. A truck tipped onto its nose now drops back onto its wheels.' },
   { date: '2026-12-06', icon: '🏁', title: 'Dune Skiff: three new badges', href: 'badges/',
