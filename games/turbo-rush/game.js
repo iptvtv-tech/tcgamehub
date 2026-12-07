@@ -312,7 +312,11 @@ class TurboRush {
   reset() {}
 
   /** LOW graphics: shorter view, fewer trees, simpler far cars, no glows. */
-  applyDetail() { this.lo = this.s.lowDetail; this.drawDist = this.themeId === 'fog' ? 70 : this.lo ? (this.s.coarse ? 75 : 95) : 150; }   // LOW on a phone draws a shorter road
+  applyDetail() {
+    this.lo = this.s.lowDetail;
+    const far = this.lo ? (this.s.coarse ? 75 : 95) : 150;              // LOW on a phone draws a shorter road
+    this.drawDist = this.themeId === 'fog' ? Math.min(100, far) : far;   // fog closes in (was 70: cars came out of it too late, 7 Dec 2026)
+  }
   onDetailChange() { this.applyDetail(); }
 
   startLevel(level, bonus) {
@@ -477,8 +481,9 @@ class TurboRush {
     const L = this.level, cars = [];
     // Segments between cars (on average) — widened ~20% for lighter traffic, and levels
     // 1–4 run lighter still (L1 ×1.24 → L4 ×1.06) so the first runs teach overtaking
-    // before the road fills up. From level 5 the old density is back.
-    const gap = Math.max(15, 36 - L * 1.5) * (L < 5 ? 1.3 - L * 0.06 : 1);
+    // before the road fills up. From level 5 the gap starts a little wider and narrows to
+    // the old busiest (15) by level 16 (difficulty standard, 7 Dec 2026).
+    const gap = L < 5 ? (36 - L * 1.5) * (1.3 - L * 0.06) : Math.max(15, 40 - L * 1.6);   // from level 5 a little lighter than before (7 Dec 2026)
     let pairGap = 0;
     const kindFor = (truck) => (truck ? 'truck' : r.chance(0.25) ? 'suv' : r.chance(0.15) ? 'sports' : 'sedan');
     const pickLane = (z, avoid = -1) => {
@@ -497,7 +502,7 @@ class TurboRush {
         w: (truck ? 0.5 : kind === 'suv' ? 0.37 : 0.36) * CW,
         speed: this.maxSpeed * (truck ? r.range(0.16, 0.24) : r.range(0.22, 0.40 + Math.min(0.12, L * 0.008))),
         color: r.pick(CAR_COLS),
-        changer: !truck && L >= 7 && r.chance(Math.min(0.35, 0.12 + (L - 7) * 0.03)),
+        changer: !truck && L >= 7 && r.chance(Math.min(0.3, 0.08 + (L - 7) * 0.025)),
         blink: 0, nextChange: r.range(1.5, 4), scored: false, ahead: true,
       });
       // sometimes a second car side by side (never all three lanes)
