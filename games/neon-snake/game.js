@@ -57,7 +57,7 @@ class NeonSnake {
     s.dropLayers();
     this.level = level; this.bonus = bonus; this.dead = false;
     this.solid = !bonus && level >= 4;
-    this.stepTime = Math.max(0.055, 0.165 / s.speed(0.07, 3, level)) * (bonus ? 0.85 : 1);
+    this.stepTime = Math.max(0.066, 0.165 / s.speed(0.05, 2.5, level)) * (bonus ? 0.85 : 1);   // gentler since the difficulty standard (7 Dec 2026): was speed(0.07, 3), 0.055 s at the fastest
     this.moveT = 0;
     const my = Math.floor(ROWS / 2);
     this.snake = [{ x: 5, y: my }, { x: 4, y: my }, { x: 3, y: my }, { x: 2, y: my }];
@@ -71,7 +71,7 @@ class NeonSnake {
       return;
     }
     if (level >= 3) {
-      const clusters = Math.min(14, 2 + (level - 3) * 2);
+      const clusters = Math.min(10, 2 + (level - 3));   // fewer since the difficulty standard (7 Dec 2026): was min(14, 2 + 2 × (level − 3))
       for (let c = 0; c < clusters; c++) {
         const len = r.int(1, 3), horiz = r.chance(0.5);
         const x0 = r.int(1, COLS - 2), y0 = r.int(1, ROWS - 2);

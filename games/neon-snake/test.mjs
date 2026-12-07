@@ -4,6 +4,9 @@
 // the other one, so a pocket whose only way in was a portal square counted as reachable. Builds
 // thousands of real boards (tools/lib/headless.mjs), spawns food on each, and checks every piece
 // with an independent search that moves exactly the way the game's step() does.
+// Also pins the eased snake (difficulty standard, 7 Dec 2026): it speeds up 5% a level to at most
+// 2.5 × (0.066 s a step at the fastest; was 7%, 3 ×, 0.055 s), and the blocks come in at most 10
+// clusters, one more a level from level 3 (was up to 14, two more a level).
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -81,5 +84,12 @@ for (let level = 4; level <= LEVELS; level++) {
     const gone = deadSquares(g); if (gone.size) withDeadEnds++;
     for (let k = 0; k < 12; k++) { g.foods = []; g.spawnFood(); const f = g.foods[0]; if (gone.has(`${f.x},${f.y}`) && deadFood++ < 3) t.fail(`level ${level} seed ${seed}: fruit at ${f.x},${f.y} is in a dead end — eating it means a certain crash`); }
   }
+}
+for (const level of [3, 7, 13, 30]) {
+  const g = NS.start({ seed: 1, level, unlimited: true }).game;
+  if (g.bonus) continue;
+  const want = Math.max(0.066, 0.165 / Math.min(2.5, 1.05 ** (level - 1)));
+  t.check(Math.abs(g.stepTime - want) < 1e-9, `level ${level}: a step takes ${g.stepTime.toFixed(4)} s, not ${want.toFixed(4)}`);
+  t.check(g.obstacles.size <= 3 * Math.min(10, 2 + (level - 3)), `level ${level}: ${g.obstacles.size} blocks (at most 3 in each of ${Math.min(10, 2 + (level - 3))} clusters)`);
 }
 t.done(`${boards} boards: reachable squares worked out right, ${foods} food spawns all reachable; ${solidBoards} solid-wall boards (${withDeadEnds} with dead ends), no fruit in a dead end`);

@@ -146,7 +146,8 @@ function bot(g, s, b) {
 
 export default {
   levels: 20,
-  // level L needs 5 + L fruit; a fruit is ~10–20 steps of 0.165 s (L1) down to 0.055 s (L16+)
+  curveSeeds: 24,                       // boards differ every run; on 12 runs the share read 55%, on 24 50% (7 Dec 2026)
+  // level L needs 5 + L fruit; a fruit is ~10–20 steps of 0.165 s (L1) down to 0.066 s (L20)
   limit: (level) => 60 + level * 2,
   stuck: 25,
   progress: (g) => (g.bonus ? g.gemsEaten : g.eaten),
@@ -174,7 +175,7 @@ export default {
       if (g.foods.length !== 1) return `${g.foods.length} fruit on the board (there should be one)`;
       if (g.eaten >= g.need) return `eaten ${g.eaten} of ${g.need} but the level is still going`;
     } else if (g.gems.length !== 8) return `${g.gems.length} gems on the bonus board (there should be 8)`;
-    if (!(g.stepTime >= 0.055 * 0.85 - 1e-9) || !(g.stepTime <= 0.165 + 1e-9)) return `step time ${g.stepTime} is outside the game's range`;
+    if (!(g.stepTime >= 0.066 * 0.85 - 1e-9) || !(g.stepTime <= 0.165 + 1e-9)) return `step time ${g.stepTime} is outside the game's range`;
     if (g.queue.length > 3) return `${g.queue.length} turns queued (the cap is 3)`;
     return null;
   },
