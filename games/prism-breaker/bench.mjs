@@ -139,10 +139,11 @@ function bot(g, s, b) {
 
 export default {
   levels: 20,
+  curveSeeds: 24,                       // boards differ every run; level 11 read 1.2-1.4 lives on 12 and 24 runs (7 Dec 2026)
   // up to 10 rows of 8 bricks (some 2–3 hits): the expert takes ~20–130 s a level (level 1's
   // slow ball is the longest, ~3 s a round trip for 32 bricks); the last lone brick can take a while
   limit: (level) => 200 + level * 6,
-  stuck: 45,
+  stuck: 60,                           // the last brick or two can take a while: up to 49 s with the slower ball (level 14, 7 Dec 2026)
   // damage done to breakable bricks (every hit counts, not just the last one)
   progress: (g) => g.bricks.reduce((a, br) => a + (br.type === 'steel' ? 0 : br.alive ? br.maxHp - br.hp : br.maxHp), 0),
 

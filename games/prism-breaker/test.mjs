@@ -3,6 +3,8 @@
 // random. Bricks sit 5 px apart and the ball is 14 px across, so a brick boxed in by steel on all
 // four sides can never be hit and the level can never be cleared. Builds thousands of real
 // boards (tools/lib/headless.mjs) and checks every breakable brick has an open path to it.
+// Also pins the eased ball (difficulty standard, 7 Dec 2026): 2.5% faster a level, at most 1.4 × the
+// first level's 330 px/s (was 6%, 1.9 ×).
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -47,5 +49,10 @@ for (const level of [8, 12, 16, 19]) {
   cracks++;
   s.run(5);                                       // and the clock keeps running: more cracks follow if needed
   t.check(g.dryT < 20, `level ${level}: the dry-spell clock ran past 20 s`);
+}
+for (const level of [1, 8, 14, 30]) {
+  const g = PB.start({ seed: 1, level, unlimited: true }).game;
+  const want = 330 * Math.min(1.4, 1.025 ** (level - 1));
+  t.check(Math.abs(g.baseSpeed - want) < 1e-6, `level ${level}: the ball's speed is ${g.baseSpeed.toFixed(1)} px/s, not ${want.toFixed(1)}`);
 }
 t.done(`${boards} boards from level 6 (${withSteel} with steel), every brick reachable; steel cracks after a 20 s dry spell (${cracks} levels)`);
