@@ -109,7 +109,7 @@ class CrazyPutt {
       this.tee = [mx(lay.tee[0]), lay.tee[1]];
       this.cup = { x: mx(lay.cup[0]), y: lay.cup[1] };
       this.par = lay.par;
-      this.maxStrokes = lay.par + 3;
+      this.maxStrokes = lay.par + 4;   // one more since the difficulty standard (7 Dec 2026): was par + 3
       this.blocks = (lay.blocks || []).map(mr);
       this.water = (lay.water || []).map(mr);
       this.sand = (lay.sand || []).map((r) => ({ ...mr(r), hidden: false, revealed: true }));

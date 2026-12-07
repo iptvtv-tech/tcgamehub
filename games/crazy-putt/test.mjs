@@ -87,4 +87,9 @@ for (let hole = 1; hole <= 60; hole++) {
   }
 }
 t.check(withWater > 100, `only ${withWater} boards with water were checked`);
+for (let hole = 1; hole <= 9; hole++) {
+  if (hole % 5 === 0) continue;
+  const g = CP.start({ seed: 1, level: hole, lives: 999 }).game;
+  t.check(g.maxStrokes === g.par + 4, `hole ${hole}: ${g.maxStrokes} strokes for par ${g.par} (want par + 4)`);
+}
 t.done(`${putts} putts, ball always on the course, fastest ${Math.round(fastest)} px/s, ${sunk} holes sunk; ${belts} balls on belts all puttable again; ${withWater} boards with water, nothing sliding or moving over it`);
