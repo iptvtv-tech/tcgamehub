@@ -8,12 +8,17 @@
 // exactly as the engine passes a key press to the game. On a bonus level it runs for the coins.
 // Crypts 1 and 2 (and the gold rooms and the vault) have nothing that can catch you, so there the
 // mistake is skipped.
-// A lower-skill bot misreads the danger now and then — it forgets that a skeleton mid-step fills
-// both squares, or thinks the spikes drop a tick earlier — and its timing slips (a move a tick
-// late), so it gets caught more in the busy crypts. The mistake: walk into the first skeleton or
+// Skill follows the shared player model (tools/lib/player.mjs): each key press is off by the
+// model's timing spread, with half a tick (the slack that still lands on the right tick) as the
+// margin, so about 1 move in 16 at the average skill (1 in 4 at 0.3) starts a tick early (after a
+// wait) or late — and the player goes through with it, which in a gap timed to the tick means a
+// skeleton's next square or spikes still up. Now and then (the model's slips) it also loses the
+// thread and misses a move altogether (re-planned after). So the busier a crypt — the more gaps to
+// time — the more it gets caught. The mistake: walk into the first skeleton or
 // spike trap it can reach.
 import { TICK, ACT, DIRS, skelAt, spikeUp, freshState, tryAct, applyAct, jammed } from './sim.js';
 import { STEP } from '../../tools/lib/headless.mjs';
+import { player, aimNoise, slips, notices, ready } from '../../tools/lib/player.mjs';
 import { LEVELS } from './levels.js';
 
 const CMDS = ['fwd', 'back', 'left', 'right', 'search'];
@@ -82,26 +87,27 @@ function legs(g) {
   return null;
 }
 
-/** The timetable, tick by tick (repeats every W.P ticks): squares a skeleton is in, spikes that are up. */
-function timetable(W, sloppy) {
-  const tt = (W.__tt ||= new Map());
-  const key = sloppy ? 1 : 0;
-  if (tt.has(key)) return tt.get(key);
+/** The timetable, tick by tick (repeats every W.P ticks): squares a skeleton is in, spikes that are
+ *  up — of the skeletons and traps in `known` (ids 's0', 'p3', …), or of all of them. */
+function timetable(W, known = null) {
+  const tts = (W.__tt ||= new Map()), id = known ? [...known].sort().join() : '*';
+  if (tts.has(id)) return tts.get(id);
   const P = W.P, skel = [], spikes = [];
+  const skels = W.skels.filter((_, i) => !known || known.has('s' + i)), traps = W.spikes.filter((_, i) => !known || known.has('p' + i));
   for (let T = 0; T < P; T++) {
     const set = new Set();
-    for (const s of W.skels) {
+    for (const s of skels) {
       const p = skelAt(s, T);
       set.add(p.from[0] * 64 + p.from[1]);
-      if (!sloppy) set.add(p.to[0] * 64 + p.to[1]);        // a sloppy player forgets the square it's stepping into
+      set.add(p.to[0] * 64 + p.to[1]);                     // mid-step it fills both squares
     }
     skel.push(set);
     const up = new Set();
-    for (const sp of W.spikes) if (spikeUp(sp, T) && !(sloppy && spikeUp(sp, T + 1) === false)) up.add(sp.x * 64 + sp.y);   // "it's going down now…"
+    for (const sp of traps) if (spikeUp(sp, T)) up.add(sp.x * 64 + sp.y);
     spikes.push(up);
   }
   const out = { skel, spikes };
-  tt.set(key, out);
+  tts.set(id, out);
   return out;
 }
 const caughtAt = (tt, P, T, cells, spike) => {
@@ -144,8 +150,8 @@ function outcome(g, tt, cache, x, y, d, inv, T, cmd, safeWorld, only) {
  * Returns a Map tick → { cmd, x, y, d } of the commands to give (and where the player should be
  * then), or null. With `trap`, the route ends with the first command that gets the player caught.
  */
-function route(g, T0, { goal, sloppy = false, trap = false, maxTicks = 2500, only = null, exit = true }) {
-  const W = g.W, P = W.P, tt = timetable(W, sloppy), cache = new Map(), safeWorld = g.bonus || g.secret;
+function route(g, T0, { goal, trap = false, maxTicks = 2500, only = null, exit = true, known = null }) {
+  const W = g.W, P = W.P, tt = timetable(W, known), cache = new Map(), safeWorld = g.bonus || g.secret;
   const p = g.p, start = { x: p.x, y: p.y, d: p.d, inv: invOf(g.st), parent: null, T: T0, cmd: null };
   const layers = new Map([[T0, [start]]]);
   const seen = new Set();
@@ -188,18 +194,28 @@ function plan(g, b, trap) {
   const T0 = g.T;
   if (trap) return route(g, T0, { goal: () => false, trap: true, maxTicks: 400 });
   if (g.bonus) return coinRoute(g, T0);
-  const sloppy = b.rand() < (1 - b.skill) * 1.2;
+  const known = b.mem.known ?? null;                      // only the skeletons and traps it has noticed
   // the next thing to open (or the stairs), then a timed route to it; the whole search if that fails
   const L = legs(g), now = invOf(g.st);
   const has = (inv, t) => (inv & ACTS) === (t & ACTS) && (inv & t & 0xf) === (t & 0xf);
   if (L && !has(now, L[0])) {
-    const r = route(g, T0, { goal: (n) => has(n.inv, L[0]), only: L[0] & ACTS, exit: false, sloppy, maxTicks: 900 });
+    const r = route(g, T0, { goal: (n) => has(n.inv, L[0]), only: L[0] & ACTS, exit: false, maxTicks: 900, known });
     if (r) return r;
   } else if (L) {
-    const r = route(g, T0, { goal: () => false, only: now & ACTS, sloppy, maxTicks: 900 });
+    const r = route(g, T0, { goal: () => false, only: now & ACTS, maxTicks: 900, known });
     if (r) return r;
   }
-  return route(g, T0, { goal: () => false, sloppy });
+  return route(g, T0, { goal: () => false, known });
+}
+
+/** What the player can make out: the skeletons and spike traps on squares it has seen (the crypt
+ *  marks them on the map as it looks around, and shows the skeletons there as they walk). Returns
+ *  ids ('s0', 'p3', …). */
+function perceived(g) {
+  const out = [], seen = (x, y) => g.seen[y]?.[x];
+  g.W.skels.forEach((sk, i) => { const q = skelAt(sk, g.T); if (seen(...q.from) || seen(...q.to)) out.push('s' + i); });
+  g.W.spikes.forEach((sp, i) => { if (seen(sp.x, sp.y)) out.push('p' + i); });
+  return out;
 }
 
 /** Static walking distance to the way out (doors, gates and cracked walls counted as open). */
@@ -228,6 +244,7 @@ export default {
   // crypts 1–15 (5 and 10 are the 15 s gold rooms) + the Crown Vault (16). The expert's safe routes
   // take 6–49 s and par is about twice the perfect run, so par + 20 s leaves room for a catch (2 s and
   // the walk back from the entrance) and the waits that follow it
+  curveSeeds: 24,                       // the crypts are fixed but the player's misses are not: 24 runs keep each crypt's reading steady
   limit: (level) => (LEVELS[level]?.par ? LEVELS[level].par + 20 : 30),
   stuck: 30,                    // the longest safe wait for a gap in the patrols is under ~15 s
 
@@ -277,19 +294,52 @@ export default {
 
   bot(g, s, b) {
     const m = b.mem;
-    if (s.livesLost !== (m.lives ?? 0)) { m.plan = null; m.lives = s.livesLost; }   // caught: back at the entrance, start over
+    if (s.livesLost !== (m.lives ?? 0)) { m.plan = null; m.late = null; m.trap = false; m.lives = s.livesLost; }   // caught: back at the entrance, start over
     if (g.caughtFx || g.done || g.act) return;
     if (!(g.acc + STEP >= TICK)) return;                     // the next tick starts during this frame
     const T = g.T;
+    if (m.trap) {                                            // the mistake: walking into it on purpose, to the tick
+      const step = m.plan?.get(T);
+      if (!step) { m.trap = false; m.plan = null; return; }  // (walked through after all: back to playing)
+      if (step.cmd !== 'wait') press(s, step.cmd);
+      return;
+    }
+    if (m.late) {                                            // a press that comes a tick or two late
+      if (T >= m.late.at) { press(s, m.late.cmd); m.late = null; }
+      return;
+    }
+    // a look round: each skeleton or trap it can make out and hasn't yet is noticed (or not, this
+    // time); once noticed, the player keeps its beat in mind for the rest of the crypt from then on
+    // time (a reaction time after it is noticed, the player takes it into account)
+    if (!g.bonus && !g.secret) {
+      m.known ??= new Set(); m.soon ??= new Map();
+      if (ready(b, 'look')) for (const id of perceived(g)) if (!m.known.has(id) && !m.soon.has(id) && notices(b)) m.soon.set(id, b.t + player(b).react);
+      for (const [id, at] of m.soon) if (b.t >= at) { m.soon.delete(id); m.known.add(id); m.plan = null; }
+    }
+    // the timing error of the press meant for tick t: whole ticks off (drawn once per press)
+    const err = (t) => { m.err ??= new Map(); if (!m.err.has(t)) m.err.set(t, Math.max(-2, Math.min(2, Math.round(aimNoise(b, 0.5))))); return m.err.get(t); };
     let step = m.plan?.get(T);
     const off = step && (step.x !== g.p.x || step.y !== g.p.y || step.d !== g.p.d);
     if (!m.plan || off || !step) {
-      m.plan = plan(g, b, false);
+      m.plan = plan(g, b, false); m.err = null;
       step = m.plan?.get(T);
     }
-    if (!step || step.cmd === 'wait') return;
-    // a slower player's timing slips now and then: the move goes a tick late (re-planned after)
-    if (b.rand() < (1 - b.skill) * 0.12) { m.plan = null; return; }
+    if (!step) return;
+    if (step.cmd === 'wait') {
+      // waiting: a press meant for a tick or two from now may come early
+      for (let k = 1; k <= 2; k++) {
+        const next = m.plan.get(T + k);
+        if (!next || next.x !== g.p.x || next.y !== g.p.y || next.d !== g.p.d) break;
+        if (next.cmd === 'wait') continue;
+        if (err(T + k) === -k) press(s, next.cmd);
+        break;
+      }
+      return;
+    }
+    // now and then the player loses the thread and misses a move (re-planned after)
+    if (slips(b)) { m.plan = null; return; }
+    const e = err(T);
+    if (e > 0) { m.late = { at: T + e, cmd: step.cmd }; return; }
     press(s, step.cmd);
   },
 
@@ -298,7 +348,7 @@ export default {
     if (g.caughtFx || g.act || !(g.acc + STEP >= TICK)) return false;
     const r = plan(g, b, true);
     if (!r) return false;
-    Object.assign(b.mem, { plan: r, lives: s.livesLost });
+    Object.assign(b.mem, { plan: r, lives: s.livesLost, trap: true, late: null });
     const step = r.get(g.T);
     if (step && step.cmd !== 'wait') press(s, step.cmd);
     return true;

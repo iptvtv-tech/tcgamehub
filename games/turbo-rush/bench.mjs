@@ -8,12 +8,16 @@
 // one (brake, let the car alongside go, then pull out). It picks what stays clear for the next
 // second and ends up fastest (the clock is running), keeps its lane unless another is better,
 // burns nitro when the road stays clear even at nitro speed, and brakes when a bend pulls harder
-// than it can steer. On a Coin Highway it simply follows the coins. Lower skill looks less often
-// (every ~0.12 s) and less far ahead, sticks to the lanes, often thinks only one move ahead,
-// thinks the gaps are wider than they are, misses blinkers and spots the police late, so it gets
-// clipped more as traffic thickens.
+// than it can steer. On a Coin Highway it simply follows the coins. Skill follows the shared
+// player model (tools/lib/player.mjs): a less skilled driver takes in each car a reaction time
+// after it comes into view (longer if it doesn't notice it at once), re-reads the road less often
+// (attention) and plays it out less far (look-ahead), sticks to the lanes, thinks only one move
+// ahead more often, thinks the gaps are wider than they are (aim), misses blinkers and a bend
+// pulling it wide now and then (noticing), spots the police late, and now and then just takes its
+// second-best line (a slip), so it gets clipped more as traffic thickens.
 // The mistake: steer into the nearest car ahead and hold its lane until it really costs a life
 // (a 🛡 shield only postpones it).
+import { player, notices, slips } from '../../tools/lib/player.mjs';
 const SEG = 200, CW = 1000 / 1200, PLAYER_W = 0.36 * CW, PLAYER_Z = 1000 * 0.84;
 const LANES = [-2 / 3, 0, 2 / 3];
 // where the bot may aim: the three lanes, and (for a skilled driver) the lines between them and
@@ -31,15 +35,17 @@ const steerRate = (g, v) => { const p = v / g.maxSpeed; return (2 + 0.5 * clamp(
 function obstacles(g, b, pz, horizon) {
   const reach = g.maxSpeed * 1.28 * horizon + HIT_FRONT;     // nothing further ahead can be reached in time
   const out = [], see = Math.min(reach, g.drawDist * SEG * (g.themeId === 'fog' ? 0.8 : 1));
-  const m = b.mem, seen = (m.seen ??= new WeakMap());
+  const m = b.mem, seen = (m.seen ??= new WeakMap()), PL = player(b);
   for (const c of g.cars) {
     const dz = c.z - pz;
     if (c.police) {
       // the police car is shown by an arrow at the bottom once it is near; a slow player spots it late
-      if (dz < -(10 + 20 * b.skill) * SEG) continue;
+      if (dz < -(10 + 20 * PL.look) * SEG) continue;
     } else if (dz > see || dz < -HIT_BACK - 1500) continue;
     let n = seen.get(c);
-    if (!n) { n = { blinkers: b.rand() < 0.35 + 0.65 * b.skill }; seen.set(c, n); }
+    // taken in a reaction time after it comes into view (a moment of attention more if not noticed at once)
+    if (!n) { n = { at: b.t + PL.react + (notices(b) ? 0 : 2 * PL.every), blinkers: notices(b) }; seen.set(c, n); }
+    if (b.t < n.at) continue;
     const to = c.blink > 0 && c.to !== undefined && n.blinkers ? c.to : c.lane;
     out.push({ z: c.z, v: c.speed, x: c.x, tx: c.police ? c.x : LANES[to], also: c.blink > 0 && n.blinkers ? LANES[c.to] : null, w: c.w, police: !!c.police, soft: false });
   }
@@ -124,32 +130,33 @@ function bonusBot(g, s, b) {
   const pz = g.position + PLAYER_Z;
   const next = g.pickups.filter((p) => !p.got && p.z > pz - 60).sort((a, c) => a.z - c.z);
   // look a moment ahead (a slower player aims at the coin in front of the bonnet, and late)
-  const lead = (0.15 + 0.3 * b.skill) * g.speed;
+  const PL = player(b);
+  const lead = (0.15 + 0.3 * PL.look) * g.speed;
   const tgt = next.find((p) => p.z > pz + lead * 0.5) || next[0];
   const tx = tgt ? tgt.x + (b.mem.aim ?? 0) : 0;
-  if (!b.mem.aimT || b.t > b.mem.aimT) { b.mem.aimT = b.t + 1; b.mem.aim = (b.rand() * 2 - 1) * (1 - b.skill) * 0.3; }
+  if (!b.mem.aimT || b.t > b.mem.aimT) { b.mem.aimT = b.t + 1; b.mem.aim = (b.rand() * 2 - 1) * PL.aim * 0.25; }
   steerTo(g, s, tx, ['up']);
 }
 
 function bot(g, s, b) {
   if (g.bonus) return bonusBot(g, s, b);
-  const m = b.mem, pz = g.position + PLAYER_Z;
-  const every = 1 / 30 + (1 - b.skill) * 0.2;                   // how often it re-reads the road
+  const m = b.mem, pz = g.position + PLAYER_Z, PL = player(b);
+  const every = 1 / 30 + 0.4 * PL.every;                         // how often it re-reads the road
   if (m.next == null || b.t >= m.next || s.livesLost !== m.lives) {
     m.next = b.t + every; m.lives = s.livesLost;
-    const horizon = 0.7 + 1.5 * b.skill;
-    const margin = b.skill >= 1 ? 0.04 : 0.04 - (1 - b.skill) * 0.16;    // a sloppy driver squeezes through gaps that aren't there
+    const horizon = 0.7 + 1.5 * PL.look;
+    const margin = 0.04 - 0.13 * PL.aim;                         // a sloppy driver squeezes through gaps that aren't there
     const obs = obstacles(g, b, pz, horizon);
     // a skilled driver also rides the line between lanes when traffic is thick
-    const spots = b.skill >= 0.8 ? [0, 1, 2, 3, 4, 5, 6] : LANE_SPOTS;
+    const spots = PL.look >= 0.84 ? [0, 1, 2, 3, 4, 5, 6] : LANE_SPOTS;
     const cur = m.spot ?? nearestSpot(g.playerX, spots);
     // every first move (a spot, cruising or braking) — and when that alone doesn't get through,
     // the same move for a moment followed by every second one (a slower player thinks one move ahead)
-    const firsts = b.skill >= 0.9 ? [0.25, 0.6] : [0.35], deep = b.skill >= 0.7 || b.rand() < b.skill;
+    const firsts = PL.look >= 0.92 ? [0.25, 0.6] : [0.35], deep = b.rand() < PL.look;
     const singles = [];
     for (const mode of ['cruise', 'brake']) {
       for (const spot of spots) {
-        if (Math.abs(SPOTS[spot] - SPOTS[cur]) > 1 && b.skill < 0.8 && b.rand() < 0.5) continue;   // doesn't think of the far lane
+        if (Math.abs(SPOTS[spot] - SPOTS[cur]) > 1 && !notices(b)) continue;   // doesn't think of the far lane
         const r = rollout(g, obs, [[spot, mode, horizon]], margin);
         singles.push({ spot, mode, r, val: value(g, r, spot, cur, mode, horizon) });
       }
@@ -170,16 +177,18 @@ function bot(g, s, b) {
         }
       }
     }
+    // now and then it just takes its second-best line
+    if (slips(b)) { const alt = singles.filter((o) => o.spot !== best.spot || o.mode !== best.mode).sort((a, c) => c.val - a.val)[0]; if (alt) best = alt; }
     m.spot = best.spot; m.mode = best.mode;
     // nitro when that line stays clear even at nitro speed (and the nitro is worth burning)
     m.nitro = false;
-    if (best.mode === 'cruise' && best.r.hit === Infinity && g.boost > 0.15 && b.rand() < 0.3 + 0.7 * b.skill) {
+    if (best.mode === 'cruise' && best.r.hit === Infinity && g.boost > 0.15 && b.rand() < 0.3 + 0.7 * PL.look) {
       const rn = rollout(g, obs, [[best.spot, 'nitro', horizon + 0.5]], Math.max(margin, 0.06));
       m.nitro = rn.hit === Infinity && rn.soft === Infinity;
     }
     // a bend pulling harder than the car can steer: lift (brake) until it holds the line
     const seg = g.segAt(pz), pct = g.speed / g.maxSpeed;
-    m.bendBrake = pct * Math.abs(seg.curve) * g.centrifugal > 0.9 && Math.abs(g.playerX - SPOTS[best.spot]) > 0.12 && b.rand() < 0.4 + 0.6 * b.skill;
+    m.bendBrake = pct * Math.abs(seg.curve) * g.centrifugal > 0.9 && Math.abs(g.playerX - SPOTS[best.spot]) > 0.12 && notices(b);
   }
   const extra = m.mode === 'brake' || m.bendBrake ? ['down'] : m.nitro ? ['up'] : [];
   steerTo(g, s, SPOTS[m.spot], extra);
@@ -187,6 +196,7 @@ function bot(g, s, b) {
 
 export default {
   levels: 20,
+  curveSeeds: 24,                       // traffic differs every run: on 6 runs a level the fog levels read 2–4 lives either way (7 Dec 2026)
   // a level is 38 + L (max 52) s of road at 90% of top speed and the clock gives ~80 s; a crash
   // costs ~2 s stopped plus ~4 s back up to speed, a TIME UP adds 15 s. From level 7 traffic bunches
   // into slow convoys (half the cars far ahead crawl at under 60% of their own pace by 30 s in), so

@@ -6,9 +6,13 @@
 // homing in, laser gates (be inside the gap), laser fences (be away from the beam's height then),
 // mines, cruisers — and picks the spot on a grid across the tunnel that the ship can reach in
 // time and that stays clear of all of it, preferring a spot lined up with the nearest enemy (or
-// the boss, or the next golden ring in a Ring Run). Lower skill looks less often, notices things
-// later, leaves less room and aims sloppier. The mistake: stop firing and fly into the next rock,
+// the boss, or the next golden ring in a Ring Run). Skill follows the shared player model
+// (tools/lib/player.mjs): a less skilled pilot takes in each thing a reaction time after it appears
+// (an attention span later if it doesn't notice it at once), looks less often, leaves less room
+// and flies to its spot less exactly, and now and then (a slip) loses the thread for a look and
+// keeps flying where it was going. The mistake: stop firing and fly into the next rock,
 // mine or bolt (until it really costs a life — a shield only postpones it).
+import { player, notices, slips, aimNoise } from '../../tools/lib/player.mjs';
 const W = 480, H = 720;
 const SHIP_Z = 4.5, XMAX = 3, YMAX = 2;
 const STEP = 1 / 120;
@@ -69,10 +73,10 @@ function entAt(g, e, t, sx, sy) {
 
 /** Everything that can hurt the ship, as tests run against a candidate path. */
 function threats(g, b) {
-  const out = [], m = b.mem, skill = b.skill;
+  const out = [], m = b.mem, PL = player(b);
   m.seenAt ??= new WeakMap();
-  const look = 0.02 + (1 - skill) * 0.6;                  // s from something appearing to taking it in
-  const noticed = (o) => { let t = m.seenAt.get(o); if (t == null) { t = b.t; m.seenAt.set(o, t); } return b.t - t >= look; };
+  // taken in a reaction time after it appears (an attention span more if it isn't noticed at once)
+  const noticed = (o) => { let t = m.seenAt.get(o); if (t == null) { t = b.t + 0.02 + PL.react + (notices(b) ? 0 : PL.every); m.seenAt.set(o, t); } return b.t >= t; };
   for (const e of g.ents) {
     if (e.dead || e.checked || NOHIT.has(e.kind) || BOSS.has(e.kind) || !noticed(e)) continue;
     if (e.kind === 'fence' && e.link.alive < 2) continue;
@@ -143,8 +147,8 @@ function aimPoint(g) {
 }
 
 function plan(g, b) {
-  const skill = b.skill, sh = g.ship;
-  const margin = 0.02 + skill * 0.2;
+  const sh = g.ship, PL = player(b);
+  const margin = 0.22 - 0.17 * PL.aim;                     // room it leaves (less for a sloppier pilot)
   const list = threats(g, b);
   const want = aimPoint(g) || [sh.x * 0.7, -0.6];
   const cost = (x, y) => (g.bonus ? 0 : danger(g, list, x, y, margin)) + Math.abs(x - want[0]) * 2 + Math.abs(y - want[1]) * 2 + (Math.abs(x - sh.x) + Math.abs(y - sh.y)) * 0.2;
@@ -163,19 +167,19 @@ function plan(g, b) {
   return best;
 }
 
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
-
 function bot(g, s, b) {
   const m = b.mem;
   if (m.crash) {
     if (s.livesLost > m.crash.lives) m.crash = null;
     else { crashInto(g, s); return; }
   }
-  const every = 0.02 + (1 - b.skill) * 0.4;                 // s between looks
+  const every = 0.02 + player(b).every;                     // s between looks
   if (m.next == null || b.t >= m.next) {
-    const p = plan(g, b);
-    const shake = (1 - b.skill) * 0.5;
-    m.goal = [p[0] + gauss(b.rand) * shake, p[1] + gauss(b.rand) * shake];
+    // now and then (a slip) it loses the thread for a look and keeps flying to its old spot
+    if (!(m.goal && !g.bonus && slips(b))) {
+      const p = plan(g, b);
+      m.goal = [p[0] + aimNoise(b, 0.42), p[1] + aimNoise(b, 0.42)];   // flies to about the spot
+    }
     m.next = b.t + every * (0.6 + b.rand() * 0.8);
   }
   s.hold(g.bonus ? [] : ['action']);
@@ -210,6 +214,7 @@ const track = new WeakMap();
 
 export default {
   levels: 20,                           // endless game: bench levels 1–20
+  curveSeeds: 12,                       // waves differ every run; the late sectors swing by 2–3 lives on 6 runs (7 Dec 2026)
   bosses: [4, 9, 14, 19],              // the Hydra and friends (level % 5 === 4); may rise to the ceiling
   // a sector lasts 40 + 1.4 × level s (max 60) plus the time for the last wave to pass; boss
   // sectors add the fight (~10–40 s); a lost life costs no time
