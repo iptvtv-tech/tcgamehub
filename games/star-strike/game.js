@@ -28,6 +28,8 @@ const TUN = { x: 6, y: 4.2, step: 6 };
 
 // ── lighting ─────────────────────────────────────────────────
 const norm = (v) => { const n = Math.hypot(...v) || 1; return v.map((c) => c / n); };
+/** How fast enemy bolts fly: a little faster each sector up to sector 10, then no faster. */
+const boltSpeed = (L) => 26 + Math.min(L, 10) * 0.6;
 const LIGHT = norm([-0.5, 0.8, -0.6]);
 const HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] - 1]);   // light + view direction, for the shine
 const hexCache = new Map();
@@ -303,7 +305,7 @@ class StarStrike {
   // ── Spawning ───────────────────────────────────────────────
   spawnWave() {
     const s = this.s, r = s.rng, L = this.level;
-    this.waveT = Math.max(0.7, 1.55 - L * 0.06) * r.range(0.8, 1.2);
+    this.waveT = Math.max(0.9, 1.75 - L * 0.06) * r.range(0.8, 1.2);
     const pool = ['fighters', 'fighters', 'asteroids', 'swarm'];
     if (L >= 2) pool.push('crystals');
     if (L >= 3) pool.push('mines');
@@ -313,12 +315,12 @@ class StarStrike {
     if (L >= 11) pool.push('sentinel');
     const kind = r.pick(pool), z = 95;
     if (kind === 'fighters') {
-      const n = Math.min(6, 3 + Math.floor(L / 3)), cx = r.range(-2, 2), cy = r.range(-1.2, 1.2), shape = r.int(0, 2);
+      const n = Math.min(6, 3 + Math.floor(L / 4)), cx = r.range(-2, 2), cy = r.range(-1.2, 1.2), shape = r.int(0, 2);
       for (let i = 0; i < n; i++) {
         const k = i - (n - 1) / 2;
         const ox = shape === 0 ? k * 1.4 : shape === 1 ? Math.cos(i / n * 6.28) * 1.8 : k * 1.2;
         const oy = shape === 0 ? -Math.abs(k) * 0.6 : shape === 1 ? Math.sin(i / n * 6.28) * 1.2 : 0;
-        this.ents.push({ kind: 'fighter', x: cx + ox, y: cy + oy, z: z + Math.abs(k) * 2, hp: L >= 6 ? 2 : 1, hold: r.range(14, 22), phase: r.range(0, 6), fireT: r.range(1.2, 3), holdT: r.range(4, 7) });
+        this.ents.push({ kind: 'fighter', x: cx + ox, y: cy + oy, z: z + Math.abs(k) * 2, hp: L >= 8 ? 2 : 1, hold: r.range(14, 22), phase: r.range(0, 6), fireT: r.range(1.2, 3), holdT: r.range(4, 7) });
       }
     } else if (kind === 'swarm') {
       const n = Math.min(9, 5 + Math.floor(L / 4)), id = Symbol('chain'), cx = r.range(-1.5, 1.5), cy = r.range(-0.8, 0.8), A = r.range(1.2, 2.2), ph = r.range(0, 6);
@@ -337,7 +339,7 @@ class StarStrike {
       const n = Math.min(5, 1 + Math.floor(L / 3));
       for (let i = 0; i < n; i++) this.ents.push({ kind: 'mine', x: r.range(-XMAX, XMAX), y: r.range(-YMAX, YMAX), z: z + i * 7, hp: 1, ry: 0 });
     } else if (kind === 'gate') {
-      this.ents.push({ kind: 'gate', z, gx: r.range(-XMAX + 1, XMAX - 1), gy: r.range(-YMAX + 0.6, YMAX - 0.6), gw: Math.max(1.9, 2.7 - L * 0.05), gh: Math.max(1.35, 1.85 - L * 0.03), passed: false });
+      this.ents.push({ kind: 'gate', z, gx: r.range(-XMAX + 1, XMAX - 1), gy: r.range(-YMAX + 0.6, YMAX - 0.6), gw: Math.max(2.1, 2.9 - L * 0.05), gh: Math.max(1.5, 2.0 - L * 0.03), passed: false });
     } else if (kind === 'cruiser') {
       const c = { kind: 'cruiser', x: r.range(-1.2, 1.2), y: r.range(0.2, 1.2), z, hp: 10, hold: r.range(24, 30), holdT: 8, fireT: 1.5, phase: 0 };
       this.ents.push(c);
@@ -544,7 +546,7 @@ class StarStrike {
           else e.z -= (e.holdT > 0 ? v * 0.9 : v * 0.8) * dt;
           e.fireT -= dt;
           const canShoot = e.kind === 'fighter' || this.cloak(e) > 0.6;
-          if (e.fireT <= 0 && canShoot && e.z < 60 && e.z > 10) { e.fireT = Math.max(1.0, 2.6 - L * 0.1) * r.range(0.8, 1.3); this.enemyShot(e, L >= 4 && r.chance(0.3)); }
+          if (e.fireT <= 0 && canShoot && e.z < 60 && e.z > 10) { e.fireT = Math.max(1.3, 2.7 - L * 0.09) * r.range(0.8, 1.3); this.enemyShot(e, L >= 4 && r.chance(0.3)); }
           break;
         }
         case 'swarm': {
@@ -578,7 +580,7 @@ class StarStrike {
           if (e.holdT > 0 && e.z <= e.hold) { e.z = e.hold; e.holdT -= dt; e.x += Math.sin(e.phase * 0.6) * dt * 0.8; }
           else e.z -= v * (e.holdT > 0 ? 0.7 : 0.6) * dt;
           e.fireT -= dt;
-          if (e.fireT <= 0 && e.z < 60 && e.z > 10) { e.fireT = Math.max(1.1, 2.2 - L * 0.05); for (const d of [-0.6, 0, 0.6]) this.enemyShot({ x: e.x + d, y: e.y, z: e.z }, false, d * 1.5); }
+          if (e.fireT <= 0 && e.z < 60 && e.z > 10) { e.fireT = Math.max(1.6, 2.8 - L * 0.05); for (const d of [-0.6, 0, 0.6]) this.enemyShot({ x: e.x + d, y: e.y, z: e.z }, false, d * 1.5); }
           break;
         }
         case 'pod': if (e.parent.dead) { this.destroy(e, true); break; } e.x = e.parent.x + e.ox; e.y = e.parent.y; e.z = e.parent.z; break;
@@ -619,7 +621,7 @@ class StarStrike {
           e.x = Math.sin(e.patT * 0.8) * 2.4; e.y = 0.3 + Math.cos(e.patT * 1.1) * 1.3;
           e.fireT -= dt;
           if (e.fireT <= 0 && e.z < 42) {
-            e.fireT = e.armour ? 2.0 : 1.2;
+            e.fireT = e.armour ? 2.4 : 1.8;
             for (const d of [-0.8, 0, 0.8]) this.enemyShot({ x: e.x, y: e.y, z: e.z - 1 }, d === 0, d * 1.2);
             s.sound.tone({ freq: 160, to: 80, dur: 0.25, type: 'sawtooth', vol: 0.07 });
           }
@@ -719,7 +721,7 @@ class StarStrike {
   fenceY(link) { return Math.sin(this.t * link.spd + link.phase) * (YMAX - 0.2); }
 
   enemyShot(e, aimed = false, ox = 0, delay = 0, oy = 0) {
-    const sh = this.ship, spd = 26 + this.level * 0.8;
+    const sh = this.ship, spd = boltSpeed(this.level);
     const tx = aimed ? sh.x : e.x + ox + (sh.x - e.x) * 0.5, ty = aimed ? sh.y : e.y + oy + (sh.y - e.y) * 0.5;
     const t = Math.max(0.3, (e.z - SHIP_Z) / spd);
     this.bolts.push({ x: e.x, y: e.y, z: e.z, vx: (tx - e.x) / t, vy: (ty - e.y) / t, vz: -spd, wait: delay });

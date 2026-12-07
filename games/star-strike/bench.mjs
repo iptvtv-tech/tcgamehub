@@ -18,6 +18,7 @@ const SHIP_Z = 4.5, XMAX = 3, YMAX = 2;
 const STEP = 1 / 120;
 const XS = Array.from({ length: 25 }, (_, i) => -XMAX + i * 0.25);
 const YS = Array.from({ length: 17 }, (_, i) => -YMAX + i * 0.25);
+const boltSpeed = (L) => 26 + Math.min(L, 10) * 0.6;    // as in game.js: faster each sector up to 10
 const NOHIT = new Set(['seg', 'gun', 'plate', 'pod', 'pylon', 'ring', 'pickup']);
 const BOSS = new Set(['mother', 'head', 'core']);
 
@@ -252,7 +253,7 @@ export default {
     if (!g.bossLevel && g.boss) return 'a boss in a sector without one';
     for (const bo of g.bolts) {
       if (![bo.x, bo.y, bo.z, bo.vx, bo.vy].every(Number.isFinite)) return 'an enemy bolt position is not a number';
-      if (Math.abs(bo.vz + (26 + g.level * 0.8)) > 1e-6) return `an enemy bolt flies at ${-bo.vz} (should be ${26 + g.level * 0.8})`;
+      if (Math.abs(bo.vz + boltSpeed(g.level)) > 1e-6) return `an enemy bolt flies at ${-bo.vz} (should be ${boltSpeed(g.level)})`;
     }
     for (const sh2 of g.shots) if (![sh2.x, sh2.y, sh2.z].every(Number.isFinite) || sh2.z > 110 + 2) return 'a shot left the tunnel';
     if (g.ents.length > 400 || g.shots.length > 400 || g.bolts.length > 400) return `too many objects (${g.ents.length} things, ${g.shots.length} shots, ${g.bolts.length} bolts)`;
