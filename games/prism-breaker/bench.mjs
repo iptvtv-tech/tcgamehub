@@ -2,9 +2,13 @@
 // mouse (pointer moves) and launches with Space. It watches the ball that will reach the paddle
 // first, works out where it will cross the paddle line (bouncing off the side walls), and gets
 // there; the expert also picks which part of the paddle to hit with, so the ball heads for a
-// brick it can break rather than a steel one or an empty lane. Lower skill re-reads the ball
-// less often, misjudges where it lands and rarely aims. When no ball is coming soon it goes for
+// brick it can break rather than a steel one or an empty lane. Skill follows the shared player
+// model (tools/lib/player.mjs): a less skilled player re-reads the ball less often (attention),
+// misjudges where it lands (its aim spread, as a share of half the paddle, growing with the ball's
+// speed: × 1 at 500 px/s), aims with the paddle only as often as its look-ahead allows, and takes
+// a reaction time to launch. When no ball is coming soon it goes for
 // falling power-up capsules. The mistake: move away from the ball and let it fall past.
+import { player, aimNoise } from '../../tools/lib/player.mjs';
 const W = 480, H = 720, TOP = 44;
 const COLS = 8, BW = 51, BH = 22, GAP = 5, BX0 = (W - (COLS * BW + (COLS - 1) * GAP)) / 2, BY0 = TOP + 40;
 const PY = 668, PH = 14, BALL_R = 7;
@@ -90,7 +94,7 @@ const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.c
 const insideFor = new WeakMap();      // steps each ball has spent with its centre inside a brick
 
 function bot(g, s, b) {
-  const m = b.mem, p = g.paddle, half = g.pw / 2;
+  const m = b.mem, p = g.paddle, half = g.pw / 2, P = player(b);
   s.keyUp('action');
   // like a player who has been stuck on the last few bricks for a while: try other angles
   const done = g.bricks.reduce((a, br) => a + (br.type === 'steel' ? 0 : br.alive ? br.maxHp - br.hp : br.maxHp), 0);
@@ -99,11 +103,11 @@ function bot(g, s, b) {
   // launch after a short look (the game launches by itself after 6 s anyway)
   if (g.balls.some((x) => x.stuck)) {
     m.stuckSince ??= b.t;
-    if (b.t - m.stuckSince > 0.25 + (1 - b.skill) * 0.6) { m.stuckSince = null; s.keyDown('action'); }
+    if (b.t - m.stuckSince > 0.25 + P.react) { m.stuckSince = null; s.keyDown('action'); }
   } else m.stuckSince = null;
   if (m.trajBall && m.trajBall.vy < 0) m.wasUp = true;
   // re-read the ball every so often (instantly for the expert)
-  const every = (1 - b.skill) * 0.22;
+  const every = P.every;
   if (m.readAt == null || b.t >= m.readAt) {
     m.readAt = b.t + every * (0.5 + b.rand());
     let first = null;
@@ -113,7 +117,7 @@ function bot(g, s, b) {
     }
     if (first) {
       // pick the aim once per fall (each time this ball comes down again, a new one)
-      if (m.trajBall !== first.ball || m.wasUp) { m.trajBall = first.ball; m.wasUp = false; m.aim = bored ? aimAtLeft(g, first.x, b.rand) : b.rand() < b.skill * b.skill ? aimOffset(g, first.x, b.rand) : 0; m.err = gauss(b.rand) * (1 - b.skill) * Math.hypot(first.ball.vx, first.ball.vy) * 0.14; }
+      if (m.trajBall !== first.ball || m.wasUp) { m.trajBall = first.ball; m.wasUp = false; m.aim = bored ? aimAtLeft(g, first.x, b.rand) : b.rand() < P.look * P.look ? aimOffset(g, first.x, b.rand) : 0; m.err = aimNoise(b, half) * Math.hypot(first.ball.vx, first.ball.vy) / 500; }
       const aim = m.aim, err = m.err;
       m.goal = { x: first.x + err - aim * half, t: b.t + first.t, ball: first.ball };   // meet it with that part of the paddle
     } else {

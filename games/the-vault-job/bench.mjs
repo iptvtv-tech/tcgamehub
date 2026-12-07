@@ -2,40 +2,27 @@
 // that a patient player can read off the screen (guards walk set routes, beams are drawn, lasers
 // blink in rhythm), so the bot plans like one: a search over (tile, tick) for a route that is never
 // seen, grabbing each treasure it can reach safely and then walking out (the display case on the
-// secret level). It acts only by pressing an arrow key on the tick it wants to step. A lower-skill
-// bot misreads the danger now and then — it thinks torch beams are a tile shorter, a laser goes
-// off a tick sooner and that it can slip past a guard coming the other way — and gets caught for
-// it. The mistake: walk into the first beam or laser it can reach.
+// secret level). It acts only by pressing an arrow key on the tick it wants to step. Skill follows
+// the shared player model (tools/lib/player.mjs): it plans only around the guards, dogs, cameras
+// and lasers it has noticed (each look round it may spot one it hasn't, and takes it into account
+// a reaction time later), each key press is off by the model's timing spread with half a tick as
+// the slack (about 1 step in 16 a tick early or late at the average skill — and it goes through
+// with it, into a beam or a laser timed to the tick), and now and then (a slip) it loses the
+// thread and misses a step. The mistake: walk into the first beam or laser it can reach (followed
+// to the tick).
 import { TICK, DIRS, COLS, ROWS, parseLevel, walkable, isHide, watcherAt, laserOn, vision, caught } from './sim.js';
 import { STEP } from '../../tools/lib/headless.mjs';
+import { player, aimNoise, slips, notices, ready } from '../../tools/lib/player.mjs';
 
 const MOVES = Object.entries(DIRS);
 const key = (x, y) => y * COLS + x;
-
-/** Same rule as sim.js caught(), as a sloppy player reads it (sloppy = 0 is the real rule). */
-function seen(L, tick, x, y, prev, sloppy) {
-  if (!sloppy) return !!caught(L, tick, x, y, prev);
-  for (const l of L.lasers) {
-    if (!l.set.has(`${x},${y}`)) continue;
-    const ph = (tick + l.offset) % (l.on + l.off);
-    if (ph >= 1 && ph < l.on - 1) return true;               // "it's off by now…"
-  }
-  const hidden = isHide(L, x, y);
-  for (const w of L.watchers) {
-    const st = watcherAt(w, tick);
-    if (w.type !== 'camera' && st.x === x && st.y === y) return true;   // (no check for swapping past one)
-    if (hidden) continue;
-    for (const [vx, vy] of vision(L, { vision: w.vision - 1 }, st)) if (vx === x && vy === y) return true;
-  }
-  return false;
-}
 
 /**
  * Earliest safe route from (x, y), where the thief may next step on tick T0, to a tile for which
  * goal(x, y) holds. Returns a Map tick → { dir, x, y } (dir null = stand still that tick), or null.
  * With `trap`, the route ends on the first step that gets the thief caught (the mistake).
  */
-function route(L, x0, y0, T0, goal, { sloppy = 0, trap = false, maxTicks = 1500 } = {}) {
+function route(L, x0, y0, T0, goal, { trap = false, maxTicks = 1500 } = {}) {
   const layers = new Map([[T0, new Map([[key(x0, y0), null]])]]);
   for (let T = T0; T < T0 + maxTicks; T++) {
     const layer = layers.get(T);
@@ -44,7 +31,7 @@ function route(L, x0, y0, T0, goal, { sloppy = 0, trap = false, maxTicks = 1500 
       const x = k % COLS, y = (k - x) / COLS;
       const opts = [[null, x, y, 1], ...MOVES.filter(([, [dx, dy]]) => walkable(L, x + dx, y + dy)).map(([d, [dx, dy]]) => [d, x + dx, y + dy, 2])];
       for (const [dir, nx, ny, dt] of opts) {
-        const bad = seen(L, T, nx, ny, dir ? [x, y] : null, sloppy) || (dt === 2 && seen(L, T + 1, nx, ny, null, sloppy));
+        const bad = !!caught(L, T, nx, ny, dir ? [x, y] : null) || (dt === 2 && !!caught(L, T + 1, nx, ny, null));
         const node = { T, dir, x, y, parent };
         if (trap ? bad && (dir || T > T0 + 4) : !bad && goal(nx, ny) && dir) return unwind(node);
         if (bad) continue;
@@ -82,21 +69,22 @@ function field(g) {
 
 /** The thief's next route: the nearest treasure (or coin, in the gift shop) it can reach unseen, else the way out. */
 function plan(g, b, trap) {
-  const L = g.L, p = g.p, T0 = g.tick + Math.max(1, g.cool);
-  const sloppy = !trap && b.rand() < (1 - b.skill) * 1.3 ? 1 : 0;
-  if (trap) return route(L, p.x, p.y, T0, () => false, { trap: true, maxTicks: 400 });
+  const p = g.p, T0 = g.tick + Math.max(1, g.cool);
+  if (trap) return route(g.L, p.x, p.y, T0, () => false, { trap: true, maxTicks: 400 });
+  // the level as the player has read it: only the watchers and lasers it has noticed so far
+  const k = b.mem.known, L = k ? { ...g.L, watchers: g.L.watchers.filter((w) => k.has(w)), lasers: g.L.lasers.filter((l) => k.has(l)) } : g.L;
   const loot = g.bonus ? 'o' : '$';
   const want = [];
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (g.grid[y][x] === loot) want.push([x, y]);
   if (want.length && !(b.mem.skip?.size >= want.length)) {
     const skip = (b.mem.skip ??= new Set());
-    const r = route(L, p.x, p.y, T0, (x, y) => g.grid[y][x] === loot && !skip.has(key(x, y)), { sloppy, maxTicks: g.bonus ? 60 : 400 });
+    const r = route(L, p.x, p.y, T0, (x, y) => g.grid[y][x] === loot && !skip.has(key(x, y)), { maxTicks: g.bonus ? 60 : 400 });
     if (r) return r;
     for (const [x, y] of want) skip.add(key(x, y));        // none reachable safely right now: leave them
   }
   if (g.bonus) return null;
   const out = L.vault || L.exit;
-  return route(L, p.x, p.y, T0, (x, y) => x === out[0] && y === out[1], { sloppy });
+  return route(L, p.x, p.y, T0, (x, y) => x === out[0] && y === out[1]);
 }
 
 const best = new WeakMap();   // closest the thief has got to the way out, per level played
@@ -136,27 +124,62 @@ export default {
 
   bot(g, s, b) {
     const m = b.mem;
-    if (g.alarm || g.finale || g.tick < (m.tick ?? 0) || s.livesLost !== (m.lives ?? 0)) m.plan = null;   // caught: start over
+    if (g.alarm || g.finale || g.tick < (m.tick ?? 0) || s.livesLost !== (m.lives ?? 0)) { m.plan = null; m.late = null; m.trap = false; }   // caught: start over
     m.tick = g.tick; m.lives = s.livesLost;
     if (g.alarm || g.finale) return s.hold([]);
     const ticking = g.acc + STEP >= TICK;                     // the museum ticks during this frame
     if (!ticking) return s.hold([]);
     const T = g.tick + 1;
+    if (m.trap) {                                             // the mistake, to the tick
+      const step = m.plan?.get(T);
+      if (!step && g.cool <= 1 && !m.plan?.has(T + 1)) { m.trap = false; m.plan = null; return s.hold([]); }
+      return s.hold(step?.dir && g.cool <= 1 ? [step.dir] : []);
+    }
+    // a look round: each watcher or laser not yet noticed may be noticed now, and is taken into
+    // account a reaction time later (then kept in mind for the rest of the level)
+    if (!g.bonus && !g.secret) {
+      const P = player(b);
+      m.known ??= new Set(); m.soon ??= new Map();
+      if (ready(b, 'look')) for (const o of [...g.L.watchers, ...g.L.lasers]) if (!m.known.has(o) && !m.soon.has(o) && notices(b)) m.soon.set(o, b.t + P.react);
+      for (const [o, at] of m.soon) if (b.t >= at) { m.soon.delete(o); m.known.add(o); m.plan = null; }
+      if (b.t < P.react + P.every) return s.hold([]);        // a first look round the room before moving
+    }
+    if (m.late) {                                             // a press that comes a tick or two late
+      if (T >= m.late.at && g.cool <= 1) { s.hold([m.late.dir]); m.late = null; } else s.hold([]);
+      return;
+    }
+    // the timing error of the press meant for tick t: whole ticks off (drawn once per press)
+    const err = (t) => { m.err ??= new Map(); if (!m.err.has(t)) m.err.set(t, Math.max(-2, Math.min(2, Math.round(aimNoise(b, 0.5))))); return m.err.get(t); };
     let step = m.plan?.get(T);
     const stale = !m.plan || (step && (step.x !== g.p.x || step.y !== g.p.y)) || (!step && g.cool <= 1 && !m.plan.has(T + 1));
     if (stale) {
       if (g.cool > 1) return s.hold([]);                     // mid-step: look again on the next tick
-      m.plan = plan(g, b, false);
+      m.plan = plan(g, b, false); m.err = null;
       step = m.plan?.get(T);
     }
-    s.hold(step?.dir && g.cool <= 1 ? [step.dir] : []);
+    if (g.cool > 1) return s.hold([]);
+    if (step?.dir) {
+      if (slips(b)) { m.plan = null; return s.hold([]); }    // loses the thread: misses this step (re-planned)
+      const e = err(T);
+      if (e > 0) { m.late = { at: T + e, dir: step.dir }; return s.hold([]); }
+      return s.hold([step.dir]);
+    }
+    // standing still: a press meant for a tick or two from now may come early
+    for (let k = 1; k <= 2; k++) {
+      const next = m.plan?.get(T + k);
+      if (!next || next.x !== g.p.x || next.y !== g.p.y) break;
+      if (!next.dir) continue;
+      if (err(T + k) === -k) return s.hold([next.dir]);
+      break;
+    }
+    s.hold([]);
   },
 
   mistake(g, s, b) {
     if (g.alarm || g.cool > 1 || !(g.acc + STEP >= TICK)) return false;
     const r = plan(g, b, true);
     if (!r) return false;
-    Object.assign(b.mem, { plan: r, tick: g.tick, lives: s.livesLost });
+    Object.assign(b.mem, { plan: r, tick: g.tick, lives: s.livesLost, trap: true, late: null });
     const step = r.get(g.tick + 1);
     s.hold(step?.dir ? [step.dir] : []);
     return true;

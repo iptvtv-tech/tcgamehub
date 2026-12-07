@@ -2,10 +2,15 @@
 // (the 'action' control), deciding every 2 frames. It reads the screen (bird, pillars and their
 // sway, hawks) and plans ahead: every flap / wait sequence over the next ~1.2 s is tried, layer
 // by layer, keeping the ones nearest the gap it is heading for, and it follows a plan that keeps
-// the bird clear (re-planning when something new appears). Lower skill plans less far ahead and
-// keeps fewer options, aims a little off the middle of the gap, stays further from the edges and
-// flaps late (a reaction delay), so it clips more pillars as the gaps shrink and the pace rises.
+// the bird clear (re-planning when something new appears). Skill follows the shared player model
+// (tools/lib/player.mjs): a less skilled player plans less far ahead and keeps fewer options (its
+// look-ahead), aims a little off the middle of the gap and stays further from the edges (its aim),
+// flaps a little late (its timing spread, aim × 0.05 s), steers round a hawk only a reaction time
+// after it appears (an attention span more if not noticed at once), takes a reaction time to get
+// going, and now and then (a slip) taps twice, so it clips more pillars as the gaps shrink and the
+// pace rises.
 // The mistake: stop flapping and drop into the ground or a pillar.
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const W = 480, GROUND = 650, BIRD_X = 130, R = 15;
 const GRAVITY = 1350, FLAP = -410, MAX_FALL = 560, PILLAR_W = 72;
 const DT = 1 / 120, EVERY = 2;                    // the bot may change its mind every 2 frames
@@ -130,7 +135,7 @@ function check(sc, st, plan, horizon, margin, aim) {
 function flap(s) { s.keyUp('action'); s.keyDown('action'); }
 
 function bot(g, s, b) {
-  const m = b.mem;
+  const m = b.mem, P = player(b);
   s.keyUp('action');
   m.queue ??= [];
   m.f = (m.f || 0) + 1;
@@ -139,20 +144,23 @@ function bot(g, s, b) {
   if (g.hover) {                                       // start (or restart) flying after a moment
     m.plan = null;
     m.hoverSince ??= b.t;
-    if (b.t - m.hoverSince > 0.15 + (1 - b.skill) * 0.5) { m.hoverSince = null; m.f = 0; flap(s); }
+    if (b.t - m.hoverSince > 0.15 + P.react) { m.hoverSince = null; m.f = 0; flap(s); }
     return;
   }
   if (m.f % EVERY !== 0) return;                       // one decision every EVERY frames
   // aim error: re-rolled for each new pillar
   const next = g.pillars.find((p) => !p.passed);
-  if (next !== m.aimFor) { m.aimFor = next; m.aim = (b.rand() * 2 - 1) * (1 - b.skill) * 34; }
-  const horizon = Math.round((0.2 + 1.0 * b.skill) / DT);
-  const sc = scene(g, horizon + EVERY), st = { y: g.bird.y, vy: g.bird.vy, k: 0 };
-  const margin = 2 + (1 - b.skill) * 20;              // a slower player keeps further from the edges
+  if (next !== m.aimFor) { m.aimFor = next; m.aim = aimNoise(b, 28); }
+  const horizon = Math.round((0.2 + 1.0 * P.look) / DT);
+  // the hawks it has taken in: each a reaction time after it appears (an attention span more if not noticed at once)
+  m.hawkSeen ??= new WeakMap();
+  const hawks = g.hawks.filter((h) => { let t = m.hawkSeen.get(h); if (t == null) { t = b.t + P.react + (notices(b) ? 0 : P.every); m.hawkSeen.set(h, t); } return b.t >= t; });
+  const sc = scene({ scroll: g.scroll, pillars: g.pillars, hawks, t: g.t, invuln: g.invuln }, horizon + EVERY), st = { y: g.bird.y, vy: g.bird.vy, k: 0 };
+  const margin = 2 + 16.7 * P.aim;                    // a sloppier player keeps further from the edges
   let plan = m.f % (EVERY * 12) ? check(sc, st, (m.plan || []).slice(1), horizon, margin, m.aim) : null;
   if (!plan) {
     // with a safety margin first, then with none (a tight squeeze beats a sure crash)
-    const width = Math.round(20 + 130 * b.skill ** 2);
+    const width = Math.round(20 + 130 * P.look ** 2);
     let r = search(sc, st, horizon, margin, m.aim, width);
     if (!r || !r.full) r = search(sc, st, horizon, 0, m.aim, width) || r;
     plan = r && r.path;
@@ -160,8 +168,10 @@ function bot(g, s, b) {
   m.plan = plan;
   const doFlap = plan ? plan[0] : wants(sc, st, m.aim);
   if (!doFlap) return;
-  const delay = -(1 - b.skill) * 0.07 * Math.log(1 - b.rand() * 0.999);
+  const delay = Math.abs(aimNoise(b, 0.05));          // the tap comes a little late
   if (delay < DT) flap(s); else m.queue.push(b.t + delay);
+  if (slips(b)) m.queue.push(b.t + delay + 0.08 + 0.07 * b.rand());   // a slip: a second, nervous tap
+  m.queue.sort((p, q) => p - q);
 }
 
 export default {

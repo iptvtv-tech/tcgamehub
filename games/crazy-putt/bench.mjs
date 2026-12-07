@@ -6,9 +6,13 @@
 // the hidden ones). It looks for a putt that drops; failing that, the one that leaves the ball
 // nearest the cup by the walking distance round the walls (so dog-legs and blocked holes are
 // played round the corner or off a bank). With two holes on show it can't tell which is fake, so
-// it picks one and switches when it BOINGs. Lower skill = shakier aim and power. The mistake:
+// it picks one and switches when it BOINGs. Skill follows the shared player model
+// (tools/lib/player.mjs): a less skilled player tries fewer lines (look-ahead), takes less time
+// over the next putt (attention), aims and judges the power less exactly (aim), and now and then
+// (a slip) lets go far too early or too late. The mistake:
 // duff putts away from the hole until the strokes run out (a hole lost costs a life).
 import { STEP } from '../../tools/lib/headless.mjs';
+import { player, aimNoise, slips } from '../../tools/lib/player.mjs';
 
 const W = 480, H = 720, R = 7, CHARGE_TIME = 1.15, BALL_CAP = 1300, MAX_SPEED = 900;
 const U = STEP / CHARGE_TIME;                       // power gained per engine step while held
@@ -147,7 +151,7 @@ function readGreen(g, b) {
   for (const cup of targets) {
     const direct = Math.atan2(cup.y - g.ball.y, cup.x - g.ball.x);
     const cand = [];
-    const span = Math.round(30 * Math.min(1, b.skill * b.skill * 1.3));   // a weaker player sees fewer lines (± k × 6°)
+    const span = Math.round(30 * Math.min(1, player(b).look ** 2 * 1.3));   // a weaker player sees fewer lines (± k × 6°)
     for (let k = -span; k < span; k++) {                    // every 6° round the ball
       const a = direct + (k * Math.PI * 2) / 60;
       for (const n of NS) cand.push({ n, a, v: score(cup, n, a) });
@@ -201,7 +205,7 @@ export default {
     const m = b.mem;
     if (m.duff && s.livesLost > m.duff.lives) m.duff = null;
     if (g.charging === 'pointer' && m.shot) {               // holding: let go at the planned power
-      if (g.power + 1e-9 >= m.shot.p) { s.pointerUp(m.shot.x, m.shot.y); m.shot = null; m.wait = b.t + 0.25 + (1 - b.skill) * 0.5; }
+      if (g.power + 1e-9 >= m.shot.p) { s.pointerUp(m.shot.x, m.shot.y); m.shot = null; m.wait = b.t + 0.25 + player(b).every; }
       return;
     }
     if (!g.canShoot() || b.t < (m.wait ?? 2.2)) return;    // first a good look at the hole
@@ -213,9 +217,9 @@ export default {
     } else {
       const lie = `${g.level}|${bx.toFixed(1)},${by.toFixed(1)}|${g.decoy?.revealed}|${g.traps.filter((t) => t.revealed).length}|${g.sand.filter((z) => z.revealed).length}`;
       if (!g.bonus || !m.plan || m.plan.lie !== lie) m.plan = { lie, ...readGreen(g, b) };
-      const gauss = () => (b.rand() + b.rand() + b.rand() - 1.5) * 2;   // ~N(0, 1)
-      a = m.plan.a + gauss() * (1 - b.skill) * 0.14;        // shaky aim
-      n = Math.round(m.plan.n * (1 + gauss() * (1 - b.skill) * 0.25));   // shaky power
+      a = m.plan.a + aimNoise(b, 0.117);                    // shaky aim (radians)
+      n = Math.round(m.plan.n * (1 + aimNoise(b, 0.21)));   // shaky power
+      if (slips(b)) n = Math.round(n * (b.rand() < 0.5 ? 0.6 : 1.5));   // a slip: lets go far too early or too late
     }
     n = Math.max(6, Math.min(138, n));
     let rr = 60;                                             // point somewhere on the screen along the aim line

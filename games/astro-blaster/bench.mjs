@@ -2,12 +2,16 @@
 // it holds Space to fire and moves the ship by pointing (onPointerMove with the button up, the way
 // the engine passes a hovering mouse). Every look it lines up a lead shot on the nearest rock it
 // can reach, then picks the spot along the bottom of the screen that keeps the ship clear of every
-// rock, comet and UFO shot it can see coming over the next second. Lower skill looks less often,
-// sees less far ahead, leaves a thinner gap and aims sloppier. The mistake: stop firing and fly
+// rock, comet and UFO shot it can see coming over the next second. Skill follows the shared
+// player model (tools/lib/player.mjs): a less skilled player looks less often (attention), sees
+// less far ahead and flies higher up the screen (look-ahead), overlooks some threats until they are
+// close (noticing) and acts on them a reaction time late, leaves a thinner gap, aims and moves the
+// mouse less exactly and less fast (aim), and now and then (a slip) misses a look. The mistake: stop firing and fly
 // into the nearest rock (until it really costs a life — a shield only postpones it).
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const W = 480, H = 720, SHIP_R = 13;
 const LOW_Y = H - 48;                        // an expert hugs the bottom (most warning); others sit higher
-const sitY = (b) => LOW_Y - (1 - b.skill) * 160;
+const sitY = (b) => LOW_Y - (1 - player(b).look) * 200;
 let SHIP_Y = LOW_Y;                          // this bot's flying height (set every frame from its skill)
 const XS = Array.from({ length: 37 }, (_, i) => 24 + i * 12);   // candidate spots, 24…456
 
@@ -26,10 +30,10 @@ function at(k, t) {
  *  player overlooks some rocks and shots until they are close (b.mem.seen remembers who saw what). */
 function threats(g, b) {
   const seen = (b.mem.seen ??= new WeakMap()), out = [];
-  const react = (1 - b.skill) * 0.45;                          // s from spotting a threat to acting on it
+  const react = player(b).react;                               // s from spotting a threat to acting on it
   const noticed = (o) => {
     let n = seen.get(o);
-    if (!n) { n = { near: b.rand() < (1 - b.skill) * 0.7 ? 60 + b.rand() * 120 : Infinity, at: null }; seen.set(o, n); }
+    if (!n) { n = { near: notices(b) ? Infinity : 60 + b.rand() * 120, at: null }; seen.set(o, n); }
     if (n.at == null && (n.near === Infinity || Math.hypot(o.x - g.ship.x, o.y - g.ship.y) < n.near)) n.at = b.t;
     return n.at != null && b.t - n.at >= react;
   };
@@ -68,12 +72,12 @@ function leadX(g, k) {
 }
 
 /** How fast this player can sweep the mouse across (px/s). */
-const handSpeed = (b) => 500 + b.skill * 1300;
+const handSpeed = (b) => 500 + 1300 * (1 - player(b).aim / 1.2);   // a steadier hand also sweeps faster
 
 function plan(g, s, b) {
-  const skill = b.skill;
-  const horizon = 0.3 + skill * 0.85;                        // seconds it looks ahead
-  const margin = 1 + skill * 9;                               // px it keeps clear
+  const P = player(b);
+  const horizon = 0.3 + 0.85 * P.look;                        // seconds it looks ahead
+  const margin = 10 - 7.5 * P.aim;                            // px it keeps clear
   const list = threats(g, b);
   // what to shoot: shock rocks first (they clear the area), then the lowest rock still above us
   const targets = g.rocks.filter((k) => k.type !== 'gem' && k.type !== 'comet' && k.y > 0 && k.y < SHIP_Y - 70);
@@ -85,7 +89,7 @@ function plan(g, s, b) {
   } else if (g.caps.length && g.caps[0].y < SHIP_Y - 20) want = g.caps[0].x;
   else if (targets.length) want = leadX(g, targets[0]);
   if (g.ufo && !targets.length) want = g.ufo.x + g.ufo.vx * 0.5;
-  want += (b.rand() - 0.5) * (1 - skill) * 60;                // aim noise
+  want += aimNoise(b, 20);                                   // aim noise
   let best = null, bestCost = Infinity;
   for (const x of XS) {
     const d = g.bonus ? 0 : danger(g, list, x, horizon, margin, handSpeed(b));
@@ -133,8 +137,11 @@ export default {
       if (s.livesLost > m.crash.lives) m.crash = null;
       else return crashInto(g, s);
     }
-    const every = 0.01 + (1 - b.skill) * 0.4;                 // seconds between looks
-    if (m.next == null || b.t >= m.next) { m.x = plan(g, s, b) + (b.rand() - 0.5) * (1 - b.skill) * 50; m.next = b.t + every; }   // + a shaky hand
+    const every = 0.01 + player(b).every;                     // seconds between looks
+    if (m.next == null || b.t >= m.next) {
+      if (m.x == null || g.bonus || !slips(b)) m.x = plan(g, s, b) + aimNoise(b, 15);   // + a shaky hand (a slip: misses this look)
+      m.next = b.t + every;
+    }
     s.hold(['action']);
     const px = s.input.pointer.x, step = handSpeed(b) / 120;
     s.pointerMove(px + Math.max(-step, Math.min(step, m.x - px)), SHIP_Y);

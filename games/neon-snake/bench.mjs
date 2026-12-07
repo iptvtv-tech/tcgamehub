@@ -1,10 +1,14 @@
 // Benchmark contract for Neon Snake (see tools/bench.mjs). The bot steers with the arrow keys,
 // one decision per grid step: it looks at the three ways it can turn, throws out any that crash
 // at once (wall, block, body, a spark's path), and takes the one that is shortest to the fruit
-// while still leaving room to move (enough open squares to fit its own length). Lower skill
-// reacts late (a slow decision misses the step and the snake carries straight on), sometimes
-// skips the "is there room" check and now and then makes a careless turn.
+// while still leaving room to move (enough open squares to fit its own length). Skill follows
+// the shared player model (tools/lib/player.mjs): each turn's key press is off by the model's
+// timing spread (aim × 0.05 s), so on a fast snake a turn now and then misses its step and the
+// snake carries straight on; a spark is only steered round a reaction time after it appears (an
+// attention span later if not noticed at once); the "is there room" check is made as often as
+// its look-ahead allows; and now and then (a slip) it presses the wrong way.
 // The mistake: a tight U-turn into its own body once the snake is long enough to bite itself.
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const COLS = 20, ROWS = 20;
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
@@ -47,12 +51,12 @@ function sparkPaths(g, n) {
 }
 
 /** Is the square dangerous to stand on k steps from now? (body still there, or a spark near it) */
-function makeDanger(g) {
+function makeDanger(g, sparks = g.sparks) {
   const len = g.snake.length, grow = g.grow;
   const bodyIdx = new Map();
   g.snake.forEach((p, i) => bodyIdx.set(key(p.x, p.y), i));
   const per = 1 / 1.7;                                      // spark moves per snake step
-  const paths = sparkPaths(g, 40);
+  const paths = sparkPaths({ ...g, sparks }, 40);
   const sparkAt = (x, y, k) => paths.some((p) => {
     const m = k * per;
     for (let j = Math.max(0, Math.floor(m) - 1); j <= Math.min(p.length - 1, Math.ceil(m) + 1); j++) if (p[j][0] === x && p[j][1] === y) return true;
@@ -63,7 +67,7 @@ function makeDanger(g) {
     if (g.obstacles.has(c)) return true;
     const i = bodyIdx.get(c);
     if (i !== undefined && i < len - Math.max(0, k - grow)) return true;
-    return g.sparks.length > 0 && sparkAt(x, y, k);
+    return sparks.length > 0 && sparkAt(x, y, k);
   };
 }
 
@@ -104,7 +108,11 @@ function nearest(g, list) {
 function choose(g, b, careful) {
   const h = g.snake[0], dir = g.dir;
   const target = g.bonus ? nearest(g, g.gems) : g.foods[0];
-  const danger = g.bonus ? () => false : makeDanger(g);
+  // the sparks it has taken in: each a reaction time after it appears (an attention span more if not noticed at once)
+  const m = b.mem, P = player(b);
+  m.sparkSeen ??= new WeakMap();
+  const known = g.sparks.filter((sp) => { let t = m.sparkSeen.get(sp); if (t == null) { t = b.t + P.react + (notices(b) ? 0 : P.every); m.sparkSeen.set(sp, t); } return b.t >= t; });
+  const danger = g.bonus ? () => false : makeDanger(g, known);
   const opts = [];
   for (const d of [dir, LEFT_OF[dir], RIGHT_OF[dir]]) {
     const c = move(g, h.x, h.y, d);
@@ -128,14 +136,11 @@ function bot(g, s, b) {
   const h = g.snake[0], m = b.mem;
   const at = `${h.x},${h.y},${g.snake.length}`;
   if (m.eaten !== g.eaten + g.gemsEaten) { m.eaten = g.eaten + g.gemsEaten; m.sinceEat = 0; }
-  if (m.at !== at) { m.at = at; m.sinceEat++; m.done = false; m.ready = b.t - (1 - b.skill) * 0.06 * Math.log(1 - b.rand() * 0.999); }  // reaction time: a long-tailed spread
+  if (m.at !== at) { m.at = at; m.sinceEat++; m.done = false; m.ready = b.t + Math.abs(aimNoise(b, 0.05)); }  // the press comes a little late: past the step, the snake carries on
   if (m.done || g.queue.length || b.t < m.ready) return;
   m.done = true;
-  let d;
-  if (b.rand() < (1 - b.skill) * 0.06) {                   // a careless turn
-    const ds = [g.dir, LEFT_OF[g.dir], RIGHT_OF[g.dir]];
-    d = ds[Math.floor(b.rand() * 3)];
-  } else d = choose(g, b, b.rand() < 0.4 + b.skill * 0.6);
+  let d = choose(g, b, b.rand() < player(b).look);         // "is there room?" as often as its look-ahead allows
+  if (d !== g.dir && slips(b)) d = d === LEFT_OF[g.dir] ? RIGHT_OF[g.dir] : LEFT_OF[g.dir];   // a slip: the wrong way
   if (d !== g.dir) press(s, d);
 }
 
