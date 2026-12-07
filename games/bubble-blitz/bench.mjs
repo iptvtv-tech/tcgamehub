@@ -4,10 +4,14 @@
 // tries a fan of angles (and both bubbles), following each shot exactly as the game flies it — off
 // the side walls, until it touches a bubble or the ceiling — to the cell it would snap into, and
 // scores that: how many bubbles pop and drop, how close a near-miss is to making a group, and how
-// near the bottom line it leaves the board. Lower skill tries fewer angles, sometimes settles for a
-// worse shot, takes longer to fire (the ceiling and the push timer keep coming) and has a shaky
-// hand (the angle is off by a little, which matters most on bank shots). The mistake: fire every
-// bubble where it can't match, as low as possible, until the stack reaches the line and costs a life.
+// near the bottom line it leaves the board. Skill follows the shared player model
+// (tools/lib/player.mjs): a less skilled player tries fewer angles and thinks one shot ahead less
+// often (look-ahead), doesn't always notice it could swap to the next bubble (noticing), now and
+// then just fires at one of its other ideas (a slip), takes a reaction time and a moment of
+// attention to line up (the ceiling and the push timer keep coming) and has a shaky hand: the
+// angle is off by about its aim × the slack that still lands in the same cell, so tight bank
+// shots miss most. The mistake: fire every bubble where it can't match, as low as possible, until
+// the stack reaches the line and costs a life.
 const W = 480, H = 720;
 const R = 19, D = R * 2, COLS = 12;
 const LEFT = (W - COLS * D) / 2;
@@ -18,7 +22,7 @@ const SHOT_SPEED = 1150;
 const STEP = 1 / 120;
 const AIM_MIN = 0.12, AIM_MAX = Math.PI - 0.12;
 
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
+import { player, gauss, slips, notices } from '../../tools/lib/player.mjs';
 
 /** A read-only copy of the board: cells by "row,c", plus the game's own grid rules. */
 function board(g) {
@@ -169,11 +173,12 @@ function after(B, land, o) {
 function plan(g, b) {
   const B = board(g);
   B.pushSoon = g.pushEvery && g.pushT > g.pushEvery - 2.5;    // the pink bar is nearly full
-  const n = Math.round(30 + b.skill * b.skill * 230);          // angles tried
+  const PL = player(b);
+  const n = Math.round(30 + 230 * PL.look * PL.look);          // angles tried
   const rainbow = g.bonus || g.rainbowShots > 0;
   const options = [];
   const colours = [{ k: g.cur, then: g.next, swap: false }];
-  if (!g.bonus && g.next !== g.cur && b.rand() < 0.2 + b.skill * 0.8) colours.push({ k: g.next, then: g.cur, swap: true });
+  if (!g.bonus && g.next !== g.cur && notices(b)) colours.push({ k: g.next, then: g.cur, swap: true });
   const cache = new Map(), lands = new Map();
   for (let i = 0; i <= n; i++) {
     const a = AIM_MIN + (AIM_MAX - AIM_MIN) * (i / n);
@@ -186,13 +191,13 @@ function plan(g, b) {
       let o = cache.get(ck);
       if (o == null) { o = outcome(B, land, k, rainbow && !swap, g.shotsLeft); o.land = land; o.then = then; cache.set(ck, o); }
       // bank shots are harder to get right: a slight preference for straight ones
-      options.push({ a, swap, v: o.v - land.bounces * (2 - b.skill), key, o });
+      options.push({ a, swap, v: o.v - land.bounces * (1 + PL.aim), key, o });
     }
   }
-  if (!options.length) return { a: Math.PI / 2, swap: false };
+  if (!options.length) return { a: Math.PI / 2, swap: false, slack: 0.05 };
   // one shot ahead (expert-ish players): the best follow-up on the board this shot leaves, using
   // the cells reachable now as the cells reachable then
-  if (!g.bonus && b.rand() < b.skill * b.skill) {
+  if (!g.bonus && b.rand() < PL.look * PL.look) {
     const firsts = [...cache.values()].sort((p, q) => q.v - p.v).slice(0, 14);
     for (const o of firsts) {
       const B2 = after(B, o.land, o);
@@ -208,9 +213,9 @@ function plan(g, b) {
     for (const op of options) if (op.o.ahead != null) op.v += op.o.ahead * 0.5; else op.v -= 1000;
   }
   options.sort((p, q) => q.v - p.v);
-  // the expert takes the best; a weaker player often settles for one of the next few ideas
+  // the expert takes the best; now and then a player just fires at one of its next few ideas
   let pick = options[0];
-  if (b.rand() > b.skill) {
+  if (slips(b)) {
     const distinct = [];
     for (const o of options) if (!distinct.some((d) => d.key === o.key && d.swap === o.swap)) { distinct.push(o); if (distinct.length >= 5) break; }
     pick = distinct[Math.floor(b.rand() * distinct.length)];
@@ -220,7 +225,7 @@ function plan(g, b) {
   const stepA = (AIM_MAX - AIM_MIN) / n;
   let lo = pick.a, hi = pick.a, changed = true;
   while (changed) { changed = false; for (const a of same) { if (a < lo && a >= lo - stepA * 1.01) { lo = a; changed = true; } if (a > hi && a <= hi + stepA * 1.01) { hi = a; changed = true; } } }
-  return { a: (lo + hi) / 2, swap: pick.swap };
+  return { a: (lo + hi) / 2, swap: pick.swap, slack: (hi - lo) / 2 + stepA / 2 };
 }
 
 /** Point the launcher at angle a: hover the pointer over a board spot along that line. */
@@ -236,9 +241,10 @@ function bot(g, s, b) {
   s.keyUp('action'); s.keyUp('up');
   if (g.shot || g.clearing > 0 || g.failing > 0) { m.plan = null; return; }
   if (!m.plan) {
+    const PL = player(b);
     m.plan = plan(g, b);
-    m.plan.err = gauss(b.rand) * (1 - b.skill) * 0.035;      // a shaky hand
-    m.plan.at = b.t + 0.12 + (1 - b.skill) * (0.4 + b.rand() * 1.2);   // time to look and line up
+    m.plan.err = gauss(b) * PL.aim * m.plan.slack;           // a shaky hand: off by about aim × the slack
+    m.plan.at = b.t + 0.12 + PL.react + PL.every * b.rand() * 2;   // time to look and line up
     m.plan.swapped = false;
   }
   const p = m.plan;
@@ -288,6 +294,7 @@ export default {
   // a lost life cuts two rows so a mistake costs little time. Levels 4+ also push rows in.
   limit: (level) => 120 + level * 6,
   stuck: 30,                            // the launcher fires by itself within 7 s; 30 s without a pop = stuck
+  curveSeeds: 12,                       // every run is a different board: on 6 the share read 35%, on 12 40% (7 Dec 2026)
 
   progress(g, s) {
     let r = removed.get(g);

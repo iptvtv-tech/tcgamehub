@@ -32,6 +32,7 @@ const COLORS = ['#f43f5e', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#f97316'
 const SHADES = ['#9f1239', '#a16207', '#15803d', '#1d4ed8', '#6b21a8', '#c2410c'];
 
 const BONUSES = ['bomb', 'bolt', 'rainbow', 'star', 'freeze', 'sight'];
+const PUSH_FASTEST = 12;   // seconds: the shortest the new-row timer gets (8 until the 7 Dec 2026 retune)
 const TRAPS = ['stone', 'drop', 'shuffle', 'skull', 'fog'];
 const ICON = { bomb: '💣', bolt: '⚡', rainbow: '🌈', star: '⭐', freeze: '❄️', sight: '🎯', stone: '🪨', drop: '⬇️', shuffle: '🌀', skull: '☠️', fog: '🌫️' };
 const LABEL = { bomb: 'BOMB!', bolt: 'LIGHTNING!', rainbow: 'RAINBOW SHOTS!', star: 'STAR!', freeze: 'FREEZE!', sight: 'LASER SIGHT!', stone: 'STONE TRAP!', drop: 'CEILING DROP!', shuffle: 'SHUFFLE!', skull: 'SKULL ROW!', fog: 'FOG!' };
@@ -83,7 +84,9 @@ class BubbleBlitz {
     this.dropEvery = bonus ? 99 : Math.max(3, 6 - Math.floor(level / 3));
     this.clockMax = bonus ? 99 : level === 1 ? 7 : Math.max(2.5, 5.2 - level * 0.15);   // L1: time to learn the launcher
     this.guideLen = level >= 8 ? 150 : level >= 4 ? 240 : 9999;
-    this.pushEvery = bonus || level < 4 ? 0 : Math.max(8, 20 - level * 0.8);   // a new row pushes in on a timer
+    // a new row pushes in on a timer, every 12 s at the fastest (from level 10; it went on to every 8 s
+    // until the 7 Dec 2026 retune, and from level 13 that cost the average player 7-10 lives a level)
+    this.pushEvery = bonus || level < 4 ? 0 : Math.max(PUSH_FASTEST, 20 - level * 0.8);
     this.livesAtStart = this.s.lives;
     this.buildBoard();
   }
