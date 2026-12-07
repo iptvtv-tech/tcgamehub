@@ -123,7 +123,9 @@ class CrazyPutt {
         const [minX, maxX] = this.spanAt(y);
         // never on a track that runs through a rock or wall block (it would slide through it and
         // drag a resting ball into the rock: found by games/crazy-putt/test.mjs)
-        const clear = !this.blocks.some((bl) => y + 7 + R * 2 > bl.y && y - 7 - R * 2 < bl.y + bl.h);
+        // nor over water (7 Dec 2026: on Treasure Island it could slide right across the gap between
+        // the two ponds, which made getting through it a lottery)
+        const clear = ![...this.blocks, ...this.water].some((bl) => y + 7 + R * 2 > bl.y && y - 7 - R * 2 < bl.y + bl.h);
         // it stops a ball-width short of each wall (it used to stop 6 px short and could squeeze
         // a ball resting against the wall straight through it)
         const gap = R * 2 + 4;
@@ -133,7 +135,9 @@ class CrazyPutt {
       if (level >= 7 && rng.chance(0.7)) {
         const y = lerpN(this.tee[1], this.cup.y, rng.range(0.25, 0.45));
         const [minX, maxX] = this.spanAt(y);
-        this.conveyors.push({ x: minX + 4, y: y - 22, w: maxX - minX - 8, h: 44, dx: rng.chance(0.5) ? 1 : -1, dy: 0 });
+        const dx = rng.chance(0.5) ? 1 : -1;
+        // never over water (it would carry the ball into the pond; 7 Dec 2026)
+        if (!this.water.some((w) => y + 22 > w.y && y - 22 < w.y + w.h)) this.conveyors.push({ x: minX + 4, y: y - 22, w: maxX - minX - 8, h: 44, dx, dy: 0 });
       }
       // Fake hole (from level 6)
       if (level >= 6) {

@@ -5,6 +5,9 @@
 // every pass (13,000+ px/s seen), and a ball that fast jumps through the thin walls.
 // Checked after every physics step: ball inside the course outline, not inside a rock or wall
 // block, speed under the cap — and the game's own "back in play" safety net never had to fire.
+// Also (found by the benchmark, 7 Dec 2026): on Treasure Island a sliding blocker or a conveyor belt
+// could run right across the 60 px gap between the two ponds, so a putt through it was a lottery and
+// an average player lost the hole up to 7 times. Neither may run over water now.
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -70,4 +73,18 @@ for (let hole = 7; hole <= HOLES; hole++) {
     }
   }
 }
-t.done(`${putts} putts, ball always on the course, fastest ${Math.round(fastest)} px/s, ${sunk} holes sunk; ${belts} balls on belts all puttable again`);
+// ── no sliding blocker or belt over water ──
+let overWater = 0, withWater = 0;
+for (let hole = 1; hole <= 60; hole++) {
+  if (hole % 5 === 0) continue;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = CP.start({ seed: seed * 7 + hole * 1000, level: hole, lives: 999 }).game;
+    if (!g.water.length) continue;
+    withWater++;
+    const hits = (y0, y1) => g.water.some((w) => y1 > w.y && y0 < w.y + w.h);
+    const bad = g.movers.find((m) => hits(m.y - 7 - 14, m.y + 7 + 14)) || g.conveyors.find((c) => hits(c.y, c.y + c.h));
+    if (bad && overWater++ < 3) t.fail(`hole ${hole} seed ${seed}: a ${bad.spd ? 'sliding blocker' : 'conveyor belt'} runs over the water at y ${Math.round(bad.y)}`);
+  }
+}
+t.check(withWater > 100, `only ${withWater} boards with water were checked`);
+t.done(`${putts} putts, ball always on the course, fastest ${Math.round(fastest)} px/s, ${sunk} holes sunk; ${belts} balls on belts all puttable again; ${withWater} boards with water, nothing sliding or moving over it`);
