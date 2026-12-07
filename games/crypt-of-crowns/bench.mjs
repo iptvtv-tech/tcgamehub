@@ -244,6 +244,9 @@ export default {
   // crypts 1–15 (5 and 10 are the 15 s gold rooms) + the Crown Vault (16). The expert's safe routes
   // take 6–49 s and par is about twice the perfect run, so par + 20 s leaves room for a catch (2 s and
   // the walk back from the entrance) and the waits that follow it
+  // crypt 15, The Crown Door, is the finale: every trick at once (owner, 7 Dec 2026)
+  bosses: [15],
+  band: { hi: 0.75, why: 'owner, 7 Dec 2026: the bot knows a patrol\'s beat as soon as it sees it, players have to learn it; about 73%' },
   curveSeeds: 24,                       // the crypts are fixed but the player's misses are not: 24 runs keep each crypt's reading steady
   limit: (level) => (LEVELS[level]?.par ? LEVELS[level].par + 20 : 30),
   stuck: 30,                    // the longest safe wait for a gap in the patrols is under ~15 s
