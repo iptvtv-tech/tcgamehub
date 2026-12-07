@@ -44,7 +44,8 @@ jobs:
     name: Benchmark, zone ${{ matrix.zone }} (bots play every level)
     needs: zones
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # (45 until 7 Dec 2026: Zone 3 took about 37 min once Eggspress was measured on 24 roads)
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
