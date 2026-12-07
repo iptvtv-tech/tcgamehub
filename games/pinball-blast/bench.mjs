@@ -7,16 +7,20 @@
 // (the game's own physics, run on a shadow of the game; the real game is never touched), then
 // picks the shot that does the most for the missions still open, timing UFO shots against where
 // the UFO will be. It reads reversed flippers, a dead flipper and the ghost ball (seen only when
-// it flickers) like a player would: late. Lower skill reacts later and less precisely, catches
-// less, aims worse and is slower to notice reversed flippers. The mistake: stop flipping until
-// the ball drains and costs a life.
+// it flickers) like a player would: late. With a black hole open it keeps a cradled ball until
+// the hole closes. Skill follows the shared player model (tools/lib/player.mjs): a less skilled
+// player flips a little early or late (its aim × the window a flip still works in), doesn't
+// always see a catch or a nudge coming (noticing), works out an aimed shot or a launch less often
+// (look-ahead) and aims it less exactly, takes longer to steady a cradle and to notice reversed
+// flippers or a black hole (reaction, attention). The mistake: stop flipping until the ball
+// drains and costs a life.
 const W = 480, H = 720, R = 9, STEP = 1 / 120;
 const FL = [{ px: 140, py: 640, side: 1, key: 'left' }, { px: 300, py: 640, side: -1, key: 'right' }];
 const FLEN = 68, A_UP = -0.45, A_DOWN = 0.5;
 const UFO_Y = 206;
 const MISSION_IDS = ['lanes', 'targets', 'bumpers', 'saucer', 'ufo', 'spinner'];
 
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
+import { player, aimNoise, notices } from '../../tools/lib/player.mjs';
 const NOOP = new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : NOOP), apply: () => NOOP });
 
 // ── a shadow of the table: the game's own code on a private copy of its state ──
@@ -255,22 +259,23 @@ function laneAhead(g, balls) {
 function keyFor(g, b, i) {
   const m = b.mem;
   const rev = g.chaos?.kind === 'reverse';
-  if (rev !== m.revSeen) { m.revSince ??= b.t; if (b.t - m.revSince > 0.15 + (1 - b.skill) * 1.6) { m.revSeen = rev; m.revSince = null; } } else m.revSince = null;
+  const PL = player(b);
+  if (rev !== m.revSeen) { m.revSince ??= b.t; if (b.t - m.revSince > 0.15 + 2 * PL.react + PL.every) { m.revSeen = rev; m.revSince = null; } } else m.revSince = null;
   return m.revSeen ? FL[1 - i].key : FL[i].key;
 }
 
 function bot(g, s, b) {
-  const m = b.mem, skill = b.skill;
+  const m = b.mem, PL = player(b);
   const want = new Set();
   // plunger: hold Space to the chosen power, then let go
   if (g.plungerBall) {
     if (m.power == null) {
       // the expert picks the launch that helps the missions most; others guess
-      if (b.rand() < skill * skill) {
+      if (b.rand() < PL.look * PL.look) {
         const book = plungeBook(g);
         let best = null, bv = -Infinity;
         for (const sh of book) { const v = shotValue(g, sh) + b.rand() * 1e-6; if (v > bv) { bv = v; best = sh; } }
-        m.power = best ? best.p + gauss(b.rand) * (1 - skill) * 0.05 : 0.9;
+        m.power = best ? best.p + aimNoise(b, 0.04) : 0.9;
       } else m.power = 0.55 + b.rand() * 0.45;
     }
     if (!m.charging) { m.charging = true; }
@@ -282,7 +287,9 @@ function bot(g, s, b) {
   m.charging = false; m.power = null;
   const balls = seen(g, b);
   const live = g.balls.filter((x) => x.inPlay && !x.limbo);
-  const react = 0.012 + (1 - skill) * 0.03;                   // lead the ball by this much (s)
+  // lead the ball by this much (s): a flip works in a window of a few hundredths of a second, and
+  // the player's timing is off by about its aim × that window (drawn afresh for each ball coming in)
+  m.lead ??= [null, null];
   m.hold ??= [0, 0];
   for (let i = 0; i < 2; i++) {
     if (g.deadFlipper === i) continue;                       // ⚡ glitch: this one does nothing
@@ -296,7 +303,12 @@ function bot(g, s, b) {
     } else {
       for (const ball of balls) {
         if (ball.held) continue;
-        const near = inReach(g, i, ball, react + (ball.guess ? 0.03 : 0));
+        // one timing per ball coming in: drawn when a ball comes near this flipper after a quiet spell
+        if (Math.hypot(ball.x - FL[i].px, ball.y - FL[i].py) < 160) {
+          if (!m.lead[i] || b.t - m.lead[i].t > 0.4) m.lead[i] = { v: 0.012 + Math.abs(aimNoise(b, 0.025)) };
+          m.lead[i].t = b.t;
+        }
+        const near = inReach(g, i, ball, (m.lead[i]?.v ?? 0.012) + (ball.guess ? 0.03 : 0));
         if (near) { press = true; break; }
       }
       // catch: raise the flipper before a ball drops onto it from its own side, so it settles in
@@ -309,7 +321,7 @@ function bot(g, s, b) {
         const above = q.dx > 4 && q.dx < FLEN - 6 && q.th < A_UP - 0.25 && q.th > -1.45 && q.r < FLEN + 70 && ball.vy > 0 && sp < 700 && ball.vx * FL[i].side > -260;
         if (inlane || above) {
           m.catchRoll ??= new WeakMap();
-          if (!m.catchRoll.has(ball) || b.t - m.catchRoll.get(ball).t > 1.5) m.catchRoll.set(ball, { t: b.t, ok: b.rand() < skill * skill });
+          if (!m.catchRoll.has(ball) || b.t - m.catchRoll.get(ball).t > 1.5) m.catchRoll.set(ball, { t: b.t, ok: notices(b) });
           if (m.catchRoll.get(ball).ok) { press = true; break; }
         }
       }
@@ -327,14 +339,14 @@ function bot(g, s, b) {
   for (const ball of balls) {
     if (ball.guess || ball.vy < 150 || ball.y < 520 || ball.y > 625) continue;
     const t = (640 - ball.y) / ball.vy, x = ball.x + ball.vx * t;
-    if (Math.abs(x - 220) < 8 && (g.nudges || 0) < 2 && b.t - (m.nudgeT ?? -9) > 0.4 && b.rand() < skill * skill) {
+    if (Math.abs(x - 220) < 8 && (g.nudges || 0) < 2 && b.t - (m.nudgeT ?? -9) > 0.4 && notices(b)) {
       m.nudgeT = b.t; want.add('up');
     }
   }
   // lane change: with the ball up top about to roll down a lit lane, tap a flipper to turn the
   // lit lanes round so an unlit one is under it (each flip moves them one lane)
   if (!want.size && g.missions.some((mi) => mi.id === 'lanes' && mi.have < mi.need) && !g.lanesLit.every(Boolean)
-      && balls.every((x) => x.y < 380) && b.rand() < 0.15 + skill ** 3) {
+      && balls.every((x) => x.y < 380) && b.rand() < 0.15 + 0.85 * PL.look ** 3) {
     const lane = laneAhead(g, balls);
     if (lane != null && g.lanesLit[lane]) {
       // fewest taps: left taps turn the lights one way, right taps the other
@@ -348,21 +360,25 @@ function bot(g, s, b) {
       }
     }
   }
+  // a black hole: once seen (a reaction time after it opens, if noticed), a cradled ball waits
+  // for it to close (the hole swallows a ball that rolls near it)
+  if (g.hole) { if (m.holeAt == null) m.holeAt = g.t + PL.react + (notices(b) ? 0 : 2); } else m.holeAt = null;
+  const holeSeen = m.holeAt != null && g.t >= m.holeAt;
   // a ball at rest in a cradle: plan an aimed shot (one ball in play, nothing else coming)
-  if (!m.aim && !['quake', 'magnet'].includes(g.chaos?.kind)) {
+  if (!m.aim && !holeSeen && !['quake', 'magnet'].includes(g.chaos?.kind)) {
     for (const ball of live) {
       if (ball.held) continue;
       const i = [0, 1].find((k) => Math.hypot(ball.x - REST[k][0], ball.y - REST[k][1]) < 3 && Math.hypot(ball.vx, ball.vy) < 8 && g.flippers[k].wasUp && g.deadFlipper !== k);
       if (i == null) continue;
       m.rest ??= b.t;
-      if (b.t - m.rest < 0.1 + (1 - skill) * 0.5) break;
+      if (b.t - m.rest < 0.1 + PL.react + PL.every) break;
       m.rest = null;
       let d;
-      if (b.rand() < 0.2 + skill * 0.8) {
+      if (b.rand() < 0.2 + 0.8 * PL.look) {
         const shots = book(g, i);
         let best = null, bv = -Infinity;
         for (const sh of shots) { const v = shotValue(g, sh) + b.rand() * 1e-6; if (v > bv) { bv = v; best = sh; } }
-        d = best.d + gauss(b.rand) * (1 - skill) * 0.05;
+        d = best.d + aimNoise(b, 0.03);
       } else d = 0.1 + b.rand() * 0.3;                       // a weaker player often just flips it away
       m.aim = { side: i, t0: b.t + STEP, d: Math.max(0.03, d) };
       break;
