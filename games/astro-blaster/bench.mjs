@@ -101,6 +101,7 @@ function plan(g, s, b) {
 
 export default {
   levels: 20,                                   // endless game: bench levels 1–20
+  curveSeeds: 24,                               // rocks differ every run; on 12 runs the share read 55%, on 24 50% (7 Dec 2026)
   // level L needs 12 + 3L rocks; a rock spawns every max(0.28, 1.15 / speed) s (≈1.1 s at L1,
   // ≈0.5 s from L13), so the expert needs ~25–50 s; the limit leaves room for the mistake
   limit: (level) => 60 + level * 5,

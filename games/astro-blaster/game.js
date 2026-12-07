@@ -68,7 +68,7 @@ class AstroBlaster {
     this.ufo = null; this.ufoT = 8;
     this.kills = 0; this.need = need(level);
     this.spawnT = 0.6; this.cometT = 5; this.fireT = 0;
-    this.speedK = this.s.speed(0.065, 2.2, level);
+    this.speedK = this.s.speed(0.04, 1.7, level);   // gentler since the difficulty standard (7 Dec 2026): was speed(0.065, 2.2)
     this.shockChance = level >= 2 ? Math.min(0.2, 0.08 + (level - 2) * 0.02) : 0;
     this.gemsGot = 0;
     if (level === 1) this.hasFired = false;   // the fire hint shows once per run, not every level
@@ -200,7 +200,7 @@ class AstroBlaster {
       u.x += u.vx * dt; u.flash = Math.max(0, u.flash - dt * 5);
       u.shootT -= dt;
       if (u.shootT <= 0 && u.x > 20 && u.x < W - 20) {
-        u.shootT = Math.max(0.8, 1.6 - L * 0.04);
+        u.shootT = Math.max(1.1, 1.9 - L * 0.04);   // a little slower since 7 Dec 2026 (was max(0.8, 1.6 − 0.04 × level))
         const a = Math.atan2(sh.y - u.y, sh.x - u.x);
         this.enemyShots.push({ x: u.x, y: u.y + 10, vx: Math.cos(a) * 230, vy: Math.sin(a) * 230 });
         s.sound.tone({ freq: 300, to: 900, dur: 0.12, type: 'sawtooth', vol: 0.06 });

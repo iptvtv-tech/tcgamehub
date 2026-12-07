@@ -8,6 +8,8 @@
 //       12 + 3 × level rocks
 //   3 · after a lost life the ship comes back with clear space round it and can't be hit at once
 //   4 · a shield takes one hit instead of a life
+//   5 · the eased belt (difficulty standard, 7 Dec 2026): rocks speed up 4% a level to at most 1.7 ×
+//       (was 6.5%, 2.2 ×), and a UFO fires every 1.9 − 0.04 × level s, never faster than 1.1 s
 //   5 · the crystal storm (bonus) can't hurt you and ends on its timer
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
@@ -125,4 +127,24 @@ for (const level of [5, 10, 20]) {
   t.check(g.kills === 0 && g.gemsGot > 0, `level ${level} (crystal storm): ${g.kills} rocks counted, ${g.gemsGot} crystals caught`);
 }
 
+// ── 5 · the eased belt ──
+for (const level of [1, 7, 14, 30]) {
+  const g = G.start({ seed: 1, level, unlimited: true }).game;
+  if (g.bonus) continue;
+  const want = Math.min(1.7, 1.04 ** (level - 1));
+  t.check(Math.abs(g.speedK - want) < 1e-9, `level ${level}: rocks move at ${g.speedK.toFixed(3)} ×, not ${want.toFixed(3)} ×`);
+}
+{
+  // a UFO on level 29 fires no faster than every 1.1 s
+  const s = G.start({ seed: 3, level: 29, unlimited: true }), g = s.game;
+  let last = null, gap = Infinity, shots = 0;
+  for (let i = 0; i < 120 * 60; i++) {
+    g.invuln = 9; g.rocks = []; g.cometT = 99;
+    const n = g.enemyShots.length;
+    s.tick();
+    if (g.enemyShots.length > n) { shots++; if (last != null) gap = Math.min(gap, g.t - last); last = g.t; }
+    if (!g.ufo) last = null;
+  }
+  t.check(shots >= 3 && gap >= 1.1 - 0.02, `level 29: a UFO fired ${shots} shots, ${gap.toFixed(2)} s apart at the closest (want 1.1 s or more)`);
+}
 t.done(`fires only on Space or the mouse button; ${runs} levels finished after a crash (${crashes} lives lost on the way); fair comebacks, shield and crystal storm hold`);
