@@ -3,8 +3,8 @@
 // the note reaches the line, plus its own timing error, and holds the key down to the end of a
 // hold note's tail. Skill follows the shared player model (tools/lib/player.mjs): each press is
 // off by the model's timing spread with the level's GOOD window as the slack that still works (so
-// about 1 note in 16 misses at the average skill, more as the windows tighten), a 15% wider spread
-// on the STEALTH levels (L12+, notes fade before the line), now and then (a slip) a note not read
+// about 1 note in 16 misses at the average skill, more as the windows tighten), a wider spread on
+// the STEALTH levels (L12+, notes hidden for a stretch before the line: +15% for 60 px), now and then (a slip) a note not read
 // at all, and hold notes let go up to a reaction time early. Headless, the song runs on frame
 // time (no audio clock), exactly as it does in a muted browser. The mistake: look away and stop
 // hitting notes, mashing a key now and then, until the energy runs out and a life is lost.
@@ -20,7 +20,10 @@ function planFor(g, b, n) {
   let p = m.plan.get(n);
   if (!p) {
     const skip = slips(b);                                              // didn't read it at all
-    const off = aimNoise(b, g.win.good * (g.stealth ? 1.15 : 1));      // its timing, against the window that still counts
+    // its timing, against the window that still counts; on STEALTH levels the spread grows with the
+    // stretch the notes are hidden for (15% wider for a 60 px band, the first fog's)
+    const blind = g.fog ? 1 + 0.15 * (g.fog.to - g.fog.hide) / 60 : 1;
+    const off = aimNoise(b, g.win.good * blind);
     p = { at: n.t + 0.006 * (b.rand() * 2 - 1) + off, skip, holdEnd: n.t + n.hold - player(b).react * 0.42 * b.rand() };
     m.plan.set(n, p);
   }
@@ -66,6 +69,7 @@ function bot(g, s, b) {
 const judged = (g) => g.notes.reduce((a, n) => a + (n.state === 'live' ? 0 : 1), 0) + (g.bonus ? g.feverHits * 1000 : 0);
 
 export default {
+  curveSeeds: 24,                       // the energy bar tips over on a few misses more or less: 24 runs keep a level's reading steady (8 Dec 2026)
   // 48–64 beats at 75 BPM (L1, ~45 s a song) up to 150 BPM (~30 s). With the mistake the song is
   // played about twice (it restarts when a life is lost)
   limit: (level) => { const beat = 60 / bpmFor(level), song = (4 + (12 + Math.min(4, Math.floor(level / 3))) * 4 + 3) * beat + 1.2; return Math.round(song * 2.2 + 15); },

@@ -17,7 +17,11 @@ const W = 480, H = 720;
 const LANES = 4, LW = 92, LX = (W - LANES * LW) / 2, HIT_Y = 610, TOP = 50;
 const DIRS = ['left', 'down', 'up', 'right'];
 const LANE_COL = ['#f472b6', '#22d3ee', '#a3e635', '#fbbf24'];
-const WIN = { perfect: 0.045, great: 0.09, good: 0.135 };
+const WIN = { perfect: 0.048, great: 0.095, good: 0.145 };   // from level 10 (eased 8 Dec 2026: was 0.045 / 0.09 / 0.135)
+// STEALTH fog (px above the line): notes fade from `from` to `to`, are hidden to `hide`, then show
+// again just before the line. It thickens level by level: a 20 px hidden band on level 12, 2.5 px
+// more a level up to 40 (eased 8 Dec 2026: was 230 → 90, hidden to 30, from the start)
+const fogFor = (level) => { const band = Math.min(40, 20 + 2.5 * (level - 12)); return { from: 30 + band + 80, to: 30 + band, hide: 30 }; };
 const JUDGE = {
   perfect: { label: 'PERFECT', color: '#fde047', mult: 1, hp: 3 },
   great:   { label: 'GREAT',   color: '#4ade80', mult: 0.7, hp: 2 },
@@ -92,6 +96,7 @@ class NeonBeat {
     // timing windows: generous while you learn, tighter later
     this.win = level <= 4 ? { perfect: 0.055, great: 0.11, good: 0.165 } : level <= 9 ? { perfect: 0.05, great: 0.1, good: 0.15 } : WIN;
     this.stealth = level >= 12 && !bonus;
+    this.fog = this.stealth ? fogFor(level) : null;                // (the benchmark reads how much is hidden)
     this.chart = this.makeChart();
     this.startSong();
   }
@@ -224,7 +229,7 @@ class NeonBeat {
     s.resetCombo();
     this.judge = { label: '✗ NO NOTE', color: '#fb7185', t: 0, early: '' };
     s.sound.tone({ freq: 180, to: 110, dur: 0.06, type: 'square', vol: 0.03 });
-    this.hp -= this.level <= 2 ? 2 : Math.min(10, 4 + this.level * 0.3);   // L1–2 forgive mashing while you learn
+    this.hp -= this.level <= 2 ? 2 : Math.min(8, 4 + this.level * 0.25);   // L1–2 forgive mashing while you learn (eased 8 Dec 2026: was min(10, 4 + 0.3 × level))
     if (this.hp <= 0) { this.hp = 0; s.sound.play('boom'); s.fx.shake(8, 0.3); s.hurt(); }
   }
 
@@ -236,7 +241,7 @@ class NeonBeat {
     this.judge = { label: 'MISS', color: '#f87171', t: 0, early: '' };
     s.sound.tone({ freq: 120, to: 70, dur: 0.12, type: 'sawtooth', vol: 0.05 });
     if (this.bonus) return false;
-    this.hp -= this.level <= 2 ? 8 : Math.min(22, 12 + this.level * 0.6);  // L1–2: a miss stings but five won't kill you
+    this.hp -= this.level <= 2 ? 8 : Math.min(18, 12 + this.level * 0.4);  // L1–2: a miss stings but five won't kill you (eased 8 Dec 2026: was min(22, 12 + 0.6 × level))
     if (this.hp <= 0) { this.hp = 0; s.sound.play('boom'); s.fx.shake(8, 0.3); s.hurt(); return true; }
     return false;
   }
@@ -400,7 +405,7 @@ class NeonBeat {
     }
     // stealth fog
     if (this.stealth) {
-      const fg = ctx.createLinearGradient(0, HIT_Y - 230, 0, HIT_Y - 90);
+      const F = this.fog, fg = ctx.createLinearGradient(0, HIT_Y - F.from, 0, HIT_Y - F.to);
       fg.addColorStop(0, 'rgba(10,6,32,0)'); fg.addColorStop(1, 'rgba(10,6,32,0.96)');
       // drawn after notes (below)
       this._fog = fg;
@@ -431,7 +436,7 @@ class NeonBeat {
       if (y < TOP - 40) continue;
       this.blitArrow(ctx, x, y, n.lane, 1, 'note', gold || this.bonus, n.chord, lo);
     }
-    if (this.stealth && this._fog) { ctx.fillStyle = this._fog; ctx.fillRect(LX, HIT_Y - 230, LANES * LW, 140); ctx.fillStyle = 'rgba(10,6,32,.96)'; ctx.fillRect(LX, HIT_Y - 90, LANES * LW, 60); }
+    if (this.stealth && this._fog) { const F = this.fog; ctx.fillStyle = this._fog; ctx.fillRect(LX, HIT_Y - F.from, LANES * LW, F.from - F.to); ctx.fillStyle = 'rgba(10,6,32,.96)'; ctx.fillRect(LX, HIT_Y - F.to, LANES * LW, F.to - F.hide); }
 
     // judgement
     if (this.judge && this.judge.t < 0.6) {
