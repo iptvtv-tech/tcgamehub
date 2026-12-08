@@ -3,16 +3,20 @@
 // hold-left / hold-right / let-go choice, one per decision, worked out as a small table (where
 // the arrow can be at each moment, given that a wall's side blocks it and a wall reaching the
 // orbit in its lane is a crash). It follows the move that survives longest, gets out of a lane
-// before a wall fills it and ends up near the middle of a lane. Lower skill decides less often
-// (keeping its key held in between), looks less far ahead (so it misses the long way round a
-// spiral or tunnel), now and then reads a wall thinner than it is, and has short lapses of
-// attention where the key stays as it was — so it clips more walls as the levels get longer and
-// faster. The mistake: let go of the keys in (or slide into) the lane of the next wall.
+// before a wall fills it and ends up near the middle of a lane. Skill follows the shared player
+// model (tools/lib/player.mjs): a less skilled player decides less often (its attention: 3 frames
+// plus 12 × the model's attention span, keeping its key held in between), looks less far ahead
+// (look-ahead, so it misses the long way round a spiral or tunnel), keeps less room (aim), reads a
+// wall thinner than it is when it doesn't notice it properly, and has short lapses where the key
+// stays as it was (the model's slip chance, 2.5 times a second) — so it clips more walls as the
+// levels get longer and faster. (Tried 8 Dec 2026: thinking only every attention span and playing
+// out the plan in between, with late key presses — the open-loop plan drifted off and crashed at
+// every skill; and the same with no lapses never crashed at all.) The mistake: let go of the keys
+// in (or slide into) the lane of the next wall.
+import { player, slips, notices } from '../../tools/lib/player.mjs';
 const SIDES = 6, SEG = (Math.PI * 2) / SIDES, TAU = Math.PI * 2, RP = 86, CORE = 56;
-// how the player's skill shows (all scaled by 1 - skill, so the expert has none of it):
-const EVERY = 6;              // extra frames between decisions (slower thumbs)
-const LP = 0.3, LT = 0.2;     // attention lapses per second / how long one lasts (s): the key stays as it was
-const MISP = 0.3, THIN = 0.8; // how often / how badly it reads a wall thinner than it is
+const EVERY = 12;             // extra frames between decisions per second of the model's attention span
+const LP = 2.5, LT = 0.2;     // lapses per second per unit of the model's slip chance / how long one lasts (s)
 const goalFor = (level) => Math.min(60, 20 + (level - 1) * 4);
 const sectorOf = (a) => Math.floor((((a % TAU) + TAU) % TAU) / SEG) % SIDES;
 
@@ -125,7 +129,7 @@ export default {
   },
 
   bot(g, s, b) {
-    const m = b.mem, skill = b.skill;
+    const m = b.mem, P = player(b);
     if (m.crash != null) {                                      // finishing the mistake
       if (s.livesLost > m.crash) m.crash = null;
       else return crashInto(g, s);
@@ -134,22 +138,22 @@ export default {
       const gem = g.gems.filter((x) => x.d > RP - 8).sort((p, q) => p.d - q.d)[0];
       if (!gem) return steer(s, 0);
       let d = ((gem.a - g.angle) % TAU + TAU * 1.5) % TAU - Math.PI;
-      if (b.rand() < (1 - skill) * 0.05) d = -d;               // a sloppy thumb
+      if (slips(b)) d = -d;                                     // a sloppy thumb
       return steer(s, Math.abs(d) < 0.05 ? 0 : Math.sign(d));
     }
     // it decides every `every` frames and keeps that key held till the next decision
     // (3 frames = 1/40 s for the expert, slower thumbs at lower skill)
-    const every = 3 + Math.round((1 - skill) * EVERY);
+    const every = 3 + Math.round(P.every * EVERY);
     m.f = (m.f ?? 0) + 1;
     if (m.lapse > b.t) return steer(s, m.dir);              // not looking for a moment: same key held
     if (m.dir == null || m.f >= every) {
       m.f = 0;
-      if (b.rand() < (1 - skill) * LP * every / 120) { m.lapse = b.t + LT * (0.5 + b.rand()); return steer(s, m.dir ?? 0); }
+      if (b.rand() < P.slip * LP * every / 120) { m.lapse = b.t + LT * (0.5 + b.rand()); return steer(s, m.dir ?? 0); }
       const dt = every / 120;
-      const horizon = 0.35 + skill * 0.55;                     // seconds it thinks ahead
+      const horizon = 0.35 + 0.55 * P.look;                    // seconds it thinks ahead
       const N = Math.min(MAXN, Math.round(horizon / dt));
-      const thin = 1 - (1 - skill) * (b.rand() < MISP ? THIN : 0);   // now and then misjudges how thick the walls are
-      const margin = skill * 3;
+      const thin = notices(b) ? 1 : P.look;                    // not noticed properly: reads the walls thinner
+      const margin = 3 - 2.5 * P.aim;                          // px of room it keeps
       occupancy(g, N, dt, margin, thin);
       m.dir = plan(g, N, dt);
     }

@@ -3,12 +3,14 @@
 // and judges where a floor let go now (or a moment later) would land. For each moment over the
 // next swing it plays the drop through in its head (the same fall, wind and sway rules as the
 // game) and picks the moment whose landing keeps the most margin: on the floor below, and for
-// the balance of every group of floors above their support. Lower skill = a slower, shakier press
-// (the drop goes a few hundredths of a second early or late), a rougher feel for the wind and
-// less thought about balance. The mistake: let a floor go when the crane is far out, so it misses.
+// the balance of every group of floors above their support. Skill follows the shared player model
+// (tools/lib/player.mjs): a reaction time to take each new floor in, a press a few hundredths of a
+// second early or late (its timing spread, with 0.058 s as the slack that still works), a rougher
+// feel for the wind (aim), less thought about balance (look-ahead), and now and then (a slip) a
+// floor let go a fifth of a second off. The mistake: let a floor go when the crane is far out, so it misses.
 const W = 480, BH = 40, GY = 640, HOOK_Y = 120, BASE_W = 150;
 const STEP = 1 / 120;
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
+import { player, aimNoise, slips } from '../../tools/lib/player.mjs';
 
 /** Sway of floor i at time t with these floors (same formula as the game's sway()). */
 function sway(g, floors, t, i) {
@@ -60,8 +62,8 @@ function imagine(g, wait, windSense = 1) {
 function choose(g, b, kmin) {
   const period = (2 * Math.PI) / g.swing.speed;
   const horizon = Math.round(Math.min(4, period * 1.05) / STEP);
-  const windSense = 1 + gauss(b.rand) * (1 - b.skill) * 0.5;
-  const care = 0.3 + 0.7 * b.skill * b.skill;       // how much this player thinks about balance
+  const windSense = 1 + aimNoise(b, 0.42);
+  const care = 0.3 + 0.7 * player(b).look ** 2;     // how much this player thinks about balance
   let best = null;
   for (let k = kmin; k <= kmin + horizon; k += 2) {
     const r = imagine(g, k, windSense);
@@ -79,9 +81,9 @@ function bot(g, s, b) {
   if (!g.hang || g.fall) { m.at = null; return; }
   if (m.at == null) {
     // a beat to take the new floor in, then the chosen moment (pressed a little early or late)
-    const look = 0.15 + (1 - b.skill) * 0.35;
+    const look = 0.15 + player(b).react;
     const k = choose(g, b, Math.round(look / STEP));
-    m.at = b.t + k * STEP + gauss(b.rand) * (1 - b.skill) * 0.07;
+    m.at = b.t + k * STEP + aimNoise(b, 0.058) + (slips(b) ? (b.rand() < 0.5 ? -0.2 : 0.2) : 0);
   }
   if (b.t >= m.at - STEP / 2) { s.keyDown('action'); m.at = null; }
 }

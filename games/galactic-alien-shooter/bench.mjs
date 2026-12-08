@@ -5,9 +5,13 @@
 // shrapnel (bombs burst on a timer), mines and missiles, diving ships along their dive paths,
 // lancer lasers, carrier abduction beams, boss lasers — then picks the spot along the row that
 // stays clear of all of it while lining up a lead shot on a ship (or the boss), grabbing a capsule
-// when one falls nearby. Lower skill looks less often, sees threats later and less far ahead,
-// leaves a thinner gap, moves the mouse slower and aims sloppier. The mistake: stop firing and fly
+// when one falls nearby. Skill follows the shared player model (tools/lib/player.mjs): a less
+// skilled player looks less often (attention), overlooks some threats until they are close
+// (noticing) and acts on them a reaction time late, sees less far ahead and thinks less about
+// capsules and keeping room to run (look-ahead), leaves a thinner gap, moves the mouse slower and
+// aims sloppier (aim), and now and then (a slip) misses a look. The mistake: stop firing and fly
 // into the next diving ship or shot (until it really costs a life — a shield only postpones it).
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const W = 480, H = 720, PY = H - 74, YMIN = 330, SHIP_R = 14, TWIN = 15, HUD_H = 44;
 const BEAM = { grow: 0.5, hold: 1.9, shrink: 0.5 };
 const LANCE = { charge: 0.75, fire: 0.4 };
@@ -64,11 +68,11 @@ function homeTrack(e, shipX, sy, n) {
  *  { pts, r } moving circles, and { col: x(j) → x | null, hw } deadly columns. */
 function threats(g, b, n) {
   const seen = (b.mem.seen ??= new WeakMap()), out = [];
-  const react = (1 - b.skill) * 0.7;                          // s from spotting a threat to acting on it
+  const react = player(b).react;                              // s from spotting a threat to acting on it
   const sh = g.ship;
   const noticed = (o) => {
     let k = seen.get(o);
-    if (!k) { k = { near: b.rand() < (1 - b.skill) * 0.8 ? 100 + b.rand() * 160 : Infinity, at: null }; seen.set(o, k); }
+    if (!k) { k = { near: notices(b) ? Infinity : 100 + b.rand() * 160, at: null }; seen.set(o, k); }
     if (k.at == null && (k.near === Infinity || Math.hypot(o.x - sh.x, o.y - sh.y) < k.near)) k.at = b.t;
     return k.at != null && b.t - k.at >= react;
   };
@@ -201,23 +205,23 @@ function aim(g, b) {
 }
 
 /** How fast this player sweeps the mouse across (px/s). */
-const handSpeed = (b) => 400 + b.skill * 1800;
+const handSpeed = (b) => 400 + 1800 * (1 - player(b).aim / 1.2);   // a steadier hand also sweeps faster
 
 function plan(g, s, b) {
-  const skill = b.skill;
-  const n = Math.round((0.35 + skill * 0.65) / DTS);              // samples it looks ahead
-  const margin = skill * 8 - (1 - skill) * 4;                      // px it keeps clear
+  const P = player(b);
+  const n = Math.round((0.35 + 0.65 * P.look) / DTS);             // samples it looks ahead
+  const margin = 8 - 8.33 * P.aim;                                 // px it keeps clear
   const list = g.bonus ? [] : threats(g, b, n);
   let want = aim(g, b);
   // capsules: worth a detour when they are coming down near the row
-  const cap = g.pickups.filter((p) => p.y > PY - 260 && p.y < PY + 10 && Math.abs(p.x - g.ship.x) < 140 + skill * 120)[0];
-  if (cap && !g.bonus && b.rand() < 0.3 + skill * 0.7) want = cap.x;
-  want += (b.rand() - 0.5) * (1 - skill) * 70;                    // aim noise
+  const cap = g.pickups.filter((p) => p.y > PY - 260 && p.y < PY + 10 && Math.abs(p.x - g.ship.x) < 140 + 120 * P.look)[0];
+  if (cap && !g.bonus && b.rand() < 0.3 + 0.7 * P.look) want = cap.x;
+  want += aimNoise(b, 25);                                         // aim noise
   const busy = g.enemyShots.some((e) => !e.gone && (e.kind === 'mine' || e.kind === 'missile' || e.y > PY - 250));
   let best = g.ship.x, bestCost = Infinity;
   for (const x of XS) {
     const d = list.length ? danger(g, list, x, n, margin, handSpeed(b)) : 0;
-    const cornered = busy ? Math.max(0, 90 - Math.min(x - 24, W - 24 - x)) * 2 * skill : 0;   // under fire: keep room to run both ways
+    const cornered = busy ? Math.max(0, 90 - Math.min(x - 24, W - 24 - x)) * 2 * P.look : 0;   // under fire: keep room to run both ways
     const cost = d + Math.abs(x - want) + Math.abs(x - g.ship.x) * 0.15 + cornered;
     if (cost < bestCost) { bestCost = cost; best = x; }
   }
@@ -294,7 +298,7 @@ export default {
       if (s.livesLost > m.crash) m.crash = null;
       else return crashInto(g, s);
     }
-    const every = 0.02 + (1 - b.skill) * 0.45;                 // seconds between looks
+    const every = 0.02 + player(b).every;                     // seconds between looks
     if (m.next == null || b.t >= m.next) {
       // ships' speeds, judged between looks
       const vel = (m.vel ??= new Map()), dtl = m.lastLook == null ? 0 : b.t - m.lastLook;
@@ -304,7 +308,7 @@ export default {
       }
       m.pos = new Map(g.aliens.map((a) => [a.id, { x: a.x, y: a.y }]));
       m.lastLook = b.t;
-      m.x = plan(g, s, b) + (b.rand() - 0.5) * (1 - b.skill) * 40;   // + a shaky hand
+      if (m.x == null || g.bonus || !slips(b)) m.x = plan(g, s, b) + aimNoise(b, 12);   // + a shaky hand (a slip: misses this look)
       m.next = b.t + every;
     }
     s.hold(['action']);

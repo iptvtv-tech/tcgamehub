@@ -1,15 +1,16 @@
 // Benchmark contract for Neon Beat (see tools/bench.mjs). The bot plays on the keyboard (← ↓ ↑ →)
 // the way a player follows the falling notes: for each note it plans a key press at the moment
 // the note reaches the line, plus its own timing error, and holds the key down to the end of a
-// hold note's tail. Lower skill = wider timing spread (some presses land outside the window:
-// a miss, and often a NO NOTE stray as well), a few notes not read at all, and on the STEALTH
-// levels (L12+, notes fade before the line) a wider spread still. Headless, the song runs on frame
+// hold note's tail. Skill follows the shared player model (tools/lib/player.mjs): each press is
+// off by the model's timing spread with the level's GOOD window as the slack that still works (so
+// about 1 note in 16 misses at the average skill, more as the windows tighten), a 15% wider spread
+// on the STEALTH levels (L12+, notes fade before the line), now and then (a slip) a note not read
+// at all, and hold notes let go up to a reaction time early. Headless, the song runs on frame
 // time (no audio clock), exactly as it does in a muted browser. The mistake: look away and stop
 // hitting notes, mashing a key now and then, until the energy runs out and a life is lost.
+import { player, aimNoise, slips } from '../../tools/lib/player.mjs';
 const DIRS = ['left', 'down', 'up', 'right'];
 const bpmFor = (level) => Math.min(150, 75 + (level - 1) * 4);
-/** A bell-curve random number (mean 0, spread 1). */
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
 const STATES = new Set(['live', 'hit', 'miss', 'holding']);
 
 /** The press time this player aims for on each note (decided once, the first time it sees the note). */
@@ -18,9 +19,9 @@ function planFor(g, b, n) {
   m.plan ??= new WeakMap();
   let p = m.plan.get(n);
   if (!p) {
-    const spread = 0.006 + (1 - b.skill) * (g.stealth ? 0.15 : 0.13);
-    const skip = b.rand() < (1 - b.skill) * 0.06;                       // didn't read it at all
-    p = { at: n.t + gauss(b.rand) * spread, skip, holdEnd: n.t + n.hold - (1 - b.skill) * b.rand() * 0.25 };
+    const skip = slips(b);                                              // didn't read it at all
+    const off = aimNoise(b, g.win.good * (g.stealth ? 1.15 : 1));      // its timing, against the window that still counts
+    p = { at: n.t + 0.006 * (b.rand() * 2 - 1) + off, skip, holdEnd: n.t + n.hold - player(b).react * 0.42 * b.rand() };
     m.plan.set(n, p);
   }
   return p;
