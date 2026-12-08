@@ -17,7 +17,7 @@ import { player, slips, notices } from '../../tools/lib/player.mjs';
 const SIDES = 6, SEG = (Math.PI * 2) / SIDES, TAU = Math.PI * 2, RP = 86, CORE = 56;
 const EVERY = 12;             // extra frames between decisions per second of the model's attention span
 const LP = 2.5, LT = 0.2;     // lapses per second per unit of the model's slip chance / how long one lasts (s)
-const goalFor = (level) => Math.min(60, 20 + (level - 1) * 4);
+const goalFor = (level) => Math.min(32, 12 + Math.round((level - 1) * 1.5));
 const sectorOf = (a) => Math.floor((((a % TAU) + TAU) % TAU) / SEG) % SIDES;
 
 // scratch tables, reused (the planner runs every few frames)
@@ -97,8 +97,9 @@ function doomLane(g) {
 }
 
 export default {
+  curveSeeds: 24,                       // walls differ every run: 24 runs keep a level's reading steady (8 Dec 2026)
   levels: 20,                     // endless game: bench levels 1–20 (5, 10, 15, 20 are GEM RUSH)
-  // survive goalFor(level) s (20 s at L1 … 60 s from L11) in one go: a crash restarts the clock,
+  // survive goalFor(level) s (12 s at L1 … 32 s from L15) in one go: a crash restarts the clock,
   // so the expert needs the goal plus the mistake (~2 s in, + 2 s of crash and banner)
   limit: (level) => goalFor(level) + 30,
   stuck: 8,                       // a ring passes about every second: 8 s without one = stuck
@@ -111,7 +112,7 @@ export default {
     const m = (seenAngle.get(g) ?? { a: g.angle, lives: s.livesLost, level: g.level });
     if (m.lives === s.livesLost && m.level === g.level && Math.abs(g.angle - m.a) > g.moveSpeed / 120 + 1e-9) return `the arrow jumped ${(g.angle - m.a).toFixed(3)} rad in one step (max ${(g.moveSpeed / 120).toFixed(3)})`;
     seenAngle.set(g, { a: g.angle, lives: s.livesLost, level: g.level });
-    if (g.moveSpeed > 10.5 + 1e-9 || g.wallSpeed > 600 + 1e-9) return `speeds over their caps (move ${g.moveSpeed}, walls ${g.wallSpeed})`;
+    if (g.moveSpeed > 10.5 + 1e-9 || g.wallSpeed > 450 + 1e-9) return `speeds over their caps (move ${g.moveSpeed}, walls ${g.wallSpeed})`;
     if (g.clock < 0 || (!g.bonus && g.clock > g.goal + 0.02)) return `the level clock is ${g.clock.toFixed(2)} of ${g.goal}`;
     if (!g.bonus && g.goal !== goalFor(g.level)) return `level ${g.level} goal is ${g.goal} s`;
     if (!g.bonus && g.hits(g.angle)) return `the arrow is inside a wall in lane ${sectorOf(g.angle)} and no crash happened`;

@@ -18,7 +18,7 @@ const SIDES = 6, SEG = (Math.PI * 2) / SIDES;
 const CORE = 56;              // radius of the centre hexagon
 const RP = 86;                // radius the player orbits at
 const TAU = Math.PI * 2;
-const goalFor = (level) => Math.min(60, 20 + (level - 1) * 4);
+const goalFor = (level) => Math.min(32, 12 + Math.round((level - 1) * 1.5));
 
 runGame({
   id: ID,
@@ -99,13 +99,13 @@ class HyperHex {
 
   touchDir() { return this.touches.length ? this.touches[this.touches.length - 1].dir : 0; }
 
-  reset() { this.angle = -Math.PI / 2; this.glide = null; }
+  reset() { this.angle = -Math.PI / 2; this.glide = null; this.unhit = 0; }
 
   startLevel(level, bonus) {
     const s = this.s;
     this.level = level; this.bonus = bonus;
     this.goal = goalFor(level);
-    this.wallSpeed = Math.min(600, 200 * s.speed(0.06));    // gentle start, ~70% faster by level 10
+    this.wallSpeed = Math.min(450, 200 * s.speed(0.04));    // gentle start, ~40% faster by level 10 (eased 8 Dec 2026: was speed(0.06), up to 600)
     this.moveSpeed = Math.min(10.5, 6.6 * s.speed(0.025));
     this.baseSpin = Math.min(3.2, 0.3 + level * 0.14);
     this.hue = (190 + level * 37) % 360;
@@ -177,6 +177,9 @@ class HyperHex {
   update(dt) {
     const s = this.s, L = this.level;
     this.t += dt; this.clock += dt;
+    // Hyper Minute: 60 s without a crash, across levels (the levels got shorter on 8 Dec 2026: none
+    // is 60 s long any more, so the badge counts the time since the last crash instead)
+    if (!this.bonus) { this.unhit = (this.unhit || 0) + dt; if (this.unhit >= 60) s.unlock('survive60'); }
     this.hitFlash = Math.max(0, this.hitFlash - dt * 3);
     this.pulse = Math.max(0, this.pulse - dt * 3);
 
@@ -220,7 +223,7 @@ class HyperHex {
       s.sound.play('boom'); s.fx.shake(10, 0.4);
       const px = CX + Math.cos(this.angle + this.rot) * RP, py = CY + Math.sin(this.angle + this.rot) * RP;
       s.fx.burst(px, py, { colors: ['#fff', `hsl(${this.hue},90%,65%)`], count: 40, speed: 260 });
-      this.hitFlash = 1;
+      this.hitFlash = 1; this.unhit = 0;
       s.resetCombo();
       s.hurt();
       return;
@@ -259,7 +262,6 @@ class HyperHex {
     if (!this.bonus && this.clock >= this.goal) {
       s.fx.text(W / 2, 170, 'SURVIVED!', { color: '#fde047', size: 38, life: 1.4 });
       if (s.lives === this.livesAtStart && L >= 3) s.unlock('nohit');
-      if (this.goal >= 60) s.unlock('survive60');
       s.completeLevel();
     }
   }

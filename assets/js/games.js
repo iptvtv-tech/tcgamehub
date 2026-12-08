@@ -204,7 +204,7 @@ export const GAMES = [
     isNew: false,
     achievements: [
       { id: 'nohit',     icon: '🎯', title: 'Untouchable',  desc: 'Clear level 3+ without losing a life' },
-      { id: 'survive60', icon: '⏱️', title: 'Hyper Minute', desc: 'Survive a 60-second level' },
+      { id: 'survive60', icon: '⏱️', title: 'Hyper Minute', desc: 'Survive 60 seconds without a crash' },
       { id: 'gems',      icon: '💎', title: 'Gem Rush',     desc: 'Grab 20 gems in one bonus round' },
       { id: 'combo4',    icon: '🔥', title: 'In the Flow',  desc: 'Reach a x4 combo' },
       { id: 'level10',   icon: '🌀', title: 'Hexpert',      desc: 'Reach level 10' },
