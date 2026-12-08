@@ -2,7 +2,7 @@
 // Plays the real Tower Topple headless (tools/lib/headless.mjs) and proves:
 //   1 · levels can be finished after a real mistake (the benchmark's bot drops one floor wide of
 //       the tower, then builds on) with the game's rules holding at every step; the level ends
-//       on exactly its floor goal (8 floors at level 1, +2 a level, 30 at most)
+//       on exactly its floor goal (8 floors at level 1, +1.2 a level, 24 at most)
 //   2 · one floor at a time: pressing again while a floor falls does nothing, and there is
 //       always a floor on the crane or in the air
 //   3 · a miss costs exactly one life, keeps the tower as it was and hangs a new floor
@@ -10,6 +10,9 @@
 //       is left stands (the balance rule holds), so the level can still be built
 //   5 · a dead-centre drop is a PERFECT and sits exactly on the floor below
 //   6 · GOLDEN RUSH (bonus): nothing topples, a miss costs nothing, it ends on its 15 s timer
+//   7 · the eased tower (difficulty standard, 8 Dec 2026): floors 105-135 px wide on levels 4-9 and
+//       85-130 from 10 (were 90-135 and 70-130), the crane swings at most 2.6 rad/s (was 3.1), wind
+//       at most 110 (was 150), quakes from level 8 at most 9 (were 14)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 
@@ -17,7 +20,7 @@ const G = await loadGame('tower-topple');
 const B = (await import('./bench.mjs')).default;
 const t = reporter('tower-topple');
 const W = 480, BASE_W = 150;
-const goalFor = (level) => Math.min(30, 8 + (level - 1) * 2);
+const goalFor = (level) => Math.min(24, 8 + Math.round((level - 1) * 1.2));
 const press = (s) => { s.keyUp('action'); s.keyDown('action'); };
 /** Wait (crane swinging) until `when(g)` is true, then drop and let the floor land. */
 const dropWhen = (s, when, max = 20) => { s.keyUp('action'); s.run(max, () => s.state === 'playing' && s.game.hang && when(s.game)); press(s); return s.run(5, () => !s.game.fall); };
@@ -124,6 +127,20 @@ for (const level of [5, 10]) {
   t.check(s.cleared === 1 && Math.abs(secs - 15) < 0.1, `level ${level} (GOLDEN RUSH): ended after ${secs.toFixed(1)} s (should end on the 15 s timer)`);
   t.check(s.livesLost === 0, `level ${level} (GOLDEN RUSH): lost ${s.livesLost} lives (nothing can topple and a miss is free)`);
   t.check(g.rushCount >= 3 && g.rushCount === g.floors.length, `level ${level} (GOLDEN RUSH): counted ${g.rushCount} floors with ${g.floors.length} on the tower`);
+}
+
+// ── 7 · the eased tower ──
+for (const level of [4, 9, 11, 13, 29]) {
+  const sizes = new Set(); let wind = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = G.start({ seed, level, lives: 99 }).game;
+    sizes.add(g.hang.w); wind = Math.max(wind, Math.abs(g.wind));
+    t.check(g.swing.speed <= 2.6 + 1e-9, `level ${level}: the crane swings at ${g.swing.speed.toFixed(2)} rad/s`);
+    t.check(g.quake <= 9 + 1e-9 && (level >= 8 || g.quake === 0), `level ${level}: quake ${g.quake}`);
+  }
+  const want = level >= 10 ? [85, 100, 115, 130] : [105, 115, 125, 135];
+  t.check([...sizes].every((w) => want.includes(w)), `level ${level}: floors ${[...sizes].sort((a, b) => a - b).join(', ')} px wide (want ${want.join(', ')})`);
+  t.check(wind <= Math.min(110, 30 + (level - 3) * 6) + 1e-9, `level ${level}: wind ${wind.toFixed(0)}`);
 }
 
 t.done(`${runs} levels finished after a missed floor (${lost} lives lost on the way); misses, topples, PERFECT drops and GOLDEN RUSH follow the rules`);

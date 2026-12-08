@@ -89,7 +89,8 @@ function bot(g, s, b) {
 }
 
 export default {
-  // 8 floors at L1, +2 a level, 30 from L12. A floor takes the expert ~1–3 s (it waits for a good
+  curveSeeds: 24,                       // winds and floor widths differ every run: 24 runs keep a level's reading steady (8 Dec 2026)
+  // 8 floors at L1, +1.2 a level, 24 from L14. A floor takes the expert ~1–3 s (it waits for a good
   // moment in the swing, then ~0.5 s of fall); a toppled tower or a missed floor is built again
   limit: (level) => 30 + Math.min(30, 8 + (level - 1) * 2) * 3,
   stuck: 10,                    // a floor every ~1–4 s: none landed (or lost) for 10 s = stuck
@@ -99,7 +100,7 @@ export default {
     const sw = g.swing;
     if (![g.t, g.camY, sw.ph, g.wind].every(Number.isFinite)) return 'a clock, camera or wind value is not a number';
     if (g.camY > 1e-6) return `the camera is below the ground (camY ${g.camY})`;
-    if (Math.abs(g.wind) > 150 + 1e-9) return `wind ${g.wind.toFixed(0)} over the cap of 150`;
+    if (Math.abs(g.wind) > 110 + 1e-9) return `wind ${g.wind.toFixed(0)} over the cap of 110`;
     if (Math.abs(g.hookX() - W / 2) > sw.amp + 1e-6) return `the crane hook is off its track at x ${g.hookX().toFixed(0)}`;
     if (!g.bonus && g.floors.length >= g.goal) return `${g.floors.length} floors built of ${g.goal} and the level is still going`;
     if (!!g.hang === !!g.fall) return g.hang ? 'a floor is hanging and falling at once' : 'no floor on the crane and none falling';

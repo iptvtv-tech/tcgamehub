@@ -19,7 +19,7 @@ const HOOK_Y = 120;            // crane hook (screen y)
 const BASE_W = 150;
 const PALETTE = ['#f472b6', '#22d3ee', '#a3e635', '#fbbf24', '#a78bfa', '#fb923c', '#34d399', '#60a5fa'];
 
-const goalFor = (level) => Math.min(30, 8 + (level - 1) * 2);
+const goalFor = (level) => Math.min(24, 8 + Math.round((level - 1) * 1.2));
 
 runGame({
   id: ID,
@@ -66,8 +66,8 @@ class TowerTopple {
     this.floors = [];
     this.debris = [];
     this.camY = 0;
-    this.swing = { ph: 0, speed: Math.min(3.1, 1.55 * s.speed(0.05)), amp: 150 };
-    this.quake = level >= 8 && !bonus ? Math.min(14, 5 + (level - 8) * 1.2) : 0;
+    this.swing = { ph: 0, speed: Math.min(2.6, 1.55 * s.speed(0.04)), amp: 150 };
+    this.quake = level >= 8 && !bonus ? Math.min(9, 3 + (level - 8) * 0.6) : 0;   // gentler since 8 Dec 2026 (was min(14, 5 + 1.2 × (level − 8)))
     this.livesAtStart = s.lives;
     this.rushCount = 0; this.perfectRun = 0; this.windLanded = 0;
     this.nextBlock();
@@ -78,9 +78,9 @@ class TowerTopple {
     const r = this.s.rng, L = this.level;
     let w = 120;
     if (this.bonus) w = 150;
-    else if (L >= 4) w = r.pick(L >= 10 ? [70, 90, 110, 130] : [90, 105, 120, 135]);
+    else if (L >= 4) w = r.pick(L >= 10 ? [85, 100, 115, 130] : [105, 115, 125, 135]);
     const heavy = !this.bonus && L >= 10 && r.chance(0.3);
-    this.wind = !this.bonus && L >= 3 ? r.range(-1, 1) * Math.min(150, 50 + (L - 3) * 10) : 0;
+    this.wind = !this.bonus && L >= 3 ? r.range(-1, 1) * Math.min(110, 30 + (L - 3) * 6) : 0;   // less since 8 Dec 2026 (was 50 + 10 a level, up to 150)
     this.hang = { w, heavy, color: heavy ? '#94a3b8' : PALETTE[this.floors.length % PALETTE.length] };
     this.fall = null;
   }
