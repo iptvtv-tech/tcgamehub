@@ -100,7 +100,7 @@ runGame({
     const notes = {
       1: 'Fly anywhere in the lower half: mouse / arrows. Hold SPACE or the mouse button to fire. Capsules: B blaster · R rockets · L laser (rare!) — rockets & laser run out',
       2: 'Scouts shoot back now! 🔴 A red-glowing carrier holds the rare LASER — shoot it down and catch the L!',
-      3: '🛸 Carriers fire an ABDUCTION BEAM! Lose a ship? Shoot that carrier as it dives to win it back as a TWIN FIGHTER. The fleet fires from formation now too.',
+      3: '🛸 Carriers fire an ABDUCTION BEAM! Lose a ship? Shoot that carrier as it dives to win it back as a TWIN FIGHTER.',
       4: 'Gunships fire 3-way spreads · Bombers drop bombs that burst — shoot the bombs!',
       6: '⚡ LANCERS charge a laser — see the warning line? Get out of the way! The fleet starts firing from formation too.',
       7: '💥 Glowing scouts SPLIT into three mid-dive!',
@@ -192,7 +192,7 @@ class AlienShooter {
   startLevel(level, bonus) {
     const s = this.s;
     this.level = level; this.bonus = bonus;
-    this.speedK = s.speed(0.065, 2.2, level);
+    this.speedK = s.speed(0.05, 1.9, level);   // gentler since the difficulty standard (8 Dec 2026): was speed(0.065, 2.2)
     this.aliens = []; this.bullets = []; this.enemyShots = []; this.pickups = [];
     this.waveQ = []; this.formT = 0; this.arrived = false;
     this.diveT = 2.5; this.formFireT = 3; this.fireT = 0; this.rocketT = 0; this.laserT = 0; this.laserVis = [];
@@ -419,10 +419,10 @@ class AlienShooter {
           this.diveT = gap * s.rng.range(0.7, 1.3);
           this.startDive();
         }
-        if (L >= 3) {
+        if (L >= 6) {                                  // from level 6, as its note says (8 Dec 2026: was 3)
           this.formFireT -= dt;
           if (this.formFireT <= 0) {
-            this.formFireT = Math.max(0.45, (L >= 11 ? 1.8 : L >= 6 ? 2.6 : 3.6) / this.speedK) * s.rng.range(0.7, 1.3);
+            this.formFireT = Math.max(0.45, (L >= 11 ? 2.4 : 3.4) / this.speedK) * s.rng.range(0.7, 1.3);   // (8 Dec 2026: was 1.8 from 11, 2.6 from 6, 3.6 from 3)
             const inForm = alive.filter((a) => a.state === 'form' && !a.captive);
             if (inForm.length) this.pellet(s.rng.pick(inForm), 0, 0.85);
             if (inForm.length > 1 && L >= 8) this.pellet(s.rng.pick(inForm), 0, 0.85);
@@ -740,18 +740,18 @@ class AlienShooter {
     a.shotsAt = [];
     const armed = { scout: 2, shard: 99, gunship: 3, bomber: 3, carrier: 6, lancer: 99 }[a.type];
     if (L < armed) return;
-    if (!r.chance(Math.min(1, 0.75 + (L - armed) * 0.08))) return;
-    const n = a.type === 'bomber' ? (L >= 12 ? 2 : 1) : L >= 14 ? 3 : L >= 6 ? 2 : 1;
+    if (!r.chance(Math.min(1, 0.6 + (L - armed) * 0.06))) return;   // (8 Dec 2026: was 0.75 + 0.08 a level)
+    const n = a.type === 'bomber' ? (L >= 12 ? 2 : 1) : L >= 16 ? 3 : L >= 8 ? 2 : 1;   // 2 from level 8, 3 from 16 (8 Dec 2026: were 6 and 14)
     for (let i = 0; i < n; i++) a.shotsAt.push(0.35 + i * 0.3 + r.range(0, 0.3));
   }
 
-  shotSpeed() { return 290 * Math.min(1.5, Math.sqrt(this.speedK)); }
+  shotSpeed() { return 260 * Math.min(1.4, Math.sqrt(this.speedK)); }   // (8 Dec 2026: was 290 × up to 1.5)
 
   pellet(a, spread = 0, k = 1) {
     const sh = this.ship, vy = this.shotSpeed() * k;
     const tt = Math.max(0.3, (sh.y - a.y) / vy);
     // from level 3, shots lead a moving target (more so on later levels)
-    const lead = this.level >= 3 ? Math.min(0.9, 0.35 + this.level * 0.04) * this.s.rng.range(0.5, 1.1) : 0;
+    const lead = this.level >= 3 ? Math.min(0.7, 0.25 + this.level * 0.03) * this.s.rng.range(0.5, 1.1) : 0;   // (8 Dec 2026: was min(0.9, 0.35 + 0.04 × level))
     const aimX = clamp(sh.x + (sh.vx || 0) * tt * lead, 20, W - 20);
     const vx = clamp((aimX - a.x) / tt, -170, 170);
     const ang = Math.atan2(vy, vx) + spread, sp = Math.hypot(vx, vy);

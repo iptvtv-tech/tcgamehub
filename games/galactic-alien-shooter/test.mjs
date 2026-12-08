@@ -15,6 +15,9 @@
 //   9 · the blaster never puts more bolts on screen than its cap (3 / 6 / 9 a ship by power): a
 //       volley used to be fired whenever the count was below the cap, so a twin fighter at full
 //       power could reach 23 (found by the benchmark, 8 Dec 2026)
+//  10 · the eased fleet (difficulty standard, 8 Dec 2026): speeds 5% faster a level to at most
+//       1.9 × (was 6.5%, 2.2 ×), formation fire from level 6 (was 3), pellets at 260 × up to 1.4
+//       (was 290 × 1.5), divers fire two shots from level 8 and three from 16 (were 6 and 14)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 
@@ -187,6 +190,22 @@ for (const [dual, P] of [[false, 1], [false, 3], [true, 2], [true, 3]]) {
   }
   const cap = (dual ? 2 : 1) * [3, 6, 9][P - 1];
   t.check(most <= cap, `${dual ? 'twin fighter' : 'one ship'} at power ${P}: ${most} bolts on screen (cap ${cap})`);
+}
+
+// ── 10 · the eased fleet ──
+for (const level of [3, 6, 8, 16, 28]) {
+  const s = G.start({ seed: 1, level }), g = s.game;
+  const want = Math.min(1.9, 1.05 ** (level - 1));
+  t.check(Math.abs(g.speedK - want) < 1e-9, `level ${level}: speed ${g.speedK.toFixed(3)} (want ${want.toFixed(3)})`);
+  t.check(Math.abs(g.shotSpeed() - 260 * Math.min(1.4, Math.sqrt(want))) < 1e-9, `level ${level}: pellets at ${g.shotSpeed().toFixed(0)} px/s`);
+  // formation fire: none before level 6
+  for (let i = 0; i < 120 * 3 && s.state !== 'playing'; i++) s.tick();
+  let pellets = 0;
+  for (let i = 0; i < 120 * 8; i++) {
+    g.invuln = 9; g.diveT = 99; for (const a of g.aliens) if (a.state === 'dive') a.shotsAt = [];
+    const n = g.enemyShots.length; s.tick(); pellets += Math.max(0, g.enemyShots.length - n);
+  }
+  t.check(level >= 6 ? pellets > 0 : pellets === 0, `level ${level}: ${pellets} shots from the formation in 8 s`);
 }
 
 t.done(`fires only on Space or the mouse button; ${runs} levels (2 bosses) finished after a crash (${crashes} lives lost); comebacks, shield, twin fighter, lives, weapons and STAR RUN follow the rules`);

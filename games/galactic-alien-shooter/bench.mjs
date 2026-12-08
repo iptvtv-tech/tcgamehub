@@ -243,6 +243,7 @@ function remaining(g) {
 const bonusLives = new WeakMap();
 
 export default {
+  curveSeeds: 24,                       // waves differ every run: 24 runs keep a level's reading steady (8 Dec 2026)
   levels: 20,                                   // endless game: bench levels 1–20 (5, 10, 15, 20 are STAR RUNs; 9 and 19 bosses)
   bosses: [9, 19],                              // difficulty standard: boss levels may rise to the ceiling
   // a fleet of 20 (L1), 28 (L2) or 40 ships flies in over ~10 s; the expert clears it in 10–40 s;
