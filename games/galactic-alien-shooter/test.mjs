@@ -12,6 +12,9 @@
 //       the power rules (1 → 3, never higher)
 //   7 · STAR RUN (bonus): 40 ships, you can't be hit, it ends by its 15 s timer
 //   8 · every level 1–40 builds: a fleet of 20–40 ships, or its boss on levels 9, 19, 29, 39
+//   9 · the blaster never puts more bolts on screen than its cap (3 / 6 / 9 a ship by power): a
+//       volley used to be fired whenever the count was below the cap, so a twin fighter at full
+//       power could reach 23 (found by the benchmark, 8 Dec 2026)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 
@@ -166,6 +169,24 @@ for (const level of [5, 10, 20]) {
     t.check(lasers <= 1, `level ${level}: ${lasers} laser carriers in one fleet (one per five levels at most)`);
   }
   t.check(fleets === 28 && bosses === 4 && names.size === 4, `levels 1–40: ${fleets} fleets, ${bosses} bosses of ${names.size} kinds (28, 4 and 4 expected)`);
+}
+
+// ── 9 · the blaster's bolt cap ──
+for (const [dual, P] of [[false, 1], [false, 3], [true, 2], [true, 3]]) {
+  const s = G.start({ seed: 2, level: 2 }), g = s.game;
+  for (let i = 0; i < 120 * 3 && s.state !== 'playing'; i++) s.tick();
+  g.dual = dual; g.weapon = 'blaster'; g.pw.blaster = P;
+  let most = 0;
+  for (let i = 0; i < 120 * 4; i++) {
+    g.aliens = []; g.enemyShots = []; g.invuln = 9;
+    g.fire(1 / 120);
+    for (const b of g.bullets) if (b.kind === 'bolt') { b.y -= 3; }   // bolts creep up slowly, so they pile up
+    if (i % 25 === 0) g.bullets.shift();                               // now and then one hits something
+    g.bullets = g.bullets.filter((b) => b.y > -20);
+    most = Math.max(most, g.bullets.filter((b) => b.kind === 'bolt').length);
+  }
+  const cap = (dual ? 2 : 1) * [3, 6, 9][P - 1];
+  t.check(most <= cap, `${dual ? 'twin fighter' : 'one ship'} at power ${P}: ${most} bolts on screen (cap ${cap})`);
 }
 
 t.done(`fires only on Space or the mouse button; ${runs} levels (2 bosses) finished after a crash (${crashes} lives lost); comebacks, shield, twin fighter, lives, weapons and STAR RUN follow the rules`);

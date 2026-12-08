@@ -161,6 +161,9 @@ function danger(g, list, x, n, margin, hand) {
         }
       } else {
         const kx = k.pts[2 * j], ky = k.pts[2 * j + 1];
+        // a mine or missile that comes down the ship's line of fire is shot before it arrives
+        // (bolts fly up at 700 px/s, one every ~0.2 s): no danger from it after that
+        if (k.home && ky < sy - 60 && xs.some((o) => Math.abs(kx - shipX[j] - o) < 10) && j * DTS >= (sy - 20 - ky) / 700 + 0.2) break;
         if (ky < -500 || Math.abs(ky - sy) > 120) continue;
         for (const o of xs) {
           const c = Math.hypot(kx - shipX[j] - o, ky - sy) - k.r - SHIP_R - margin;
@@ -285,7 +288,7 @@ export default {
       if (bl.kind === 'rocket' && bl.sp > 560) return `a rocket at ${bl.sp} px/s`;
     }
     const bolts = g.bullets.filter((x) => x.kind === 'bolt').length;
-    if (bolts > 2 * 9 + 2) return `${bolts} bolts on screen (the most two ships at full power fire is 18)`;
+    if (bolts > 2 * 9) return `${bolts} bolts on screen (the most two ships at full power fire is 18)`;
     if (g.aliens.length > 120 || g.enemyShots.length > 400 || g.bullets.length > 200) return `too many objects (${g.aliens.length} ships, ${g.enemyShots.length} shots, ${g.bullets.length} bullets)`;
     return null;
   },

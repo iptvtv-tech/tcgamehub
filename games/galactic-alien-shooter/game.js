@@ -511,7 +511,8 @@ class AlienShooter {
     }
     const bolts = this.bullets.filter((b) => b.kind === 'bolt').length;
     const cap = xs.length * (this.weapon === 'blaster' ? [3, 6, 9][P - 1] : 3);
-    if (this.fireT <= 0 && bolts < cap) {
+    const volley = xs.length * (this.weapon === 'blaster' ? P : 1);
+    if (this.fireT <= 0 && bolts + volley <= cap) {             // a whole volley fits under the cap (8 Dec 2026: was bolts < cap, which overshot)
       const bolt = (x, vx = 0) => this.bullets.push({ kind: 'bolt', x, y: this.ship.y - 20, vx, vy: -700, r: 4, dmg: 1 });
       if (this.weapon === 'blaster') {
         this.fireT = [0.2, 0.18, 0.17][P - 1];
