@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-08', icon: '🕹️', title: 'Zone 1, a little friendlier', href: 'games/',
+    text: 'Feather Dash has wider gaps, the ball in Prism Breaker and the snake in Neon Snake speed up less, Astro Blaster\'s rocks are slower, and Crazy Putt gives you one more stroke a hole. No blocker slides across Treasure Island\'s ponds any more.' },
   { date: '2026-12-07', icon: '🚀', title: 'Star Strike: gentler sectors', href: 'games/star-strike/',
     text: 'Waves come a little less often, cruisers and interceptors fire more slowly, enemy shots stop getting faster after sector 10, laser gates are wider, and interceptors take two hits only from sector 8.' },
   { date: '2026-12-07', icon: '🏎️', title: 'Turbo Rush: thinner fog, lighter traffic', href: 'games/turbo-rush/',
