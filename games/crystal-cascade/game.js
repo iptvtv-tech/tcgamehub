@@ -31,6 +31,9 @@ import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 
 const ID = 'crystal-cascade';
 const W = 480, H = 720, TAU = Math.PI * 2;
+/** Seconds between floor rises: 15 s on level 1, 0.6 s quicker a level to 8 s (level 13), then
+ *  0.3 s quicker a level after that (5.9 s on level 20) — difficulty standard, 9 Dec 2026. */
+const riseEvery = (level) => (level <= 13 ? Math.max(8, 15 - (level - 1) * 0.6) : 8 - (level - 13) * 0.3);
 const N = 12, SEC = TAU / N;           // columns round the ring
 const RING = 150;                      // radius the columns stand on
 const CR = 31;                         // crystal radius (corner of the hexagon)
@@ -212,7 +215,7 @@ class CrystalCascade {
     this.spinDir = r.chance(0.5) ? 1 : -1; this.spinMag = 1;
     this.reverses = !bonus && level >= 6;
     this.surges = !bonus && level >= 11;
-    this.pushEvery = bonus ? 2.4 : Math.max(8, 15 - (level - 1) * 0.6);
+    this.pushEvery = bonus ? 2.4 : riseEvery(level);
     this.clockMax = bonus ? 99 : Math.max(2.2, 4 - (level - 1) * 0.12);
     this.stoneChance = !bonus && level >= 3 ? Math.min(0.16, 0.05 + level * 0.008) : 0;
     this.iceChance = !bonus && level >= 7 ? Math.min(0.2, 0.08 + (level - 7) * 0.015) : 0;
