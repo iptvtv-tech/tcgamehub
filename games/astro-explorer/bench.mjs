@@ -4,8 +4,11 @@
 // left/right, jump (press, hold, let go), blade and blaster. Every 1/15 s it looks one move ahead
 // from where it really is, with the game's own movement code, and takes the move that gets
 // closest to the exit without touching a spike or walking into an alien. It cuts down aliens in
-// reach of the blade, shoots those lined up ahead, and stops to heal when it is safe. Lower skill
-// reacts late, misjudges a move now and then and attacks less.
+// reach of the blade, shoots those lined up ahead, and stops to heal when it is safe. Skill comes
+// from the shared player model (tools/lib/player.mjs): it misjudges moves and looks less far ahead
+// (look-ahead), hesitates over a swing by its aim spread, keeps less room from a guardian and
+// picks its spot less exactly (the aim spread), heals only with some experience
+// (look-ahead ≥ 0.44), and now and then starts a move up to a reaction time late (a slip).
 // In a guardian's lair it fights the way a player learns to: it pictures the next quarter of a
 // second (where the guardian's body, its shots, shock waves and lightning will be), takes the move
 // that stays clear of all of them and ends closest to a spot from which the blade reaches the
@@ -17,6 +20,11 @@
 import { stepPlayer, touchesSpikes, slashBox, foeBox, lineOfSight, DT, TILE, PW, PH, FOCUS_COST } from './world.js';
 import { guardianParts, shotBox } from './guardians.js';
 import { buildRoute, MV, HOLD, inputAt, movesFor, FAR } from './bot-route.mjs';
+import { player, slips } from '../../tools/lib/player.mjs';
+
+/** Hesitating this frame over a swing: a share of the aim spread a frame (none for an expert; a
+ *  frame or so at the average skill). */
+const hesitates = (b, k) => b.rand() < k * player(b).aim / 1.2;
 
 const routes = new Map();                         // planet + open cracks + abilities → route
 function routeFor(sim) {
@@ -79,13 +87,13 @@ function choose(sim, route, field, b, { daring = false, intoSpikes = false } = {
     let cost = at ? at[field] : FAR;
     if (cost >= FAR) cost = 5000;                 // off the map of known spots: only if nothing else
     cost += danger * 60;
-    cost += b.rand() * (0.01 + (1 - b.skill) * 2.5);                       // a weaker player misjudges
+    cost += b.rand() * (0.01 + (1 - player(b).look) * 3.1);                 // a weaker player misjudges
     cands.push({ mi: list[k], cost, q });
   }
   cands.sort((x, y) => x.cost - y.cost);
   if (intoSpikes || !cands.length) return cands.length ? cands[0].mi : -1;
   // a careful player looks further: is there still a way on after this move? (a weaker one looks less far)
-  const far = Math.round(3 + b.skill * 9);
+  const far = Math.round(3 + 9 * (player(b).look - 0.2) / 0.8);
   const here = route.lookup(p), now = here && here[field] < FAR ? here[field] : 5000;
   if (cands[0].cost < now) for (const c of cands.slice(0, 5)) if (c.cost < now + 1 && holdsUp(c.q, route, field, m, ab, far)) return c.mi;
   // no single move gets closer from exactly here: think further ahead (best spots first) for a
@@ -129,7 +137,7 @@ function press(g, s, mi, t, extra = []) {
 /** Blade and blaster: anything in reach or lined up. Returns extra keys to hold (aim). */
 function fight(g, sim, b) {
   const p = sim.p;
-  if (p.atk || b.rand() < (1 - b.skill) * 0.5) return [];
+  if (p.atk || hesitates(b, 0.5)) return [];
   const targets = sim.foes.filter((f) => !f.dead).map(foeBox);
   for (const gl of sim.globs) if (!gl.dead) targets.push([gl.x - 5, gl.y - 5, gl.x + 5, gl.y + 5]);
   if (p.atkCD <= 0.02) {
@@ -188,7 +196,7 @@ function arenaChoose(sim, b, mem) {
   const th = threats(sim, mem);
   const weak = guardianParts(g).find((q) => q.weak && q.solid);
   const n = movesFor(p, ab, list);
-  const margin = 3 + (1 - b.skill) * -2;
+  const margin = 3 - 2 * player(b).aim / 1.2;
   let best = -1, bs = -1e18;
   // where to be: beside a guardian on the ground, level with one in the air
   let tx = (a.x0 + a.x1) / 2, ty = a.floorY;
@@ -216,7 +224,7 @@ function arenaChoose(sim, b, mem) {
     let score = hitAt >= 0 ? -100000 + hitAt * 100 : 0;
     score -= Math.hypot(q.x - tx, (q.y - ty) * 0.6) * (p.inv > 0.3 ? 0.3 : 1);
     if (reach) score += 60;
-    score += b.rand() * (0.5 + (1 - b.skill) * 60);
+    score += b.rand() * (0.5 + 50 * player(b).aim);
     if (score > bs) { bs = score; best = mi; }
   }
   mem.safeNow = bs > -50000;
@@ -225,7 +233,7 @@ function arenaChoose(sim, b, mem) {
 /** Strike the guardian's weak point (and its minions) whenever the blade reaches. */
 function strike(g, sim, b) {
   const p = sim.p;
-  if (p.atk || p.atkCD > 0.02 || b.rand() < (1 - b.skill) * 0.4) return [];
+  if (p.atk || p.atkCD > 0.02 || hesitates(b, 0.4)) return [];
   const targets = guardianParts(sim.boss).filter((q) => q.weak && q.solid).map((q) => q.b);
   for (const f of sim.foes) if (!f.dead) targets.push(foeBox(f));
   const r = sim.lo.reach, side = slashBox(p, 'side', p.face, r), up = slashBox(p, 'up', p.face, r), down = slashBox(p, 'down', p.face, r);
@@ -252,7 +260,7 @@ function lairBot(g, s, b) {
   // heal when nothing can reach for a second: blade hits earn the energy for it
   const th = threats(sim, { parts: m.parts });
   const body = grown(bodyOf(p), 26);
-  let calm = p.ground && p.pips < sim.lo.pips && p.energy >= FOCUS_COST && b.skill > 0.3 && boss.state !== 'dying';
+  let calm = p.ground && p.pips < sim.lo.pips && p.energy >= FOCUS_COST && player(b).look >= 0.44 && boss.state !== 'dying';
   if (calm) for (const t of [0.1, 0.3, 0.5, 0.7, 0.9, 1.1]) if (hitsAt(body, th, t)) { calm = false; break; }
   if (calm) { m.mi = -1; g.zHeld = false; return s.hold(Math.abs(p.vx) < 15 ? ['down'] : []); }
   const tick = m.mi >= 0 ? Math.round((sim.t - m.t0) / DT) : HOLD;
@@ -302,7 +310,7 @@ export default {
     const route = routeFor(sim);
     // heal when it is quiet: stand still and hold ↓ (three energy cells mend one armour plate)
     const quiet = !sim.foes.some((f) => !f.dead && Math.abs(f.x - p.x) < 170 && Math.abs(f.y - p.y) < 110) && !sim.globs.length;
-    if (p.ground && quiet && p.pips < sim.lo.pips && p.energy >= FOCUS_COST && !sim.atBeacon() && b.skill > 0.3) {
+    if (p.ground && quiet && p.pips < sim.lo.pips && p.energy >= FOCUS_COST && !sim.atBeacon() && player(b).look >= 0.44) {
       m.mi = -1; g.zHeld = false;
       return s.hold(Math.abs(p.vx) < 15 ? ['down'] : []);
     }
@@ -316,7 +324,7 @@ export default {
       else { const c = choose(sim, route, 'toExit', b, { daring }); if (Array.isArray(c)) { m.plan = c; m.mi = m.plan.shift(); } else m.mi = c; }
       m.t0 = sim.t;
       if (m.mi < 0) { g.zHeld = false; return s.hold([]); }
-      if (b.skill < 1 && b.rand() < (1 - b.skill) * 0.12) m.late = Math.ceil((1 - b.skill) * 10 * b.rand());   // a slow reaction
+      if (player(b).skill < 1 && slips(b)) m.late = Math.ceil(player(b).react * 120 * b.rand());   // a slow start (a slip)
     }
     if (m.late > 0) { m.late--; m.t0 = sim.t; g.zHeld = false; return s.hold([]); }
     const aim = fight(g, sim, b);

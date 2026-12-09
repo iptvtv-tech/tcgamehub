@@ -2,12 +2,16 @@
 // The vaults are fixed and run on a tick clock, so the bot plans like a careful player: from
 // where it stands it searches the game's own rules (vaults.js: lasers, drones, drifting, cracked
 // plates, key cards, the hull breach) for the quickest safe route to the airlock, then walks it
-// one tick at a time through the arrow keys. A weaker bot hesitates or takes a wrong step now and
-// then and has to re-plan; if a cracked plate has cut it off, it restarts the vault (Space twice),
-// which costs a life, exactly as the game tells players to.
+// one tick at a time through the arrow keys. Skill comes from the shared player model
+// (tools/lib/player.mjs): every key press is off by the timing spread over half a tick (about 1
+// move in 16 a tick early or late at the average: a late one is a wait, an early one takes the
+// next step now), and now and then it steps the wrong way (a slip); either way it re-plans. If a
+// cracked plate has cut it off, it restarts the vault (Space twice), which costs a life, exactly
+// as the game tells players to.
 // The mistake: step into a live laser or a drone; where a vault has neither in reach, the
 // Space-twice restart that throws a life away.
 import { step, atGoal, allKeys, initialState, walkable, forcedDir, TICK, COLS, ROWS, DIR_LIST } from './vaults.js';
+import { aimNoise, slips } from '../../tools/lib/player.mjs';
 
 const ACTIONS = [null, ...DIR_LIST];
 const seenTiles = new WeakMap();           // game -> tiles stood on in this level (for progress)
@@ -96,10 +100,16 @@ export default {
       m.plan = acts; m.states = states; m.t0 = st.t; m.slipAt = -1;
     }
     let a = m.plan[st.t - m.t0] ?? null;
-    // a weaker bot dithers: once in a while it waits a tick or steps the wrong way (decided once per tick)
+    // each press is off by the timing spread over half a tick (late: a wait; early: the next step
+    // now), and now and then it steps the wrong way (decided once per tick)
     if (m.slipAt !== st.t) {
       m.slipAt = st.t; m.slip = undefined;
-      if (b.skill < 1 && !forcedDir(v, st) && b.rand() < (1 - b.skill) * 0.15) m.slip = ACTIONS[Math.floor(b.rand() * ACTIONS.length)];
+      if (!forcedDir(v, st)) {
+        const off = Math.round(aimNoise(b, 0.5));
+        if (slips(b)) m.slip = ACTIONS[Math.floor(b.rand() * ACTIONS.length)];
+        else if (off > 0) m.slip = null;
+        else if (off < 0) m.slip = m.plan[st.t - m.t0 + 1] ?? null;
+      }
     }
     if (m.slip !== undefined) a = m.slip;
     s.hold(a ? [a] : []);

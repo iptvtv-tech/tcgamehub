@@ -3,10 +3,14 @@
 // tap a turret, tap its upgrade; tap the lane to fire the station cannon. Its plan is the one the
 // level checker (check.mjs) proves the levels with: a mix of the unlocked turrets on the pads that
 // cover the most lane, upgrades once six are down, and the cannon at the thickest knot of ships,
-// led along the lane. Lower skill thinks more slowly and aims wider.
+// led along the lane. Skill comes from the shared player model (tools/lib/player.mjs): it thinks
+// for a reaction time plus an attention span between taps, builds on the best pad only if it
+// notices it (otherwise one of the next two), fires the cannon a reaction time after it is ready,
+// and its taps are off by the aim spread over the cannon's splash (a rock's size in a storm).
 // The mistake: the commander sells every turret and does nothing until the shields fall and a
 // life is lost.
 import { TURRETS, CANNON, SHIELDS, W, H, OY, SX, SY, pointAt } from './sim.js';
+import { player, aimNoise, notices } from '../../tools/lib/player.mjs';
 
 const ORDER = ['laser', 'missile', 'laser', 'tesla', 'cryo', 'missile', 'tesla', 'laser', 'missile', 'tesla', 'cryo', 'laser'];
 const kindFor = (level, i) => {
@@ -15,11 +19,13 @@ const kindFor = (level, i) => {
   return TURRETS.missile.unlock <= level && i % 2 ? 'missile' : 'laser';
 };
 
-/** What to do next with the credits: { pad, act: 'build', kind } | { pad, act: 'up' } | null. */
-function wish(g) {
+/** What to do next with the credits: { pad, act: 'build', kind } | { pad, act: 'up' } | null.
+ *  `pick` chooses among the free pads, best first (a player who doesn't spot the best one). */
+function wish(g, pick = 0) {
   const sim = g.sim;
   const pads = [...sim.map.pads].sort((a, b) => b.cover - a.cover);
-  const i = pads.findIndex((p) => !sim.turretAt(p));
+  const free = pads.map((p, j) => (sim.turretAt(p) ? -1 : j)).filter((j) => j >= 0);
+  const i = free.length ? free[Math.min(pick, free.length - 1)] : -1;
   const want = i >= 0 ? kindFor(g.level, i) : null;
   if (want && sim.credits >= TURRETS[want].cost) return { pad: pads[i], act: 'build', kind: want };
   if (!want || sim.turrets.length >= 6) {
@@ -56,14 +62,15 @@ export default {
     const m = b.mem;
     if (g.storm) {                                          // meteor storm: shoot the lowest rock
       const rock = [...g.storm.rocks].sort((a, c) => c.y - a.y)[0];
-      if (rock && g.storm.cd <= 0) s.tap(rock.x + (b.rand() - 0.5) * (1 - b.skill) * 60, Math.min(H - 4, Math.max(OY + 4, rock.y)));
+      if (rock && g.storm.cd <= 0) s.tap(rock.x + aimNoise(b, rock.r), Math.min(H - 4, Math.max(OY + 4, rock.y + aimNoise(b, rock.r))));
       return;
     }
     const sim = g.sim;
     if (!sim || sim.done || sim.down) return;
+    const P = player(b);
     m.think = (m.think ?? 0) - 1 / 120;
     if (m.think <= 0) {
-      m.think = 0.25 + (1 - b.skill) * 0.9;
+      m.think = 0.25 + P.react + P.every;
       if (g.sel) {
         // a ring is open: tap what we came for, or tap the pad's own centre... anywhere else closes it
         const it = g.menuItems().find((x) => x.ok && (x.act === 'build' ? m.want?.act === 'build' && x.kind === m.want.kind : x.act === m.want?.act));
@@ -71,11 +78,13 @@ export default {
         m.want = null;
         return;
       }
-      const w = wish(g);
+      const w = wish(g, notices(b) ? 0 : 1 + Math.floor(b.rand() * 2));
       if (w) { m.want = w; s.tap(w.pad.x, w.pad.y); return; }
     }
     if (g.sel) return;                                      // never fire into an open ring
-    if (sim.cannonCd === 0 && sim.enemies.length) {
+    if (sim.cannonCd > 0 || !sim.enemies.length) m.cannonAt = null;
+    else if (m.cannonAt == null) m.cannonAt = b.t + P.react;  // a reaction time after it's ready
+    if (sim.cannonCd === 0 && sim.enemies.length && b.t >= m.cannonAt) {
       let best = null, bn = -1;
       for (const e of sim.enemies) {
         let n = 0;
@@ -84,8 +93,7 @@ export default {
       }
       const T = Math.hypot(best.x - SX, best.y - (SY - 16)) / CANNON.speed;
       const [x, y] = pointAt(best.lane, Math.min(best.lane.len, best.d + best.speed * T));
-      const wide = 10 + (1 - b.skill) * 70;
-      const tx = x + (b.rand() - 0.5) * 2 * wide, ty = Math.min(H - 4, Math.max(OY + 4, y + (b.rand() - 0.5) * 2 * wide));
+      const tx = x + aimNoise(b, CANNON.splash), ty = Math.min(H - 4, Math.max(OY + 4, y + aimNoise(b, CANNON.splash)));
       if (!g.padAt(tx, ty)) s.tap(tx, ty);                  // a tap on a pad would open its ring instead
     }
   },

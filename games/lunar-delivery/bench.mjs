@@ -3,12 +3,15 @@
 // turn) and the THRUST button. It lifts off, hovers over the crate until the hook bites, climbs
 // clear of the base buildings and the ridges ahead, cruises to the next pad, steers round erupting
 // geysers and falling meteors, picks up fuel canisters that lie on its way, and lowers the crate
-// onto the pad. It tops the tank up on the pad between deliveries. Lower skill flies faster, brakes
-// later and sets the crate down harder.
+// onto the pad. It tops the tank up on the pad between deliveries. Skill comes from the shared
+// player model (tools/lib/player.mjs): with a wider aim spread it flies faster, brakes later, steers
+// less exactly, refuels later and sets the crate down harder; it takes a meteor's warning in a
+// reaction time after it appears (two attention spans more if it doesn't notice it at once).
 // From level 14 the heavy-crate legs take it several tries: dipping for a fuel canister puts the
 // crate where a meteor can reach it, and two hits smash it.
 // The mistake: climb, cut the engine and drop out of the sky.
 import { PHYS, PAD_R, HALF } from './world.js';
+import { player, notices } from '../../tools/lib/player.mjs';
 
 const HOOK = 1.1, CRATE_H = 0.92;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -65,8 +68,14 @@ function fly(g, s, { tx, tz, alt, vmax, climb = 5, sink = 3, push = 0, through =
   let dodge = false;
   const cr = g.crate?.hooked ? g.crate.c : null;
   const crLow = cr && cr[1] - 0.92 - g.W.ground(cr[0], cr[2]) < 6;
+  const P = b ? player(b) : null, seen = b ? (b.mem.metSeen ??= new WeakMap()) : null;
   for (const m of g.meteors) {
     if (m.done) continue;
+    // a meteor's warning is taken in a reaction time after it appears (later if not noticed at once)
+    if (seen) {
+      if (!seen.has(m)) seen.set(m, b.t + P.react + (P.skill >= 1 || notices(b) ? 0 : 2 * P.every));
+      if (b.t < seen.get(m)) continue;
+    }
     // during a canister dip the low-hanging crate is in every blast's reach: start fleeing
     // that much sooner there — but only there, or the extra shying slows the whole leg
     const left = Math.max(0, m.warn - m.t), reach = m.r + (crLow && dip ? 4.5 : 2.5);
@@ -80,7 +89,7 @@ function fly(g, s, { tx, tz, alt, vmax, climb = 5, sink = 3, push = 0, through =
     const fleeV = crLow ? 5 : 9;
     cx = ax / l * fleeV; cz = az / l * fleeV; dodge = true;
   }
-  if (dodge && b && b.rand() < (1 - b.skill) * 0.01) dodge = false;   // a weaker pilot is slow to see it
+  if (dodge && b) b.rand();        // one draw a dodging frame, as before: the expert flies exactly the same lines
   const want = Math.hypot(cx, cz);
   let tilt = 0, turn = 0;
   if (want > 0.05) {
@@ -122,7 +131,8 @@ export default {
   },
 
   bot(g, s, b) {
-    const sloppy = 1 - b.skill, p = g.p, m = b.mem;
+    // sloppiness: the aim spread as a share (0 for an expert, 0.45 at the average skill)
+    const sloppy = player(b).aim / 1.2, p = g.p, m = b.mem;
     // even an expert never flies the same line twice: a touch of variation that grows with
     // lost lives breaks the deterministic repeat of an attempt that keeps failing one way
     const noise = Math.max(sloppy * 1.2, Math.min(0.35, s.livesLost * 0.06));
