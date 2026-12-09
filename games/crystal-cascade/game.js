@@ -19,8 +19,8 @@
 //
 //  The floor keeps rising and the cannon fires by itself if you dither. If any
 //  column breaks the red laser ring at the top, you lose a life.
-//    L3 obsidian   L4 five colours   L6 the platform REVERSES   L7 frozen crystals
-//    L8 ⚡ charged crystals (the whole layer goes)   L9 six colours   L11 surging spin
+//    L3 obsidian   L4 five colours   L6 the platform REVERSES   L7 frozen crystals, six colours
+//    L8 ⚡ charged crystals (the whole layer goes)   L11 surging spin
 //  Every 5th level: ★ CRYSTAL RAIN — rapid-fire prisms, no way to lose.
 //
 //  Drawn in real 3D on the canvas: a perspective camera behind the cannon,
@@ -31,9 +31,10 @@ import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 
 const ID = 'crystal-cascade';
 const W = 480, H = 720, TAU = Math.PI * 2;
-/** Seconds between floor rises: 15 s on level 1, 0.6 s quicker a level to 8 s (level 13), then
- *  0.3 s quicker a level after that (5.9 s on level 20) — difficulty standard, 9 Dec 2026. */
-const riseEvery = (level) => (level <= 13 ? Math.max(8, 15 - (level - 1) * 0.6) : 8 - (level - 13) * 0.3);
+/** Seconds between floor rises: 15 s on level 1, 0.75 s quicker a level, 8 s by level 10 and 5.9 s
+ *  from level 14 on — difficulty standard, 9 Dec 2026 (was 0.6 s quicker a level, stopping at 8 s on
+ *  level 13). */
+const riseEvery = (level) => Math.max(5.9, 15 - (level - 1) * 0.75);
 const N = 12, SEC = TAU / N;           // columns round the ring
 const RING = 150;                      // radius the columns stand on
 const CR = 31;                         // crystal radius (corner of the hexagon)
@@ -78,9 +79,9 @@ runGame({
       3: '🪨 Obsidian! It can\'t be matched — shatter crystals right next to it to break it.',
       4: 'Five colours now, and the floor rises faster.',
       6: '⟲ The platform REVERSES now — watch the warning! And three geodes from here on.',
-      7: '🧊 Frozen crystals can\'t be matched until a shatter next to them thaws them.',
+      7: '🧊 Frozen crystals can\'t be matched until a shatter next to them thaws them — and six colours now.',
       8: '⚡ Charged crystals: shatter one and its whole layer goes — geodes too!',
-      9: 'Six colours. Keep your nerve.',
+      9: 'The floor keeps rising faster. Keep your nerve.',
       11: 'The spin surges AND reverses. Ultra mode!',
     };
     return notes[level] || 'Faster floor, faster spin. Dig quick!';
@@ -208,7 +209,7 @@ class CrystalCascade {
     const s = this.s, r = s.rng;
     this.level = level; this.bonus = bonus;
     this.theme = bonus ? GOLD_THEME : THEMES[(level - 1) % 3];
-    this.nColors = bonus ? 4 : level >= 9 ? 6 : level >= 4 ? 5 : 4;
+    this.nColors = bonus ? 4 : level >= 7 ? 6 : level >= 4 ? 5 : 4;      // 6 colours from level 7 (was 9; 9 Dec 2026)
     this.geodesNeed = bonus ? 0 : level === 1 ? 1 : level < 6 ? 2 : 3;
     this.shattered = 0; this.rain = 0;
     this.baseSpin = (bonus ? 0.34 : 0.22) * s.speed(0.045, 2.1);
