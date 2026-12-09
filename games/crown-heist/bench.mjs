@@ -9,9 +9,12 @@
 // beside the pedestal, face it, Space), the lever if pulling it makes the run shorter, then the
 // stairs; on the Treasure Vaults the nearest gold; on the Empty Throne the throne. When a guard is
 // on its heels it drops smoke. After the crown it also keeps clear of the Crown Wraith and of the
-// falling vault (floor 15), and never steps back onto a floor that is giving way. Lower skill looks
-// less often, plans a shorter way ahead, under-reads the guards' range and cone and sometimes
-// forgets one guard. The mistake: walk straight into the nearest guard.
+// falling vault (floor 15), and never steps back onto a floor that is giving way. Skill comes from
+// the shared player model (tools/lib/player.mjs): it looks once an attention span, plans a shorter
+// way ahead and waits less long (look-ahead), under-reads the guards' range and cone and wants less
+// room when it lifts the crown (the aim spread), sometimes forgets one guard (noticing), drops smoke
+// only if it notices a guard on its heels, and is careless now and then (a slip: it doesn't
+// re-check its way). The mistake: walk straight into the nearest guard.
 //
 // 17 Nov 2026: on top of that reactive player there is a planner (bot-plan.mjs): it runs the game's
 // own guard code forward on a copy, walks each candidate route through it to see how the guards
@@ -23,6 +26,7 @@
 // "the expert" below): the expert to the tick, weaker players with hesitations. The planner and
 // the reactive player are what a weaker player falls back on after four tries that went wrong.
 import { C, SPEED, bfs } from './floors.js';
+import { player, notices } from '../../tools/lib/player.mjs';
 import { forecast as clockwork, dangers, route, wantsSmoke, spots, EVERY } from './bot-plan.mjs';
 import { findRoute, model as gameCopy, step as copyStep, KEY } from './route-search.mjs';
 import { ROUTES } from './routes.js';
@@ -400,19 +404,19 @@ function walkDown(d, i, w) {
 }
 
 function skillOf(b, g) {
-  const k = b.skill, run = g?.has && !g.secret;
+  const P = player(b), run = g?.has && !g.secret, look = (P.look - 0.2) / 0.8, aim = P.aim / 1.2;
   return {
-    horizon: Math.round(8 + 18 * k),          // steps of τ looked ahead
-    rangeMargin: -0.8 + 1.0 * k,              // reads the guards' range…
-    coneMargin: -0.15 + 0.25 * k,             // …and cone, the expert with room to spare
+    horizon: Math.round(8 + 18 * look),       // steps of τ looked ahead (look-ahead)
+    rangeMargin: 0.2 - aim,                   // reads the guards' range…
+    coneMargin: 0.1 - 0.25 * aim,             // …and cone (aim spread), the expert with room to spare
     // sneaking in, being seen is what matters; with the crown (every guard alerted, the seal
     // ticking) it is getting caught: outrun them
-    seenPen: run ? 0.3 + 0.7 * k : 1 + 7 * k, reachPen: 30 + 50 * k,
-    look: 0.12 + (1 - k) * 0.5,               // seconds between looks
+    seenPen: run ? 0.3 + 0.7 * look : 1 + 7 * look, reachPen: 30 + 50 * look,
+    look: 0.12 + P.every,                     // seconds between looks (attention)
     slack: 1.1,
-    raceMargin: -1 + 1.2 * k,                 // how much room it wants from the guards when it lifts the crown
-    grabWait: 6 + 14 * k,                     // seconds it will wait by the crown for the guards to move off
-    patience: 4 + (1 - k) * 10,              // seconds getting nowhere before luring a guard away
+    raceMargin: 0.2 - 1.2 * aim,              // how much room it wants from the guards when it lifts the crown
+    grabWait: 6 + 14 * look,                  // seconds it will wait by the crown for the guards to move off
+    patience: 4 + (1 - look) * 10,            // seconds getting nowhere before luring a guard away
   };
 }
 
@@ -431,7 +435,7 @@ function reactive(g, s, b) {
   if (m.lives !== s.livesLost) { m.lives = s.livesLost; m.plan = null; m.leverPlan = null; m.forget = null; m.byCrown = null; m.lure = null; }
   const sk = skillOf(b, g);
   // smoke when a guard is right on your heels
-  if (!g.bonus && !g.secret && g.ammo.smoke > 0 && b.rand() < 0.02 + 0.98 * b.skill) {
+  if (!g.bonus && !g.secret && g.ammo.smoke > 0 && notices(b)) {
     for (const gd of g.guards) {
       if (gd.dead || gd.state !== 'chase' || gd.stun > 0) continue;
       if (Math.hypot(gd.x - g.p.x, gd.y - g.p.y) < 1.7) { g.dropSmoke(); break; }
@@ -483,7 +487,7 @@ function reactive(g, s, b) {
   // look again every so often: keep the plan while it still looks safe, else plan afresh
   if (!P || j < 0 || g.t >= m.lookAt || m.goalKey !== G.act + G.cells[0] + hold || (!P.reached && P.line.length - j < P.n * 0.5)) {
     m.lookAt = g.t + sk.look * (0.6 + 0.8 * b.rand());
-    if (b.skill < 1 && b.rand() < (1 - b.skill) * 0.25) m.forget = g.guards[Math.floor(b.rand() * g.guards.length)]?.i; else if (b.rand() < 0.3) m.forget = null;
+    if (b.rand() < (1 - player(b).notice) * 0.3) m.forget = g.guards[Math.floor(b.rand() * g.guards.length)]?.i; else if (b.rand() < 0.3) m.forget = null;
     let keep = false;
     const safeWorld = g.bonus || g.secret;
     const carry = g.has && !g.secret, tau = 1 / (2 * (carry ? SPEED.carry : SPEED.walk)) * sk.slack;
@@ -609,10 +613,12 @@ function bot(g, s, b) {
     // (a try after a catch reaches the player one engine step in, so a fresh one waits out its first step too:
     // every try then begins from the very same moment)
     if (g.tryT < 1e-9) return s.hold([]);
-    if (m.wayLives !== s.livesLost) { m.wayLives = s.livesLost; m.way9 = (m.wayFails ?? 0) < (b.skill >= 0.9 ? 2 : 4) ? learnedWay(g) : null; m.wi = 0; m.pause = 0; if (s.livesLost) m.wayFails = (m.wayFails ?? 0) + (m.wayTried ? 1 : 0); m.wayTried = !!m.way9; }
+    if (m.wayLives !== s.livesLost) { m.wayLives = s.livesLost; m.way9 = (m.wayFails ?? 0) < (player(b).look >= 0.92 ? 2 : 4) ? learnedWay(g) : null; m.wi = 0; m.pause = 0; if (s.livesLost) m.wayFails = (m.wayFails ?? 0) + (m.wayTried ? 1 : 0); m.wayTried = !!m.way9; }
     if (m.way9) {
       if (m.pause > 0) { m.pause--; return s.hold([]); }
-      if (b.skill < 0.9 && b.rand() < (1 - b.skill) * 0.22 / 120) { m.pause = Math.round((0.1 + 0.3 * b.rand()) * 120); return s.hold([]); }
+      // a hesitation: about 1.8 × the slip chance a second, for 0.4–1.5 reaction times
+      const P = player(b);
+      if (P.look < 0.92 && b.rand() < P.slip * 1.8 / 120) { m.pause = Math.round(P.react * (0.4 + 1.1 * b.rand()) * 120); return s.hold([]); }
       if (m.wi < m.way9.length) {
         const k = m.way9[m.wi++];
         s.hold([...(k & KEY.up ? ['up'] : []), ...(k & KEY.left ? ['left'] : []), ...(k & KEY.right ? ['right'] : [])]);
@@ -626,10 +632,13 @@ function bot(g, s, b) {
   }
   if (m.cwLives !== s.livesLost) { m.cwLives = s.livesLost; m.cw = null; m.grab = null; m.way = null; m.waitFrom = null; m.checkAt = 0; m.react = 0; m.holdOff = null; m.away = false; }
   // a weaker player reads the guards with less room to spare, looks again less often and waits less long
-  b.sk = { margin: -0.25 + 0.6 * b.skill, grabLook: 6 + 15 * b.skill, patience: 8 + 16 * b.skill, recheck: 0.4 + (1 - b.skill) * 1.5, careless: (1 - b.skill) * 0.5, tight: 0.55 + 0.35 * b.skill };
+  {
+    const P = player(b), look = (P.look - 0.2) / 0.8;
+    b.sk = { margin: 0.35 - 0.5 * P.aim, grabLook: 6 + 15 * look, patience: 8 + 16 * look, recheck: 0.4 + 3 * P.every, careless: P.slip * 4.2, tight: 0.55 + 0.35 * look };
+  }
   const [px, py] = cellOf(g.p), here = py * w + px, centred = Math.hypot(g.p.x - px - 0.5, g.p.y - py - 0.5) < 0.36;
   const pass = (x, y) => passable(g, x, y), exit = f.exit[1] * w + f.exit[0];
-  if (wantsSmoke(g) && b.rand() < 0.3 + 0.7 * b.skill) g.dropSmoke();
+  if (wantsSmoke(g) && notices(b)) g.dropSmoke();
   if (!g.has && s.livesLost > 0 && g.t < (m.holdOff ??= g.t + ((s.livesLost * 1.7) % 6))) return s.hold([]);   // after a failure: set off at a different moment
   if (g.t < m.react) return reactive(g, s, b);                     // no way through in sight: run, hide, smoke
   const gateOpen = (x, y) => passable(g, x, y) || g.g.at(x, y) === C.GATE;

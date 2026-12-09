@@ -10,9 +10,15 @@
 // crosses a trap only when the spikes stay down for the whole crossing, never stops on one, and
 // detours round two traps side by side whose rhythms leave no moment to cross. On a Treasure
 // Vault it runs for the nearest gold.
-// Lower skill looks at the map less often, gives ghouls less room, flashes later (and at any
-// ghoul), turns round instead of backing away, and now and then misjudges the spikes (goes when
-// they are about to rise). The mistake: walk the shortest way into the nearest ghoul, no flash.
+// Skill comes from the shared player model (tools/lib/player.mjs): it re-plans once an attention
+// span, gives ghouls less room, picks less carefully where to explore and looks out for torches
+// later (look-ahead), checks its route for ghouls only if it notices them, flashes a reaction time
+// after a ghoul comes into the beam, from closer with less look-ahead (and at any ghoul it doesn't
+// notice is harmless), turns round instead of backing away (backing is for look-ahead ≥ 0.76), and
+// reads the spikes' rhythm off by its timing spread, with a plain misreading now and then (a slip).
+// The mistake: walk the shortest way into the nearest ghoul, no flash.
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
+
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SPEED = 2.7;
 const SPIKE_P = 2.8, SPIKE_UP = 1.1;
@@ -125,10 +131,10 @@ function bfs(g, sources) {
 
 /** Choose where to go now and the route there. */
 function plan(g, b, ghouls) {
-  const m = b.mem, p = g.p, px = Math.floor(p.x), py = Math.floor(p.y), W = g.gw;
-  const room = 1 + 2.2 * b.skill;                  // how wide a berth an active ghoul gets
+  const m = b.mem, p = g.p, px = Math.floor(p.x), py = Math.floor(p.y), W = g.gw, P = player(b);
+  const room = 1 + 2.2 * P.look;                   // how wide a berth an active ghoul gets
   // a stunned ghoul is still a danger if it wakes before you're well past it
-  const danger = ghouls.filter(({ q, d }) => q.stun <= (0.6 + (d + 2) / SPEED) * b.skill + 0.6 * (1 - b.skill));
+  const danger = ghouls.filter(({ q, d }) => q.stun <= (0.6 + (d + 2) / SPEED) * P.look + 0.6 * (1 - P.look));
   const gd = danger.length ? bfs(g, danger.map(({ q }) => [Math.floor(q.x), Math.floor(q.y)])) : null;
   const cost = (x, y) => {
     let c = 1;
@@ -149,7 +155,7 @@ function plan(g, b, ghouls) {
     const torches = known.filter((it) => it.kind === 'torch');
     const near = (list) => list.reduce((a, it) => (at(Math.floor(it.x), Math.floor(it.y)) < (a ? at(Math.floor(a.x), Math.floor(a.y)) : Infinity) ? it : a), null);
     const k = near(keys), tc = near(torches);
-    if (tc && g.fuel < 22 + 24 * b.skill && g.fuel < g.fuelMax - 15) goal = tc;
+    if (tc && g.fuel < 22 + 24 * P.look && g.fuel < g.fuelMax - 15) goal = tc;
     else if (g.keysHave >= g.keysNeed && exit) goal = exit;
     else if (k) goal = k;
     else if (tc && at(Math.floor(tc.x), Math.floor(tc.y)) < 4 && g.fuel < g.fuelMax - 20) goal = tc;
@@ -162,14 +168,14 @@ function plan(g, b, ghouls) {
       if (!g.open(x, y) || !g.seen[y][x]) continue;
       const edge = DIRS.some(([dx, dy]) => !g.seen[y + dy]?.[x + dx]);
       if (!edge) continue;
-      const d = at(x, y) + (1 - b.skill) * b.rand() * 6;    // a weaker player picks less carefully
+      const d = at(x, y) + (1 - P.look) * b.rand() * 7.5;   // a weaker player picks less carefully
       if (d < bd) { bd = d; target = y * W + x; }
     }
   }
   if (target < 0 || !isFinite(sr.dist[target])) return { path: null };
   let path = pathTo(g, sr, target);
   // does the route run into a ghoul before you're past it? (a ghoul covers ~0.7 of your stride)
-  if (gd && b.rand() < 0.3 + 0.7 * b.skill) {
+  if (gd && notices(b)) {
     const beam = g.flashes > 0;
     let bad = false;
     for (let k = 1; k < Math.min(path.length, 9); k++) {
@@ -189,11 +195,11 @@ function plan(g, b, ghouls) {
       for (let i = 0; i < mine.length; i++) {
         if (!isFinite(mine[i]) || mine[i] > 16) continue;
         if (gd[i] <= mine[i] * 0.72 + 1.2 && i !== py * W + px) continue;
-        const sc = Math.min(gd[i], 12) - 0.25 * mine[i] - (pocket[i] ? 3 + 3 * b.skill : 0);
+        const sc = Math.min(gd[i], 12) - 0.25 * mine[i] - (pocket[i] ? 3 + 3 * P.look : 0);
         if (sc > bs) { bs = sc; best = i; }
       }
       if (best < 0 || best === py * W + px) return { path: null, face: nearest };
-      return { path: pathTo(g, search(g, px, py, (x, y) => 1 + (gd[y * W + x] <= mine[y * W + x] * 0.72 + 1.2 ? 60 : 0)), best), back: b.skill > 0.7 };
+      return { path: pathTo(g, search(g, px, py, (x, y) => 1 + (gd[y * W + x] <= mine[y * W + x] * 0.72 + 1.2 ? 60 : 0)), best), back: P.look >= 0.76 };
     }
   }
   return { path };
@@ -226,9 +232,10 @@ function spikeClear(g, b, path, i) {
   const dx = nx - cx, dy = ny - cy;
   const toEdge = dx ? (dx > 0 ? nx - p.x : p.x - (nx + 1)) : (dy > 0 ? ny - p.y : p.y - (ny + 1));
   const tIn = Math.max(0, toEdge) / SPEED;
-  // a careful player leaves a margin; a careless one reads the rhythm a little early now and then
+  // a careful player leaves a margin; a less exact one reads the rhythm a little off, and now and
+  // then plainly early
   const slip = b.mem.slip ?? 0;
-  const margin = 0.03 + 0.05 * b.skill - slip;
+  const margin = 0.08 - slip;
   // the player's middle is in trap k from tIn + (k − i) strides to one stride later
   for (let k = i; k < j; k++) {
     const sp = spikeAt(g, path[k][0], path[k][1]), a = tIn + (k - i) / SPEED, z = a + 1 / SPEED;
@@ -346,23 +353,26 @@ export default {
     if (g.hurtT > 0) { s.hold([]); return; }
     const ghouls = look(g, b);
     const keys = [];
-    // FLASH a ghoul coming at you down the beam (only when it will actually catch something)
-    const react = 1.6 + 4.4 * b.skill;
+    // FLASH a ghoul coming at you down the beam (only when it will actually catch something), a
+    // reaction time after it's there
+    const P = player(b);
     if (!g.bonus && g.flashes > 0 && g.flashT <= 0) {
       const p = g.p;
-      // only a ghoul that's after you or in the way (an expert keeps the flash for those)
+      // only a ghoul that's after you or in the way (one it doesn't notice is harmless gets it too)
       const route = new Set((m.path?.path || []).slice(0, 7).map(([x, y]) => x + ',' + y));
-      const threat = (q) => q.hunting || b.skill < 0.7 || DIRS.concat([[0, 0]]).some(([dx, dy]) => route.has((Math.floor(q.x) + dx) + ',' + (Math.floor(q.y) + dy)));
-      const hit = ghouls.some(({ q, d }) => q.stun <= 0 && d < Math.min(6.4, react) && threat(q) && Math.abs(angDiff(Math.atan2(q.y - p.y, q.x - p.x) - p.a)) < 0.75 && sees(g, p.x, p.y, q.x, q.y));
-      if (hit && b.rand() < 0.2 + 0.8 * b.skill) keys.push('action');
-    }
-    // re-plan often (an expert ~12 times a second, a weaker player every ~0.3 s)
-    const every = 0.08 + (1 - b.skill) * 0.3;
+      const harmless = (m.harmless ??= new WeakMap());
+      const threat = (q) => { if (!harmless.has(q)) harmless.set(q, notices(b)); return q.hunting || !harmless.get(q) || DIRS.concat([[0, 0]]).some(([dx, dy]) => route.has((Math.floor(q.x) + dx) + ',' + (Math.floor(q.y) + dy))); };
+      const hit = ghouls.some(({ q, d }) => q.stun <= 0 && d < Math.min(6.4, 1.6 + 4.4 * P.look) && threat(q) && Math.abs(angDiff(Math.atan2(q.y - p.y, q.x - p.x) - p.a)) < 0.75 && sees(g, p.x, p.y, q.x, q.y));
+      if (!hit) m.beamAt = null; else if (m.beamAt == null) m.beamAt = b.t;
+      if (hit && b.t >= m.beamAt + P.react) keys.push('action');
+    } else m.beamAt = null;
+    // re-plan often (an expert ~12 times a second, the average player about every 0.2 s)
+    const every = 0.08 + P.every * 0.6;
     const px = Math.floor(g.p.x), py = Math.floor(g.p.y);
     const onTrap = spikeAt(g, px, py) && m.path?.path;           // never stop on a trap: carry on across
     if (!onTrap && (!m.path || b.t - (m.at ?? -9) > every || m.cell !== px + ',' + py)) {
       m.path = plan(g, b, ghouls); m.at = b.t; m.cell = px + ',' + py;
-      if (m.slipFor !== px + ',' + py) { m.slipFor = px + ',' + py; m.slip = b.rand() < (1 - b.skill) * 0.35 ? 0.1 + b.rand() * 0.25 : 0; }
+      if (m.slipFor !== px + ',' + py) { m.slipFor = px + ',' + py; m.slip = Math.abs(aimNoise(b, 0.12)) + (slips(b) ? 0.1 + b.rand() * 0.25 : 0); }
     }
     drive(g, s, b, m.path, keys);
   },

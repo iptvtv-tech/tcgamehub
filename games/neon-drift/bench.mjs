@@ -7,11 +7,15 @@
 // the next second or so). Steering is a pure-pursuit driver: it picks a point ahead on its line
 // (further ahead the faster it goes) and turns the wheel just enough to curve onto it, tapping
 // the keys to hold the wheel part-way. On a NEON COIN RUSH it steers for the next coin.
-// Lower skill re-reads the road less often (up to ~4 times a second), looks less far ahead,
-// cuts the bends less, wanders off its line, sets the wheel and holds it a moment (over- or
-// under-steering) before it corrects, misses the odd oil slick and saves the boost.
+// Skill comes from the shared player model (tools/lib/player.mjs): it re-reads the road once an
+// attention span, looks less far ahead and cuts the bends less (look-ahead), drifts off its line by
+// the aim spread, sets the wheel and holds it for a reaction time (over- or under-steering by the
+// aim spread) before it corrects, spots an oil slick only if it notices it, saves the boost unless it
+// notices the straight, and now and then reads a bend late (a slip: it keeps its old line).
 // The mistake: lose its bearings and drive the wrong way round until the race is lost (only
 // losing a race — not making the cut — costs a life in this game).
+import { player, ready, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
+
 const TAU = Math.PI * 2, RUNOFF = 34, CAR_R = 22, BOOST_MIN = 0.25;
 const wrapA = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -52,7 +56,7 @@ function pursue(g, tx, tz, gain = 1) {
 function coinBot(g, s, b) {
   const p = g.p, T = g.T, m = b.mem, v = Math.hypot(p.vx, p.vz);
   // the next coin far enough ahead to curve onto (a slower player aims at the one under the bonnet, and late)
-  const lead = 40 + (0.1 + 0.25 * b.skill) * v;
+  const P = player(b), lead = 40 + (0.1 + 0.25 * P.look) * v;
   let best = null, bd = 1e9;
   for (const c of g.coins) {
     if (c.got) continue;
@@ -60,7 +64,7 @@ function coinBot(g, s, b) {
     if (ahead < lead || ahead > 900) continue;
     if (ahead < bd) { bd = ahead; best = c; }
   }
-  if (!m.aimT || b.t > m.aimT) { m.aimT = b.t + 0.8; m.aim = (b.rand() * 2 - 1) * (1 - b.skill) * 0.3 * T.halfW; }
+  if (!m.aimT || b.t > m.aimT) { m.aimT = b.t + 0.8; m.aim = aimNoise(b, 0.25 * T.halfW); }
   const off = best ? clamp(best.off + m.aim, -0.8 * T.halfW, 0.8 * T.halfW) : 0;
   const [tx, tz] = at(T, best ? best.d : p.prog + lead + 100, off);
   steerKeys(g, s, pursue(g, tx, tz), []);
@@ -71,27 +75,31 @@ function bot(g, s, b) {
   if (g.tuneT > 0) { if (!m.tuned) { s.keyDown('action'); m.tuned = true; } else s.hold([]); return; }   // pick the station: Space
   if (g.count > 0 || p.finished) { s.hold([]); return; }
   if (g.bonus) return coinBot(g, s, b);
-  const v = Math.hypot(p.vx, p.vz);
-  // re-read the road every so often (an expert every frame)
-  const every = (1 - b.skill) * 0.25;
-  if (m.next == null || b.t >= m.next || s.livesLost !== m.lives) {
-    m.next = b.t + every; m.lives = s.livesLost;
-    if (!m.wanderT || b.t > m.wanderT) { m.wanderT = b.t + 1 + b.rand() * 2; m.wander = (b.rand() * 2 - 1) * (1 - b.skill) * 0.45 * hw; }
-    const look = (50 + 30 * b.skill) + (0.2 + 0.12 * b.skill) * v;
-    // racing line: the inside of the bend at the look point (a weaker driver cuts it less)
-    const kl = kMean(T, p.prog + look * 0.6, p.prog + look * 1.8);
-    let off = clamp(kl / 0.004, -1, 1) * (0.2 + 0.35 * b.skill) * hw + m.wander;
-    // oil ahead on that line: go round it (if it's been spotted)
-    const seen = (m.seen ??= new WeakMap());
-    for (const o of g.oils) {
-      const ahead = mod(o.d - p.prog, T.L);
-      if (ahead < 20 || ahead > 450) continue;
-      if (!seen.has(o)) seen.set(o, b.rand() < 0.4 + 0.6 * b.skill);
-      if (seen.get(o) && Math.abs(off - o.off) < o.r + CAR_R + 18) off = o.off + Math.sign(off - o.off || -o.off || 1) * (o.r + CAR_R + 24);
+  const v = Math.hypot(p.vx, p.vz), P = player(b);
+  // re-read the road once an attention span (an expert every frame)
+  if (m.lives !== s.livesLost || m.off == null) { m.lives = s.livesLost; m.fresh = true; }
+  if (m.fresh || ready(b, 'road')) {
+    const fresh = m.fresh; m.fresh = false;
+    if (!m.wanderT || b.t > m.wanderT) { m.wanderT = b.t + 1 + b.rand() * 2; m.wander = aimNoise(b, 0.35 * hw); }
+    const look = (50 + 30 * P.look) + (0.2 + 0.12 * P.look) * v;
+    if (!fresh && slips(b)) { /* reads this bend late: keeps its old line for a look */ }
+    else {
+      // racing line: the inside of the bend at the look point (a weaker driver cuts it less)
+      const kl = kMean(T, p.prog + look * 0.6, p.prog + look * 1.8);
+      let off = clamp(kl / 0.004, -1, 1) * (0.2 + 0.35 * P.look) * hw + m.wander;
+      // oil ahead on that line: go round it (if it's been spotted)
+      const seen = (m.seen ??= new WeakMap());
+      for (const o of g.oils) {
+        const ahead = mod(o.d - p.prog, T.L);
+        if (ahead < 20 || ahead > 450) continue;
+        if (!seen.has(o)) seen.set(o, notices(b));
+        if (seen.get(o) && Math.abs(off - o.off) < o.r + CAR_R + 18) off = o.off + Math.sign(off - o.off || -o.off || 1) * (o.r + CAR_R + 24);
+      }
+      m.off = clamp(off, -0.75 * hw, 0.75 * hw);
     }
-    m.off = clamp(off, -0.75 * hw, 0.75 * hw); m.look = look;
+    m.look = look;
     // a straight coming up and the meter charged: fire the boost (a cautious driver saves it)
-    m.boost = p.charge >= (b.skill >= 1 ? 0.5 : 0.8) && p.boostT <= 0 && kMax(T, p.prog, p.prog + v * 1.2) < 0.0016 && b.rand() < 0.3 + 0.7 * b.skill;
+    m.boost = p.charge >= (P.skill >= 1 ? 0.5 : 0.8) && p.boostT <= 0 && kMax(T, p.prog, p.prog + v * 1.2) < 0.0016 && notices(b);
   }
   const extra = [];
   if (m.boost && p.charge >= BOOST_MIN) { if (!m.up) { extra.push('up'); m.up = true; } } else m.up = false;
@@ -99,8 +107,8 @@ function bot(g, s, b) {
   // (over- or under-steering a little) and only then looks again
   if (m.wheelAt == null || b.t >= m.wheelAt) {
     const [tx, tz] = at(T, p.prog + m.look, m.off);
-    m.wheelAt = b.t + (1 - b.skill) * (0.08 + b.rand() * 0.2);
-    m.want = pursue(g, tx, tz, (0.85 + 0.15 * b.skill) * (1 + (b.rand() * 2 - 1) * (1 - b.skill) * 0.6));
+    m.wheelAt = b.t + P.react * (0.3 + 0.7 * b.rand());
+    m.want = pursue(g, tx, tz, (0.85 + 0.15 * P.look) * (1 + aimNoise(b, 0.4)));
   }
   steerKeys(g, s, m.want, extra);
 }

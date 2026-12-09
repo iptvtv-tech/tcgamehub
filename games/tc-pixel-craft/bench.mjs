@@ -9,12 +9,16 @@
 // soft ground whose surroundings are solid (no cave or water next to the hole), digs three blocks
 // straight down, and seals the hole above its head with one of the dirt blocks it dug — nothing
 // can reach it there — and waits for the sun. On a ★ Starfall round it runs for the stars.
-// Lower skill turns the view more slowly, spots monsters later, and heads for shelter later
-// (some average days it is still digging when night falls) or not at all (about half the
-// average nights it stays out in the open, running from what comes); now and then it doesn't
-// check the walls of its hole. The mistake: walk into the nearest deep water and stay under
+// Skill comes from the shared player model (tools/lib/player.mjs): the view turns more slowly with
+// a wider aim spread; it looks round for monsters once an attention span, spots one only if it
+// notices it and runs a reaction time later (and for less long with less look-ahead); it heads for
+// shelter later, by the look-ahead and the aim spread (some average days it is still digging when
+// night falls), or not at all if it doesn't think of it (doesn't notice the dusk: about a third of
+// the average nights it stays out in the open, running from what comes); it checks the walls of its
+// hole only if it notices them. The mistake: walk into the nearest deep water and stay under
 // (drowning) — or, with no deep water in reach, spend the night out in the open.
 import { B, INFO } from './items.js';
+import { player, ready, aimNoise, notices } from '../../tools/lib/player.mjs';
 import { SX, SY, SZ, SEA } from './world.js';
 
 const CYCLE = 200;
@@ -71,7 +75,7 @@ function surfaceSearch(g, goal, maxN = 4096, wade = false) {
 
 /** Turn the view toward (yaw, pitch) at a mouse speed that depends on skill. Returns true when on it. */
 function look(g, b, yaw, pitch) {
-  const rate = (2.5 + 7 * b.skill) / 120;
+  const rate = (2.5 + 7 * (1 - player(b).aim / 1.2)) / 120;     // mouse speed: slower with a wider aim spread
   const dy = angDiff(yaw - g.yaw), dp = pitch - g.pitch;
   g.yaw += Math.max(-rate, Math.min(rate, dy));
   g.pitch = Math.max(-1.5, Math.min(1.5, g.pitch + Math.max(-rate, Math.min(rate, dp))));
@@ -151,17 +155,18 @@ function aimAt(g, b, x, y, z) {
 function shelterTime(g, b) {
   const m = b.mem;
   if (m.shelterAt == null) {
-    m.shelterAt = g.sunsetAt() - 30 * b.skill + (1 - b.skill) * (b.rand() * 60 - 10);
+    const P = player(b);
+    m.shelterAt = g.sunsetAt() - 30 * P.look + Math.abs(aimNoise(b, 25));
     // a less experienced player often doesn't think of digging in at all, and spends the night
     // out in the open, keeping away from the monsters
-    if (b.rand() < (1 - b.skill) * 1.1) m.shelterAt = Infinity;
+    if (!notices(b)) m.shelterAt = Infinity;
   }
   return g.dayT >= m.shelterAt;
 }
 
-/** Run from the nearest monster that's close (a slower player notices later). */
+/** The nearest monster that's close (within 8 blocks). */
 function threat(g, b) {
-  const p = g.p, near = (3 + 5 * b.skill);
+  const p = g.p, near = 8;
   let best = null;
   for (const mo of hostiles(g)) {
     const d = Math.hypot(mo.x - p.x, mo.z - p.z);
@@ -179,8 +184,12 @@ function dayTask(g, s, b) {
   }
   if (g.eatT) { keys(g, []); return; }
   // something hostile close by: get away from it
-  const th = threat(g, b);
-  if (th && (m.fleeT || 0) <= 0 && b.rand() < 0.02 + 0.2 * b.skill) m.fleeT = 2 + 2 * b.skill;
+  // something hostile close by: look round once an attention span, spot it if it notices it,
+  // and run a reaction time later
+  const th = threat(g, b), P = player(b);
+  if (!th) m.spotAt = null;
+  else if (m.spotAt == null && ready(b, 'threat') && notices(b)) m.spotAt = b.t + P.react;
+  if (th && m.spotAt != null && b.t >= m.spotAt && (m.fleeT || 0) <= 0) m.fleeT = 2 + 2 * P.look;
   if (m.fleeT > 0) {
     m.fleeT -= 1 / 120;
     const t = th?.mo || m.fleeFrom;
@@ -227,7 +236,7 @@ function shelter(g, s, b) {
   const sh = m.shelter;
   if (!sh) {
     // pick the spot: the nearest good ground (a careless player skips the wall check now and then)
-    const careful = b.rand() < 0.5 + 0.5 * b.skill;
+    const careful = notices(b);
     m.bad ??= new Set();
     const route = surfaceSearch(g, (x, z, y) => !m.bad.has(x * 64 + z + 9000) && goodSite(g, x, z, y, careful), 2500);
     const here = Math.floor(p.x), hz = Math.floor(p.z), hy = Math.floor(p.y) - 1;
@@ -366,7 +375,7 @@ export default {
 
   bot(g, s, b) {
     const m = b.mem;
-    if (s.livesLost !== (m.lives ?? 0)) { m.lives = s.livesLost; m.shelter = null; m.route = null; m.tree = null; m.fleeT = 0; }
+    if (s.livesLost !== (m.lives ?? 0)) { m.lives = s.livesLost; m.shelter = null; m.route = null; m.tree = null; m.fleeT = 0; m.spotAt = null; }
     if (g.bonus) return starfall(g, b);
     if (m.shelter || shelterTime(g, b)) { m.tree = null; return shelter(g, s, b); }
     dayTask(g, s, b);

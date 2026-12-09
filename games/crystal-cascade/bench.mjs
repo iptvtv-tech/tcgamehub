@@ -9,14 +9,17 @@
 // deep the rest are still buried, and how close the tallest column is to the red ring (with
 // the floor about to rise). It also tries the next crystal (swap first). In Crystal Fever and
 // Crystal Rain it keeps the trigger down and lines up each rapid shot the same way.
-// Lower skill takes longer to look and fire (the cannon fires by itself after a few seconds,
-// and the floor keeps rising), often settles for one of its next-best ideas, swaps less and has
-// a shaky hand (the aim drifts onto the next column now and then).
+// Skill comes from the shared player model (tools/lib/player.mjs): it takes a reaction time plus
+// a few attention spans to choose and fire (the cannon fires by itself after a few seconds, and the
+// floor keeps rising), weighs only some of the columns in reach (look-ahead), thinks of the swap
+// only if it notices it, now and then fires one of its other ideas (a slip), and its hand is off by
+// the model's aim spread over half a column; it checks the ghost before firing only if it notices.
 // The mistake: stack crystals that match nothing on the tallest column in reach until it
 // breaks the red ring and costs a life.
+import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
+
 const N = 12, SEC = (Math.PI * 2) / N, RING = 150, LH = 36, MAXH = 8, AIM = 1.15;
 
-const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand() * 0.999999)) * Math.cos(2 * Math.PI * rand());
 const wrapA = (a) => { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; };
 
 // ── a copy of the stack and the game's own resolve rules ──
@@ -128,12 +131,17 @@ function plan(g, s, b) {
   const base = copyBoard(g), pre = { geodes: 0, gone: 0, steps: 0 };
   // board after the shots already on their way
   for (const sh of g.shots) landShot(base, sh.col, sh.c, sh.prism, pre);
-  const lead = 0.1 + (1 - b.skill) * 0.3;
-  const reach = reachable(g, lead);
+  const P = player(b), lead = 0.1 + P.react * 0.5;
+  let reach = reachable(g, lead);
+  // look-ahead: an average player weighs only some of the columns in reach
+  if (P.look < 1 && reach.length > 1) {
+    reach = reach.map((r) => ({ r, k: b.rand() })).sort((x, y) => x.k - y.k).map((x) => x.r);
+    reach = reach.slice(0, Math.max(1, Math.ceil(P.look * reach.length)));
+  }
   const prism = g.rapid() || g.prism > 0;
   const riseSoon = !g.rapid() && g.freezeT <= 0 && g.pushT > g.pushEvery - 1.5;
   const tries = [{ k: g.cur, swap: false }];
-  if (!g.rapid() && g.next !== g.cur && b.rand() < 0.3 + 0.7 * b.skill) tries.push({ k: g.next, swap: true });
+  if (!g.rapid() && g.next !== g.cur && notices(b)) tries.push({ k: g.next, swap: true });
   const opts = [];
   for (const r of reach) for (const t of tries) {
     const B = base.map((c) => c.map((x) => ({ ...x }))), out = { geodes: pre.geodes, gone: pre.gone, steps: 0 };
@@ -142,14 +150,14 @@ function plan(g, s, b) {
     const top = B[r.i][B[r.i].length - 1];
     let v = boardValue(g, B, out, riseSoon);
     if (out.gone === pre.gone && top && top.kind === 'n' && top.c === t.k) v += groupAt(B, r.i, B[r.i].length - 1).length === 2 ? 14 : 0;
-    if (r.edge) v -= 6 * (1.2 - b.skill);                         // a column about to leave the reach is a risky aim
+    if (r.edge) v -= 6 * (0.2 + P.aim);                           // a column about to leave the reach is a risky aim
     if (t.swap) v -= 1;
     opts.push({ i: r.i, swap: t.swap, v });
   }
   if (!opts.length) return null;
   opts.sort((p, q) => q.v - p.v);
   let pick = opts[0];
-  if (b.rand() > b.skill) pick = opts[Math.floor(b.rand() * Math.min(3, opts.length))];
+  if (opts.length > 1 && slips(b)) pick = opts[1 + Math.floor(b.rand() * Math.min(2, opts.length - 1))];   // one of its other ideas
   return pick;
 }
 
@@ -172,9 +180,11 @@ function bot(g, s, b) {
   if (!m.plan || m.plan.rapid !== rapid || m.plan.lives !== s.livesLost) {
     const p = plan(g, s, b);
     if (!p) { s.keyUp('action'); return; }                        // nothing in reach (can't happen: ~5 columns always are)
+    const P = player(b);
     m.plan = { ...p, rapid, lives: s.livesLost, swapped: false,
-      err: gauss(b.rand) * (1 - b.skill) * 0.18,                   // a shaky hand
-      at: b.t + (rapid ? 0.02 + (1 - b.skill) * 0.25 : 0.12 + (1 - b.skill) * (0.4 + b.rand() * 1.6)) };
+      err: aimNoise(b, SEC / 2),                                   // the hand: off by the aim spread over half a column
+      check: notices(b),                                           // looks at the ghost before firing
+      at: b.t + (rapid ? 0.02 + P.react * 0.4 : 0.12 + P.react + P.every * (0.5 + 3 * b.rand())) };
   }
   const p = m.plan;
   if (p.swap && !p.swapped) { s.keyDown('up'); p.swapped = true; return; }
@@ -182,7 +192,7 @@ function bot(g, s, b) {
   // gone out of reach while lining up: look again
   if (Math.abs(wrapA(g.colAngle(p.i))) > AIM + SEC / 2 - 0.04) { m.plan = null; return; }
   if (b.t < p.at && g.clock > 0.25) return;
-  if (b.skill >= 1 && g.aimCol() !== p.i) return;                 // an expert waits until it really points there
+  if (p.check && g.aimCol() !== p.i) { p.err = 0; return; }       // the ghost is off its column: put the hand right first
   const n = g.shots.length;
   fire(s);
   if (g.shots.length > n) m.plan = null;
