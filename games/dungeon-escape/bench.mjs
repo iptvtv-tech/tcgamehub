@@ -13,7 +13,7 @@
 // Skill comes from the shared player model (tools/lib/player.mjs): it re-plans once an attention
 // span, gives ghouls less room, picks less carefully where to explore and looks out for torches
 // later (look-ahead), checks its route for ghouls only if it notices them, flashes a reaction time
-// after a ghoul comes into the beam, from closer with less look-ahead (and at any ghoul it doesn't
+// after a ghoul comes into the beam within 6 squares (and at any ghoul it doesn't
 // notice is harmless), turns round instead of backing away (backing is for look-ahead ≥ 0.76), and
 // reads the spikes' rhythm off by its timing spread, with a plain misreading now and then (a slip).
 // The mistake: walk the shortest way into the nearest ghoul, no flash.
@@ -22,6 +22,9 @@ import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SPEED = 2.7;
 const SPIKE_P = 2.8, SPIKE_UP = 1.1;
+/** the margin (s) a player aims to leave either side of crossing a spike trap: an exact player can
+ *  go late (0.08 s), a less exact one goes early in the gap (0.3 s at the average skill) */
+const spikeMargin = (b) => 0.08 + 0.45 * player(b).aim;
 const angDiff = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** a line of sight on the grid (same test the game uses) */
@@ -81,6 +84,8 @@ function pathTo(g, sr, i) {
 }
 
 const spikeAt = (g, x, y) => g.spikes.find((sp) => sp.x === x && sp.y === y);
+/** a hunting ghoul's speed, squares a second (game.js ghoulSpeed(), copied: game.js can't be imported here) */
+const ghoulSpeed = (L) => (L <= 4 ? (1.08 + L * 0.056) * (L < 4 ? 0.85 + (L - 1) * 0.05 : 1) : Math.min(1.6, 1.304 + (L - 4) * 0.028));
 
 /** What a trap square costs the route: a short wait, or (in a run of traps next to each other
  *  whose rhythms leave no moment to cross at walking pace) a detour if there is one. */
@@ -232,10 +237,11 @@ function spikeClear(g, b, path, i) {
   const dx = nx - cx, dy = ny - cy;
   const toEdge = dx ? (dx > 0 ? nx - p.x : p.x - (nx + 1)) : (dy > 0 ? ny - p.y : p.y - (ny + 1));
   const tIn = Math.max(0, toEdge) / SPEED;
-  // a careful player leaves a margin; a less exact one reads the rhythm a little off, and now and
-  // then plainly early
+  // a player waits for the spikes to drop and aims to leave a margin either side (spikeMargin), off
+  // by its timing spread over that margin, and now and then plainly early (b.mem.slip: how much of
+  // the margin it gives away this time)
   const slip = b.mem.slip ?? 0;
-  const margin = 0.08 - slip;
+  const margin = spikeMargin(b) - slip;
   // the player's middle is in trap k from tIn + (k − i) strides to one stride later
   for (let k = i; k < j; k++) {
     const sp = spikeAt(g, path[k][0], path[k][1]), a = tIn + (k - i) / SPEED, z = a + 1 / SPEED;
@@ -281,7 +287,12 @@ function drive(g, s, b, plan, keys) {
   const turnKey = Math.abs(da) > 0.04 ? (da > 0 ? 'right' : 'left') : null;
   if (turnKey) keys.push(turnKey);
   let go = Math.abs(da) < 0.35;
-  if (go && !back && spikeAt(g, nx, ny) && !spikeAt(g, px, py) && !spikeClear(g, b, path, i)) go = false;
+  if (go && !back && spikeAt(g, nx, ny) && !spikeAt(g, px, py) && !spikeClear(g, b, path, i)) {
+    go = false;
+    // waiting for the spikes with a ghoul coming up behind: turn and flash it
+    const q = g.flashes > 0 && g.ghouls.find((o) => o.stun <= 0 && o.hunting && Math.hypot(o.x - p.x, o.y - p.y) < 3.5);
+    if (q) { const fa = angDiff(Math.atan2(q.y - p.y, q.x - p.x) - p.a), out = keys.filter((k) => k === 'action'); if (Math.abs(fa) > 0.08) out.push(fa > 0 ? 'right' : 'left'); s.hold(out); return; }
+  }
   if (go) keys.push(back ? 'down' : 'up');
   s.hold(keys);
 }
@@ -331,7 +342,7 @@ export default {
     if (g.coins !== g.items.filter((it) => it.kind === 'coin' && it.got).length) return `${g.coins} coins counted, ${g.items.filter((it) => it.kind === 'coin' && it.got).length} picked up`;
     if (!g.bonus && !g.items.some((it) => it.kind === 'exit')) return 'there are no stairs';
     for (const it of g.items) if (!g.open(Math.floor(it.x), Math.floor(it.y))) return `a ${it.kind} is inside a wall`;
-    const L = g.level, gSpeed = Math.min(1.92, 1.08 + L * 0.056) * (L < 4 ? 0.85 + (L - 1) * 0.05 : 1);
+    const L = g.level, gSpeed = ghoulSpeed(L);
     const fresh = mem.lives !== s.livesLost || mem.level !== L;
     for (let i = 0; i < g.ghouls.length; i++) {
       const q = g.ghouls[i];
@@ -362,7 +373,7 @@ export default {
       const route = new Set((m.path?.path || []).slice(0, 7).map(([x, y]) => x + ',' + y));
       const harmless = (m.harmless ??= new WeakMap());
       const threat = (q) => { if (!harmless.has(q)) harmless.set(q, notices(b)); return q.hunting || !harmless.get(q) || DIRS.concat([[0, 0]]).some(([dx, dy]) => route.has((Math.floor(q.x) + dx) + ',' + (Math.floor(q.y) + dy))); };
-      const hit = ghouls.some(({ q, d }) => q.stun <= 0 && d < Math.min(6.4, 1.6 + 4.4 * P.look) && threat(q) && Math.abs(angDiff(Math.atan2(q.y - p.y, q.x - p.x) - p.a)) < 0.75 && sees(g, p.x, p.y, q.x, q.y));
+      const hit = ghouls.some(({ q, d }) => q.stun <= 0 && d < 6 && threat(q) && Math.abs(angDiff(Math.atan2(q.y - p.y, q.x - p.x) - p.a)) < 0.75 && sees(g, p.x, p.y, q.x, q.y));
       if (!hit) m.beamAt = null; else if (m.beamAt == null) m.beamAt = b.t;
       if (hit && b.t >= m.beamAt + P.react) keys.push('action');
     } else m.beamAt = null;
@@ -372,7 +383,7 @@ export default {
     const onTrap = spikeAt(g, px, py) && m.path?.path;           // never stop on a trap: carry on across
     if (!onTrap && (!m.path || b.t - (m.at ?? -9) > every || m.cell !== px + ',' + py)) {
       m.path = plan(g, b, ghouls); m.at = b.t; m.cell = px + ',' + py;
-      if (m.slipFor !== px + ',' + py) { m.slipFor = px + ',' + py; m.slip = Math.abs(aimNoise(b, 0.12)) + (slips(b) ? 0.1 + b.rand() * 0.25 : 0); }
+      if (m.slipFor !== px + ',' + py) { m.slipFor = px + ',' + py; m.slip = Math.abs(aimNoise(b, spikeMargin(b))) + (slips(b) ? 0.1 + b.rand() * 0.25 : 0); }
     }
     drive(g, s, b, m.path, keys);
   },

@@ -3,8 +3,9 @@
 // Space once to confirm the radio station before the first race. It reads the road the way a
 // player does: the bend coming up (it aims through the inside of it — at speed, holding the turn
 // swings the tail out into a drift, which charges the boost), the oil slicks on its line (it goes
-// round them) and the straight ahead (a charged meter is fired when the road stays straight for
-// the next second or so). Steering is a pure-pursuit driver: it picks a point ahead on its line
+// round them), the straight ahead (a charged meter is fired when the road stays straight for the
+// next second or so) and a slower car just ahead on its line (it pulls out to pass it).
+// Steering is a pure-pursuit driver: it picks a point ahead on its line
 // (further ahead the faster it goes) and turns the wheel just enough to curve onto it, tapping
 // the keys to hold the wheel part-way. On a NEON COIN RUSH it steers for the next coin.
 // Skill comes from the shared player model (tools/lib/player.mjs): it re-reads the road once an
@@ -94,6 +95,16 @@ function bot(g, s, b) {
         if (ahead < 20 || ahead > 450) continue;
         if (!seen.has(o)) seen.set(o, notices(b));
         if (seen.get(o) && Math.abs(off - o.off) < o.r + CAR_R + 18) off = o.off + Math.sign(off - o.off || -o.off || 1) * (o.r + CAR_R + 24);
+      }
+      // a slower car just ahead on that line: pull out to pass it (on the side with more road)
+      for (const rv of g.rivals) {
+        if (rv.finished) continue;
+        const ahead = mod(rv.d - p.prog, T.L);
+        if (ahead < 15 || ahead > 60 + 0.35 * v || rv.v > v - 15) continue;
+        const gap = 2 * CAR_R + 16;
+        if (Math.abs(off - rv.off) >= gap) continue;
+        const left = rv.off - gap, right = rv.off + gap;
+        off = Math.abs(left) <= 0.75 * hw && (Math.abs(left - off) < Math.abs(right - off) || Math.abs(right) > 0.75 * hw) ? left : right;
       }
       m.off = clamp(off, -0.75 * hw, 0.75 * hw);
     }
