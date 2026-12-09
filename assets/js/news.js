@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-09', icon: '⚖️', title: 'Zone 4, rebalanced', href: 'games/',
+    text: 'Neon Drift\'s rivals get faster each race, Crystal Cascade\'s floor rises faster with six colours from level 7, Dungeon Escape\'s ghouls are slower and your flash comes back sooner, Crown Heist\'s guards take longer to spot you, and Void Breaker hits harder late.' },
   { date: '2026-12-09', icon: '🎮', title: 'Zone 2, a little friendlier', href: 'games/',
     text: 'Neon Beat\'s stealth fog builds up slowly and late songs give you more time, Tower Topple has wider floors and less wind, Hyper Hex levels are shorter, and the alien fleet fires less hard. Hyper Minute now means 60 s without a crash.' },
   { date: '2026-12-08', icon: '🕹️', title: 'Zone 1, a little friendlier', href: 'games/',
