@@ -31,9 +31,11 @@ export function levelSpec(level) {
   return {
     quota: Math.min(26, 5 + level * 2),                   // ships to dock: 7 at L1 … 26 at L11+
     colours: Math.min(4, 2 + Math.floor((level - 1) / 2)),// 2 colours at L1–2, 3 at L3–4, 4 at L5+
-    speed: 42 + Math.min(46, level * 4),                  // drift speed, px/s
+    // drift speed, px/s: 46 on L1 to 88 on L11, then +2 a level (difficulty standard, 9 Dec 2026)
+    speed: 42 + Math.min(46, level * 4) + Math.max(0, level - 11) * 2,
     spawnEvery: Math.max(1.5, 4.0 - level * 0.25),        // seconds between warp-ins
-    maxAlive: Math.min(7, 3 + Math.ceil(level / 2)),      // spawner holds back beyond this
+    // spawner holds back beyond this: 4 on L1 to 7 on L8, then 8 from L12 and 9 from L15
+    maxAlive: level >= 15 ? 9 : level >= 12 ? 8 : Math.min(7, 3 + Math.ceil(level / 2)),
     shift: level >= 8,                                    // bays trade colours on a timer from L8
     shiftEvery: Math.max(9, 16 - level * 0.5),            // seconds between bay colour trades
   };

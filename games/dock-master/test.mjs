@@ -6,6 +6,7 @@
 //   routes   · every ship flies a route to its bay (around the station if needed); crossings
 //              crash naturally
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
+import { levelSpec } from './world.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', 19), SEEDS = arg('--seeds', 8);
@@ -66,4 +67,14 @@ for (let level = 1; level <= LEVELS; level++) {
     }
   }
 }
-t.done(`${runs} level runs finished, ${crashesSeen} crashes along the way`);
+// Difficulty standard (9 Dec 2026): the traffic keeps growing after level 11 (it used to stop):
+// up to 8 ships at once from level 12 and 9 from 15 (7 before), and +2 px/s a level from 12.
+for (let level = 1; level <= 20; level++) {
+  const sp = levelSpec(level);
+  const alive = level >= 15 ? 9 : level >= 12 ? 8 : Math.min(7, 3 + Math.ceil(level / 2));
+  const speed = 42 + Math.min(46, level * 4) + Math.max(0, level - 11) * 2;
+  t.check(sp.maxAlive === alive, `level ${level}: ${sp.maxAlive} ships at once (want ${alive})`);
+  t.check(sp.speed === speed, `level ${level}: ships drift at ${sp.speed} px/s (want ${speed})`);
+}
+t.check(levelSpec(11).speed === 86 && levelSpec(20).speed === 106 && levelSpec(20).maxAlive === 9, 'level 11 drifts at 86 px/s; level 20 at 106 px/s with 9 ships at once');
+t.done(`${runs} level runs finished, ${crashesSeen} crashes along the way; the traffic keeps growing after level 11`);
