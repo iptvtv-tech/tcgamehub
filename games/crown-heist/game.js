@@ -57,6 +57,11 @@ const GUARD = {
 // guards walk, hurry and run 15% slower. Eyes and ears are unchanged. Floor 14 is left alone: with
 // slower guards its corridors stay blocked for longer and no flawless way out was found. (19 Nov 2026)
 const EASED_FLOORS = new Set([6, 7, 8, 9, 12, 13]), EASE = 0.85;
+// A guard who sees you is sure it's you (the ? meter full, then the chase) a quarter more slowly, so
+// a short slip doesn't turn straight into a chase (difficulty standard, 9 Dec 2026). Not on floor 9:
+// there no flawless way out was found with the slower meter (32 min of route search), and the
+// Frost Crystal asks for one on every floor.
+const SUS_EASE = 0.75, SUS_KEPT = new Set([9]);
 const eased = (T) => ({ ...T, walk: T.walk * EASE, alert: T.alert * EASE, run: T.run * EASE });
 const GUARD_EASED = { skeleton: eased(GUARD.skeleton), knight: eased(GUARD.knight) };
 
@@ -567,7 +572,7 @@ class CrownHeist {
       const seen = this.canSee(g), d = Math.hypot(p.x - g.x, p.y - g.y);
       if (seen) {
         g.seeT = 0; g.last = [p.x, p.y];
-        const rate = (1 / (0.42 + d * 0.13)) * (g.alert ? 1.6 : 1) * (this.has ? 1.10 : 1) * (this.moving ? 1 : 0.6); // crown suspicion multiplier eased (was 1.35)
+        const rate = (SUS_KEPT.has(L) ? 1 : SUS_EASE) * (1 / (0.42 + d * 0.13)) * (g.alert ? 1.6 : 1) * (this.has ? 1.10 : 1) * (this.moving ? 1 : 0.6); // crown suspicion multiplier eased (was 1.35)
         if (g.state !== 'chase') g.sus = Math.min(1, g.sus + rate * dt);
       } else {
         g.seeT += dt;

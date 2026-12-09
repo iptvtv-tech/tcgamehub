@@ -97,4 +97,22 @@ for (const level of [5, 10, 16]) {
   for (const level of [4, 11, 14, 15]) { const v = pace(level); t.check(v > 0.99 && v < 1.01, `floor ${level}: calm guards walk at ${(v * 100).toFixed(0)}% of their usual pace (should be 100%)`); }
 }
 
-t.done(`${floors} floors each have a flawless way out that plays in the real game (the longest takes ${longest.toFixed(0)} s); a catch puts everything back; vaults and the Empty Throne are safe; guards are 15% slower on floors 6–9, 12 and 13`);
+// ── 6 · a guard who sees you fills its ? meter a quarter more slowly (9 Dec 2026), except on
+//       floor 9 (no flawless way out was found with the slower meter there)
+{
+  const fill = (level) => {
+    const s = G.start({ seed: 1, level }), g = s.game, o = g.guards.find((q) => !q.dead);
+    g.guards.forEach((q) => { if (q !== o) q.dead = true; });
+    g.canSee = (q) => q === o;
+    g.p.x = o.x + 2; g.p.y = o.y; g.moving = true; g.has = false; o.alert = false; o.sus = 0; o.state = 'patrol';
+    g.updateGuards(STEP);
+    const d = Math.hypot(g.p.x - o.x, g.p.y - o.y);
+    return o.sus / (STEP / (0.42 + d * 0.13));        // the meter's rate, as a share of the old one
+  };
+  for (const level of [1, 3, 6, 9, 12, 14, 15]) {
+    const want = level === 9 ? 1 : 0.75, got = fill(level);
+    t.check(Math.abs(got - want) < 1e-6, `floor ${level}: a guard's ? meter fills at ${(got * 100).toFixed(1)}% of the old rate (should be ${want * 100}%)`);
+  }
+}
+
+t.done(`${floors} floors each have a flawless way out that plays in the real game (the longest takes ${longest.toFixed(0)} s); a catch puts everything back; vaults and the Empty Throne are safe; guards are 15% slower on floors 6–9, 12 and 13; the ? meter fills a quarter more slowly (not on floor 9)`);
