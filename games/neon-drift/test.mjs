@@ -46,4 +46,21 @@ for (const level of [2, 7, 10, 12, 19]) {            // races only: 3, 8, 13 and
     t.check(low === high, `level ${level} seed ${seed}: the race changes with Math.random (first difference after ${at + 1} s)`);
   }
 }
-t.done('the title screen runs after a game over at every boss; the same seed gives the same race, whatever Math.random says');
+
+// Difficulty standard (9 Dec 2026): the rivals get faster every race. Race 1 as before (their top
+// speed scaled by 0.78), then +0.02 a race to 0.96 on race 10 and after (the quickest then drives at
+// about 95% of your top speed); on the black-ice races (9, 14, 19) they are 5% slower, like you.
+const ease = (l) => (0.78 + (Math.min(10, l) - 1) * 0.02) * (l >= 9 && l % 5 === 4 ? 0.95 : 1);
+for (let level = 1; level <= 20; level++) {
+  const g = G.start({ seed: 1, level }).game;
+  if (g.bonus) continue;
+  const fastest = Math.max(...g.rivals.map((rv) => rv.vmax)) / g.maxV;
+  const want = ease(level) * (level % 5 === 0 ? Math.min(1.02, 0.91 + 0.013 * (level / 5 - 1)) : 0.91 + Math.min(0.08, (level - 1) * 0.01));
+  t.check(Math.abs(fastest - want) < 1e-9, `race ${level}: the quickest rival's top speed is ${fastest.toFixed(4)} of yours (want ${want.toFixed(4)})`);
+}
+{
+  const r1 = G.start({ seed: 1, level: 1 }).game, r12 = G.start({ seed: 1, level: 12 }).game;
+  t.check(Math.abs(Math.max(...r1.rivals.map((rv) => rv.vmax)) / r1.maxV - 0.78 * 0.91) < 1e-9, 'race 1: the rivals should be as quick as before (0.78 × 0.91 of your top speed at most)');
+  t.check(Math.abs(Math.max(...r12.rivals.map((rv) => rv.vmax)) / r12.maxV - 0.96 * 0.99) < 1e-9, 'race 12: the quickest rival should drive at 0.96 × 0.99 of your top speed');
+}
+t.done('the title screen runs after a game over at every boss; the same seed gives the same race, whatever Math.random says; the rivals get faster every race');

@@ -52,7 +52,11 @@ const STEP = 24;                     // track sample spacing (world units)
 const RUNOFF = 34;                   // run-off strip between the track edge and the wall
 const WALL_H = 22;
 const CAR_U = 15;                    // world units per car-model unit (car ≈ 30 wide, 58 long)
-const BOT_EASE = 0.78;                // rivals' top speed scale — reduced ~20% for a gentler challenge
+const BOT_EASE = 0.78;                // rivals' top speed scale on race 1 — reduced ~20% for a gentler challenge
+/** Rivals' top speed scale for a race: race 1 as before (0.78), then +0.02 every race to 0.96 from
+ *  race 10 (the quickest rival then drives at about 95% of your top speed); on black ice they are 5%
+ *  slower, like you — difficulty standard, 9 Dec 2026. */
+const rivalEase = (level) => (BOT_EASE + (Math.min(10, level) - 1) * 0.02) * (isIce(level) ? 0.95 : 1);
 const CAR_R = 22;                    // collision radius
 const CAR_HALF = SPORTS.len * CAR_U / 2;
 const LAPS = 3;
@@ -482,12 +486,12 @@ class NeonDrift {
     if (this.boss) {
       const B = bossFor(this.level), n = bossNo(this.level), d = -165, off = -0.38 * hw, [rx, rz, rh] = at(T, d, off);
       this.rivals = [{ ...B, i: 0, d, off, offT: off, v: 0, x: rx, z: rz, h: rh, slip: 0, spinT: 0, boostT: 0, finished: false, retarget: 1,
-        vmax: this.maxV * BOT_EASE * Math.min(1.02, 0.91 + 0.013 * (n - 1)), ahead: true, wasBend: false, boss: true, n, trickT: 3, phaseT: 0 }];
+        vmax: this.maxV * rivalEase(this.level) * Math.min(1.02, 0.91 + 0.013 * (n - 1)), ahead: true, wasBend: false, boss: true, n, trickT: 3, phaseT: 0 }];
     } else this.rivals = this.bonus ? [] : RIVALS.map((R, i) => {
       const d = -40 - Math.floor(i / 2) * 70, off = (i % 2 ? 0.38 : -0.38) * hw;   // rows of two; the player starts behind car 3
       const [rx, rz, rh] = at(T, d, off);
       return { ...R, i, d, off, offT: off, v: 0, x: rx, z: rz, h: rh, slip: 0, spinT: 0, boostT: 0, finished: false, retarget: 1 + i * 0.4,
-        vmax: this.maxV * BOT_EASE * (0.83 + 0.02 * ((i * 3) % 5) + Math.min(0.08, (this.level - 1) * 0.01)), ahead: true, wasBend: false };
+        vmax: this.maxV * rivalEase(this.level) * (0.83 + 0.02 * ((i * 3) % 5) + Math.min(0.08, (this.level - 1) * 0.01)), ahead: true, wasBend: false };
     });
     for (const o of this.oils) o.hit = 0;
     for (const b of this.boosts) b.cool = 0;
