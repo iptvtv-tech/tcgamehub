@@ -20,6 +20,12 @@ const W = 480, H = 720;
 const VIEW = { x: 0, y: 44, w: 480, h: 500 };
 const PANEL_Y = VIEW.y + VIEW.h;
 const STICK = { x: 88, y: PANEL_Y + 88, r: 58 };          // the Crown Heist roller-ball stick, 30 px clear of the screen edge
+/** A hunting ghoul's speed (squares a second; a wandering one goes at 55% of it): ~20% slower ghouls,
+ *  gentler still on L1–3; from level 5 they speed up half as fast as before (+0.028 a level), at
+ *  most 1.6 — difficulty standard, 9 Dec 2026 (was +0.056 a level to 1.92). */
+const ghoulSpeed = (L) => (L <= 4 ? (1.08 + L * 0.056) * (L < 4 ? 0.85 + (L - 1) * 0.05 : 1) : Math.min(1.6, 1.304 + (L - 4) * 0.028));
+/** Seconds for a used flash to come back (was 14). */
+const FLASH_BACK = 10;
 const FLASH_BTN = { x: W - 68, y: PANEL_Y + 88, r: 38 };   // 30 px clear of the screen edge
 const BASE_Y = { stick: STICK.y, flash: FLASH_BTN.y };
 /** portrait bands: on a tall phone the stick and flash button drop below the box, at thumb height */
@@ -308,7 +314,7 @@ class DungeonEscape {
     }
     // a flash recharges slowly
     this.flashCharge = (this.flashCharge || 0) + dt;
-    if (this.flashCharge > 14 && this.flashes < 2) { this.flashes++; this.flashCharge = 0; }
+    if (this.flashCharge > FLASH_BACK && this.flashes < 2) { this.flashes++; this.flashCharge = 0; }
 
     // items
     for (const it of this.items) {
@@ -333,7 +339,7 @@ class DungeonEscape {
 
     // ghouls
     let nearest = 99;
-    const gSpeed = Math.min(1.92, 1.08 + L * 0.056) * (L < 4 ? 0.85 + (L - 1) * 0.05 : 1); // ~20% slower ghouls; gentler still on L1–3
+    const gSpeed = ghoulSpeed(L);
     for (const g of this.ghouls) {
       if (g.stun > 0) { g.stun -= dt; continue; }
       const d = Math.hypot(g.x - p.x, g.y - p.y);
