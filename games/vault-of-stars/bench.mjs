@@ -7,11 +7,14 @@
 // move in 16 a tick early or late at the average: a late one is a wait, an early one takes the
 // next step now), and now and then it steps the wrong way (a slip); either way it re-plans. If a
 // cracked plate has cut it off, it restarts the vault (Space twice), which costs a life, exactly
-// as the game tells players to.
+// as the game tells players to. It plans only around the hazards it has noticed: once an attention
+// span it may notice each laser group and drone it hasn't yet (the whole vault is on screen),
+// knowing it a reaction time later; it reads each laser's rhythm off by its timing spread over half
+// a tick (drawn afresh at each plan), and after a lost life it knows whatever was within two tiles.
 // The mistake: step into a live laser or a drone; where a vault has neither in reach, the
 // Space-twice restart that throws a life away.
 import { step, atGoal, allKeys, initialState, walkable, forcedDir, TICK, COLS, ROWS, DIR_LIST } from './vaults.js';
-import { aimNoise, slips } from '../../tools/lib/player.mjs';
+import { player, ready, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 
 const ACTIONS = [null, ...DIR_LIST];
 const seenTiles = new WeakMap();           // game -> tiles stood on in this level (for progress)
@@ -44,6 +47,40 @@ function plan(v, from, { budget, since0 = -1, target }) {
     if (seen.size > 3e6) return null;
   }
   return null;
+}
+
+/** The vault as the player believes it: only the laser groups and drones it knows of, each laser
+ *  group's rhythm off by whole ticks (b.mem.phase, drawn at each plan). */
+function believe(v, m) {
+  const k = m.known, lasers = new Map([...v.laserAt].filter(([, gr]) => k.lasers.get(String(gr)) <= m.now));   // (groups are keyed as strings)
+  const laserTiming = {};
+  for (const [gr, [on, off, ph]] of Object.entries(v.laserTiming)) laserTiming[gr] = [on, off, ph + (m.phase?.[gr] ?? 0)];
+  return { ...v, laserAt: lasers, laserTiming, drones: v.drones.filter((d, i) => k.drones.has(i) && k.drones.get(i) <= m.now) };
+}
+
+/** Notice hazards: once an attention span each one not yet noticed may be (a reaction time later it's
+ *  known); after a lost life, everything within two tiles of where it happened is known at once. */
+function look(g, b) {
+  const v = g.v, m = b.mem, P = player(b);
+  m.known ??= { lasers: new Map(), drones: new Map() };
+  m.now = b.t;
+  let changed = false;
+  if (m.lives !== m.livesSeen) {
+    m.livesSeen = m.lives;
+    if (m.diedAt) {
+      const [x, y] = m.diedAt, near = (px, py) => Math.abs(px - x) + Math.abs(py - y) <= 2;
+      for (const [tile, gr] of v.laserAt) if (near(tile % COLS, Math.floor(tile / COLS)) && !(m.known.lasers.get(String(gr)) <= b.t)) { m.known.lasers.set(String(gr), b.t); changed = true; }
+      v.drones.forEach((d, i) => { if (d.cyc.some(([px, py]) => near(px, py)) && !(m.known.drones.get(i) <= b.t)) { m.known.drones.set(i, b.t); changed = true; } });
+    }
+  }
+  if (ready(b, 'hazards')) {
+    for (const gr of Object.keys(v.laserTiming)) if (!m.known.lasers.has(gr) && notices(b)) m.known.lasers.set(gr, b.t + P.react);
+    v.drones.forEach((d, i) => { if (!m.known.drones.has(i) && notices(b)) m.known.drones.set(i, b.t + P.react); });
+  }
+  // anything that has just become known: plan again
+  const n = [...m.known.lasers.values(), ...m.known.drones.values()].filter((t) => t <= b.t).length;
+  if (n !== m.knownN) { m.knownN = n; changed = true; }
+  return changed;
 }
 
 const goalOf = (v) => (st) => atGoal(v, st) && (!v.keyNames.length || !v.breachTicks || st.keys === allKeys(v));
@@ -80,6 +117,8 @@ export default {
   bot(g, s, b) {
     if (g.done || g.dead) return s.hold([]);
     const v = g.v, st = g.st, m = b.mem;
+    m.lives = (m.lives ?? 0) + (g.dead && !m.wasDead ? 1 : 0); if (g.dead && !m.wasDead) m.diedAt = [st.x, st.y]; m.wasDead = g.dead;
+    if (look(g, b)) m.plan = null;
     // still on the plan? (same tick, same place, same key cards and plates)
     const i = m.plan ? st.t - m.t0 : -1;
     const at = m.plan && m.states[i];
@@ -88,7 +127,11 @@ export default {
         ? (q) => { const c = v.cell[q.y][q.x]; return (c === '*' || c === '$') && !g.collected.has(q.y * COLS + q.x); }
         : goalOf(v);
       const since0 = g.breachLeft > 0 ? v.breachTicks - g.breachLeft : -1;
-      const acts = plan(v, st, { budget: g.bonus ? 60 : Math.max(0, g.o2 - 1), since0, target });
+      // each laser's rhythm as it reads it this time: off by its timing spread over half a tick
+      m.phase = {};
+      for (const gr of Object.keys(v.laserTiming)) m.phase[gr] = Math.round(aimNoise(b, 0.5));
+      const bv = believe(v, m);
+      const acts = plan(bv, st, { budget: g.bonus ? 60 : Math.max(0, g.o2 - 1), since0, target });
       if (!acts) {
         m.plan = null;
         if (g.bonus) return s.hold([]);                    // every crystal taken: wait for the clock
@@ -96,7 +139,7 @@ export default {
       }
       m.rs = 0;
       const states = [st]; let q = st;
-      for (const a of acts) { q = step(v, q, a).st; states.push(q); }
+      for (const a of acts) { q = step(bv, q, a).st; states.push(q); }
       m.plan = acts; m.states = states; m.t0 = st.t; m.slipAt = -1;
     }
     let a = m.plan[st.t - m.t0] ?? null;

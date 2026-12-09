@@ -7,7 +7,7 @@
 // and now and then sends a ship to the wrong bay. The mistake: two drifting
 // ships put on a collision course.
 import { CX, CY, STATION_R, BAY_R, W, H, WRAP, stepShip, atBay } from './world.js';
-import { player, ready, slips, notices } from '../../tools/lib/player.mjs';
+import { player, ready, slips, notices, aimNoise } from '../../tools/lib/player.mjs';
 
 const bayFor = (g, sh) => g.bays.find((b) => b.color === sh.color);
 const RING = STATION_R + BAY_R * 2 + 24;
@@ -107,7 +107,9 @@ export default {
       let bay = bayFor(g, sh);
       if (slips(b)) bay = g.bays[Math.floor(b.rand() * g.bays.length)];     // a misread
       sh._bay = bay;
-      sh.path = routeTo(sh, bay);
+      // a drawn line is off by the aim spread over the bay mouth's catch radius (a line that ends
+      // outside it leaves the ship drifting past, to be routed again)
+      sh.path = routeTo(sh, bay).map((q) => ({ x: q.x + aimNoise(b, BAY_R * 0.9), y: q.y + aimNoise(b, BAY_R * 0.9) }));
       stroke();
       return;                                                               // one stroke per look
     }

@@ -20,15 +20,17 @@ const kindFor = (level, i) => {
 };
 
 /** What to do next with the credits: { pad, act: 'build', kind } | { pad, act: 'up' } | null.
- *  `pick` chooses among the free pads, best first (a player who doesn't spot the best one). */
-function wish(g, pick = 0) {
+ *  The plan is the level checker's (the best-covering free pad, a set mix of turrets, upgrades once
+ *  six are down); a player with less look-ahead plans worse: `bp` = { pick, kind, ups } — which of
+ *  the free pads (0 = best), a turret kind of its own choosing, and whether it upgrades. */
+function wish(g, bp = { pick: 0, kind: null, ups: true }) {
   const sim = g.sim;
   const pads = [...sim.map.pads].sort((a, b) => b.cover - a.cover);
   const free = pads.map((p, j) => (sim.turretAt(p) ? -1 : j)).filter((j) => j >= 0);
-  const i = free.length ? free[Math.min(pick, free.length - 1)] : -1;
-  const want = i >= 0 ? kindFor(g.level, i) : null;
+  const i = free.length ? free[Math.min(bp.pick, free.length - 1)] : -1;
+  const want = i >= 0 ? (bp.kind && TURRETS[bp.kind].unlock <= g.level ? bp.kind : kindFor(g.level, i)) : null;
   if (want && sim.credits >= TURRETS[want].cost) return { pad: pads[i], act: 'build', kind: want };
-  if (!want || sim.turrets.length >= 6) {
+  if (bp.ups && (!want || sim.turrets.length >= 6)) {
     const up = sim.turrets.filter((t) => t.tier < 2).sort((a, b) => b.pad.cover - a.pad.cover || a.tier - b.tier)[0];
     if (up && sim.credits >= TURRETS[up.kind].tiers[up.tier + 1].up) return { pad: up.pad, act: 'up' };
   }
@@ -78,7 +80,15 @@ export default {
         m.want = null;
         return;
       }
-      const w = wish(g, notices(b) ? 0 : 1 + Math.floor(b.rand() * 2));
+      // a plan of its own: with less look-ahead it settles for a weaker pad (one of the next few),
+      // a turret it likes rather than the mix the lane needs, and leaves upgrades for later
+      const P2 = player(b), kinds = Object.keys(TURRETS);
+      const bp = {
+        pick: notices(b) ? 0 : 1 + Math.floor(b.rand() * 3),
+        kind: b.rand() < 1 - P2.look ? kinds[Math.floor(b.rand() * kinds.length)] : null,
+        ups: b.rand() < P2.look,
+      };
+      const w = wish(g, bp);
       if (w) { m.want = w; s.tap(w.pad.x, w.pad.y); return; }
     }
     if (g.sel) return;                                      // never fire into an open ring
