@@ -23,6 +23,9 @@ import { runGame, progressBar, roundRect, clamp } from '../../assets/js/engine.j
 import { VoidGL, V3, model, xform, meshTris } from './gl.js';
 
 const ID = 'void-breaker';
+/** How much harder a hit lands as the levels go up: levels 1–3 as before, then +11% a level (about
+ *  double by level 12), at most 2.5× (level 17 on) — difficulty standard, 9 Dec 2026. */
+const hitScale = (level) => Math.min(2.5, 1 + Math.max(0, level - 3) * 0.11);
 const W = 480, H = 720, TAU = Math.PI * 2;
 const ARENA = 26, EYE = [0, 1.7, 0], FOV = 1.22;
 const SHOT_SPEED = 100;
@@ -658,7 +661,7 @@ class VoidBreaker {
   hurtPlayer(dmg) {
     const s = this.s;
     if (this.invuln > 0 || this.bonus || s.state !== 'playing') return;
-    this.hp -= dmg * (1 - Math.min(0.6, this.perks?.armour || 0)); this.tookDamage = true; this.hurtT = 0.5;   // Energy Armour
+    this.hp -= dmg * hitScale(this.level) * (1 - Math.min(0.6, this.perks?.armour || 0)); this.tookDamage = true; this.hurtT = 0.5;   // Energy Armour
     s.resetCombo(); s.sound.play('hit'); s.fx.shake(7, 0.3); s.fx.flash('#ff2244', 0.28);
     if (this.hp <= 0) { this.hp = 0; s.hurt(); }
   }
