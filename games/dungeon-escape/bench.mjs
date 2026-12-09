@@ -301,6 +301,7 @@ const nearMem = new WeakMap(), ruleMem = new WeakMap();      // per game: progre
 
 export default {
   levels: 20,
+  band: { lo: 0.3, why: 'owner, 9 Dec 2026: slower ghouls, a quicker flash and fewer ghouls late leave it at 30%, just under the band; level 7 (third key, third ghoul) ends the average run' },
   // the biggest mazes (from level 14: 23 × 23 squares) take the expert 1–2 minutes to explore
   limit: (level) => 120 + Math.min(11, 4 + Math.floor(level / 2)) * 25,
   stuck: 40,                    // dodging a hunting ghoul round a loop can take a while

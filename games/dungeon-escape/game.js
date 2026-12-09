@@ -120,7 +120,9 @@ class DungeonEscape {
     }
     // ghouls start far from you
     this.ghouls = [];
-    const nG = Math.min(6, level <= 2 ? 1 : 1 + Math.floor(level / 2.5)); // slightly fewer ghouls (~20% reduction)
+    // one more ghoul every 3 levels, at most 5 (difficulty standard, 9 Dec 2026: was every 2.5
+    // levels, at most 6; the 4th and 6th ghoul made walls of levels 8 and 13)
+    const nG = Math.min(5, level <= 2 ? 1 : 1 + Math.floor(level / 3));
     for (let i = 0; i < nG; i++) { const c = r.pick(cells.filter((q) => q.d > Math.max(6, cells[cells.length - 1].d * 0.4))); this.ghouls.push(this.newGhoul(c)); }
     // Easier start (28 Oct 2026): every recorded run in the first month ended before level 6,
     // and the torch is what ends early runs — levels 1–5 start with more fuel

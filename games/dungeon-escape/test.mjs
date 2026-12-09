@@ -49,6 +49,12 @@ for (let level = 1; level <= 20; level++) {
   t.check(Math.abs(v - speed(level)) < 1e-6, `level ${level}: a hunting ghoul runs ${v.toFixed(3)} squares/s (want ${speed(level).toFixed(3)})`);
 }
 t.check(Math.abs(speed(12) - 1.528) < 1e-9 && speed(20) === 1.6, 'the ghoul speeds should be 1.528 on level 12 and 1.6 at most');
+// and one more ghoul every 3 levels, at most 5 (was every 2.5 levels, at most 6)
+for (let level = 1; level <= 20; level++) {
+  if (level % 5 === 0) continue;
+  const n = G.start({ seed: 2, level }).game.ghouls.length, want = Math.min(5, level <= 2 ? 1 : 1 + Math.floor(level / 3));
+  t.check(n === want, `level ${level}: ${n} ghouls (want ${want})`);
+}
 {
   const s = G.start({ seed: 1, level: 6 }), g = s.game;
   g.ghouls = []; g.spikes = []; g.fuel = g.fuelMax = 999; g.flashes = 1; g.flashCharge = 0;
