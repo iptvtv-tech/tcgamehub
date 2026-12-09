@@ -177,6 +177,7 @@ function stillThere(g, t) {
 const TYPE_SPD = { shard: 5.2, block: 3.4, darter: 9.0, splitter: 4.0, gunner: 4.2, phaser: 4.5, warden: 3.0, swarm: 7.5 };
 
 export default {
+  curveSeeds: 12,                      // every skill clears it: 12 runs a level are plenty (9 Dec 2026)
   levels: 20,
   bosses: [4, 9, 14, 19],              // isBossLevel: level % 5 === 4 (difficulty standard: may rise to the ceiling)
   band: { hi: 1, why: 'owner, 9 Dec 2026: the zone\'s easier game; harder hits late, but the max-shield cards outgrow any damage that keeps losses down to skill (about 100%)' },

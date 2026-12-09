@@ -325,6 +325,7 @@ function starfall(g, b) {
 }
 
 export default {
+  curveSeeds: 12,                      // every start builds a fresh island (difficulty standard, 9 Dec 2026)
   levels: 15,                   // days 1–12 (★ Starfall rounds at 5, 10 and 15): Thornbacks, Boomcaps,
                                 // Crawlers, longer nights, armoured monsters and three Blood Moons
   limit: () => 270,             // a day is 200 s (less the first morning), plus 2 s for each life lost

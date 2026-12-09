@@ -128,6 +128,7 @@ function bot(g, s, b) {
 const watch = new WeakMap();            // per game: when the race result was decided
 
 export default {
+  curveSeeds: 24,                      // the races from 9 on are decided by a lost race or two (9 Dec 2026)
   levels: 20,
   // three laps of a ~8–10 km circuit at ~600–730 top speed: an expert takes 40–55 s (a boss duel
   // is one lap, ~25 s). The wrong-way mistake waits for the rivals to finish the race (up to

@@ -219,6 +219,7 @@ function cellRules(g) {
 }
 
 export default {
+  curveSeeds: 24,                      // every board is different (9 Dec 2026)
   levels: 20,                           // endless game: bench levels 1–20
   // 1–3 geodes buried under 3–5 layers; an expert digs one out in ~10–25 shots at ~0.35 s
   // each plus the cascades. A lost life rebuilds the whole board (every geode again).

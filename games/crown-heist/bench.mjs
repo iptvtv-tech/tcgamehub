@@ -731,6 +731,7 @@ function bot(g, s, b) {
 const best = new WeakMap();
 
 export default {
+  curveSeeds: 12,                         // a floor is the same every run; 12 runs keep the hesitations' luck down (about 16 min, 9 Dec 2026)
   // floors 1–15 (5 and 10 are 15 s treasure vaults) + the Empty Throne (16). An escape takes
   // ~20–60 s (seal countdowns are 34–59 s); a catch sends you back to the entrance
   limit: (level) => (level === 16 ? 60 : 240),

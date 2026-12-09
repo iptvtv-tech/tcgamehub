@@ -300,6 +300,7 @@ function drive(g, s, b, plan, keys) {
 const nearMem = new WeakMap(), ruleMem = new WeakMap();      // per game: progress and rule-check memory
 
 export default {
+  curveSeeds: 24,                      // every maze is different: on 12 runs a level the early levels read ±0.5 lives (9 Dec 2026)
   levels: 20,
   band: { lo: 0.3, why: 'owner, 9 Dec 2026: slower ghouls, a quicker flash and fewer ghouls late leave it at 30%, just under the band; level 7 (third key, third ghoul) ends the average run' },
   // the biggest mazes (from level 14: 23 × 23 squares) take the expert 1–2 minutes to explore
