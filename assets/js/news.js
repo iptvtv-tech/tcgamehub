@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-09', icon: '🎮', title: 'Zone 2, a little friendlier', href: 'games/',
+    text: 'Neon Beat\'s stealth fog builds up slowly and late songs give you more time, Tower Topple has wider floors and less wind, Hyper Hex levels are shorter, and the alien fleet fires less hard. Hyper Minute now means 60 s without a crash.' },
   { date: '2026-12-08', icon: '🕹️', title: 'Zone 1, a little friendlier', href: 'games/',
     text: 'Feather Dash has wider gaps, the ball in Prism Breaker and the snake in Neon Snake speed up less, Astro Blaster\'s rocks are slower, and Crazy Putt gives you one more stroke a hole. No blocker slides across Treasure Island\'s ponds any more.' },
   { date: '2026-12-07', icon: '🚀', title: 'Star Strike: gentler sectors', href: 'games/star-strike/',
