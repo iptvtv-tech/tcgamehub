@@ -11,6 +11,8 @@
 //    • the start is safe: nothing can hit you in your first 6 ticks if you stand still
 //    • a vault with force-field doors really needs its key cards
 //    • the PAR written in vaults.js matches the fastest route found here
+//    • vaults 6–15 (difficulty standard, owner 9 Dec 2026): at least 3 laser tiles on quick beats
+//      (on + off ≤ 4 ticks), and oxygen for the fastest route × 1.7
 //  Exit code 1 if any vault fails.
 // ─────────────────────────────────────────────────────────────
 import { VAULTS, buildVault, initialState, step, atGoal, allKeys, droneAt, laserLive, TICK, COLS, ROWS, DIR_LIST, FINAL, SECRET } from './vaults.js';
@@ -148,6 +150,12 @@ for (let n = 1; n <= SECRET; n++) {
   const keysMissed = Object.entries(v.keys).filter(([, [x, y]]) => !tiles.has(y * COLS + x)).map(([k]) => k);
   if (keysMissed.length) problems.push(`can't reach key ${keysMissed.join(',')}`);
 
+  if (n >= 6 && n <= FINAL && !v.bonus) {
+    if (v.lasers.length < 3) problems.push(`only ${v.lasers.length} laser tiles (vaults 6–15 have quick gates)`);
+    for (const [g, [on, off]] of Object.entries(v.laserTiming)) if (on + off > 4) problems.push(`laser group ${g} beats every ${on + off} ticks (4 at most in vaults 6–15)`);
+    const o2 = Math.min(Math.round((v.def.o2 || 60) / TICK), Math.ceil(v.par * 1.7));
+    if (v.o2Ticks !== o2) problems.push(`oxygen is ${v.o2Ticks} ticks, not the fastest route × 1.7 (${o2})`);
+  }
   if (v.bonus) {
     notes.push(`${v.relics.length} relics`);
   } else {

@@ -93,6 +93,7 @@ function restart(g, s, m) {
 
 export default {
   limit: (level) => 240,
+  curveSeeds: 24,                       // the vaults are fixed but the player's slips are not: on 12 runs vault 7 read 2.5-2.8 (10 Dec 2026)
   stuck: 90,
 
   // key cards first, then new ground covered in this vault
