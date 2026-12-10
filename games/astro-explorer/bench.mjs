@@ -10,7 +10,8 @@
 // picks its spot less exactly (the aim spread), heals only with some experience
 // (look-ahead ≥ 0.44), and now and then starts a move up to a reaction time late (a slip).
 // In a guardian's lair it fights the way a player learns to: it pictures the next quarter of a
-// second (where the guardian's body, its shots, shock waves and lightning will be), takes the move
+// second (where the guardian's body, its shots, shock waves and lightning will be, and where the
+// Magma Wyrm will burst up once the glow on the floor has shown for a reaction time), takes the move
 // that stays clear of all of them and ends closest to a spot from which the blade reaches the
 // weak point, strikes whenever it is in reach (side, up, or a downward strike that bounces off),
 // and backs off to heal with the energy its blade hits earn. A guardian heals fully when a life is
@@ -180,7 +181,24 @@ function threats(sim, mem) {
     out.push({ b: q, vx: sh.vx || 0, vy: sh.vy || 0, grav: sh.grav || 0, from: 0, to: sh.life - sh.t });
   }
   for (const f of sim.foes) if (!f.dead) out.push({ b: foeBox(f), vx: f.vx || 0, vy: 0, from: 0, to: 9 });
+  // a wyrm about to come up out of the floor: the glow shows where, so picture its path from the moment it bursts out
+  for (const e of eruptions(sim, mem.seenAfter || 0)) out.push(...e.path);
   return out;
+}
+/** The wyrm's telegraphed eruptions (glowing floor) once they have been showing for `after` seconds:
+ *  where it comes up (a column to keep out of) and boxes along the flight it will take. */
+function eruptions(sim, after) {
+  const g = sim.boss, a = sim.m.arena;
+  if (!g || g.kind !== 'wyrm' || g.t < after || (g.state !== 'erupt-tele' && g.state !== 'arc-tele')) return [];
+  const left = Math.max(0, g.dur - g.t), sp = g.sp * (g.phase2 ? 1.15 : 1), fy = a.floorY, path = [];
+  let vx, vy, grav, T;
+  if (g.state === 'erupt-tele') { vx = Math.sign((a.x0 + a.x1) / 2 - g.x) * 45; vy = -700 * Math.sqrt(sp); grav = 1150; T = -2 * vy / grav; }
+  else { const span = (a.x1 - 34) - (a.x0 + 34); T = 1.5 / Math.sqrt(sp); vx = Math.sign((a.x0 + a.x1) / 2 - g.x) * span / T; vy = -2 * 215 / (T / 2); grav = -2 * vy / T; }
+  for (let k = 0; k <= 12; k++) {
+    const u = (k / 12) * T, x = g.x + vx * u, y = fy + 24 + vy * u + 0.5 * grav * u * u;
+    path.push({ b: [x - 16, y - 16, x + 16, y + 16], vx: 0, vy: 0, from: left + u - 0.06, to: left + u + 0.4 });   // the body follows the head
+  }
+  return [{ x0: g.x - 24, x1: g.x + 24, path }];
 }
 const hitsAt = (body, th, t) => {
   for (const h of th) {
@@ -193,7 +211,9 @@ const hitsAt = (body, th, t) => {
 const AHEAD = 30;                                 // ticks pictured (a quarter of a second)
 function arenaChoose(sim, b, mem) {
   const p = sim.p, m = sim.m, ab = sim.ab, a = m.arena, g = sim.boss;
+  mem.seenAfter = player(b).react;                 // a glow on the floor is read a reaction time after it starts
   const th = threats(sim, mem);
+  const cols = eruptions(sim, mem.seenAfter);
   const weak = guardianParts(g).find((q) => q.weak && q.solid);
   const n = movesFor(p, ab, list);
   const margin = 3 - 2 * player(b).aim / 1.2;
@@ -222,6 +242,8 @@ function arenaChoose(sim, b, mem) {
       }
     }
     let score = hitAt >= 0 ? -100000 + hitAt * 100 : 0;
+    // ending a move over a glowing floor is as bad as a late hit: it comes up there
+    for (const c of cols) if (q.x + PW / 2 > c.x0 && q.x - PW / 2 < c.x1) score -= 50000;
     score -= Math.hypot(q.x - tx, (q.y - ty) * 0.6) * (p.inv > 0.3 ? 0.3 : 1);
     if (reach) score += 60;
     score += b.rand() * (0.5 + 50 * player(b).aim);
