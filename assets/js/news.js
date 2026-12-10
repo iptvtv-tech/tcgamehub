@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-10', icon: '📦', title: 'Lunar Delivery: handle with care', href: 'games/lunar-delivery/',
+    text: 'Crates are more fragile on levels 6-13: on 6-9 a single meteor hit smashes yours, so keep out of the red rings. Levels 1-5 and 14-20 play as before.' },
   { date: '2026-12-10', icon: '🌙', title: 'Zone 5, rebalanced', href: 'games/',
     text: 'Vault of Stars\' vaults 6-15 have fast laser gates, quicker drones and less oxygen. Lunar Delivery\'s meteors never land near a fuel canister on your leg but come more often on levels 6-13, and Dock Master keeps getting busier after level 11.' },
   { date: '2026-12-09', icon: '⚖️', title: 'Zone 4, rebalanced', href: 'games/',
