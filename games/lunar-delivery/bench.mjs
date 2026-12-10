@@ -4,14 +4,18 @@
 // clear of the base buildings and the ridges ahead, cruises to the next pad, steers round erupting
 // geysers and falling meteors, picks up fuel canisters that lie on its way, and lowers the crate
 // onto the pad. It tops the tank up on the pad between deliveries. Skill comes from the shared
-// player model (tools/lib/player.mjs): with a wider aim spread it flies faster, brakes later, steers
-// less exactly, refuels later and sets the crate down harder; it takes a meteor's warning in a
-// reaction time after it appears (two attention spans more if it doesn't notice it at once).
+// player model (tools/lib/player.mjs): it flies on what it saw a reaction time ago (the hopper's and
+// the crate's place and speed); with a wider aim spread it flies faster, brakes later, steers less
+// exactly, refuels later and sets the crate down harder; it judges by eye how much room the crate
+// needs over rock and above a blast, how fast it comes down onto a pad and how much fuel a leg
+// takes, each off by its aim spread over that margin; it takes a meteor's warning in a reaction
+// time after it appears (two attention spans more if it doesn't notice it at once). The expert
+// sees and judges everything exactly.
 // From level 14 the heavy-crate legs take it several tries: dipping for a fuel canister puts the
 // crate where a meteor can reach it, and two hits smash it.
 // The mistake: climb, cut the engine and drop out of the sky.
 import { PHYS, PAD_R, HALF, legFuel } from './world.js';
-import { player, notices } from '../../tools/lib/player.mjs';
+import { player, notices, aimNoise, delayed } from '../../tools/lib/player.mjs';
 
 const HOOK = 1.1, CRATE_H = 0.92;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -124,6 +128,7 @@ function fly(g, s, { tx, tz, alt, vmax, climb = 5, sink = 3, push = 0, through =
 
 export default {
   levels: 20,
+  curveSeeds: 16,                           // worlds differ every run: on 8 one hard world made level 17 read 4.4 (10 Dec 2026)
   // from level 14 the heavy legs take several tries (meteors on the crate): the expert's
   // attempts vary life to life, so the hard meteor levels get time for a few more of them
   limit: (level) => 600 + level * 60 + (level >= 14 ? (level - 13) * 90 : 0),
@@ -143,7 +148,20 @@ export default {
     return null;
   },
 
+  // A person flies on what they saw a reaction time ago: the hopper's place and speed and the
+  // crate's, as of P.react seconds back (an expert sees them as they are).
   bot(g, s, b) {
+    if (player(b).react <= 0) return this.pilot(g, s, b);
+    const seen = delayed(b, 'flight', { p: g.p.slice(), v: g.v.slice(), c: g.crate?.c.slice() ?? null, crate: g.crate });
+    const view = Object.create(g);
+    view.p = seen.p; view.v = seen.v;
+    if (g.crate && seen.crate === g.crate) { view.crate = Object.create(g.crate); view.crate.c = seen.c; }
+    const r = this.pilot(view, s, b);
+    if (Object.prototype.hasOwnProperty.call(view, 'stick')) g.stick = view.stick;
+    return r;
+  },
+
+  pilot(g, s, b) {
     // sloppiness: the aim spread as a share (0 for an expert, 0.45 at the average skill)
     const sloppy = player(b).aim / 1.2, p = g.p, m = b.mem;
     // even an expert never flies the same line twice: a touch of variation that grows with
@@ -167,7 +185,12 @@ export default {
       if (onPad) m.goUp = true;
       if (!g.landed && !m.goUp && g.fuel < 88 - sloppy * 35) {
         const d = Math.hypot(p[0] - padHere.x, p[2] - padHere.z), sp = Math.hypot(g.v[0], g.v[2]);
-        return fly(g, s, { tx: padHere.x, tz: padHere.z, alt: d < 2.5 && sp < 1.5 ? padHere.y : padHere.y + 7, vmax: 4, sink: 2.2 }, noise, b);
+        const down = d < 2.5 && sp < 1.5;
+        // a person comes down a little faster than they mean to, by the aim spread over the slack
+        // to a crash (an expert lands exactly)
+        if (down && m.landErr == null) m.landErr = player(b).skill < 1 ? Math.abs(aimNoise(b, PHYS.SAFE_VY - 2.2)) : 0;
+        if (!down) m.landErr = null;
+        return fly(g, s, { tx: padHere.x, tz: padHere.z, alt: down ? padHere.y : padHere.y + 7, vmax: 4, sink: 2.2 + (m.landErr || 0) }, noise, b);
       }
       const hookAlt = c.c[1] + CRATE_H + HOOK + 3.4;
       const [ax, az] = roundHazards(g, c.c[0], c.c[2], false);
@@ -183,7 +206,11 @@ export default {
     // goal until it is picked up.
     const perM = g.burn * (heavy ? 0.125 : 0.09);         // % of the tank per metre, flown well
                                                           // (measured ~0.107/0.073 at full-stick cruise)
-    if (m.canKey !== `${c.pad}`) { m.canKey = `${c.pad}`; m.can = null; m.shun = []; m.nearT = null; m.ll = s.livesLost; m.canD = 1e9; m.sides = null; }
+    if (m.canKey !== `${c.pad}`) {
+      m.canKey = `${c.pad}`; m.can = null; m.shun = []; m.nearT = null; m.ll = s.livesLost; m.canD = 1e9; m.sides = null;
+      // how far off its reading of what the rest of this leg needs is (an expert reads it exactly)
+      m.fuelErr = player(b).skill < 1 ? aimNoise(b, 0.2) : 0;
+    }
     // a canister it died going for, or hovers beside without ever grabbing (on a knoll the
     // crate can't cross without smashing), is given up on — the list survives the lost life.
     // (A death with the tank dry is the leg's fuel problem, not this canister's fault — but
@@ -207,7 +234,7 @@ export default {
     // canister still waiting, so a dip is safe; but it costs time and a slow descent)
     // what the rest of the leg costs from here, by the game's own fuel sum (the climb over the
     // highest rock still ahead included): the straight-line price alone ran tanks dry on ridges
-    const rest = legFuel(g.W.ground, { x: p[0], z: p[2], y: p[1] + 8 }, T, g.level, c.kind).fuel;
+    const rest = legFuel(g.W.ground, { x: p[0], z: p[2], y: p[1] + 8 }, T, g.level, c.kind).fuel * (1 + (m.fuelErr || 0));
     const canReach = g.fuel > Math.max(perM * dPad * 1.05 + 4, rest * 1.08);
     if (!m.can && (g.fuel < Math.max(perM * dPad * 1.3 + 16, rest * 1.2) || g.fuel < 45)) {
       // a canister parked in a geyser's blast is a trap: roundHazards never lets the bot reach it
@@ -278,7 +305,14 @@ export default {
     const nearTop = ridge(g, p[0], p[2], ux, uz, Math.min(dist, 12));
     const blast = g.meteorRate ? (g.level >= 14 ? 9 : 7.5) + 1.5 : 0;
     const under = blast ? groundAround(g, p[0] + g.v[0] * 2.5, p[2] + g.v[2] * 2.5, 13) : nearTop;
-    let alt = Math.max(top + hang + 3 - sloppy * 1.5, under + hang + blast);
+    // a person judges by eye how much room the crate needs over the rock ahead and above a blast:
+    // off by the aim spread over each margin, judged afresh every few seconds (an expert exactly)
+    if (player(b).skill < 1 && !(b.t < m.judgeT)) {
+      m.judgeT = b.t + 3;
+      m.rockErr = aimNoise(b, 3);
+      m.blastErr = aimNoise(b, blast);
+    }
+    let alt = Math.max(top + hang + 3 - sloppy * 1.5 + (m.rockErr || 0), under + hang + blast + (m.blastErr || 0));
     // the crate trails metres behind the hopper on the cable: keep IT clear of the bumps
     // around its own spot too, or a basin's pinpoint ridge swats it mid-cruise
     alt = Math.max(alt, groundAround(g, c.c[0], c.c[2], 6) + hang + 1.5);
