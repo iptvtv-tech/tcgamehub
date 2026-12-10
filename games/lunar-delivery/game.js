@@ -30,6 +30,18 @@ const CRATES = {
   fragile: { name: 'FRAGILE', mass: 0.4, safe: 1.8, col: [0.45, 0.85, 1.0],  frame: [0.85, 0.9, 0.95], alpha: 0.72 }, // safe speed raised from 1.5 (~20% more forgiving)
 };
 const sm = (a, b, k) => a + (b - a) * k;
+// Difficulty standard (owner, 9 Dec 2026): meteors come more often on levels 6-13, where a light crate
+// can be flown out of the ring; and no meteor lands within CAN_SAFE m of a fuel canister still waiting
+// on your leg (as none lands on a pad), so hovering down for fuel with a heavy crate isn't a lottery.
+export const EARLY_METEORS = 0.7;           // meteor interval x this on levels 6-13
+export const CAN_SAFE = 15, CAN_CLEAR = 8;  // ... and for CAN_CLEAR s after it is taken, while you climb out
+export const meteorRateFor = (level, speed) => (level >= 6 ? Math.max(3.0, 10.5 / speed) * (level <= 13 ? EARLY_METEORS : 1) : 0);
+/** Can a meteor land at (x, z) at game time t? Not on a pad, nor near a canister on this leg that is
+ *  still waiting or was taken under CAN_CLEAR s ago. */
+export function meteorMayLand(W, leg, x, z, t = 0) {
+  if (W.pads.some((P) => Math.hypot(P.x - x, P.z - z) < PAD_R + 8)) return false;
+  return !W.fuel.some((f) => f.leg === leg && (!f.got || t - (f.gotT ?? -1e9) < CAN_CLEAR) && Math.hypot(f.x - x, f.z - z) < CAN_SAFE);
+}
 
 runGame({
   id: ID,
@@ -127,7 +139,7 @@ class LunarDelivery {
     this.shade = sunShade(this.W, this.sunDir);
     this.gl?.setWorld(this.W, this.shade);
     this.burn = burnFor(level);
-    this.meteorRate = level >= 6 && !bonus ? Math.max(3.0, 10.5 / s.speed(0.06)) : 0; // fewer meteors (~20% longer gap between showers)
+    this.meteorRate = bonus ? 0 : meteorRateFor(level, s.speed(0.06));
     this.leg = 0; this.legs = bonus ? 0 : this.W.pads.length - 1;
     this.delivered = [];               // crates sitting on pads (decoration)
     this.dustGot = 0; this.dustTotal = this.W.dust.length; this.stormStars = 0;
@@ -396,7 +408,7 @@ class LunarDelivery {
     }
     for (const f of this.W.fuel) {
       if (f.got || V3.len(V3.sub(p, [f.x, f.y, f.z])) > 3.4) continue;
-      f.got = true; this.fuel = Math.min(100, this.fuel + PHYS.CAN);
+      f.got = true; f.gotT = this.t; this.fuel = Math.min(100, this.fuel + PHYS.CAN);
       s.sound.play('powerup');
       s.fx.text(W / 2, H * 0.44, `+${PHYS.CAN}% FUEL`, { color: '#fbbf24', size: 22 });
       s.award(80 * this.level, W / 2, H * 0.48, { chain: true, color: '#fbbf24' });
@@ -437,7 +449,7 @@ class LunarDelivery {
       if (this.meteorT <= 0 && !this.landed) {
         this.meteorT = this.meteorRate * s.rng.range(0.8, 1.2);
         const lead = 2.6, tx = this.p[0] + this.v[0] * lead + s.rng.range(-10, 10), tz = this.p[2] + this.v[2] * lead + s.rng.range(-10, 10);
-        if (!this.W.pads.some((P) => Math.hypot(P.x - tx, P.z - tz) < PAD_R + 8)) {
+        if (meteorMayLand(this.W, this.crate?.pad ?? -1, tx, tz, this.t)) {
           const ty = this.W.ground(tx, tz), a = s.rng.range(0, TAU);
           const from = [tx + Math.sin(a) * 90, ty + 160, tz + Math.cos(a) * 90];
           this.meteors.push({ to: [tx, ty, tz], from, t: 0, warn: 2.4, r: this.level >= 14 ? 9 : 7.5, spin: s.rng.range(0, 6) });

@@ -98,5 +98,44 @@ for (const [kind, level, seed] of [['normal', 1, 1], ['heavy', 18, 1]]) {
   t.check(priced <= peak + 0.01, `legFuel prices a ${kind} cruise at ${priced.toFixed(1)} m/s but a full-stick pilot reaches only ${peak.toFixed(1)} m/s: long ${kind} legs get too few canisters`);
 }
 
+// Difficulty standard (owner, 9 Dec 2026). On heavy legs from level 14 the hopper has to hover down
+// for fuel with the crate hanging on the ground, where it can neither climb nor slide out of a
+// meteor's 9 m blast in the 2.4 s warning: that was luck, not flying (every bot skill cleared the
+// same share). So no meteor lands within CAN_SAFE m of a canister still waiting on the leg, nor for
+// CAN_CLEAR s after it is taken, as none lands on a pad; and meteors come more often on levels 6-13.
+const { EARLY_METEORS, CAN_SAFE, CAN_CLEAR, meteorMayLand } = await import('./game.js');
+t.check(EARLY_METEORS === 0.7 && CAN_SAFE === 15 && CAN_CLEAR === 8, `meteor rules changed: EARLY_METEORS ${EARLY_METEORS}, CAN_SAFE ${CAN_SAFE}, CAN_CLEAR ${CAN_CLEAR}`);
+for (const level of [6, 9, 13, 14, 19]) {
+  const g = LD.start({ seed: 3, level, lives: 99 }).game;
+  const old = Math.max(3.0, 10.5 / Math.min(2.4, Math.pow(1.06, level - 1)));
+  const want = old * (level <= 13 ? 0.7 : 1);
+  t.check(Math.abs(g.meteorRate - want) < 1e-9, `level ${level}: a meteor every ${g.meteorRate.toFixed(2)} s, wanted ${want.toFixed(2)} s`);
+}
+{
+  const W = { pads: [], fuel: [{ x: 0, z: 0, leg: 2, got: false }] }, f = W.fuel[0];
+  t.check(!meteorMayLand(W, 2, 14, 0, 50), 'a meteor may land 14 m from a canister still waiting on the leg');
+  t.check(meteorMayLand(W, 2, 16, 0, 50), 'no meteor may land 16 m from a canister');
+  t.check(meteorMayLand(W, 1, 5, 0, 50), 'a canister on another leg keeps meteors away');
+  f.got = true; f.gotT = 45;
+  t.check(!meteorMayLand(W, 2, 5, 0, 50), 'a meteor may land beside a canister taken 5 s ago');
+  t.check(meteorMayLand(W, 2, 5, 0, 54), 'a canister taken 9 s ago still keeps meteors away');
+}
+// in the real game: hover 20 m from a waiting canister on level 14 for two minutes (lives lost to
+// the meteors that do land near the hopper are fine: it is put back at the same spot)
+{
+  const s = LD.start({ seed: 5, level: 14, lives: 99 }), g = s.game;
+  const f = g.W.fuel.find((q) => q.leg === g.crate.pad);
+  const at = [f.x + 20, f.y + 4, f.z];
+  const landed = [];
+  for (let i = 0; i < 120 * 120; i++) {
+    g.p = at.slice(); g.v = [0, 0, 0]; g.landed = false; g.fuel = 100;
+    for (const m of g.meteors) if (!landed.includes(m)) landed.push(m);
+    s.tick();
+  }
+  const near = landed.filter((m) => Math.hypot(m.to[0] - f.x, m.to[2] - f.z) < CAN_SAFE);
+  t.check(landed.length >= 10, `level 14: only ${landed.length} meteors in two minutes of hovering`);
+  t.check(near.length === 0, `level 14: ${near.length} of ${landed.length} meteors landed within ${CAN_SAFE} m of a waiting canister`);
+}
+
 console.warn = warn;
 t.done(`${legs} legs (${thirsty} need more than one tank): the canisters are back after a lost life`);

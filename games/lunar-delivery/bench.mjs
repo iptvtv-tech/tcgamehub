@@ -10,7 +10,7 @@
 // From level 14 the heavy-crate legs take it several tries: dipping for a fuel canister puts the
 // crate where a meteor can reach it, and two hits smash it.
 // The mistake: climb, cut the engine and drop out of the sky.
-import { PHYS, PAD_R, HALF } from './world.js';
+import { PHYS, PAD_R, HALF, legFuel } from './world.js';
 import { player, notices } from '../../tools/lib/player.mjs';
 
 const HOOK = 1.1, CRATE_H = 0.92;
@@ -35,23 +35,36 @@ function groundAround(g, x, z, R) {
 }
 
 /** Steer round anything standing on the way to (tx, tz): returns the point to aim at instead. */
-function roundHazards(g, tx, tz, hooked) {
+function roundHazards(g, tx, tz, hooked, mem = null) {
   const p = g.p, dx = tx - p[0], dz = tz - p[2], dist = Math.hypot(dx, dz) || 1e-6, ux = dx / dist, uz = dz / dist;
   const rings = [];
-  for (const gy of g.W.geysers) if (p[1] - gy.y < 56) rings.push({ x: gy.x, z: gy.z, r: 12 });
-  for (const d of g.W.domes) if (p[1] - (hooked ? 9 : 0) < d.y + d.r + 3) rings.push({ x: d.x, z: d.z, r: d.r + 5.5 });
-  for (const m of g.W.masts) if (p[1] - PHYS.FEET < m.y + m.h + 2.5) rings.push({ x: m.x, z: m.z, r: 5.5 });
+  for (const gy of g.W.geysers) if (p[1] - gy.y < 56) rings.push({ x: gy.x, z: gy.z, r: 12, o: gy });
+  for (const d of g.W.domes) if (p[1] - (hooked ? 9 : 0) < d.y + d.r + 3) rings.push({ x: d.x, z: d.z, r: d.r + 5.5, o: d });
+  for (const m of g.W.masts) if (p[1] - PHYS.FEET < m.y + m.h + 2.5) rings.push({ x: m.x, z: m.z, r: 5.5, o: m });
   let best = null, bd = 1e9;
   for (const c of rings) {
     const cx = c.x - p[0], cz = c.z - p[2], along = cx * ux + cz * uz, side = cx * uz - cz * ux;
     if (along < -c.r || along > Math.min(dist, 60) || Math.abs(side) > c.r) continue;
+    if (along < 0 && Math.hypot(cx, cz) > c.r) continue;                // behind us and we are outside it: flying away
     if (Math.hypot(tx - c.x, tz - c.z) < c.r) continue;              // the goal itself is inside: nothing to gain
     if (along < bd) { bd = along; best = { c, side }; }
   }
   if (!best) return [tx, tz];
-  // pass on the side we are already leaning to (side > 0: the hazard lies to the right of the course)
-  const k = best.side > 0 ? 1 : -1, R = best.c.r + 3;                 // the left-hand vector of the course is (-uz, ux)
-  return [best.c.x - uz * k * R, best.c.z + ux * k * R];
+  // pass on the side we are already leaning to (side > 0: the hazard lies to the right of the course),
+  // and keep to that side until it is passed: flipping sides at the ring's edge hovered on the spot
+  let k = best.side > 0 ? 1 : -1;
+  if (mem) { mem.sides ??= new Map(); if (mem.sides.has(best.c.o)) k = mem.sides.get(best.c.o); else mem.sides.set(best.c.o, k); }
+  const R = best.c.r + 3;                                               // the left-hand vector of the course is (-uz, ux)
+  const side = (k) => [best.c.x - uz * k * R, best.c.z + ux * k * R];
+  const blocker = (q) => rings.find((c) => c !== best.c && Math.hypot(q[0] - c.x, q[1] - c.z) < c.r);
+  let q = side(k), o = blocker(q);
+  if (o) {
+    // that side runs into the next hazard: the other side, or (hemmed in on both) the middle of the gap
+    const q2 = side(-k);
+    if (!blocker(q2)) { q = q2; if (mem) mem.sides.set(best.c.o, -k); }
+    else q = [(best.c.x + o.x) / 2, (best.c.z + o.z) / 2];
+  }
+  return q;
 }
 
 /** Fly towards (tx, tz) and hold altitude `alt`. vmax = top horizontal speed. */
@@ -170,7 +183,7 @@ export default {
     // goal until it is picked up.
     const perM = g.burn * (heavy ? 0.125 : 0.09);         // % of the tank per metre, flown well
                                                           // (measured ~0.107/0.073 at full-stick cruise)
-    if (m.canKey !== `${c.pad}`) { m.canKey = `${c.pad}`; m.can = null; m.shun = []; m.nearT = null; m.ll = s.livesLost; m.canD = 1e9; }
+    if (m.canKey !== `${c.pad}`) { m.canKey = `${c.pad}`; m.can = null; m.shun = []; m.nearT = null; m.ll = s.livesLost; m.canD = 1e9; m.sides = null; }
     // a canister it died going for, or hovers beside without ever grabbing (on a knoll the
     // crate can't cross without smashing), is given up on — the list survives the lost life.
     // (A death with the tank dry is the leg's fuel problem, not this canister's fault — but
@@ -180,7 +193,7 @@ export default {
       m.ll = s.livesLost;
       if (m.can && m.canD < 30 && m.lastFuel > 5) m.shun.push(m.can);
       else if (m.can && m.lastFuel <= 5) m.avoid1 = m.avoid1 === m.can ? null : m.can;
-      m.can = null; m.nearT = null; m.dipFor = null; m.dipDown = false;
+      m.can = null; m.nearT = null; m.dipFor = null; m.dipDown = false; m.sides = null;
     }
     m.lastFuel = g.fuel;
     if (m.can?.got) { m.can = null; m.nearT = null; }
@@ -190,14 +203,13 @@ export default {
       if (d < 9) { m.nearT ??= b.t; if (b.t - m.nearT > 10) { m.shun.push(m.can); m.can = null; m.nearT = null; } }
       else m.nearT = null;
     }
-    // dip for a canister only when the pad is out of reach on the tank: every dip hangs the
-    // crate low where a meteor can reach it, so eager topping-up costs more than it saves.
-    // With a crate one meteor hit from smashing, avoid dips the tank lets it skip: a dip is
-    // one more roll of the meteor dice. But when the tank cannot reach the pad anyway, dip
-    // regardless — a possible hit beats the certain dry tank.
-    const canReach = g.fuel > perM * dPad * 1.05 + 4;
-    if (m.can && c.dmg >= 55 && canReach) { m.can = null; m.nearT = null; }
-    if (!m.can && (c.dmg < 55 || !canReach) && (g.fuel < perM * dPad * 1.3 + 16 || g.fuel < 45)) {
+    // dip for a canister only when the pad is out of reach on the tank (no meteor lands near a
+    // canister still waiting, so a dip is safe; but it costs time and a slow descent)
+    // what the rest of the leg costs from here, by the game's own fuel sum (the climb over the
+    // highest rock still ahead included): the straight-line price alone ran tanks dry on ridges
+    const rest = legFuel(g.W.ground, { x: p[0], z: p[2], y: p[1] + 8 }, T, g.level, c.kind).fuel;
+    const canReach = g.fuel > Math.max(perM * dPad * 1.05 + 4, rest * 1.08);
+    if (!m.can && (g.fuel < Math.max(perM * dPad * 1.3 + 16, rest * 1.2) || g.fuel < 45)) {
       // a canister parked in a geyser's blast is a trap: roundHazards never lets the bot reach it
       const inGeyser = (f) => g.W.geysers.some((gy) => Math.hypot(f.x - gy.x, f.z - gy.z) < 14);
       const open = g.W.fuel.filter((f) => !f.got && f.leg === c.pad && !m.shun.includes(f) && f !== m.avoid1 && !inGeyser(f));
@@ -206,15 +218,27 @@ export default {
       if (m.shun.length && g.fuel + open.length * PHYS.CAN < perM * dPad * 1.15 + 8) { open.push(m.shun.shift()); }
       const lx = T.x - p[0], lz = T.z - p[2];
       let bd = 1e9;
-      for (const f of open) {
-        const fx = f.x - p[0], fz = f.z - p[2], d = Math.hypot(fx, fz), along = (fx * lx + fz * lz) / (dPad || 1);
-        if (along > -6 && along < dPad + 6 && d < bd && Math.hypot(f.x - T.x, f.z - T.z) < dPad + 12) { bd = d; m.can = f; }
+      // the canisters on the way, nearest first: take the first one the tank has room for when it
+      // gets there (a canister into a full tank is fuel thrown away), or the last one on the way
+      const onWay = open.filter((f) => {
+        const fx = f.x - p[0], fz = f.z - p[2], along = (fx * lx + fz * lz) / (dPad || 1);
+        return along > -6 && along < dPad + 6 && Math.hypot(f.x - T.x, f.z - T.z) < dPad + 12;
+      }).sort((q, r) => Math.hypot(q.x - p[0], q.z - p[2]) - Math.hypot(r.x - p[0], r.z - p[2]));
+      // (when the leg needs every one that is left, it takes them as they come)
+      const needCans = Math.max(0, Math.ceil((rest * 1.15 - g.fuel) / (PHYS.CAN * 0.85)));
+      for (let i = 0; i < onWay.length && !m.can; i++) {
+        const f = onWay[i], arrive = g.fuel - perM * Math.hypot(f.x - p[0], f.z - p[2]) * 1.3;
+        if (onWay.length - i <= needCans || arrive <= 100 - 0.7 * PHYS.CAN || i === onWay.length - 1) m.can = f;
+        // too far to reach on what is left: the nearest one, then
+        if (m.can && arrive < 10) m.can = onWay[0];
       }
+      if (m.can) bd = Math.hypot(m.can.x - p[0], m.can.z - p[2]);
       // none on the way and the tank alone will not make the pad: detour to the nearest one anywhere
       if (!m.can && g.fuel < perM * dPad * 1.15 + 8) {
         for (const f of open) {
           const d = Math.hypot(f.x - p[0], f.z - p[2]);
-          if (d < bd) { bd = d; m.can = f; }
+          // only one the tank can reach, and worth the trip there and back
+          if (d < bd && perM * d * 1.2 < g.fuel && 2 * d * perM < 0.6 * PHYS.CAN) { bd = d; m.can = f; }
         }
       }
       if (m.can) m.nearT = null;
@@ -226,21 +250,26 @@ export default {
       // lowest ground around, so the hanging crate is not pressed into a bump — one slam smashes
       if (m.dipFor !== can || m.dipLife !== s.livesLost) {
         m.dipFor = can; m.dipLife = s.livesLost; m.dipDown = false;
+        // the hook-up reach is 3.4 m from the hopper: the further off to the side, the lower the
+        // hopper (and the hanging crate) has to come, so score each spot by the room left under the
+        // crate at the highest the hopper can be there (right over the canister counts too: in a
+        // hollow, that is the lowest ground about)
         const spots = [];
-        for (let k = 0; k < 8; k++) {
-          const a = k * Math.PI / 4, ox = can.x + Math.cos(a) * 2.1, oz = can.z + Math.sin(a) * 2.1;
-          spots.push({ g: groundAround(g, ox, oz, 2.5), ox, oz });
+        for (const r of [0, 1.2, 2.1]) for (let k = 0; k < (r ? 8 : 1); k++) {
+          const a = k * Math.PI / 4, ox = can.x + Math.cos(a) * r, oz = can.z + Math.sin(a) * r;
+          const top = can.y + Math.sqrt(3.25 * 3.25 - r * r);
+          spots.push({ room: top - hang - groundAround(g, ox, oz, 2.5), top, ox, oz });
         }
-        spots.sort((q, r) => q.g - r.g);
+        spots.sort((q, r) => r.room - q.room);
         // park over low ground, from a different side after each lost life: the same
         // approach into the same shower keeps ending the same way
         const pick = spots[s.livesLost % 3];
-        m.dip = [pick.ox, pick.oz];
+        m.dip = [pick.ox, pick.oz]; m.dipTop = pick.top;
       }
       [tx, tz] = Math.hypot(can.x - p[0], can.z - p[2]) < 25 ? m.dip : [can.x, can.z];
     }
     const goalDist = Math.hypot(tx - p[0], tz - p[2]) || 1;
-    [tx, tz] = roundHazards(g, tx, tz, true);
+    [tx, tz] = roundHazards(g, tx, tz, true, m);
     const dx = tx - p[0], dz = tz - p[2], dist = Math.hypot(dx, dz) || 1, ux = dx / dist, uz = dz / dist;
 
     // cruising height: the crate clear of the ground in the stretch ahead, and (once meteors fall,
@@ -276,13 +305,16 @@ export default {
       if (m.dipDown) {
         vmax = Math.min(vmax, 3);
         const crateGnd = groundAround(g, c.c[0], c.c[2], 3);
-        alt = Math.min(can.y + 2.9, Math.max(can.y + 1.2, crateGnd + hang + 0.3));
+        alt = Math.min(m.dipTop ?? can.y + 2.9, Math.max(can.y + 1.2, crateGnd + hang + 0.3));
         alt = Math.max(alt, groundAround(g, p[0], p[2], 3) + PHYS.FEET + 1.6);   // feet off the slope
         sink = 6; push = 0;
       }
     } else if (dPad < 10) vmax = 4;
     // the crate must clear the ground just ahead before the hopper moves off
     if (p[1] < nearTop + hang + 0.8 && !(can && goalDist < 22)) vmax = Math.min(vmax, 1.5);
+    // feet close to the ground round about (climbing out of a canister dip, say): straight up first,
+    // or the slope rises into the legs
+    if (!(can && m.dipDown) && p[1] - PHYS.FEET - groundAround(g, p[0], p[2], 4) < 3) vmax = 0;
     // and while it still skims the ground (climbing out of a canister dip, say), stay under
     // the drag-scrape speed: racing off drags it across the grab-site's bumps
     if (c.c[1] - CRATE_H - groundAround(g, c.c[0], c.c[2], 3) < 1.2) vmax = Math.min(vmax, 4.5);
