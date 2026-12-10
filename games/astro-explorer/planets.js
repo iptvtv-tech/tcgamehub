@@ -219,16 +219,16 @@ function duneWorld() {
 // under the exit run with a spiked floor (dash).
 function nebulaReach() {
   const m = new Grid('Nebula Reach', 52, 46);
-  // C1: spike patches under the pods
+  // C1: spike patches under the pods (2 tiles: 3 were a jump for the average player, 10 Dec 2026)
   m.air(1, 4, 46, 8).put(2, 8, 'S');
-  m.spikes(10, 12, 9).spikes(20, 22, 9).spikes(31, 33, 9);
+  m.spikes(10, 11, 9).spikes(20, 21, 9).spikes(31, 32, 9);
   m.dust([6, 7], [11, 6], [16, 7], [21, 6], [27, 7], [32, 6], [38, 7]);
   m.put(15, 4, 't').put(26, 4, 't').put(37, 8, 'c');
   m.air(27, 1, 32, 2).air(29, 3, 30, 3).dust([28, 1], [31, 1], [32, 2]);   // the roof pocket
   m.air(43, 9, 46, 10);                                   // drop 1
-  // C2: the pillar hall (two rows of headroom over the pillars, enough for a hop)
+  // C2: the pillar hall (two rows of headroom over the pillars, enough for a hop; pillars 3 wide)
   m.air(1, 11, 46, 16).spikes(5, 42, 17);
-  for (const c of [38, 33, 28, 23, 18, 13, 8]) m.rock(c, 15, c + 1, 16);
+  for (const c of [38, 33, 28, 23, 18, 13, 8]) m.rock(c, 15, c + 2, 16);
   m.dust([41, 13], [31, 12], [26, 13], [16, 12], [11, 13], [6, 13]);
   m.put(36, 13, 'f').put(21, 13, 'f');
   m.air(1, 17, 4, 19);                                    // drop 2
@@ -245,9 +245,9 @@ function nebulaReach() {
   m.dust([34, 29], [29, 30], [24, 29], [19, 30], [14, 29], [9, 30]);
   m.put(31, 26, 't').put(14, 26, 't');
   m.air(1, 33, 4, 35);                                    // drop 4
-  // C5: the exit run, and the low tunnel under it
+  // C5: the exit run (spike patches 2-3 tiles), and the low tunnel under it
   m.air(1, 36, 46, 40);
-  m.spikes(15, 17, 41).spikes(25, 28, 41).spikes(36, 38, 41);
+  m.spikes(15, 16, 41).spikes(25, 27, 41).spikes(36, 37, 41);
   m.put(45, 40, 'E').dust([16, 38], [26, 37], [37, 38], [42, 39]);
   m.put(21, 40, 'c').put(31, 40, 'c').put(41, 37, 'f');
   m.air(5, 41, 6, 41).air(5, 42, 14, 43).spikes(7, 11, 44).dust([12, 43], [13, 42], [14, 43]);

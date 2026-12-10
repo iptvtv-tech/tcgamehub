@@ -295,6 +295,16 @@ if (!isMainThread) {
     if (kind !== 'vault' && !m.beacon) fail('no rest beacon (B)');
     if (kind === 'explore' && !m.capsule) fail('no ability capsule (A)');
     for (const t of m.chests) if (!isFloor(tileAt(m, t.c, t.r + 1))) fail(`treasure chest at col ${t.c}, row ${t.r} is not standing on anything`);
+    if (pl.name === 'Nebula Reach') {
+      // difficulty standard (owner, 10 Dec 2026): Nebula Reach was a jump for the average player
+      // (2.9 and 3.5 lives on planets 8 and 18, mostly spikes). Its first corridor's spike patches
+      // are at most 2 tiles, its exit run's at most 3, and the pillar hall's pillars 3 tiles wide.
+      const runs = (row, ch) => (pl.rows[row].match(new RegExp(`\\${ch}+`, 'g')) || []).map((q) => q.length);
+      if (Math.max(...runs(9, '^')) > 2) fail(`first corridor: a spike patch ${Math.max(...runs(9, '^'))} tiles wide (2 at most)`);
+      if (Math.max(...runs(41, '^')) > 3) fail(`exit run: a spike patch ${Math.max(...runs(41, '^'))} tiles wide (3 at most)`);
+      const pillars = runs(15, '#').slice(1, 8);                   // the hall's west wall first, the east walls after
+      if (pillars.length !== 7 || pillars.some((w) => w !== 3)) fail(`pillar hall: pillars ${pillars.join(', ')} tiles wide (seven of 3 wanted)`);
+    }
     for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) {
       const k = tileAt(m, c, r);
       if (k === SPIKE_UP && tileAt(m, c, r + 1) !== ROCK) fail(`floor spikes at col ${c}, row ${r} have no rock under them`);
