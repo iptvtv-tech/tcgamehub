@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-10', icon: '🌙', title: 'Zone 5, rebalanced', href: 'games/',
+    text: 'Vault of Stars\' vaults 6-15 have fast laser gates, quicker drones and less oxygen. Lunar Delivery\'s meteors never land near a fuel canister on your leg but come more often on levels 6-13, and Dock Master keeps getting busier after level 11.' },
   { date: '2026-12-09', icon: '⚖️', title: 'Zone 4, rebalanced', href: 'games/',
     text: 'Neon Drift\'s rivals get faster each race, Crystal Cascade\'s floor rises faster with six colours from level 7, Dungeon Escape\'s ghouls are slower and your flash comes back sooner, Crown Heist\'s guards take longer to spot you, and Void Breaker hits harder late.' },
   { date: '2026-12-09', icon: '🎮', title: 'Zone 2, a little friendlier', href: 'games/',
