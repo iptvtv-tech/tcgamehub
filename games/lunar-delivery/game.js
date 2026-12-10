@@ -34,6 +34,10 @@ const sm = (a, b, k) => a + (b - a) * k;
 // can be flown out of the ring; and no meteor lands within CAN_SAFE m of a fuel canister still waiting
 // on your leg (as none lands on a pad), so hovering down for fuel with a heavy crate isn't a lottery.
 export const EARLY_METEORS = 0.7;           // meteor interval x this on levels 6-13
+// ... and on levels 6-13, where a light crate flies high above the meteors, every knock and hit does
+// more damage (owner, 10 Dec 2026: crates break sooner there): on 6-9 one meteor hit smashes a crate.
+export const KNOCKS = { 6: 2.3, 7: 2.3, 8: 2, 9: 2, 11: 1.4, 12: 1.4, 13: 1.4 };
+export const knockScale = (level) => KNOCKS[level] || 1;
 export const CAN_SAFE = 15, CAN_CLEAR = 8;  // ... and for CAN_CLEAR s after it is taken, while you climb out
 export const meteorRateFor = (level, speed) => (level >= 6 ? Math.max(3.0, 10.5 / speed) * (level <= 13 ? EARLY_METEORS : 1) : 0);
 /** Can a meteor land at (x, z) at game time t? Not on a pad, nor near a canister on this leg that is
@@ -65,7 +69,7 @@ runGame({
       2: 'Fly through the stardust for points. Land on any pad to refuel.',
       3: 'The engine burns fuel faster now — grab the ⛽ canisters on the way.',
       4: '⛰ Ridges! Climb before you hit them — the cable swings the crate into rocks.',
-      6: '☄ METEOR SHOWERS! A red ring shows where one will land. Get out of it!',
+      6: '☄ METEOR SHOWERS! A red ring shows where one will land. Get out of it — one hit smashes the crate!',
       7: 'Fewer fuel canisters from here — plan your hops.',
       8: '▣ HEAVY steel crates: more thrust to lift, more swing to stop.',
       9: '🌋 Dust geysers! They rumble, glow, then blast you skywards.',
@@ -140,6 +144,7 @@ class LunarDelivery {
     this.gl?.setWorld(this.W, this.shade);
     this.burn = burnFor(level);
     this.meteorRate = bonus ? 0 : meteorRateFor(level, s.speed(0.06));
+    this.knock = knockScale(level);
     this.leg = 0; this.legs = bonus ? 0 : this.W.pads.length - 1;
     this.delivered = [];               // crates sitting on pads (decoration)
     this.dustGot = 0; this.dustTotal = this.W.dust.length; this.stormStars = 0;
@@ -299,7 +304,7 @@ class LunarDelivery {
       if (imp > 0.3) c.lastHit = imp;
       if (imp > c.T.safe && !this.bonus) {
         const dm = (imp - c.T.safe) * 26 + 8;
-        c.dmg += dm; this.flawless = false;
+        c.dmg += dm * this.knock; this.flawless = false;
         s.sound.play('hit'); s.fx.shake(5, 0.25);
         this.puff(c.c, 10, 1.4);
         if (c.dmg < 100) s.fx.text(W / 2, H * 0.45, c.dmg > 60 ? 'CRATE BADLY DAMAGED!' : 'BUMP!', { color: '#fb923c', size: 22 });
@@ -307,7 +312,7 @@ class LunarDelivery {
       c.v[1] = imp > 1.5 ? imp * 0.15 : 0;
       c.v[0] *= 0.86; c.v[2] *= 0.86;
       c.onGround = true;
-      if (hs > 6 && !this.bonus) { c.dmg += 20 * dt; c.scrapeT -= dt; if (c.scrapeT <= 0) { c.scrapeT = 0.12; s.sound.noise({ dur: 0.1, vol: 0.05, freq: 3000, type: 'highpass' }); this.puff(c.c, 2, 0.6); } }
+      if (hs > 6 && !this.bonus) { c.dmg += 20 * dt * this.knock; c.scrapeT -= dt; if (c.scrapeT <= 0) { c.scrapeT = 0.12; s.sound.noise({ dur: 0.1, vol: 0.05, freq: 3000, type: 'highpass' }); this.puff(c.c, 2, 0.6); } }
     }
     // base buildings knock the crate
     for (const dm of this.W.domes) {
@@ -315,7 +320,7 @@ class LunarDelivery {
       if (l < dm.r + 0.9) {
         const n = V3.mul(r, 1 / l), vn = V3.dot(c.v, n);
         c.c = V3.add([dm.x, dm.y, dm.z], V3.mul(n, dm.r + 0.9));
-        if (vn < 0) { c.v = V3.sub(c.v, V3.mul(n, vn * 1.4)); if (-vn > c.T.safe) { c.dmg += (-vn - c.T.safe) * 20 + 6; s.sound.play('metal'); this.flawless = false; } }
+        if (vn < 0) { c.v = V3.sub(c.v, V3.mul(n, vn * 1.4)); if (-vn > c.T.safe) { c.dmg += ((-vn - c.T.safe) * 20 + 6) * this.knock; s.sound.play('metal'); this.flawless = false; } }
       }
     }
     if (c.dmg >= 100) return this.lose('CARGO SMASHED!', c.c);
@@ -434,10 +439,10 @@ class LunarDelivery {
           this.yaw += 2.5 * dt; this.landed = false;
           if (this.geyserRide <= 0) { this.geyserRide = 3; s.fx.text(W / 2, H * 0.36, 'GEYSER!', { color: '#fb923c', size: 30 }); s.fx.shake(6, 0.4); }
           else this.geyserRide = Math.max(this.geyserRide, 2);
-          const c = this.crate; if (c?.hooked) { c.dmg += 6 * dt; this.flawless = false; }
+          const c = this.crate; if (c?.hooked) { c.dmg += 6 * dt * this.knock; this.flawless = false; }
         }
         const c = this.crate;
-        if (c?.hooked && Math.hypot(c.c[0] - g.x, c.c[2] - g.z) < 5 && c.c[1] - g.y < 48) { c.v[1] += 20 * dt; c.dmg += 10 * dt; }
+        if (c?.hooked && Math.hypot(c.c[0] - g.x, c.c[2] - g.z) < 5 && c.c[1] - g.y < 48) { c.v[1] += 20 * dt; c.dmg += 10 * dt * this.knock; }
       } else g.on = false;
     }
   }
@@ -466,7 +471,7 @@ class LunarDelivery {
         this.puff(m.to, 26, 3.2);
         for (let k = 0; k < 30; k++) this.parts.push({ p: V3.add(m.to, [0, 1, 0]), v: [(Math.random() - 0.5) * 22, 6 + Math.random() * 14, (Math.random() - 0.5) * 22], life: 0.9, max: 0.9, size: 0.6, col: [1, 0.55, 0.2], glow: true, grav: 9 });
         if (dH < m.r + 1) return this.crash('HIT BY A METEOR!');
-        if (dC < m.r) { this.crate.dmg += 60; this.flawless = false; s.fx.text(W / 2, H * 0.45, 'METEOR HIT THE CRATE!', { color: '#fb7185', size: 22 }); }
+        if (dC < m.r) { this.crate.dmg += 60 * this.knock; this.flawless = false; s.fx.text(W / 2, H * 0.45, 'METEOR HIT THE CRATE!', { color: '#fb7185', size: 22 }); }
         else if (dH < m.r + 9) { s.unlock('meteor'); s.award(150 * this.level, W / 2, H * 0.4, { chain: true, color: '#fb923c' }); s.fx.text(W / 2, H * 0.35, 'CLOSE SHAVE!', { color: '#fb923c', size: 24 }); }
       }
       if (m.done) m.boomT += dt;

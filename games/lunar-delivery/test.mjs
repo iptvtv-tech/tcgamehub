@@ -137,5 +137,27 @@ for (const level of [6, 9, 13, 14, 19]) {
   t.check(near.length === 0, `level 14: ${near.length} of ${landed.length} meteors landed within ${CAN_SAFE} m of a waiting canister`);
 }
 
+// Difficulty standard (owner, 10 Dec 2026): on levels 6-13 a light crate flies high above the
+// meteors, so those levels cost a player almost nothing; there every knock and hit does more damage
+// (KNOCKS), and on 6-9 one meteor hit smashes the crate. Other levels are as before.
+{
+  const { KNOCKS, knockScale } = await import('./game.js');
+  const want = { 6: 2.3, 7: 2.3, 8: 2, 9: 2, 11: 1.4, 12: 1.4, 13: 1.4 };
+  t.check(JSON.stringify(KNOCKS) === JSON.stringify(want), `crate damage table changed: ${JSON.stringify(KNOCKS)}`);
+  for (const level of [1, 4, 5, 10, 14, 19]) t.check(knockScale(level) === 1, `level ${level}: crate damage x${knockScale(level)}, wanted x1`);
+  for (const [level, hitSmashes] of [[8, true], [12, false], [14, false]]) {
+    const s = LD.start({ seed: 7, level, lives: 99 }), g = s.game, c = g.crate;
+    // the crate hooked, the hopper hanging right above it, a meteor landing 5 m beside it
+    c.hooked = true; c.dmg = 0;
+    g.p = [c.c[0], c.c[1] + PHYS.CABLE + 2, c.c[2]]; g.v = [0, 0, 0]; g.landed = false;
+    g.meteors.push({ to: [c.c[0] + 5, c.c[1], c.c[2]], from: [c.c[0], c.c[1] + 160, c.c[2]], t: 2.39, warn: 2.4, r: 7.5, spin: 0 });
+    const before = s.livesLost;
+    s.run(0.2, () => s.livesLost > before);
+    const want = 60 * knockScale(level);
+    t.check(Math.abs(c.dmg - want) < 1 || s.livesLost > before, `level ${level}: a meteor hit did ${c.dmg.toFixed(0)} damage to the crate, wanted ${want}`);
+    t.check((s.livesLost > before) === hitSmashes, `level ${level}: one meteor hit ${hitSmashes ? 'should' : 'should not'} smash the crate`);
+  }
+}
+
 console.warn = warn;
 t.done(`${legs} legs (${thirsty} need more than one tank): the canisters are back after a lost life`);
