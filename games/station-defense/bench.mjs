@@ -39,6 +39,7 @@ function wish(g, bp = { pick: 0, kind: null, ups: true }) {
 
 export default {
   levels: 20,
+  band: { hi: 0.9, why: 'owner, 9 Dec 2026: the zone\'s easier game; tougher ships made the late levels walls for every player alike and broke the level checker\'s rule that a good plan wins to level 15 without losing a life' },
   limit: () => 900,
   stuck: 120,                              // a wave and its breather are well under two minutes
 
