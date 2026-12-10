@@ -34,6 +34,7 @@ function predict(g, dt = 0) {
 }
 
 export default {
+  curveSeeds: 12,                         // every orbit field is different: 12 runs keep a level's reading steady (10 Dec 2026)
   levels: 20,
   limit: (level) => 150 + level * 10,
   stuck: 60,                               // a full lap is 2–4 s; a minute with no new planet = stuck
