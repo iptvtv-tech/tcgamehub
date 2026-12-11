@@ -80,6 +80,7 @@ export default {
   levels: 20,
   curveSeeds: 12,                      // ship spawns differ every run (10 Dec 2026)
   band: { hi: 0.6, why: 'owner, 9 Dec 2026: more and faster ships late barely matter; the average controller\'s lost lives come mostly from sending a ship to the wrong bay now and then' },
+  approved: { climb: { why: 'owner, 11 Dec 2026: approved up to 60%, so a gentle ending fits' } },
   limit: (level) => 120 + level * 12,
   stuck: 45,
   progress: (g) => g.docked,

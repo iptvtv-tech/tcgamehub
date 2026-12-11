@@ -33,5 +33,16 @@ t.check(!outOfBand(verdictFor(0.47, dune, false)) && outOfBand(verdictFor(0.53, 
 t.check(!outOfBand(verdictFor(1, z6, true)) && verdictFor(1, z6, true) === 'puzzle', 'an undo puzzle is not judged on the band');
 t.check(!outOfBand(verdictFor(0.9, bandFor(zoneBand, null, null), false)), 'a game outside the zones has no band');
 t.check(respondsToSkill(1.89, 0.86) && !respondsToSkill(1.1, 1.0) && !respondsToSkill(0.15, 0.05) && respondsToSkill(0.3, 0.05), 'skill response is judged on lives a level (weak > 1.25 × strong + 0.1)');
+// curve notes the owner approved (`approved` in a bench.mjs) are marked approved, only where approved
+const { curveNotes, sortNotes } = await import(pathToFileURL(path.join(ROOT, 'tools/lib/standard.mjs')).href);
+const heist = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15].map((L, i) => ({ L, lives: [0.8, 1.1, 0.1, 0.1, 3.6, 0.3, 9.0, 5.4, 1.7, 3.9, 4.0, 4.3, 0.5][i] }));
+const hn = curveNotes(heist, {}, CURVE);
+t.check(hn.filter((n) => n.kind === 'wall').map((n) => n.L).join() === '6,8' && hn.some((n) => n.kind === 'ceiling' && n.L === 8) && hn.some((n) => n.kind === 'first'), 'curve notes: walls at 6 and 8, ceiling at 8, level 1 (Crown Heist, 11 Dec 2026)');
+const hs = sortNotes(hn, { wall: { levels: [6, 8], why: 'w' }, ceiling: { levels: [8], why: 'c' } });
+t.check(hs.open.length === 1 && hs.open[0].startsWith('level 1 costs') && hs.approved.length === 2 && hs.approved.every((x) => x.startsWith('approved: ')), 'approved walls and ceiling are marked approved; level 1 stays open');
+const hs6 = sortNotes(hn, { wall: { levels: [6], why: 'w' } });
+t.check(hs6.open.some((x) => x.startsWith('wall at L8')) && hs6.approved.some((x) => x.startsWith('approved: wall at L6')), 'an approval covers only its own levels');
+const flat = [1, 2, 3, 4, 6, 7, 8].map((L) => ({ L, lives: 0.2 }));
+t.check(sortNotes(curveNotes(flat, {}, CURVE), { climb: { why: 'x' } }).open.length === 0 && sortNotes(curveNotes(flat, {}, CURVE), {}).open[0].startsWith('no climb'), "'no climb' approved without levels; open without an approval");
 t.check(CURVE.firstLevel === 0.5 && CURVE.wallStep === 2 && CURVE.climb === 1 && CURVE.ceiling === 6, 'curve rules: level 1 ≤ 0.5, wall step 2, climb 1, ceiling 6');
 t.done();

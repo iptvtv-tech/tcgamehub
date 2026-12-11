@@ -41,6 +41,7 @@ export default {
   levels: 20,
   curveSeeds: 12,                         // waves differ every run (10 Dec 2026)
   band: { hi: 0.9, why: 'owner, 9 Dec 2026: the zone\'s easier game; tougher ships made the late levels walls for every player alike and broke the level checker\'s rule that a good plan wins to level 15 without losing a life' },
+  approved: { climb: { why: 'owner, 11 Dec 2026: the zone\'s easier game (approved up to 90%), so a gentle ending fits' } },
   limit: () => 900,
   stuck: 120,                              // a wave and its breather are well under two minutes
 

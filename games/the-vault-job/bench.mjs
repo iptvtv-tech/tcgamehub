@@ -95,6 +95,7 @@ export default {
   // owner, 7 Dec 2026: like Crypt of Crowns, the bot knows a guard's route as soon as it notices it,
   // players have to learn it; so its 100% (and its crystal rate) overstate how easy the museum is
   band: { hi: 1, why: 'owner, 7 Dec 2026: the bot knows a guard\'s route as soon as it notices it, players have to learn it; about 100%' },
+  approved: { climb: { why: 'owner, 11 Dec 2026: approved up to 100% (the bot learns a guard\'s route at a glance), so a gentle ending fits' } },
   limit: () => 60,
   stuck: 25,                    // the longest safe wait for a gap is ~10 s
 

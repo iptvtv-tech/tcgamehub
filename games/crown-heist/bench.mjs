@@ -731,6 +731,12 @@ function bot(g, s, b) {
 const best = new WeakMap();
 
 export default {
+  // owner, 11 Dec 2026: floors 6 and 8 stay as they are (an average run ends on floor 6; on floor 8
+  // every alerted knight heads for the pedestal and catches a late player on the way out)
+  approved: {
+    wall: { levels: [6, 8], why: 'owner, 11 Dec 2026: floors 6 and 8 stay as they are' },
+    ceiling: { levels: [8], why: 'owner, 11 Dec 2026: floor 8 stays as it is; an average run ends on floor 6' },
+  },
   curveSeeds: 12,                         // a floor is the same every run; 12 runs keep the hesitations' luck down (about 16 min, 9 Dec 2026)
   // floors 1–15 (5 and 10 are 15 s treasure vaults) + the Empty Throne (16). An escape takes
   // ~20–60 s (seal countdowns are 34–59 s); a catch sends you back to the entrance

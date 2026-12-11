@@ -169,6 +169,7 @@ export default {
   // (6 Dec 2026: pads, rivals, tricks, storms) the clock takes back the time the bursts on the safe line
   // save (burstsIn), and it is about 47% again.
   band: { hi: 0.5, why: 'owner, 5 Dec 2026: the clock stays fair; about 47%, just over the Zone 6 band' },
+  approved: { climb: { why: 'owner, 11 Dec 2026: approved up to 50% (the clock stays fair), so a gentle ending fits' } },
   limit: (level) => 120 + level * 8,
   stuck: 20,                          // the skiff always moves: 20 s without getting further is stuck
   progress: (g) => (g.bonus ? g.course.crystals.filter((k) => k.got).length + g.sim.p.z : g.sim.p.z),

@@ -181,6 +181,7 @@ export default {
   levels: 20,
   bosses: [4, 9, 14, 19],              // isBossLevel: level % 5 === 4 (difficulty standard: may rise to the ceiling)
   band: { hi: 1, why: 'owner, 9 Dec 2026: the zone\'s easier game; harder hits late, but the max-shield cards outgrow any damage that keeps losses down to skill (about 100%)' },
+  approved: { climb: { why: 'owner, 11 Dec 2026: the zone\'s easier game (approved up to 100%), so a gentle ending fits' } },
   // up to 72 invaders a wave (12 + 3 a wave), spawning every 0.45–2.7 s; bosses take 30–90 s
   limit: (level) => 150 + level * 6,
   stuck: 30,
