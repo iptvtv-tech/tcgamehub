@@ -23,5 +23,15 @@ for (const z of ZONES) {
   prev = b;
 }
 for (let z = 1; z <= 60; z++) t.check(zoneBand(z).lo >= 0.15 - 1e-9, `zone ${z}: the band's low edge never goes under 15%`);
+// the judgements (tools/lib/standard.mjs): the band is enforced, an approved exception widens it,
+// puzzles are judged by their own yardstick, and the skill sweep is judged on lives (11 Dec 2026)
+const { bandFor, verdictFor, outOfBand, respondsToSkill } = await import(pathToFileURL(path.join(ROOT, 'tools/lib/standard.mjs')).href);
+const z6 = bandFor(zoneBand, 6, null), dune = bandFor(zoneBand, 6, { hi: 0.5, why: 'test' });
+t.check(verdictFor(0.33, z6, false) === 'in band' && verdictFor(z6.lo, z6, false) === 'in band' && verdictFor(z6.hi, z6, false) === 'in band', 'a share on the band edges is in band');
+t.check(outOfBand(verdictFor(0.2, z6, false)) && outOfBand(verdictFor(0.47, z6, false)), 'a share out of its zone band fails (too hard / too easy)');
+t.check(!outOfBand(verdictFor(0.47, dune, false)) && outOfBand(verdictFor(0.53, dune, false)) && dune.approved, "an owner-approved exception widens the band, and only that far");
+t.check(!outOfBand(verdictFor(1, z6, true)) && verdictFor(1, z6, true) === 'puzzle', 'an undo puzzle is not judged on the band');
+t.check(!outOfBand(verdictFor(0.9, bandFor(zoneBand, null, null), false)), 'a game outside the zones has no band');
+t.check(respondsToSkill(1.89, 0.86) && !respondsToSkill(1.1, 1.0) && !respondsToSkill(0.15, 0.05) && respondsToSkill(0.3, 0.05), 'skill response is judged on lives a level (weak > 1.25 × strong + 0.1)');
 t.check(CURVE.firstLevel === 0.5 && CURVE.wallStep === 2 && CURVE.climb === 1 && CURVE.ceiling === 6, 'curve rules: level 1 ≤ 0.5, wall step 2, climb 1, ceiling 6');
 t.done();

@@ -133,7 +133,7 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   step; progress never stalls for `stuck` s; no exceptions. Every game needs a bench.mjs; games
   without one are listed as "no bot yet".
 - **Difficulty standard** (owner's choice, 5 Dec 2026; `zoneBand` and `CURVE` in `assets/js/games.js`,
-  pinned by `tools/check-bands.mjs`): every game is measured by the share of it an average bot
+  judged in `tools/lib/standard.mjs`, pinned by `tools/check-bands.mjs`): every game is measured by the share of it an average bot
   (skill 0.55) clears in one run of 3 lives from level 1, against its zone's band
   (15% + 50% × 0.8^(zone − 1), ± 10 points: Zone 1 55–75%, Zone 6 21–41%). Curve rules for every zone:
   level 1 costs ≤ 0.5 lives, no level more than 2 above the two before it (levels in a bench's `bosses`
@@ -145,10 +145,13 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   board within its move limit; Heist Planner keeps the lives curve, since a plan that sets off the alarm costs a life); games whose levels differ every run set `curveSeeds` (Eggspress 24). Bots turn `b.skill` into play through the shared player model
   `tools/lib/player.mjs` (reaction time, attention, look-ahead, aim, slips, noticing), so skill 0.55 is
   the same player in every game. The bench also plays at skill 0.3 and 0.8 (`--skills=none` for a quick
-  run) and flags bots that can't measure yet: a share that barely moves with skill, or an expert that
-  loses more than 0.5 lives a level besides its one mistake. All of this is on the GitHub
-  run summary and **reported only** until the games are retuned; then a game out of band will fail
-  "all tests passed" (owner-approved exceptions written in its bench.mjs as `band: { lo?, hi?, why }`; Dune Skiff up to 50%; Inferno Vault up to 95%, since its bots know every puzzle answer).
+  run) and flags bots that can't measure yet: lives a level that barely move with skill (the 0.3 bot losing
+  no more than 1.25 × the 0.8 bot's + 0.1; judged on lives since 11 Dec 2026, as the one-run share can't tell
+  players apart when early levels cost nobody anything), or an expert that loses more than 0.5 lives a level
+  besides its one mistake. **A game out of its band fails the benchmark and so "all tests passed"** (enforced
+  from 11 Dec 2026, owner's choice); owner-approved exceptions are written in its bench.mjs as
+  `band: { lo?, hi?, why }` (Dune Skiff up to 50%; Inferno Vault up to 95%, since its bots know every puzzle
+  answer). The curve notes, the skill sweep and the Legends rates are on the GitHub run summary, reported only.
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:

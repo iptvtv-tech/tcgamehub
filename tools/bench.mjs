@@ -24,7 +24,9 @@
 //    never stuck  while in play, progress() moves at least once every `stuck` seconds
 //    no crash     no exception from the game's code
 //
-//  DIFFICULTY STANDARD — reported, not enforced yet (zoneBand and CURVE in assets/js/games.js).
+//  DIFFICULTY STANDARD (zoneBand and CURVE in assets/js/games.js; judged in tools/lib/standard.mjs).
+//  The band is ENFORCED (owner's choice, 11 Dec 2026): a game out of its band exits 1 too. The
+//  curve rules, the sweep and the Legends rates are reported only.
 //    share        the share of the game an average bot (skill 0.55) clears in one run: from level 1
 //                 with 3 lives, adding up the lives it loses level by level (an unfinished level
 //                 counts as 3 more); bonus rounds cost nothing. Compared with the zone's band, or
@@ -33,7 +35,8 @@
 //                 average of the two before it (levels in `bosses` excepted); the last three levels
 //                 at least CURVE.climb above the first three; no level over CURVE.ceiling.
 //    sweep        the curve is also played at --skills (0.3 and 0.8), to see whether the game or
-//                 the bot is the cause: a bot whose share barely moves with skill can't measure yet,
+//                 the bot is the cause: a bot whose lives a level barely move with skill (the weakest
+//                 bot losing no more than 1.25 × the strongest's + 0.1) can't measure yet,
 //                 and neither can one whose expert loses lives of its own (more than 0.5 a level
 //                 besides its one mistake). Bots use the shared player model, tools/lib/player.mjs.
 //    Legends      the crystal run: how often levels 1–15 come out flawless for the expert (wanted:
@@ -76,6 +79,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadGame, ROOT, STEP } from './lib/headless.mjs';
+import { bandFor, verdictFor, outOfBand, livesPerLevel, respondsToSkill } from './lib/standard.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
 const SEEDS = +(args.seeds || 3);
@@ -182,6 +186,7 @@ const crystalRate = (rows) => rows.filter((r) => r.L <= CRYSTAL_LEVELS).reduce((
 const t0 = Date.now();
 const card = [];            // one row per game for the summary
 let hardFails = 0;
+const bandFails = [];       // games out of their band (enforced from 11 Dec 2026)
 const missing = [], wip = [];
 for (const { id, zone, title, legend } of ids) {
   const file = path.join(ROOT, 'games', id, 'bench.mjs');
@@ -212,11 +217,11 @@ for (const { id, zone, title, legend } of ids) {
   const secret = G.def.secretLevel, runTop = secret && secret <= top ? secret - 1 : top;   // a run is the levels before the secret one
   const played = expert.filter((r) => !r.bonus && r.L <= runTop).map(({ L, bonus }) => ({ L, bonus }));
   const avg = curve(G, B, played, AVERAGE, Math.max(CURVE_SEEDS, B.curveSeeds || 0), fails);
-  const sweep = SWEEP.map((sk) => ({ skill: sk, share: runShare(curve(G, B, played, sk, SWEEP_SEEDS, fails), runTop) }));
+  const sweep = SWEEP.map((sk) => { const c = curve(G, B, played, sk, SWEEP_SEEDS, fails); return { skill: sk, share: runShare(c, runTop), lives: livesPerLevel(c) }; });
   const share = runShare(avg, runTop);
   // an owner-approved exception (`band: { lo?, hi?, why }` in the game's bench.mjs) widens its zone's band
-  const zb = typeof zone === 'number' ? zoneBand(zone) : null, band = zb && B.band ? { ...zb, ...B.band, approved: true } : zb;
-  const verdict = B.puzzle ? 'puzzle' : !band ? '–' : share < band.lo - 1e-9 ? 'too hard' : share > band.hi + 1e-9 ? 'too easy' : 'in band';
+  const zb = typeof zone === 'number' ? zoneBand(zone) : null, band = bandFor(zoneBand, zone, B.band);
+  const verdict = verdictFor(share, band, B.puzzle), off = outOfBand(verdict);
   const breaks = curveBreaks(avg, B);
   // a puzzle's own yardstick: how hard each level is, and its curve notes
   const M = B.puzzle && B.measure ? await B.measure() : null;
@@ -224,11 +229,11 @@ for (const { id, zone, title, legend } of ids) {
   // the expert should hardly ever lose a life of its own: if it does, the curve measures the bot, not the game
   const expertExtra = expert.filter((r) => !r.bonus).reduce((a, r) => a + r.extra, 0) / Math.max(1, expert.filter((r) => !r.bonus).length);
   if (expertExtra > 0.5) breaks.push(`the expert bot loses ${expertExtra.toFixed(1)} lives a level besides its mistake: strengthen it before trusting the curve`);
-  const shares = [...sweep, { skill: AVERAGE, share }].sort((a, b) => a.skill - b.skill);
+  const shares = [...sweep, { skill: AVERAGE, share, lives: livesPerLevel(avg) }].sort((a, b) => a.skill - b.skill);
   const lo = shares[0], hi = shares[shares.length - 1];
   // (lives can't measure an undo puzzle, so neither can a skill sweep of them)
   if (!B.puzzle && sweep.length && lo.share >= 1) breaks.push(`no run ends even at skill ${lo.skill}`);
-  else if (!B.puzzle && sweep.length && hi.share - lo.share < 0.1) breaks.push(`the bot barely responds to skill (${pct(lo.share)} at ${lo.skill}, ${pct(hi.share)} at ${hi.skill})`);
+  else if (!B.puzzle && sweep.length && !respondsToSkill(lo.lives, hi.lives)) breaks.push(`the bot barely responds to skill (${lo.lives.toFixed(2)} lives a level at ${lo.skill}, ${hi.lives.toFixed(2)} at ${hi.skill})`);
   let crystal = null;
   if (legend) {
     const exp = curve(G, B, played.filter((r) => r.L <= CRYSTAL_LEVELS), EXPERT, SEEDS, fails);
@@ -238,13 +243,16 @@ for (const { id, zone, title, legend } of ids) {
   }
   const secs = ((Date.now() - g0) / 1000).toFixed(0);
   hardFails += fails.length ? 1 : 0;
-  console.log(`${fails.length ? '✗' : '✓'} ${id}  zone ${zone}  (${secs}s)  levels ${levels[0]}–${levels[levels.length - 1]} · clears ${pct(share)} in one run${band ? ` (zone band ${pct(zb.lo)}–${pct(zb.hi)}${band.approved ? `, owner-approved ${pct(band.lo)}–${pct(band.hi)}` : ''}: ${verdict})` : ''}${sweep.length ? ` · ${shares.map((x) => `${pct(x.share)} at ${x.skill}`).join(', ')}` : ''}`);
+  if (off) bandFails.push(`${id} ${verdict}: clears ${pct(share)} in one run, band ${pct(band.lo)}–${pct(band.hi)}`);
+  console.log(`${fails.length || off ? '✗' : '✓'} ${id}  zone ${zone}  (${secs}s)  levels ${levels[0]}–${levels[levels.length - 1]} · clears ${pct(share)} in one run${band ? ` (zone band ${pct(zb.lo)}–${pct(zb.hi)}${band.approved ? `, owner-approved ${pct(band.lo)}–${pct(band.hi)}` : ''}: ${verdict})` : ''}${sweep.length ? ` · ${shares.map((x) => `${pct(x.share)} at ${x.skill}`).join(', ')}` : ''}`);
   console.log(`    lives lost per level (average bot): ${avg.map((r) => `${r.L}:${r.lives.toFixed(1)}`).join(' ')}`);
   if (M) console.log(`    ${M.name}: ${M.levels.map((r) => `${r.L}:${r.show}`).join(' ')}`);
   for (const b of breaks) console.log(`    · ${b}`);
   for (const f of fails.slice(0, 10)) console.log(`    ${f}`);
   if (fails.length > 10) console.log(`    … and ${fails.length - 10} more`);
   if (fails.length && process.env.GITHUB_ACTIONS) console.log(`::error title=benchmark ${id}::${fails.slice(0, 6).join('%0A')}`);
+  if (off) console.log(`    ✗ out of band (${verdict}): retune the game, or the owner approves an exception (\`band: { lo?, hi?, why }\` in its bench.mjs)`);
+  if (off && process.env.GITHUB_ACTIONS) console.log(`::error title=benchmark ${id} out of band::clears ${pct(share)} in one run, band ${pct(band.lo)}–${pct(band.hi)} (${verdict})`);
   card.push({ id, title, zone, ok: !fails.length, fails: fails.length, levels: `${levels[0]}–${levels[levels.length - 1]}`,
     share, shares, band, verdict, breaks, crystal, spark: M ? M.levels.map((r) => M.hard(r) * CURVE.ceiling) : avg.map((r) => r.lives) });
 }
@@ -252,7 +260,7 @@ for (const { id, zone, title, legend } of ids) {
 const mins = ((Date.now() - t0) / 60000).toFixed(1);
 const inBand = card.filter((c) => c.verdict === 'in band').length, judged = card.filter((c) => c.band && c.verdict !== 'puzzle').length;
 console.log(`\n${card.length - hardFails}/${card.length} games pass every hard rule in ${mins} min${hardFails ? ` — ${hardFails} need a look` : ''}`);
-console.log(`difficulty standard (reported only): ${inBand}/${judged} games in their zone's band, ${card.filter((c) => !c.breaks.length).length}/${card.length} with no curve-rule notes`);
+console.log(`difficulty standard: ${inBand}/${judged} games in their zone's band${bandFails.length ? ` — OUT OF BAND (fails): ${bandFails.join('; ')}` : ''}; ${card.filter((c) => !c.breaks.length).length}/${card.length} with no curve-rule notes (reported only)`);
 if (missing.length) console.log(`no bot yet (${missing.length}): ${missing.join(', ')}`);
 if (wip.length) console.log(`bot in progress, not run (${wip.length}): ${wip.join('; ')}`);
 
@@ -268,13 +276,13 @@ if (args.summary) {
     '| --- | --- | --- | --- |',
     ...card.map((c) => `| ${c.zone} | ${c.title} | ${c.ok ? '✅ pass' : `❌ ${c.fails} problem(s)`} | ${c.levels} |`),
     '',
-    '## Difficulty standard (reported, not enforced yet)',
+    '## Difficulty standard (the band is enforced; curve notes are reported)',
     '',
-    `Share of the game an average player (bot skill ${AVERAGE}) clears in one run of ${LIVES} lives, against the zone's band. **${inBand}/${judged} games in band.** Curve: lives lost per level, ▁ none to █ the ${CURVE.ceiling}-life ceiling or more (🧩 puzzles: each level by the game's own yardstick, ▁ easy to █ hard).`,
+    `Share of the game an average player (bot skill ${AVERAGE}) clears in one run of ${LIVES} lives, against the zone's band. **${inBand}/${judged} games in band${bandFails.length ? `; ${bandFails.length} out of band (fails)` : ''}.** Curve: lives lost per level, ▁ none to █ the ${CURVE.ceiling}-life ceiling or more (🧩 puzzles: each level by the game's own yardstick, ▁ easy to █ hard).`,
     '',
     `| Zone | Game | Clears in one run${SWEEP.length ? ` (${shares0().join(' · ')})` : ''} | Band | Verdict | Curve | Notes |`,
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...card.map((c) => `| ${c.zone} | ${c.title} | ${c.shares.map((x) => pct(x.share)).join(' · ')} | ${c.band ? `${pct(c.band.lo)}–${pct(c.band.hi)}${c.band.approved ? ' (owner-approved)' : ''}` : '–'} | ${c.verdict === 'in band' ? '✅ in band' : c.verdict === 'puzzle' ? '🧩 puzzle' : c.verdict === '–' ? '–' : `⚠️ ${c.verdict}`} | ${spark(c.spark)} | ${c.breaks.join('; ') || '—'} |`),
+    ...card.map((c) => `| ${c.zone} | ${c.title} | ${c.shares.map((x) => pct(x.share)).join(' · ')} | ${c.band ? `${pct(c.band.lo)}–${pct(c.band.hi)}${c.band.approved ? ' (owner-approved)' : ''}` : '–'} | ${c.verdict === 'in band' ? '✅ in band' : c.verdict === 'puzzle' ? '🧩 puzzle' : c.verdict === '–' ? '–' : `❌ ${c.verdict}`} | ${spark(c.spark)} | ${c.breaks.join('; ') || '—'} |`),
     '',
     missing.length ? `No bot yet (${missing.length}): ${missing.join(', ')}` : 'Every game has a bot.',
     wip.length ? `Bot in progress, not run (${wip.length}): ${wip.join('; ')}` : '',
@@ -283,4 +291,4 @@ if (args.summary) {
   fs.appendFileSync(args.summary, lines.join('\n'));
 }
 function shares0() { return [...SWEEP, AVERAGE].sort((a, b) => a - b).map((x) => `skill ${x}`); }
-process.exit(hardFails ? 1 : 0);
+process.exit(hardFails || bandFails.length ? 1 : 0);
