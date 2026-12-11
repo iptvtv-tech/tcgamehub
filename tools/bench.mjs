@@ -226,8 +226,9 @@ for (const { id, zone, title, legend } of ids) {
   if (expertExtra > 0.5) breaks.push(`the expert bot loses ${expertExtra.toFixed(1)} lives a level besides its mistake: strengthen it before trusting the curve`);
   const shares = [...sweep, { skill: AVERAGE, share }].sort((a, b) => a.skill - b.skill);
   const lo = shares[0], hi = shares[shares.length - 1];
-  if (sweep.length && lo.share >= 1) breaks.push(`no run ends even at skill ${lo.skill}`);
-  else if (sweep.length && hi.share - lo.share < 0.1) breaks.push(`the bot barely responds to skill (${pct(lo.share)} at ${lo.skill}, ${pct(hi.share)} at ${hi.skill})`);
+  // (lives can't measure an undo puzzle, so neither can a skill sweep of them)
+  if (!B.puzzle && sweep.length && lo.share >= 1) breaks.push(`no run ends even at skill ${lo.skill}`);
+  else if (!B.puzzle && sweep.length && hi.share - lo.share < 0.1) breaks.push(`the bot barely responds to skill (${pct(lo.share)} at ${lo.skill}, ${pct(hi.share)} at ${hi.skill})`);
   let crystal = null;
   if (legend) {
     const exp = curve(G, B, played.filter((r) => r.L <= CRYSTAL_LEVELS), EXPERT, SEEDS, fails);
