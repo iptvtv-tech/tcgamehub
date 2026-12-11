@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-11', icon: '👑', title: 'Crown Heist: a moment to slip away', href: 'games/crown-heist/',
+    text: 'On floors 1, 6, 7, 8, 12 and 14 a guard who catches sight of you takes longer to be sure it\'s you. Duck back out of view quickly and the ? fades before the chase starts.' },
+  { date: '2026-12-11', icon: '🪐', title: 'Astro Explorer: a kinder Nebula Reach', href: 'games/astro-explorer/',
+    text: 'The spike pits on Nebula Reach (level 8) are narrower and its ledge pillars wider, so a jump that falls a little short no longer ends on the spikes.' },
   { date: '2026-12-10', icon: '📦', title: 'Lunar Delivery: handle with care', href: 'games/lunar-delivery/',
     text: 'Crates are more fragile on levels 6-13: on 6-9 a single meteor hit smashes yours, so keep out of the red rings. Levels 1-5 and 14-20 play as before.' },
   { date: '2026-12-10', icon: '🌙', title: 'Zone 5, rebalanced', href: 'games/',
