@@ -151,7 +151,10 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   besides its one mistake. **A game out of its band fails the benchmark and so "all tests passed"** (enforced
   from 11 Dec 2026, owner's choice); owner-approved exceptions are written in its bench.mjs as
   `band: { lo?, hi?, why }` (Dune Skiff up to 50%; Inferno Vault up to 95%, since its bots know every puzzle
-  answer). The curve notes, the skill sweep and the Legends rates are on the GitHub run summary, reported only.
+  answer). The curve notes, the skill sweep and the Legends rates are on the GitHub run summary, reported only;
+  a curve note the owner approves is written in the game's bench.mjs as `approved: { wall: { levels, why }, ceiling,
+  first, climb: { why } }` and shown as approved (Crown Heist's floors 6 and 8; "no climb" in the five games approved
+  as easier than their band).
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
