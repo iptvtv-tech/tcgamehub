@@ -75,7 +75,9 @@ class PrismBreaker {
     this.level = level; this.bonus = bonus;
     this.rev = (this.rev || 0) + 1;      // any change to the brick wall repaints the cached layer
     this.cleared = false;
-    this.baseSpeed = 330 * s.speed(0.025, 1.4, level);   // gentler since the difficulty standard (7 Dec 2026): was speed(0.06, 1.9)
+    // gentler since the difficulty standard (7 Dec 2026): was speed(0.06, 1.9); the cap 1.4 → 1.5 on 11 Dec 2026,
+    // so the ball still speeds up to level 18 and the last levels are the hardest (they played alike from 12)
+    this.baseSpeed = 330 * s.speed(0.025, 1.5, level);
     this.bricks = [];
     this.caps = [];
     this.wideT = 0; this.slowT = 0; this.fireT = 0;
