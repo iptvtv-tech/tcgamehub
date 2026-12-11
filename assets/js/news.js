@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-11', icon: '🐍', title: 'Snake Escape Puzzle: a new board 4', href: 'games/snake-escape-puzzle/',
+    text: 'Board 4 is a new knot: four snakes, and two of them have to slide only part of the way before the rest can get out. The old one could not be lost.' },
+  { date: '2026-12-11', icon: '🎰', title: 'Heist Planner: wider gaps on the Casino Floor', href: 'games/heist-planner/',
+    text: 'The Casino Floor guards now stop a step longer at each end of their beat, so there is more room to slip the thief and the hacker past them.' },
   { date: '2026-12-11', icon: '🏺', title: 'Sunken Tomb: trickier light chambers', href: 'games/sunken-tomb/',
     text: 'Chambers 12-14 can now go wrong: a stone wedged in the beam stays there, sunlit water has to be filled in the right place, and Shadow Play\'s stones need care. Each hint says what to watch for, and UNDO and RESTART are still free.' },
   { date: '2026-12-11', icon: '🌉', title: 'Obsidian Bridge: a fairer middle, a tougher finale', href: 'games/obsidian-bridge/',
