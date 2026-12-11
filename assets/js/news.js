@@ -14,6 +14,18 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-11', icon: '⛳', title: 'Crazy Putt: four new championship holes', href: 'games/crazy-putt/',
+    text: 'Holes 16-19 are new: Pond Corner, Island Green, The Gate and The Causeway, with water on every one and only 2 strokes over par to spare. Conveyor belts no longer run across a sliding blocker\'s track.' },
+  { date: '2026-12-11', icon: '🫧', title: 'Bubble Blitz: a fairer level 9, and a fresh ceiling after a lost life', href: 'games/bubble-blitz/',
+    text: 'Level 9 drops the ceiling every 4 shots instead of 3, which now starts on level 11. Lose a life and the ceiling goes all the way back to the top, so one slip no longer turns into several.' },
+  { date: '2026-12-11', icon: '🪐', title: 'Astro Explorer: a finale of its own', href: 'games/astro-explorer/',
+    text: 'Planets 17-19 are now Dune World, Spore Jungle and Nebula Reach instead of the first planets again, their creatures are faster and tougher, and from planet 20 the guardians come back stronger.' },
+  { date: '2026-12-11', icon: '🌀', title: 'Orbit Hopper: faster orbits at the end', href: 'games/orbit-hopper/',
+    text: 'From level 15 the planets spin you round faster every level, so timing your release gets harder all the way to the end.' },
+  { date: '2026-12-11', icon: '🧱', title: 'Prism Breaker: a faster finish', href: 'games/prism-breaker/',
+    text: 'The ball now keeps speeding up until level 18 instead of levelling off at 15, so the last levels are the hardest.' },
+  { date: '2026-12-11', icon: '👑', title: 'Crown Heist: a gentler first floor', href: 'games/crown-heist/',
+    text: 'On floor 1 a guard who sees you takes even longer to be sure it\'s you, so a new thief has time to learn how to slip away.' },
   { date: '2026-12-11', icon: '🐍', title: 'Snake Escape Puzzle: a new board 4', href: 'games/snake-escape-puzzle/',
     text: 'Board 4 is a new knot: four snakes, and two of them have to slide only part of the way before the rest can get out. The old one could not be lost.' },
   { date: '2026-12-11', icon: '🎰', title: 'Heist Planner: wider gaps on the Casino Floor', href: 'games/heist-planner/',
