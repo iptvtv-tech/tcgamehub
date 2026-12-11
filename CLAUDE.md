@@ -22,7 +22,8 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   (the source of truth for zones, slots and genres). The 6th game of each zone is a
   LEGENDS game. Zones 1–5 are full; Zone 6 (*Inferno*) opened on 30 Oct 2026 with Magma
   Escape; Avalanche Run joined on 20 Nov 2026 and was rebuilt side-on on 21 Nov 2026 (flips off kickers of four
-  sizes, a sword for the yetis, an avalanche always in the picture; wolves and the giant yeti to come). Inferno
+  sizes, a sword for the yetis, an avalanche always in the picture; ice wolves from run 8 and the giant yeti on run 15
+  since 26 Nov 2026). Inferno
   Vault (slot 36, a side-on stealth-and-puzzle game: crown jewels, rune tablets, levers, secrets) is Zone 6's Legends game and holds the Inferno Crystal (its secret
   level 16, The Heart of the Vault). Dune Skiff (slot 33), Obsidian Bridge (34) and Sunken Tomb (35, a push-block
   tomb puzzle, built in sections from 29 Nov 2026) fill the zone. A zone with no game yet (Zone 7) stays in `ZONES`
@@ -31,9 +32,12 @@ publisher (until Nov 2026 it was "Quick Play Arcade" by "TC Game Hub"). Supabase
   games of a zone completes it (+50 tokens, home-page celebration). Never add unlock
   gates back.
 - Legends: finish a Legends game from level 1 without losing a life to open its secret
-  final level and win the zone's Frost Crystal. The Frost Crown = all 5 crystals of Zones 1–5,
-  fixed from now on (`CROWN_EGGS = 5`; it was 4 until 29 Oct 2026 and players crowned
-  then keep it); every crystal after Zone 5 adds a jewel to the crown.
+  final level and win the zone's Frost Crystal. Every 6 zones make a chapter (`CHAPTER_ZONES`), and a
+  chapter's six crystals win its crown: Zones 1–6 the Frost Crown (`CROWN_EGGS = 6`, completed by the
+  Inferno Crystal), Zones 7–12 the next one (`CROWNS` in games.js; names after the Frost Crown are working
+  names until the owner picks them). A crown is never taken away: players crowned under the four-crystal
+  rule (`CROWN_OF_FOUR_UNTIL`, to 30 Oct 2026) or the five-crystal rule (`CROWN_OF_FIVE_UNTIL`, to the end
+  of 5 Dec 2026) keep theirs (`tools/check-legends.mjs`).
   Crystals gate nothing except golden characters. Until Nov 2026 they were the Golden Eggs
   and the Golden Crown: the code still says egg (`EGGS`, `eggSVG`, `Legends.eggs()`,
   `data-gold-theme`, reward `egg`) so saved progress, Legend codes and crowns carry over —
@@ -154,7 +158,8 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   answer). The curve notes, the skill sweep and the Legends rates are on the GitHub run summary, reported only;
   a curve note the owner approves is written in the game's bench.mjs as `approved: { wall: { levels, why }, ceiling,
   first, climb: { why } }` and shown as approved (Crown Heist's floors 6 and 8; "no climb" in the five games approved
-  as easier than their band).
+  as easier than their band). `supabase/report-level-reached.sql` (read-only; the owner runs it in the Supabase
+  SQL Editor) compares how far real players get with the bands; its table of games is written by hand: add new games.
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
   bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
