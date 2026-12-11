@@ -12,9 +12,9 @@
 //  (skill 1) has no limits.
 // ─────────────────────────────────────────────────────────────
 import { bestMove, macroInput, simMacro, graphFor, distHere, MACROS } from './plan.js';
-import { player, gauss } from '../../tools/lib/player.mjs';
+import { player, gauss, delayed, aimNoise, ready, notices } from '../../tools/lib/player.mjs';
 import { TILE, ROCK, MAX_HP, STAGES, stageOf, tileAtPx, halfW, bodyH } from './world.js';
-import { bossDazed, PILLAR_HW } from './boss.js';
+import { bossDazed, PILLAR_HW, G_WINDUP, L_WINDUP, L_FALL_V, WAVE_V, WAVE_LIFE } from './boss.js';
 
 export const newBot = () => ({ mac: null, i: 0, air: false, idle: 0, turn: 0 });
 
@@ -158,6 +158,28 @@ export function bossStep(s, b, mem) {
   if (p.dead || B.state === 'intro') { s.hold([]); return true; }
   const hw = halfW(p.k), h = bodyH(p.k), slow = 1 - (b.skill ?? 1);
   const lo = B.x0 + 22, hi = B.x1 - 22, clampX = (x) => Math.max(lo, Math.min(hi, x));
+  // what a less skilled player sees of the fight: the boss, its shockwaves, pillar marks, falling
+  // rocks, shots and embers as they were a reaction time ago, and it stands where it means to only
+  // to within its aim (a fresh wobble each time it has attention for it). The expert sees it all
+  // as it is (no draws: the expert's play is unchanged)
+  const PL = player(b), human = PL.react > 0;
+  const now = (q) => q.filter((o) => !o.dead).map((o) => ({ ...o }));
+  // a moving thing is followed by eye: where it was seen, carried on at the speed it was seen going
+  const ahead = (q) => q.map((o) => ({ ...o, x: o.x + (o.vx || 0) * PL.react, y: o.y + (o.vy || 0) * PL.react }));
+  const Bv = human ? delayed(b, 'boss', { state: B.state, tx: B.tx, x: B.x, hw: B.hw, y: B.y, locked: B.locked, dazed: bossDazed(B) }) : { state: B.state, tx: B.tx, x: B.x, hw: B.hw, y: B.y, locked: B.locked, dazed: bossDazed(B) };
+  const seenWaves = human ? ahead(delayed(b, 'waves', now(sim.waves))) : sim.waves, seenPillars = human ? delayed(b, 'pillars', now(sim.pillars)) : sim.pillars;
+  const seenRocks = human ? delayed(b, 'rocks', now(sim.rocks)) : sim.rocks, seenShots = human ? ahead(delayed(b, 'shots', now(sim.shots))) : sim.shots;
+  const seenEmbers = human ? ahead(delayed(b, 'embers', now(sim.embers))) : sim.embers;
+  if (human && ready(b, 'bossAim')) M.off = aimNoise(b, 24);
+  // a pound is seen coming: the wind-up (or the Lord coming down) gives away when the floor is hit,
+  // so the player knows when the shockwaves leave the boss and where they are, before seeing them
+  if (human) {
+    const len = Bv.state === 'windup' ? (B.kind === 'golem' ? G_WINDUP[B.angry ? 1 : 0] : L_WINDUP[(B.phase || 1) - 1]) : Bv.state === 'fall' ? Math.max(0, B.floorY - Bv.y) / L_FALL_V : null;
+    if (len != null && M.cue !== Bv.state) { M.cue = Bv.state; M.slam = notices(b) ? { at: sim.t - PL.react + len + gauss(b) * PL.aim * 0.2, x: Bv.x } : null; }
+    if (len == null) M.cue = null;
+    const sl = M.slam, dt = sl ? sim.t - sl.at : -1;
+    if (sl && dt >= 0 && dt < WAVE_LIFE) for (const d of [-1, 1]) seenWaves.push({ x: sl.x + d * (B.hw + 6 + WAVE_V * dt), vx: d * WAVE_V, dead: false });
+  }
   const keys = [];
   let target = p.x, jump = false, slash = false, faceTo = Math.sign(B.x - p.x) || p.face;
 
@@ -165,42 +187,42 @@ export function bossStep(s, b, mem) {
   if (!p.ground && (p.x < lo || p.x > hi)) { s.hold([p.x < lo ? 'right' : 'left']); return true; }
 
   if (B.kind === 'golem' || B.kind === 'lord') {
-    if (bossDazed(B)) target = B.x - faceTo * (B.hw + hw + 26);
-    else if (B.kind === 'lord' && (B.state === 'hunt' || B.state === 'fall' || B.state === 'air' || B.state === 'crouch')) {
+    if (Bv.dazed) target = Bv.x - faceTo * (Bv.hw + hw + 26);
+    else if (B.kind === 'lord' && (Bv.state === 'hunt' || Bv.state === 'fall' || Bv.state === 'air' || Bv.state === 'crouch')) {
       // a leap: wait while the shadow hunts, run out from under it once it stops
-      const danger = (B.state === 'fall' || B.locked) && Math.abs(p.x - B.tx) < B.hw + hw + 46;
+      const danger = (Bv.state === 'fall' || Bv.locked) && Math.abs(p.x - Bv.tx) < Bv.hw + hw + 46;
       if (danger) {
-        let away = Math.sign(p.x - B.tx) || (p.x < (lo + hi) / 2 ? 1 : -1);
+        let away = Math.sign(p.x - Bv.tx) || (p.x < (lo + hi) / 2 ? 1 : -1);
         if ((away < 0 && p.x - lo < 70) || (away > 0 && hi - p.x < 70)) away = -away;
-        target = clampX(B.tx + away * (B.hw + hw + 90));
+        target = clampX(Bv.tx + away * (Bv.hw + hw + 90));
       } else target = p.x;
-      faceTo = Math.sign(B.tx - p.x) || faceTo;
+      faceTo = Math.sign(Bv.tx - p.x) || faceTo;
     }
     else {
-      const side = Math.sign(p.x - B.x) || 1;
-      let t = B.x + side * 165;
-      if (t < lo || t > hi) t = B.x - side * 165;
-      if (t < lo || t > hi) t = clampX(B.x + side * 165);
+      const side = Math.sign(p.x - Bv.x) || 1;
+      let t = Bv.x + side * 165;
+      if (t < lo || t > hi) t = Bv.x - side * 165;
+      if (t < lo || t > hi) t = clampX(Bv.x + side * 165);
       // don't run through the golem to get there: only switch sides over its head
-      target = Math.sign(t - B.x) === side ? t : clampX(B.x + side * 165);
+      target = Math.sign(t - Bv.x) === side ? t : clampX(Bv.x + side * 165);
     }
-    for (const w of sim.waves) {
+    for (const w of seenWaves) {
       if (w.dead) continue;
       const d = p.x - w.x;
       if (Math.sign(d) === Math.sign(w.vx) && Math.abs(d) < 46 + hw && p.ground) jump = true;
     }
   } else {
     const mid = (B.x0 + B.x1) / 2;
-    if (bossDazed(B)) target = B.x - faceTo * (B.hw + hw + 24);
-    else if (B.state === 'rear' || B.state === 'dive') {
-      let away = Math.sign(p.x - B.x) || (p.x < mid ? 1 : -1);
+    if (Bv.dazed) target = Bv.x - faceTo * (Bv.hw + hw + 24);
+    else if (Bv.state === 'rear' || Bv.state === 'dive') {
+      let away = Math.sign(p.x - Bv.x) || (p.x < mid ? 1 : -1);
       if ((away < 0 && p.x - lo < 90) || (away > 0 && hi - p.x < 90)) away = -away;
       target = clampX(p.x + away * 200);
       M.away = away;
     } else target = clampX(mid + (p.x < mid ? -40 : 40));
   }
   // fire pillars: stand in a gap between the marks
-  const live = sim.pillars.filter((q) => !q.dead);
+  const live = seenPillars.filter((q) => !q.dead);
   if (live.length) {
     const unsafe = (x) => live.some((q) => Math.abs(x - q.x) < PILLAR_HW + hw + 5);
     if (unsafe(target) || unsafe(p.x)) {
@@ -210,23 +232,23 @@ export function bossStep(s, b, mem) {
     }
   }
   // rocks shaken loose: step out from under their shadows
-  for (const q of sim.rocks) if (!q.dead && Math.abs(q.x - p.x) < hw + 16 && Math.abs(q.land - p.y) < 30) target = clampX(p.x + (p.x < q.x ? -70 : 70));
+  for (const q of seenRocks) if (!q.dead && Math.abs(q.x - p.x) < hw + 16 && Math.abs(q.land - p.y) < 30) target = clampX(p.x + (p.x < q.x ? -70 : 70));
 
   // threats the blade can meet: fireballs, boulders, embers
-  for (const q of sim.shots) {
+  for (const q of seenShots) {
     if (q.dead) continue;
     const dx = q.x - p.x, dy = q.y - (p.y - h / 2), r = q.r || 7;
     if (Math.abs(dx) < hw + 46 + r && Math.abs(dy) < h + 20 && (Math.sign(dx) === p.face || Math.abs(dx) < 10)) slash = true;
   }
-  for (const e of sim.embers) {
+  for (const e of seenEmbers) {
     if (e.dead || e.state === 'warn') continue;
     const dx = e.x - p.x, dy = e.y - p.y;
     if (Math.abs(dy) < h + 10 && Math.abs(dx) < hw + 44) { if (Math.sign(dx) === p.face) slash = true; else faceTo = Math.sign(dx); }
   }
-  if (bossDazed(B) && Math.abs(B.x - p.x) < B.hw + hw + 50 && p.face === Math.sign(B.x - p.x) && Math.abs(p.y - B.y) < 60) slash = true;
+  if (Bv.dazed && Math.abs(Bv.x - p.x) < Bv.hw + hw + 50 && p.face === Math.sign(Bv.x - p.x) && Math.abs(p.y - Bv.y) < 60) slash = true;
 
   // move: toward the target, then turn to face the boss
-  const dx = target - p.x;
+  const dx = (human ? clampX(target + (M.off || 0)) : target) - p.x;
   if (Math.abs(dx) > 8) keys.push(dx < 0 ? 'left' : 'right');
   else if (p.ground && p.face !== faceTo && Math.abs(p.vx) < 30) keys.push(faceTo < 0 ? 'left' : 'right');
   if (jump || (M.jumpT > 0 && !p.ground)) { keys.push('up'); M.jumpT = jump ? 0.3 : M.jumpT - 1 / 120; }
