@@ -81,7 +81,8 @@ class BubbleBlitz {
     this.level = level; this.bonus = bonus;
     this.found ??= 0;
     this.nColors = bonus ? 3 : Math.min(6, 5 + Math.floor(level / 6));
-    this.dropEvery = bonus ? 99 : Math.max(3, 6 - Math.floor(level / 3));
+    // every 3 shots from level 11 (it came on level 9 until 11 Dec 2026, a step after the short aim line)
+    this.dropEvery = bonus ? 99 : level >= 11 ? 3 : Math.max(4, 6 - Math.floor(level / 3));
     this.clockMax = bonus ? 99 : level === 1 ? 7 : Math.max(2.5, 5.2 - level * 0.15);   // L1: time to learn the launcher
     this.guideLen = level >= 8 ? 150 : level >= 4 ? 240 : 9999;
     // a new row pushes in on a timer, every 12 s at the fastest (from level 10; it went on to every 8 s
@@ -202,11 +203,12 @@ class BubbleBlitz {
     // keep your progress: the two lowest rows melt away instead of the whole board rebuilding
     let cut = 0;
     while (cut < 2 && this.grid.length > 2) { this.grid.pop(); this.touch(); cut++; }
-    // and the ceiling comes back up until the board sits at least two rows clear of the line
-    // (it never rose again, so after enough drops every shot cost another life: a death spiral;
-    // found by the benchmark, 30 Oct 2026). Only the picture moves up; the drop count for the
-    // level's score stays as it was.
-    while (this.drops - this.lift > 0 && this.lowestY() > DANGER - 2 * ROWH) { this.lift++; this.touch(); }
+    // and the ceiling goes back to the top (it never rose again, so after enough drops every shot
+    // cost another life: a death spiral, found by the benchmark, 30 Oct 2026; then it rose only until
+    // the board was two rows clear of the line, so with a drop every 3 shots the next life went about
+    // 6 shots later: some runs lost 12-13 lives on one level, owner's choice 11 Dec 2026). Only the
+    // picture moves up; the drop count for the level's score stays as it was.
+    if (this.drops - this.lift > 0) { this.lift = this.drops; this.touch(); }
     while (this.grid.length > 2 && this.lowestY() > DANGER - 2 * ROWH) { this.grid.pop(); this.touch(); }
     if (!this.countColoured()) this.buildBoard();
   }

@@ -9,6 +9,11 @@
 //  3. The late game (7 Dec 2026, Zone 3 retune, owner's choice "slower row push late"): new rows
 //     pushed in every 8 s from level 15, and from level 13 that cost the average player 7-10 lives
 //     a level. The timer now bottoms out at 12 s (from level 10); levels 4-9 are as before.
+//  4. The spiral's tail (11 Dec 2026, owner's choices "ease level 9" and "ceiling back to top"): a lost
+//     life lifted the ceiling only until the board was 2 rows clear of the line, so with the ceiling
+//     dropping every 3 shots (level 11 on) the next life went about 6 shots later, and some runs lost
+//     12-13 lives on one level with 2 rows of bubbles left. Now the ceiling goes back to the top; and
+//     level 9 keeps a drop every 4 shots (it came a level after the short aim line: 2.1 then 4.3 lives).
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 
 const BB = await loadGame('bubble-blitz');
@@ -54,4 +59,22 @@ for (let level = 4; level <= 20; level++) {
   t.check(g.pushEvery >= 12 - 1e-9, `level ${level}: a new row every ${g.pushEvery.toFixed(1)} s (never faster than every 12 s)`);
 }
 
+// 4. the ceiling's shot count (11 Dec 2026, owner: "ease level 9"): level 8 brings the short aim line
+//    and level 9 used to bring a ceiling drop every 3 shots too (2.1 then 4.3 lives for the average
+//    player); every 4 shots now until level 11
+const DROPS = { 1: 6, 2: 6, 3: 5, 4: 5, 6: 4, 7: 4, 8: 4, 9: 4, 11: 3, 12: 3, 14: 3, 19: 3 };
+for (const [level, n] of Object.entries(DROPS)) {
+  const g = BB.start({ seed: 1, level: +level }).game;
+  t.check(g.dropEvery === n, `level ${level}: the ceiling drops every ${g.dropEvery} shots (wanted ${n})`);
+}
+// 5. a lost life with few bubbles left and the ceiling far down: the ceiling goes back to the top
+for (const level of [9, 11, 14, 19]) {
+  const g = BB.start({ seed: 1, level }).game;
+  g.grid = g.grid.slice(0, 4); g.touch();
+  while (lowest(g) < DANGER - 5) { g.drops++; g.touch(); }       // the ceiling has come down to the line
+  const down = g.drops - g.lift;
+  g.onLifeLost();
+  t.check(down > 2 && g.drops - g.lift === 0, `level ${level}: a lost life with the ceiling ${down} rows down left it ${g.drops - g.lift} rows down (it should be back at the top)`);
+  t.check(g.countColoured() > 0, `level ${level}: the bubbles left stay after a lost life`);
+}
 t.done(`${checked} runs: the launcher always fires again after TOO LOW, and every lost life leaves the board clear of the line; ${pushes} levels push new rows no faster than every 12 s`);
