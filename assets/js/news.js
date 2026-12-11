@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-11', icon: '🏺', title: 'Sunken Tomb: trickier light chambers', href: 'games/sunken-tomb/',
+    text: 'Chambers 12-14 can now go wrong: a stone wedged in the beam stays there, sunlit water has to be filled in the right place, and Shadow Play\'s stones need care. Each hint says what to watch for, and UNDO and RESTART are still free.' },
+  { date: '2026-12-11', icon: '🌉', title: 'Obsidian Bridge: a fairer middle, a tougher finale', href: 'games/obsidian-bridge/',
+    text: 'Through Truss (bridge 5) has a bigger budget. Bridges 13-15 have tighter budgets and leaner par bridges, so the last three crossings are now the hardest.' },
   { date: '2026-12-11', icon: '👑', title: 'Crown Heist: a moment to slip away', href: 'games/crown-heist/',
     text: 'On floors 1, 6, 7, 8, 12 and 14 a guard who catches sight of you takes longer to be sure it\'s you. Duck back out of view quickly and the ? fades before the chase starts.' },
   { date: '2026-12-11', icon: '🪐', title: 'Astro Explorer: a kinder Nebula Reach', href: 'games/astro-explorer/',
