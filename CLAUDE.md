@@ -141,7 +141,8 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   flawless on levels 1–15 in at least half its runs, the average bot in at most 1 in 10. Games with
   undo set `puzzle` in their bench.mjs and are measured by their own yardstick instead (`measure` from their
   `measure.mjs`, its curve held by their check.mjs: Sunken Tomb counts the moves on the way out that ruin a chamber,
-  Obsidian Bridge the budget room over the leanest bridge found); games whose levels differ every run set `curveSeeds` (Eggspress 24). Bots turn `b.skill` into play through the shared player model
+  Obsidian Bridge the budget room over the leanest bridge found, Snake Escape Puzzle how often random tapping clears a
+  board within its move limit; Heist Planner keeps the lives curve, since a plan that sets off the alarm costs a life); games whose levels differ every run set `curveSeeds` (Eggspress 24). Bots turn `b.skill` into play through the shared player model
   `tools/lib/player.mjs` (reaction time, attention, look-ahead, aim, slips, noticing), so skill 0.55 is
   the same player in every game. The bench also plays at skill 0.3 and 0.8 (`--skills=none` for a quick
   run) and flags bots that can't measure yet: a share that barely moves with skill, or an expert that
