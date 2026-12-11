@@ -87,9 +87,27 @@ for (let hole = 1; hole <= 60; hole++) {
   }
 }
 t.check(withWater > 100, `only ${withWater} boards with water were checked`);
-for (let hole = 1; hole <= 9; hole++) {
+// ── no belt across a sliding blocker's track (11 Dec 2026: the belt held the ball against it for good)
+let crossings = 0, both = 0;
+for (let hole = 7; hole <= 60; hole++) {
+  if (hole % 5 === 0) continue;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = CP.start({ seed: seed * 7 + hole * 1000, level: hole, lives: 999 }).game;
+    if (!g.movers.length || !g.conveyors.length) continue;
+    both++;
+    const c = g.conveyors.find((c) => g.movers.some((m) => c.y + c.h > m.y - 7 - 14 && c.y < m.y + 7 + 14));
+    if (c && crossings++ < 3) t.fail(`hole ${hole} seed ${seed}: a conveyor belt at y ${Math.round(c.y)} runs across a sliding blocker's track`);
+  }
+}
+t.check(both > 50, `only ${both} boards with a belt and a sliding blocker were checked`);
+// strokes: par + 4 to hole 15; the finale's own holes (16 on) par + 2 (11 Dec 2026, owner: "retune the finale")
+const FINALE = { 16: 'Pond Corner', 17: 'Island Green', 18: 'The Gate', 19: 'The Causeway', 21: 'Pond Corner', 24: 'The Causeway' };
+for (let hole = 1; hole <= 24; hole++) {
   if (hole % 5 === 0) continue;
   const g = CP.start({ seed: 1, level: hole, lives: 999 }).game;
-  t.check(g.maxStrokes === g.par + 4, `hole ${hole}: ${g.maxStrokes} strokes for par ${g.par} (want par + 4)`);
+  const spare = hole >= 16 ? 2 : 4;
+  t.check(g.maxStrokes === g.par + spare, `hole ${hole}: ${g.maxStrokes} strokes for par ${g.par} (want par + ${spare})`);
+  if (FINALE[hole]) t.check(g.layoutName === FINALE[hole], `hole ${hole} is ${g.layoutName} (want ${FINALE[hole]}, one of the finale's own holes)`);
+  if (hole <= 3 || (hole >= 17 && hole <= 19)) t.check(hole <= 3 || !['The Straight', 'Dog Leg', 'Treasure Island'].includes(g.layoutName), `hole ${hole} repeats an opening hole (${g.layoutName})`);
 }
 t.done(`${putts} putts, ball always on the course, fastest ${Math.round(fastest)} px/s, ${sunk} holes sunk; ${belts} balls on belts all puttable again; ${withWater} boards with water, nothing sliding or moving over it`);

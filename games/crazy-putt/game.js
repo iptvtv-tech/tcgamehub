@@ -37,6 +37,22 @@ const LAYOUTS = [
   { name: 'Round the Rock', par: 3, poly: rect(60, 100, 420, 680), blocks: [{ x: 170, y: 300, w: 140, h: 180 }], water: [{ x: 60, y: 330, w: 70, h: 120 }], tee: [240, 630], cup: [240, 165] },
   { name: 'The Funnel', par: 2, poly: [[50, 680], [430, 680], [330, 100], [150, 100]], sand: [{ x: 200, y: 260, w: 80, h: 40 }], tee: [240, 630], cup: [240, 150] },
 ];
+// The finale's own holes, from hole 16 (11 Dec 2026): holes 17-19 used to be The Straight, Dog Leg and
+// Treasure Island again, so the last holes cost an average player no more than the first ones. Water
+// is what costs a hole, so each of these has some, and they give one stroke fewer to spare (par + 3).
+const LATE = [
+  { name: 'Pond Corner', par: 3, poly: [[60, 100], [420, 100], [420, 360], [210, 360], [210, 680], [60, 680]], water: [{ x: 260, y: 260, w: 160, h: 60 }], tee: [135, 620], cup: [340, 180] },
+  { name: 'Island Green', par: 3, poly: rect(60, 100, 420, 680), water: [{ x: 60, y: 110, w: 120, h: 180 }, { x: 300, y: 110, w: 120, h: 180 }, { x: 60, y: 290, w: 150, h: 50 }, { x: 270, y: 290, w: 150, h: 50 }], tee: [240, 630], cup: [240, 180] },
+  { name: 'The Gate', par: 3, poly: rect(60, 100, 420, 680), blocks: [{ x: 60, y: 300, w: 240, h: 30 }, { x: 360, y: 300, w: 60, h: 30 }], water: [{ x: 60, y: 350, w: 230, h: 110 }, { x: 370, y: 350, w: 50, h: 110 }], tee: [240, 630], cup: [240, 170] },
+  { name: 'The Causeway', par: 2, poly: rect(60, 100, 420, 680), water: [{ x: 60, y: 190, w: 130, h: 360 }, { x: 290, y: 190, w: 130, h: 360 }], tee: [240, 630], cup: [240, 150] },
+];
+const SPARE = 4, SPARE_LATE = 2;   // strokes over par before a hole is lost
+/** The hole shape for a level: the cycle of LAYOUTS to hole 15, then the finale's own (bonus holes skipped). */
+const layoutFor = (level) => {
+  if (level < 16) return { lay: LAYOUTS[(level - 1) % LAYOUTS.length], repeat: level > LAYOUTS.length, spare: SPARE };
+  const k = level - 16 - Math.floor((level - 15) / 5);
+  return { lay: LATE[k % LATE.length], repeat: k >= LATE.length, spare: SPARE_LATE };
+};
 
 runGame({
   id: 'crazy-putt',
@@ -50,13 +66,14 @@ runGame({
   music: { bpm: 100, style: 'major', lead: 'triangle' },
   levelInfo(level, bonus) {
     if (bonus) return 'Hole-in-One Frenzy! Sink as many as you can — smaller holes score more!';
-    const L = LAYOUTS[(level - 1) % LAYOUTS.length];
+    const L = layoutFor(level).lay;
     const notes = {
       1: 'Aim with mouse or finger · HOLD to power up · RELEASE to putt',
       3: 'Watch your step… some of the grass isn\'t what it seems.',
       4: 'Sliding blockers! Time your putt.',
       6: 'Two holes? One of them is a fake…',
       7: 'Conveyor belts push the ball around.',
+      16: 'The championship holes: water everywhere, and only 2 strokes over par to spare!',
     };
     return `${L.name} · Par ${L.par}` + (notes[level] ? ` — ${notes[level]}` : '');
   },
@@ -100,8 +117,8 @@ class CrazyPutt {
       ];
       this.bumpers = [{ x: 170, y: 300, r: 14 }, { x: 310, y: 300, r: 14 }];
     } else {
-      const lay = LAYOUTS[(level - 1) % LAYOUTS.length];
-      const mirror = level > LAYOUTS.length ? rng.chance(0.5) : false;
+      const { lay, repeat, spare } = layoutFor(level);
+      const mirror = repeat ? rng.chance(0.5) : false;
       const mx = (x) => (mirror ? W - x : x);
       const mr = (r) => ({ x: mirror ? W - r.x - r.w : r.x, y: r.y, w: r.w, h: r.h });
       this.layoutName = lay.name;
@@ -109,7 +126,7 @@ class CrazyPutt {
       this.tee = [mx(lay.tee[0]), lay.tee[1]];
       this.cup = { x: mx(lay.cup[0]), y: lay.cup[1] };
       this.par = lay.par;
-      this.maxStrokes = lay.par + 4;   // one more since the difficulty standard (7 Dec 2026): was par + 3
+      this.maxStrokes = lay.par + spare;   // par + 4 since the difficulty standard (7 Dec 2026; was + 3); the finale's holes + 3
       this.blocks = (lay.blocks || []).map(mr);
       this.water = (lay.water || []).map(mr);
       this.sand = (lay.sand || []).map((r) => ({ ...mr(r), hidden: false, revealed: true }));
@@ -136,8 +153,11 @@ class CrazyPutt {
         const y = lerpN(this.tee[1], this.cup.y, rng.range(0.25, 0.45));
         const [minX, maxX] = this.spanAt(y);
         const dx = rng.chance(0.5) ? 1 : -1;
-        // never over water (it would carry the ball into the pond; 7 Dec 2026)
-        if (!this.water.some((w) => y + 22 > w.y && y - 22 < w.y + w.h)) this.conveyors.push({ x: minX + 4, y: y - 22, w: maxX - minX - 8, h: 44, dx, dy: 0 });
+        // never over water (it would carry the ball into the pond; 7 Dec 2026), nor across a sliding
+        // blocker's track (the belt held the ball against it for good; found when the finale's holes
+        // left the two only one stretch of grass to share, 11 Dec 2026)
+        const onTrack = this.movers.some((m) => y + 22 > m.y - 7 - R * 2 && y - 22 < m.y + 7 + R * 2);
+        if (!onTrack && !this.water.some((w) => y + 22 > w.y && y - 22 < w.y + w.h)) this.conveyors.push({ x: minX + 4, y: y - 22, w: maxX - minX - 8, h: 44, dx, dy: 0 });
       }
       // Fake hole (from level 6)
       if (level >= 6) {

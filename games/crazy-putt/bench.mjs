@@ -196,7 +196,7 @@ export default {
     if (g.blocks.some((r) => b.x > r.x + 1 && b.x < r.x + r.w - 1 && b.y > r.y + 1 && b.y < r.y + r.h - 1)) return `the ball is inside a rock at (${b.x.toFixed(0)}, ${b.y.toFixed(0)})`;
     if (g.power < 0 || g.power > 1) return `power ${g.power}`;
     if (!g.bonus && (!Number.isInteger(g.strokes) || g.strokes < 0 || g.strokes > g.maxStrokes)) return `strokes ${g.strokes} of ${g.maxStrokes}`;
-    if (!g.bonus && g.maxStrokes !== g.par + 4) return `max strokes ${g.maxStrokes} for par ${g.par}`;
+    if (!g.bonus && g.maxStrokes !== g.par + (g.level >= 16 ? 2 : 4)) return `max strokes ${g.maxStrokes} for par ${g.par}`;   // the finale's holes: par + 2 (11 Dec 2026)
     if (g.bonus && (g.strokes !== 0 || g.bonusSunk < 0)) return `bonus round counted ${g.strokes} strokes`;
     for (const m of g.movers) if (m.x < m.minX - 1e-6 || m.x > m.maxX + 1e-6) return `a sliding blocker left its track (x ${m.x.toFixed(1)})`;
     return null;
