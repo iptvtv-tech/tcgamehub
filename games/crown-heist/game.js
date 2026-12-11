@@ -64,8 +64,10 @@ const EASED_FLOORS = new Set([6, 7, 8, 9, 12, 13]), EASE = 0.85;
 const SUS_EASE = 0.75, SUS_KEPT = new Set([9]);
 // On floors 1, 6, 7, 8, 12 and 14 an average player who was half a second late on their way was caught
 // (1.6 to 9 lives a floor, where floors 3–4 forgive the same slip): there the meter fills at 0.6 of
-// that again (45% of the old rate), so a moment in view is not yet a chase (11 Dec 2026).
-const SUS_SLOW = new Set([1, 6, 7, 8, 12, 14]), SUS_SLOWER = 0.6;
+// that again (45% of the old rate), so a moment in view is not yet a chase (11 Dec 2026). Floor 1,
+// where every new player starts, still cost 0.8 lives: there it fills at 0.3 of that (22.5% of the
+// old rate; owner's choice "ease floor 1", 11 Dec 2026).
+const SUS_SLOW = new Set([6, 7, 8, 12, 14]), SUS_SLOWER = 0.6, SUS_FIRST = 0.3;
 const eased = (T) => ({ ...T, walk: T.walk * EASE, alert: T.alert * EASE, run: T.run * EASE });
 const GUARD_EASED = { skeleton: eased(GUARD.skeleton), knight: eased(GUARD.knight) };
 
@@ -576,7 +578,7 @@ class CrownHeist {
       const seen = this.canSee(g), d = Math.hypot(p.x - g.x, p.y - g.y);
       if (seen) {
         g.seeT = 0; g.last = [p.x, p.y];
-        const rate = (SUS_KEPT.has(L) ? 1 : SUS_EASE * (SUS_SLOW.has(L) ? SUS_SLOWER : 1)) * (1 / (0.42 + d * 0.13)) * (g.alert ? 1.6 : 1) * (this.has ? 1.10 : 1) * (this.moving ? 1 : 0.6); // crown suspicion multiplier eased (was 1.35)
+        const rate = (SUS_KEPT.has(L) ? 1 : SUS_EASE * (L === 1 ? SUS_FIRST : SUS_SLOW.has(L) ? SUS_SLOWER : 1)) * (1 / (0.42 + d * 0.13)) * (g.alert ? 1.6 : 1) * (this.has ? 1.10 : 1) * (this.moving ? 1 : 0.6); // crown suspicion multiplier eased (was 1.35)
         if (g.state !== 'chase') g.sus = Math.min(1, g.sus + rate * dt);
       } else {
         g.seeT += dt;

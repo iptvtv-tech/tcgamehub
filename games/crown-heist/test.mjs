@@ -99,7 +99,8 @@ for (const level of [5, 10, 16]) {
 
 // ── 6 · a guard who sees you fills its ? meter a quarter more slowly (9 Dec 2026), except on
 //       floor 9 (no flawless way out was found with the slower meter there), and at 0.6 of that
-//       again on floors 1, 6, 7, 8, 12 and 14 (11 Dec 2026)
+//       again on floors 6, 7, 8, 12 and 14 (11 Dec 2026); on floor 1, where every new player starts,
+//       at 0.3 of the quarter-slower rate (11 Dec 2026, owner: "ease floor 1"; it cost 0.8 lives)
 {
   const fill = (level) => {
     const s = G.start({ seed: 1, level }), g = s.game, o = g.guards.find((q) => !q.dead);
@@ -111,9 +112,9 @@ for (const level of [5, 10, 16]) {
     return o.sus / (STEP / (0.42 + d * 0.13));        // the meter's rate, as a share of the old one
   };
   for (const level of [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15]) {
-    const want = level === 9 ? 1 : [1, 6, 7, 8, 12, 14].includes(level) ? 0.45 : 0.75, got = fill(level);
+    const want = level === 9 ? 1 : level === 1 ? 0.225 : [6, 7, 8, 12, 14].includes(level) ? 0.45 : 0.75, got = fill(level);
     t.check(Math.abs(got - want) < 1e-6, `floor ${level}: a guard's ? meter fills at ${(got * 100).toFixed(1)}% of the old rate (should be ${want * 100}%)`);
   }
 }
 
-t.done(`${floors} floors each have a flawless way out that plays in the real game (the longest takes ${longest.toFixed(0)} s); a catch puts everything back; vaults and the Empty Throne are safe; guards are 15% slower on floors 6–9, 12 and 13; the ? meter fills a quarter more slowly (not on floor 9), and at 45% of the old rate on floors 1, 6–8, 12 and 14`);
+t.done(`${floors} floors each have a flawless way out that plays in the real game (the longest takes ${longest.toFixed(0)} s); a catch puts everything back; vaults and the Empty Throne are safe; guards are 15% slower on floors 6–9, 12 and 13; the ? meter fills a quarter more slowly (not on floor 9), at 45% of the old rate on floors 6–8, 12 and 14, and at 22.5% on floor 1`);
