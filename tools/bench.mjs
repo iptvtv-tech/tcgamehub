@@ -60,6 +60,11 @@
 //      bosses: [5, 10, 15],              // (optional) boss levels: may rise up to the ceiling
 //      puzzle: 'why',                    // (optional) undo/restart makes slips free, so lives can't
 //                                        //   measure it: the band verdict reads "puzzle"
+//      measure: () => ({ name, levels: [{ L, show }], notes: [], hard: (row) => 0..1 }),
+//                                        // (optional, for a puzzle) how hard each level is by the
+//                                        //   game's own yardstick (Sunken Tomb: moves on the way out
+//                                        //   that ruin it; Obsidian Bridge: budget room), its notes
+//                                        //   (the game's own curve rules) among the curve notes
 //      wip: 'why',                       // (optional) the bot isn't good enough yet: skipped and
 //                                        //   listed as "bot in progress" unless named with --games
 //      curveSeeds: 24,                   // (optional) runs per level for the average bot's curve,
@@ -213,6 +218,9 @@ for (const { id, zone, title, legend } of ids) {
   const zb = typeof zone === 'number' ? zoneBand(zone) : null, band = zb && B.band ? { ...zb, ...B.band, approved: true } : zb;
   const verdict = B.puzzle ? 'puzzle' : !band ? '–' : share < band.lo - 1e-9 ? 'too hard' : share > band.hi + 1e-9 ? 'too easy' : 'in band';
   const breaks = curveBreaks(avg, B);
+  // a puzzle's own yardstick: how hard each level is, and its curve notes
+  const M = B.puzzle && B.measure ? await B.measure() : null;
+  if (M) breaks.push(...M.notes);
   // the expert should hardly ever lose a life of its own: if it does, the curve measures the bot, not the game
   const expertExtra = expert.filter((r) => !r.bonus).reduce((a, r) => a + r.extra, 0) / Math.max(1, expert.filter((r) => !r.bonus).length);
   if (expertExtra > 0.5) breaks.push(`the expert bot loses ${expertExtra.toFixed(1)} lives a level besides its mistake: strengthen it before trusting the curve`);
@@ -231,12 +239,13 @@ for (const { id, zone, title, legend } of ids) {
   hardFails += fails.length ? 1 : 0;
   console.log(`${fails.length ? '✗' : '✓'} ${id}  zone ${zone}  (${secs}s)  levels ${levels[0]}–${levels[levels.length - 1]} · clears ${pct(share)} in one run${band ? ` (zone band ${pct(zb.lo)}–${pct(zb.hi)}${band.approved ? `, owner-approved ${pct(band.lo)}–${pct(band.hi)}` : ''}: ${verdict})` : ''}${sweep.length ? ` · ${shares.map((x) => `${pct(x.share)} at ${x.skill}`).join(', ')}` : ''}`);
   console.log(`    lives lost per level (average bot): ${avg.map((r) => `${r.L}:${r.lives.toFixed(1)}`).join(' ')}`);
+  if (M) console.log(`    ${M.name}: ${M.levels.map((r) => `${r.L}:${r.show}`).join(' ')}`);
   for (const b of breaks) console.log(`    · ${b}`);
   for (const f of fails.slice(0, 10)) console.log(`    ${f}`);
   if (fails.length > 10) console.log(`    … and ${fails.length - 10} more`);
   if (fails.length && process.env.GITHUB_ACTIONS) console.log(`::error title=benchmark ${id}::${fails.slice(0, 6).join('%0A')}`);
   card.push({ id, title, zone, ok: !fails.length, fails: fails.length, levels: `${levels[0]}–${levels[levels.length - 1]}`,
-    share, shares, band, verdict, breaks, crystal, spark: avg.map((r) => r.lives) });
+    share, shares, band, verdict, breaks, crystal, spark: M ? M.levels.map((r) => M.hard(r) * CURVE.ceiling) : avg.map((r) => r.lives) });
 }
 
 const mins = ((Date.now() - t0) / 60000).toFixed(1);
@@ -260,7 +269,7 @@ if (args.summary) {
     '',
     '## Difficulty standard (reported, not enforced yet)',
     '',
-    `Share of the game an average player (bot skill ${AVERAGE}) clears in one run of ${LIVES} lives, against the zone's band. **${inBand}/${judged} games in band.** Curve: lives lost per level, ▁ none to █ the ${CURVE.ceiling}-life ceiling or more.`,
+    `Share of the game an average player (bot skill ${AVERAGE}) clears in one run of ${LIVES} lives, against the zone's band. **${inBand}/${judged} games in band.** Curve: lives lost per level, ▁ none to █ the ${CURVE.ceiling}-life ceiling or more (🧩 puzzles: each level by the game's own yardstick, ▁ easy to █ hard).`,
     '',
     `| Zone | Game | Clears in one run${SWEEP.length ? ` (${shares0().join(' · ')})` : ''} | Band | Verdict | Curve | Notes |`,
     '| --- | --- | --- | --- | --- | --- | --- |',
