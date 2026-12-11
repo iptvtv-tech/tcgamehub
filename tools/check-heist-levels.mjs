@@ -117,6 +117,9 @@ function solveWith(L, STAY) {
 }
 
 let bad = 0;
+// Casino Floor's guards stop 3 steps at each end of their beat (11 Dec 2026: it was the job the
+// benchmark's average player lost the most lives on, 1.8, with 2)
+if (LEVELS[7].guards.some((g) => (g.pause ?? 1) !== 3)) { console.log('L 7 Casino Floor: its guards should pause 3 steps at each end of their beat'); bad++; }
 const out = {};
 for (const [n, def] of Object.entries(LEVELS)) {
   if (def.bonus) { console.log(`L${n.padStart(2)} ${def.name.padEnd(22)} (bonus round)`); continue; }

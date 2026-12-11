@@ -130,9 +130,11 @@ export const LEVELS = {
       '############',
     ].map((r) => r.padEnd(12, '#').slice(0, 11) + '#'),
     cameras: [{ x: 5, y: 9, dirs: ['left', 'right'], hold: 4, vision: 5 }],
+    // the guards stop a step longer at each end of their beat (pause 3, was 2): the hardest job for an
+    // average player (1.8 lives on the benchmark, the most of any) now leaves wider gaps (11 Dec 2026)
     guards: [
-      { path: [[1, 2], [8, 2]], pause: 2, vision: 3 },
-      { path: [[8, 6], [1, 6]], pause: 2, vision: 3, phase: 3 },
+      { path: [[1, 2], [8, 2]], pause: 3, vision: 3 },
+      { path: [[8, 6], [1, 6]], pause: 3, vision: 3, phase: 3 },
     ],
   },
   8: {
