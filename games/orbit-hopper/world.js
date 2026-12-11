@@ -20,8 +20,10 @@ export const STAR_R = 7;
 /** Hop speed at release (tangent) and the orbit gap above the surface. */
 export const launchSpeed = (level) => 300 + Math.min(60, level * 5);
 export const ORBIT_GAP = 22;
-/** Angular speed while orbiting, rad/s (rises with level — timing gets tighter). */
-export const orbitSpeed = (level) => 1.4 + Math.min(1.4, (level - 1) * 0.08);
+/** Angular speed while orbiting, rad/s (rises with level — timing gets tighter). From level 15 it
+ *  rises 0.25 rad/s a level more, up to 1.25 more from level 19, so the last levels are the hardest
+ *  (11 Dec 2026: levels 17-19 cost an average player no more than 1 life above levels 1-3). */
+export const orbitSpeed = (level) => 1.4 + Math.min(1.4, (level - 1) * 0.08) + Math.min(1.25, 0.25 * Math.max(0, level - 14));
 
 /** Field bounds around a level's planets: beyond this margin the hopper is lost. */
 export function bounds(planets) {

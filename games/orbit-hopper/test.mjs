@@ -32,4 +32,9 @@ for (let level = 4; level <= LEVELS; level++) {
     }
   }
 }
+// the orbits speed up faster from level 15 (11 Dec 2026, owner: "steepen the finale": levels 17-19 cost
+// an average player 0.9 lives against 0.2 on levels 1-3), at most 1.25 rad/s more from level 19
+const { orbitSpeed } = await import('./world.js');
+const SPEEDS = { 1: 1.4, 10: 2.12, 14: 2.44, 16: 3.1, 17: 3.43, 18: 3.76, 19: 4.05, 30: 4.05 };
+for (const [level, v] of Object.entries(SPEEDS)) t.check(Math.abs(orbitSpeed(+level) - v) < 1e-9, `level ${level}: orbits turn at ${orbitSpeed(+level).toFixed(2)} rad/s (wanted ${v})`);
 t.done(`${levels} levels, ${moving} swinging planets, all on screen with their orbits inside the bounds`);
