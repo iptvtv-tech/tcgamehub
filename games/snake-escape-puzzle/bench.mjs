@@ -8,6 +8,7 @@
 // snakes whose way out is clear. The mistake: waste moves (the taps that most lengthen the
 // solution) until the board can't be cleared in the moves left, then play on until it costs a life.
 import { makeBoard, occupancy, reach, exitOffset, keyOf } from './rules.js';
+import { measure } from './measure.mjs';
 
 const W = 480, BOARD = 440, BX = (W - BOARD) / 2, BY = 112;
 const RESTART = { x: W / 2 - 80, y: BY + BOARD + 50, w: 160, h: 38 };
@@ -133,6 +134,7 @@ const slithered = (g) => (g.bonus ? g.bonusCount : g.st.reduce((a, v) => a + v, 
 
 export default {
   puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
+  measure,                      // how hard each board is (measure.mjs; check.mjs holds its curve)
   // levels 1–20 (5, 10, 15, 20 are the STAMPEDE bonus). The puzzles need 3–14 moves; each slide
   // animates in under a second, so the expert clears a board in ~5–15 s, ~30 s with the mistake
   // (wasted moves until out of moves, the life lost, then the board again)
