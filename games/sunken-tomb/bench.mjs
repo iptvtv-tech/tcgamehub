@@ -8,6 +8,7 @@
 // one when it can (it costs a life, and he steps back to before that move).
 import { FINAL_ROOM } from './rooms.js';
 import { solve, move, DIR_NAMES, WALL, WATER, ICE, SUNK, STAIRS, FLOOR, doorOpen } from './rules.js';
+import { measure } from './measure.mjs';
 
 const STEP_T = 0.12;                  // one press this often at most (s)
 const THINK = 1.2;                    // it looks at the chamber first
@@ -35,6 +36,7 @@ function bot(g, s, b) {
 
 export default {
   puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
+  measure,                           // how hard each level is (measure.mjs; check.mjs holds its curve)
   levels: FINAL_ROOM,
   limit: () => 120,
   stuck: 20,

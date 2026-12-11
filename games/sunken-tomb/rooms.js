@@ -124,37 +124,43 @@ export const ROOMS = [
     '#####S####',
     '##########',
   ], 'Sunlight on the crystal opens its door. Anything in the beam casts a shadow, even you.'),
-  // 12 · two mirrors to turn
-  room('The Mirrors', 13, [
+  // 12 · two mirrors to turn, and a stone in the beam's row: back it up and into the nook below,
+  //      never against a mirror (wedged there, it keeps the crystal dark for good)
+  room('The Mirrors', 21, [
     '##O#######',
-    '#.......@#',
     '#........#',
-    '#./..../.#',
-    '#........#',
-    '####X##x##',
-    '####S#####',
+    '#..#.#@..#',
+    '#./..$./.#',
+    '#..#.##..#',
+    '#X#####x##',
+    '#S########',
     '##########',
-  ], 'Push against a mirror to turn it, and lead the light to the crystal.'),
-  // 13 · sunlit water won't stay frozen: sink a stone to cross it
-  room('Sunlit Water', 10, [
-    '##########',
-    '#@.......#',
-    '#..$.....#',
-    'O~~~~~~~~x',
-    '#........#',
-    '######X###',
-    '######S###',
-    '##########',
-  ], 'Sunlight melts ice, so water in the beam won\'t stay frozen. A stone will fill it.'),
-  // 14 · your own shadow: the door's step is in the beam, so the crystal needs another light
-  room('Shadow Play', 12, [
+  ], 'Push against a mirror to turn it, and lead the light to the crystal. Get the stone out of the beam, but never wedge it.'),
+  // 13 · sunlit water won't stay frozen: sink a stone to cross it, close to the window. On the sunk
+  //      stone his shadow keeps the water beyond him frozen, but not the water between him and the sun
+  room('Sunlit Water', 15, [
+    '########',
+    '#@.....#',
+    '#...$..#',
+    'O~~~~~~x',
+    '#..#####',
+    '#X######',
+    '#S######',
+    '########',
+  ], 'Sunlight melts ice, so water in the beam won\'t stay frozen. A stone will fill it, but where you sink it matters.'),
+  // 14 · your own shadow: the door's step is in the beam, so the crystal needs the light from above.
+  //      The stone in that shaft goes sideways into its nook (pushed down, it wedges on the crystal),
+  //      and the stone by the way down must not be pushed into the corner
+  room('Shadow Play', 18, [
     '#######O##',
-    '#@.....$.#',
-    'O......x.#',
-    '####X###.#',
+    '#...##.@##',
+    '#.$....$.#',
+    '#.#####.##',
+    'O......x##',
+    '####X#####',
     '####S#####',
     '##########',
-  ], 'Standing in the beam puts the crystal in your shadow. Give it a second light.'),
+  ], 'Standing in the beam puts the crystal in your shadow. Give it a second light, and mind where the stones go.'),
   // 15 · the way out: a mirror to turn, sunlit water, and a shadow that keeps the water dark
   room('The Sun Gate', 14, [
     '###########',

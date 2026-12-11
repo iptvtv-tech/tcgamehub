@@ -18,8 +18,12 @@
 //       crystal lights up on the way where it starts dark; a mirror is turned (12, 15); sunlight melts
 //       ice on the way (13, 15); and the Iceman's own shadow makes the way longer (14): without it the
 //       chamber would be easier
+//   7 · (11 Dec 2026) the curve (measure.mjs): from chamber 2 on, a move on the way out can ruin the
+//       chamber (no way out after it without UNDO or RESTART), except chamber 11, the gentle first
+//       light chamber; and the last three chambers have at least as many such steps as the first three
 import { ROOMS, FINAL_ROOM } from './rooms.js';
 import { startState, move, solve, doorOpen, parseRoom, dartPath, DIR_NAMES, WALL, WATER, STAIRS } from './rules.js';
+import { measure } from './measure.mjs';
 
 const problems = [];
 const fail = (m) => problems.push(m);
@@ -105,5 +109,8 @@ for (let n = 1; n <= FINAL_ROOM; n++) {
   console.log(`  chamber ${String(n).padStart(2)} ${R.name.padEnd(18)} par ${String(sol.par).padStart(3)}  ${String(sol.states).padStart(7)} states  ${Date.now() - t0} ms`);
 }
 
+// 7
+const M = measure();
+for (const note of M.notes) fail(note);
 if (problems.length) { console.log(`\n✗ ${problems.length} problem(s):`); for (const p of problems) console.log(`  · ${p}`); process.exit(1); }
-console.log(`\n✓ sunken-tomb: ${FINAL_ROOM} chambers sound, each escapable in exactly its par, and each teaches its trick (${totalStates} states searched)`);
+console.log(`\n✓ sunken-tomb: ${FINAL_ROOM} chambers sound, each escapable in exactly its par, and each teaches its trick (${totalStates} states searched); from chamber 2 on (but the gentle chamber 11) a move on the way out can ruin it, and the last three chambers have ${M.levels.slice(-3).map((r) => r.ruinous).join('/')} such steps against ${M.levels.slice(0, 3).map((r) => r.ruinous).join('/')} for the first three`);
