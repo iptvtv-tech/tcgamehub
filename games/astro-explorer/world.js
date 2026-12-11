@@ -109,6 +109,11 @@ export const LAIRS = {
   wyrm: { name: 'Magma Hollow', theme: 'ember', kind: 'arena', boss: 'wyrm', rows: MAPS['Magma Hollow'] },
 };
 export const VAULT = { name: 'Treasure Vault', theme: 'vault', kind: 'vault', rows: MAPS['Treasure Vault'] };
+/** The finale's planets (17-19), by explore count: the cycle would bring back Landing Site, the first and
+ *  easiest, as the last planet but one; instead the run ends Dune World, Spore Jungle, Nebula Reach
+ *  (11 Dec 2026: the last three planets cost an average player no more than the first three). */
+const FINALE = { 10: PLANETS[4], 11: PLANETS[3], 12: PLANETS[5] };
+
 /** The engine's bonus rounds: the vaults (6, 11, 16…). */
 export const BONUS_LEVELS = Array.from({ length: 400 }, (_, i) => 6 + i * 5);
 
@@ -123,7 +128,7 @@ export function stageFor(level) {
   }
   if (level > 5 && level % 5 === 1) return { kind: 'vault', def: VAULT, name: VAULT.name };
   const k = (level - 1) - Math.floor((level - 1) / 5) - Math.max(0, Math.floor((level - 2) / 5));
-  const def = PLANETS[k % PLANETS.length];
+  const def = FINALE[k] || PLANETS[k % PLANETS.length];
   return { kind: 'explore', def, name: def.name };
 }
 export const planetFor = (level) => stageFor(level).def;
@@ -392,7 +397,10 @@ function mountPod(m, f, c, r) {
  */
 export function spawnFoes(m, level, rng) {
   const out = [];
-  const sp = Math.min(1.55, Math.pow(1.04, level - 1));             // pace grows 4% a planet
+  // pace grows 4% a planet, to 1.55 x (planet 12); from planet 17 on to 1.9 x, with more elites and
+  // one more hit point (11 Dec 2026: the finale was no harder than the start)
+  const late = level >= 17;
+  const sp = Math.min(late ? 1.9 : 1.55, Math.pow(1.04, level - 1));
   const active = Math.min(1, 0.72 + 0.07 * (level - 1));            // share of slots filled
   m.slots.forEach((s, i) => {
     const on = rng.next() < active, kindRoll = rng.next(), eliteRoll = rng.next(), dir = rng.next() < 0.5 ? -1 : 1, phase = rng.next();
@@ -401,8 +409,8 @@ export function spawnFoes(m, level, rng) {
     if (s.type === 'ground') kind = level >= 2 && kindRoll < Math.min(0.5, 0.22 + 0.04 * level) ? 'hopper' : 'crawler';
     else if (s.type === 'air') kind = 'wisp';
     else { if (level < 2) return; kind = 'pod'; }                    // planet 1 has no pods yet
-    const d = FOES[kind], elite = level >= 3 && eliteRoll < Math.min(0.45, 0.05 * level);
-    const hp = d.hp + (elite ? (level >= 8 ? 2 : 1) : 0) + (level >= 10 ? 1 : 0);
+    const d = FOES[kind], elite = level >= 3 && eliteRoll < Math.min(late ? 0.75 : 0.45, 0.05 * level);
+    const hp = d.hp + (elite ? (level >= 8 ? 2 : 1) : 0) + (late ? 2 : level >= 10 ? 1 : 0);
     const f = { id: i + 1, kind, x: s.c * TILE + TILE / 2, y: 0, vx: 0, vy: 0, dir, hp, max: hp, elite, sp, phase, t: 0,
       hurtT: 0, kbT: 0, kbv: 0, ground: false, moving: false, dead: false, tele: 0, teleMax: 0.5, cool: 0, hop: 0, crouch: 0, aggro: false };
     if (kind === 'crawler' || kind === 'hopper') f.y = floorBelow(m, s.c, s.r);
@@ -522,7 +530,9 @@ export class PlanetSim {
     this.exitOpen = this.kind === 'explore'; this.exitWait = 0;
     if (this.kind === 'arena') {                    // a guardian's lair: its own seeded stream, so its patterns never depend on your drops
       this.brng = makeRng((seed ^ 0x5bd1e995) >>> 0);
-      this.boss = makeGuardian(def.boss, this.m, Math.floor((Math.max(1, level / 5) - 1) / GUARDIAN_ORDER.length));
+      // from planet 20 on a guardian comes one tier stronger (11 Dec 2026: the run's last guardian, the Mite
+      // Matriarch's return, cost an average player no more than the first planets)
+      this.boss = makeGuardian(def.boss, this.m, Math.floor((Math.max(1, level / 5) - 1) / GUARDIAN_ORDER.length) + (level >= 20 ? 1 : 0));
       this.fight = 'wait';
     }
     this.chests = this.m.chests.map((c, i) => ({ ...c, id: i, hp: 3, open: false, hurtT: 0 }));

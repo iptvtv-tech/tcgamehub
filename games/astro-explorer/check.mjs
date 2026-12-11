@@ -426,6 +426,19 @@ if (!isMainThread) {
     console.log(`  ${bad === errs0 ? '✓' : '✗'} ` + lines.join('\n    '));
     if (SHOW && route) { const names = route.MV.map(([d, j, ds]) => '←·→'[d + 1] + '-HhT'[j] + (ds ? 'D' : '')); console.log('  ' + route.chain.map((mi) => names[mi]).join(' ')); }
   }
+  // ── the finale (11 Dec 2026, owner: "retune the finale"): planets 17-19 are Dune World, Spore Jungle
+  //    and Nebula Reach (not Landing Site again), their creatures faster and tougher, and from planet 20
+  //    the guardians a tier stronger
+  {
+    const { stageFor, spawnFoes } = await import('./world.js');
+    const want = { 17: 'Dune World', 18: 'Spore Jungle', 19: 'Nebula Reach', 22: 'Frost Moon' };
+    for (const [L, name] of Object.entries(want)) if (stageFor(+L).name !== name) fail(`planet ${L} is ${stageFor(+L).name} (wanted ${name})`);
+    const pace = (L) => { const m = parsePlanet(stageFor(L).def); const f = spawnFoes(m, L, { next: () => 0 }); return f.length ? f[0].sp : null; };
+    if (Math.abs(pace(14) - 1.55) > 1e-9 || Math.abs(pace(17) - Math.pow(1.04, 16)) > 1e-9 || Math.abs(pace(19) - 1.9) > 1e-9) fail(`creatures' pace ${pace(14)} / ${pace(17)} / ${pace(19)} on planets 14 / 17 / 19 (wanted 1.55, 1.04^16, 1.9)`);
+    const tier = (L) => new PlanetSim(stageFor(L).def, L, 1).boss.tier;
+    if (tier(15) !== 0 || tier(20) !== 2 || tier(25) !== 2 || tier(35) !== 3) fail(`guardian tiers ${tier(15)} / ${tier(20)} / ${tier(25)} / ${tier(35)} on planets 15 / 20 / 25 / 35 (wanted 0 / 2 / 2 / 3)`);
+    console.log(`the finale: planets 17-19 ${[17, 18, 19].map((L) => stageFor(L).name).join(', ')}; creatures' pace ${pace(19).toFixed(2)} x on planet 19; planet 20's guardian tier ${tier(20)}`);
+  }
   const DUMP = arg('dump');
   if (DUMP) {                                       // for map previews: what each search could stand on and collect
     const out = {};
