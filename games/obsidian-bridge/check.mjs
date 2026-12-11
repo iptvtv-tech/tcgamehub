@@ -13,8 +13,12 @@
 //   5 · (section 2) where a level brings in ICE or ROPE, it needs it: our bridge made of obsidian
 //       instead goes over the budget (ice), and without its ropes it fails (rope); and our own bridge
 //       never puts ice where it melts away before the cart is across
+//   6 · (11 Dec 2026) the curve: no bridge has to be built almost exactly (the budget leaves at least
+//       12% over the leanest bridge found by leaving struts out of ours, measure.mjs), and the last
+//       three bridges are the three tightest of the game
 import { LEVELS, FINAL_LEVEL } from './levels.js';
 import { Design, cross, inRock, rockSegments, maxLen, meltRate, len, cartsOf, AXLE } from './physics.js';
+import { measure } from './measure.mjs';
 
 const problems = [];
 const fail = (m) => problems.push(m);
@@ -71,5 +75,9 @@ for (let n = 1; n <= FINAL_LEVEL; n++) {
   for (const b of d.beams) if (b.mat === 'ice' && meltRate(L, (b.a[1] + b.b[1]) / 2) * 8 > 0.25) fail(`${tag}: our own bridge has ice at (${b.a})-(${b.b}), where it would lose more than a quarter of its strength in a crossing`);
   icy += d.beams.filter((b) => b.mat === 'ice').length; roped += d.beams.filter((b) => b.mat === 'rope').length;
 }
+// 6
+const M = measure();
+for (const note of M.notes) fail(note);
+const rooms = M.levels.map((r) => r.room);
 if (problems.length) { console.log(`✗ obsidian-bridge levels: ${problems.length} problem(s)`); for (const p of problems.slice(0, 30)) console.log('    ' + p); process.exit(1); }
-console.log(`✓ obsidian-bridge levels — ${FINAL_LEVEL} bridges: anchors on the rock, the cart and the flag on their cliffs; our own bridge (${beams} beams in all) builds by the real rules inside every budget with room to spare, gets the cart across with no beam above ${Math.round(worst * 100)}% of its strength (and a cart a quarter heavier too); with no bridge, or a road and no struts, the cart ends in the lava; ${icy} ice struts kept out of the heat and ${roped} ropes, each needed where it is brought in`);
+console.log(`✓ obsidian-bridge levels — ${FINAL_LEVEL} bridges: anchors on the rock, the cart and the flag on their cliffs; our own bridge (${beams} beams in all) builds by the real rules inside every budget with room to spare, gets the cart across with no beam above ${Math.round(worst * 100)}% of its strength (and a cart a quarter heavier too); with no bridge, or a road and no struts, the cart ends in the lava; ${icy} ice struts kept out of the heat and ${roped} ropes, each needed where it is brought in; the budget leaves ${Math.round(Math.min(...rooms) * 100)}–${Math.round(Math.max(...rooms) * 100)}% over the leanest bridge found, the last three bridges the tightest`);

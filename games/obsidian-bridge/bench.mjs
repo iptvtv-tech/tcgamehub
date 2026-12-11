@@ -6,6 +6,7 @@
 // The real mistake: build only the road and press GO — a road on its own always snaps.
 import { LEVELS, FINAL_LEVEL } from './levels.js';
 import { maxLen, len } from './physics.js';
+import { measure } from './measure.mjs';
 
 const S = 30, TOP = 40, sx = (x) => x * S, sy = (y) => TOP + y * S;
 const STEP_T = 0.08;                  // one action this often (s)
@@ -48,6 +49,7 @@ function bot(g, s, b) {
 
 export default {
   puzzle: 'a slip can be undone or the board restarted, so lives cannot measure it',
+  measure,                           // how hard each level is (measure.mjs; check.mjs holds its curve)
   levels: FINAL_LEVEL,
   limit: () => 120,
   stuck: 30,                         // building is quick; a crossing ends (across, into the lava or stuck) within 40 s
