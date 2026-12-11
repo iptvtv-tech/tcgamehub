@@ -3,11 +3,13 @@
 // flipper's reach, and catches a ball that rolls onto a raised flipper (a cradle). From a cradle
 // it aims like a pinball player: it lets go, the ball rolls down the flipper, and it flips again
 // after a chosen delay — the longer the delay, the further right (left flipper) the shot goes.
-// Which delay hits what it learns once per level by trying every delay on a copy of the table
-// (the game's own physics, run on a shadow of the game; the real game is never touched), then
-// picks the shot that does the most for the missions still open, timing UFO shots against where
-// the UFO will be. It reads reversed flippers, a dead flipper and the ghost ball (seen only when
-// it flickers) like a player would: late. With a black hole open it keeps a cradled ball until
+// Which delay hits what it works out for each shot by trying every delay on a copy of the table as
+// it is (the game's own physics, run on a shadow of the game; the real game is never touched), then
+// picks the shot that does the most for the missions still open; a player who can't time a flip
+// exactly picks a shot whose neighbours work too (11 Dec 2026: the shot book learned once per level
+// on an empty table hit a mission one shot in five, so the clock beat every skill alike).
+// It reads reversed flippers, a dead flipper and the ghost ball (seen only when it flickers)
+// like a player would: late. With a black hole open it keeps a cradled ball until
 // the hole closes. Skill follows the shared player model (tools/lib/player.mjs): a less skilled
 // player flips a little early or late (its aim × the window a flip still works in), doesn't
 // always see a catch or a nudge coming (noticing), works out an aimed shot or a launch less often
@@ -51,45 +53,35 @@ function shadow(g) {
   return o;
 }
 
-// ── the shot book: what a cradled ball does for each flip delay, per level and side ──
-const books = new Map();
+// ── aimed shots: what a cradled ball does for each flip delay ──
+const books = new Map();                 // plunger books, per level
 const DELAYS = Array.from({ length: 33 }, (_, i) => 0.06 + i * 0.0125);   // 0.06 … 0.46 s
 const REST = [[142.9, 620.2], [297.1, 620.2]];
 
-function book(g, side) {
-  const key = `${g.level}|${side}`;
-  if (books.has(key)) return books.get(key);
-  const shots = [];
-  for (const d of DELAYS) {
-    const o = shadow(g);
-    const f = FL[side];
-    o.balls = []; o.plungerBall = null; o.gateOpen = false; o.multiball = false; o.locks = 0;
-    o.chaos = null; o.chaosT = 99; o.gx = 0; o.deadFlipper = -1; o.magnet = null; o.hole = null; o.holeT = 99;
-    o.doors = []; o.roam = false; o.ufo = null; o.tilted = 0; o.mTimeMax = 0;
-    o.bumpers.forEach((b) => { b.x = b.x0; });
-    o.targetsDown = [false, false, false, false, false]; o.lanesLit = [false, false, false, false];
-    o.missions = MISSION_IDS.map((id) => ({ id, need: 1e9, have: 0 }));
-    o.flippers.forEach((fl, i) => { fl.a = i === side ? A_UP : A_DOWN; fl.wasUp = i === side; fl.prev = null; });
-    const ball = o.addBall(REST[side][0], REST[side][1], 0, 0); ball.saveUntil = 0;
-    o.t = 0;
-    const ev = o.ev, path = [];
-    o.progress = (id, n) => ev.push({ id, n, t: o.t });
-    const th = o.targetHit; o.targetHit = function (i, tg) { ev.push({ id: 'target', i, t: o.t }); th.call(this, i, tg); };
-    const lh = o.laneHit; o.laneHit = function (i) { ev.push({ id: 'lane', i, t: o.t }); lh.call(this, i); };
+/** Every shot from a cradle, worked out on a shadow of the table as it is now (targets down, lanes
+ *  lit, the UFO, the roaming bumper, trap doors and all): what a player who knows the table sees coming.
+ *  The flipper is held this step, let go, and flipped again after each delay. */
+function liveShot(g, side, ball, d) {
+  const key = g.chaos?.kind === 'reverse' ? FL[1 - side].key : FL[side].key;
+  {
+    const o = shadow(g), ev = o.ev, path = [], t0 = o.t;
+    const me = o.balls[g.balls.indexOf(ball)];
+    o.progress = (id, n) => ev.push({ id, n, t: o.t - t0 });
+    o.s.hurt = () => ev.push({ id: 'drain', t: o.t - t0 });
+    const th = o.targetHit; o.targetHit = function (i, tg) { ev.push({ id: 'target', i, t: o.t - t0 }); th.call(this, i, tg); };
+    const lh = o.laneHit; o.laneHit = function (i) { ev.push({ id: 'lane', i, t: o.t - t0 }); lh.call(this, i); };
     const inp = o.s.input;
-    const total = d + 1.5;
-    for (let k = 0; k * STEP < total; k++) {
-      const tt = k * STEP;
-      if (tt >= d && tt < d + 0.25) inp.down.add(f.key); else inp.down.delete(f.key);
+    for (let k = 0; k * STEP < d + 1.5; k++) {
+      const ta = (k - 1) * STEP;
+      if (ta < 0 || (ta >= d && ta < d + 0.25)) inp.down.add(key); else inp.down.delete(key);
       o.update(STEP);
-      const b = o.balls[0];
-      if (k % 2 === 0) path.push(b ? [o.t, b.x, b.y] : null);
-      if (ev.some((e) => e.id === 'drain')) break;
+      const tt = o.t - t0;
+      if (k % 2 === 0) path.push(me.inPlay && !me.limbo ? [tt, me.x, me.y] : null);
+      if (ev.some((e) => e.id === 'drain') || !me.inPlay || me.limbo) break;
+      if (tt > d + 0.3 && me.y > 585) { path.push([tt, me.x, me.y]); break; }
     }
-    shots.push(finishShot({ d }, ev, path, d + 0.3));
+    return finishShot({ d, live: true }, ev, path, d + 0.3);
   }
-  books.set(key, shots);
-  return shots;
 }
 
 /** A shot counts until the ball is back down at the flippers (from then on the bot plays it):
@@ -163,7 +155,7 @@ function shotValue(g, shot) {
   let v = 0;
   // the roaming bumper (level 8+): the book was made with it at home; a shot that goes near
   // where it is home, or near where it will really be, won't go as the book says
-  if (g.roam) {
+  if (g.roam && !shot.live) {
     const bu = g.bumpers[2], rr = bu.r + R + 8;
     for (const p of shot.path) {
       const rx = bu.x0 + Math.sin((g.t + p[0]) * 1.3) * 48;
@@ -377,10 +369,21 @@ function bot(g, s, b) {
       m.rest = null;
       let d;
       if (b.rand() < 0.2 + 0.8 * PL.look) {
-        const shots = book(g, i);
-        let best = null, bv = -Infinity;
-        for (const sh of shots) { const v = shotValue(g, sh) + b.rand() * 1e-6; if (v > bv) { bv = v; best = sh; } }
-        d = best.d + aimNoise(b, 0.03);
+        // worked out on the table as it is; a player who can't time it exactly goes for a shot
+        // whose neighbours work too (each shot's value spread over the player's timing spread)
+        // (the expert tries every delay; a player whose timing spreads over several tries every
+        // other one and counts the rest as the worse of their neighbours — half the work, 11 Dec 2026)
+        const sd = (PL.aim * 0.03) / 0.0125;
+        const v = DELAYS.map((dd, j) => (sd > 0 && j % 2 ? null : shotValue(g, liveShot(g, i, ball, dd))));
+        if (sd > 0) for (let j = 1; j < DELAYS.length; j += 2) v[j] = Math.min(v[j - 1], v[j + 1]);
+        let best = 0, bv = -Infinity;
+        for (let j = 0; j < v.length; j++) {
+          let sum = 0, wt = 0;
+          if (sd > 0) for (let k = 0; k < v.length; k++) { const w = Math.exp(-0.5 * ((k - j) / sd) ** 2); sum += w * v[k]; wt += w; }
+          const val = (sd > 0 ? sum / wt : v[j]) + b.rand() * 1e-6;
+          if (val > bv) { bv = val; best = j; }
+        }
+        d = DELAYS[best] + aimNoise(b, 0.03);
       } else d = 0.1 + b.rand() * 0.3;                       // a weaker player often just flips it away
       m.aim = { side: i, t0: b.t + STEP, d: Math.max(0.03, d) };
       break;
