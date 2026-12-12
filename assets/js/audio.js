@@ -191,11 +191,11 @@ const PROGRESSIONS = {
   tomb: [[52, 55, 59], [53, 57, 60], [50, 53, 57], [52, 55, 59], [48, 52, 55], [53, 57, 60], [47, 50, 54], [52, 55, 59]], // Em F Dm Em C F Bdim Em — Sunken Tomb: under the sand, by torchlight
   tombtrap: [[50, 53, 57], [49, 52, 55], [50, 53, 57], [51, 55, 58], [50, 53, 57], [46, 50, 53], [49, 52, 55], [50, 53, 57]], // Dm C#dim Dm Eb Dm Bb C#dim Dm — Sunken Tomb: the trap chambers
   tombsun: [[52, 56, 59], [54, 57, 61], [52, 56, 59], [57, 61, 64], [56, 59, 63], [54, 57, 61], [50, 54, 57], [52, 56, 59]], // E F#m E A G#m F#m D E — Sunken Tomb: sunlight at the bottom
-  pond: [[53, 57, 60], [50, 53, 57], [55, 58, 62], [48, 52, 55], [53, 57, 60], [57, 60, 64], [46, 50, 53], [48, 52, 55]], // F Dm Gm C F Am Bb C — Lily Hop: a still jungle pond at dusk
+  pond: [[53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [46, 50, 53], [48, 52, 55]], // F C Dm Bb F C Bb C — Lily Hop: a bouncy calypso by the pond
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
-const music = { on: false, timer: null, step: 0, nextTime: 0, bpm: 110, prog: PROGRESSIONS.minor, lead: 'square', arp: ARP, oct: OCT, bass: 'half', kit: 'chip', hook: null };
+const music = { on: false, timer: null, step: 0, nextTime: 0, bpm: 110, prog: PROGRESSIONS.minor, lead: 'square', arp: ARP, oct: OCT, bass: 'half', kit: 'chip', hook: null, melody: null };
 
 function scheduleMusic() {
   const c = ctx; if (!c || !music.on) return;
@@ -214,6 +214,7 @@ function scheduleMusic() {
     const pitch = (a >= 3 ? chord[a - 3] + 12 : chord[a]) + music.oct[s];
     const t = music.nextTime - c.currentTime;
     if (music.kit === 'synth') { synthStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
+    if (music.kit === 'pond') { pondStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'jungle') { jungleStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     tone({ freq: note(pitch), dur: stepDur * 0.9, type: music.lead, vol: 0.05, delay: t, bus: musicBus });
     if (music.bass === 'drive') tone({ freq: note(chord[0] - (s % 2 ? 12 : 24)), dur: stepDur * 0.8, type: 'triangle', vol: 0.13, delay: t, bus: musicBus });
@@ -287,6 +288,36 @@ function jungleStep(chord, s, pitch, t, stepDur, bar) {
     }
   }
 }
+/** one eighth-note of the pond kit (Lily Hop): a bouncy calypso. Claves in 3-3-2, a woodblock "tok",
+ *  a shaker, a bass bouncing root-fifth-octave, a soft kalimba on the arp, and a steel-pan melody
+ *  (music.melody: one MIDI note or null per eighth, as long as the progression) that sings the tune
+ *  on phrases 0-2 and drops out on phrase 3 so the tune feels new when it comes back */
+function pondStep(chord, s, pitch, t, stepDur, bar) {
+  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4;
+  // percussion
+  if (s === 0 || s === 4) tone({ freq: 120, to: 55, dur: 0.16, type: 'sine', vol: 0.22, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 0 || s === 3 || s === 6) tone({ freq: 2500, dur: 0.035, type: 'sine', vol: 0.06, delay: t, bus: musicBus, attack: 0.001 });   // clave
+  if (s === 2 || s === 6) { tone({ freq: 820, to: 760, dur: 0.06, type: 'sine', vol: 0.09, delay: t, bus: musicBus, attack: 0.001 }); noiseHit(t, 0.03, 1800, 0.04, 'bandpass'); }
+  noiseHit(t, s % 2 ? 0.03 : 0.014, 7000, 0.045, 'highpass');
+  if (s === 7 && bar % 2) for (let i = 0; i < 2; i++) tone({ freq: 150, to: 110, dur: 0.05, type: 'square', vol: 0.025, delay: t + i * stepDur * 0.5, bus: musicBus }); // ribbit
+  // bass: root, fifth, octave
+  const root = chord[0] - 24, bn = { 0: root, 3: root + 7, 4: root + 12, 6: root + 7 }[s];
+  if (bn != null) tone({ freq: note(bn), dur: stepDur * 1.2, type: 'triangle', vol: 0.17, delay: t, bus: musicBus, attack: 0.004 });
+  // kalimba: the arp, soft, with its bright partial
+  if (s % 2 === 0 || phrase === 3) {
+    tone({ freq: note(pitch), dur: stepDur * 1.3, type: 'sine', vol: phrase === 3 ? 0.05 : 0.03, delay: t, bus: musicBus, attack: 0.001 });
+    tone({ freq: note(pitch) * 3, dur: stepDur * 0.2, type: 'sine', vol: 0.008, delay: t, bus: musicBus, attack: 0.001 });
+  }
+  // steel pan: the tune
+  const m = music.melody && phrase < 3 ? music.melody[(bar * 8 + s) % music.melody.length] : null;
+  if (m != null) {
+    const f = note(m + (phrase === 2 ? 12 : 0)), v = phrase === 0 ? 0.05 : 0.06;
+    tone({ freq: f, dur: stepDur * 1.6, type: 'sine', vol: v, delay: t, bus: musicBus, attack: 0.003 });
+    tone({ freq: f * 2, dur: stepDur * 0.9, type: 'sine', vol: v * 0.45, delay: t, bus: musicBus, attack: 0.002 });
+    tone({ freq: f * 3.01, dur: stepDur * 0.35, type: 'sine', vol: v * 0.18, delay: t, bus: musicBus, attack: 0.001 });
+    synth({ freq: f, dur: stepDur * 0.5, type: 'triangle', vol: v * 0.3, delay: t, cutoff: 3000, release: stepDur * 0.5, send: 0.35 });
+  }
+}
 function noiseHit(delay, vol, freq, dur, type) {
   const c = ctx; const t = c.currentTime + delay;
   const s = c.createBufferSource(); s.buffer = noiseBuf;
@@ -327,10 +358,10 @@ export const Sound = {
 
   /** Start looping background music. style: any PROGRESSIONS key ('minor' | 'major' | 'dream' | 'cosmic' | 'hero' | 'chase' …).
    *  Optional: arp (8 chord-note indexes, 3-5 = an octave up), oct (8 octave offsets), bass: 'half' | 'drive'. */
-  startMusic({ bpm = 110, style = 'minor', lead = 'square', arp = ARP, oct = OCT, bass = 'half', kit = 'chip', hook = null } = {}) {
+  startMusic({ bpm = 110, style = 'minor', lead = 'square', arp = ARP, oct = OCT, bass = 'half', kit = 'chip', hook = null, melody = null } = {}) {
     const c = ac(); if (!c) return;
     music.bpm = bpm; music.prog = PROGRESSIONS[style] || PROGRESSIONS.minor; music.lead = lead;
-    music.arp = arp; music.oct = oct; music.bass = bass; music.kit = kit; music.hook = hook;
+    music.arp = arp; music.oct = oct; music.bass = bass; music.kit = kit; music.hook = hook; music.melody = melody;
     if (echo) echo.delayTime.setTargetAtTime(60 / bpm * 0.75, c.currentTime, 0.05);
     if (music.on) return;
     music.on = true; music.step = 0; music.nextTime = c.currentTime + 0.05;

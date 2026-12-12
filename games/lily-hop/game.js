@@ -10,8 +10,19 @@ import { makePond, hop, target, moves, won, startState, popcount, DIR_NAMES, DIR
 const W = 480, H = 720;
 const ID = 'lily-hop';
 const TOP = 64, PAD_H = 96, EDGE = 26;
-const HOP_T = 0.26;                   // s a hop takes to show
-const MUSIC = { bpm: 92, style: 'pond', lead: 'sine', kit: 'jungle', arp: [0, 2, 1, 2, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 24, 12, 12], hook: [4, null, 3, null, 5, 4, 3, null] };
+const HOP_T = 0.3;                    // s a hop takes to show (crouch, leap, land)
+// a bouncy calypso: steel-pan tune over F C Dm Bb F C Bb C (one MIDI note or null per eighth)
+const _ = null;
+const TUNE = [
+  72, _, 69, 72, 74, 72, 69, _,   67, _, 67, 69, 72, _, 67, _,
+  69, _, 69, 72, 74, 77, 74, 72,  70, _, 69, _, 65, 67, 69, _,
+  72, _, 69, 72, 74, 72, 69, _,   67, _, 67, 69, 72, _, 76, _,
+  77, 76, 74, _, 72, _, 70, 69,   67, _, 72, _, 72, _, _, _,
+];
+const MUSIC = { bpm: 116, style: 'pond', kit: 'pond', arp: [0, 1, 2, 1, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 12, 12, 12], melody: TUNE };
+const ease = (k) => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;   // ease in and out
+const angTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+const FACE = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
 
 /** Lily Hop's own sounds (S = the shell's sound). */
 const SFX = {
@@ -51,7 +62,11 @@ runGame({
 class LilyHop {
   constructor(s) {
     this.s = s; this.t = 0; this.touchSeen = false;
-    this.ripples = []; this.bubbles = [];
+    this.ripples = []; this.bubbles = []; this.drops = [];
+    this.face = 'up'; this.faceA = 0; this.landT = 9; this.dip = null; this.glowK = 0;
+    this.blinkT = 2; this.puffT = 4; this.puff = 0;
+    // two dragonflies darting about the pond (looks only)
+    this.dflies = [0, 1].map((k) => ({ x: k ? W - 60 : 60, y: TOP + 120 + k * 260, tx: W / 2, ty: TOP + 200, wait: k, col: k ? '#38bdf8' : '#a78bfa', a: 0 }));
     // pond dressing (looks only: Math.random)
     this.reeds = Array.from({ length: 28 }, () => ({ x: Math.random() * W, side: Math.random() < 0.5 ? -1 : 1, h: 30 + Math.random() * 40, ph: Math.random() * 6 }));
     this.flies = Array.from({ length: 10 }, () => ({ x: Math.random() * W, y: TOP + Math.random() * 500, ph: Math.random() * 7 }));
@@ -66,6 +81,8 @@ class LilyHop {
     this.undos = 0; this.restarts = 0; this.hops = 0;
     this.done = false; this.doneT = 0; this.cleared = false; this.stuckShown = false;
     this.sinking = [];              // pads sinking now: { i, t }
+    this.rising = null;             // a pad coming back up after UNDO: { i, t }
+    this.landT = 9; this.dip = null; this.glowK = 0; this.drops = [];
     this.padLook = this.B.pads.map(() => ({ rot: Math.random() * 6.28, flower: Math.random() < 0.2 }));   // looks only
     this.layout();
     this.sfx('croak');
@@ -122,6 +139,7 @@ class LilyHop {
     this.history.push(this.state);
     this.state = n; this.hops++;
     this.anim = { from, to: n.f, d, t: 0 };
+    this.face = d;
     this.sinking.push({ i: from, t: 0 });
     this.stuckShown = false;
     this.sfx('hop');
@@ -134,12 +152,19 @@ class LilyHop {
     this.sinking = this.sinking.filter((q) => q.i !== this.state.f);
     this.undos++; this.stuckShown = false;
     this.sfx('undo');
-    this.ripple(this.center(was), '#a7f3d0');
+    // the pad comes back up and the frog hops back onto it
+    this.rising = { i: [this.state.f], t: 0 };
+    this.ripple(this.center(this.state.f), '#a7f3d0');
+    const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[this.face] || 'up';
+    this.anim = { from: was, to: this.state.f, d: back, t: 0, back: true };
   }
   restart() {
     if (this.done || !this.history.length) return;
+    const was = this.B.pads.map((_, i) => i).filter((i) => this.isSunk(i));
     this.anim = null; this.queue = [];
     this.state = startState(this.B); this.history = []; this.sinking = [];
+    this.rising = { i: was, t: 0 };         // the sunk pads come back up
+    this.landT = 0; this.dip = { i: this.state.f, t: 0 };
     this.restarts++; this.stuckShown = false;
     this.sfx('undo');
   }
@@ -147,7 +172,10 @@ class LilyHop {
     const a = this.anim; this.anim = null;
     const c = this.center(a.to), s = this.s;
     this.ripple(c, '#d1fae5');
+    this.landT = 0; this.dip = { i: a.to, t: 0 };
+    this.splash(c);
     this.sfx('land');
+    if (a.back) return;
     s.award(10 * this.level, c.x, c.y - 30, { color: '#bbf7d0' });
     if (won(this.B, this.state)) {
       this.done = true; this.doneT = 0;
@@ -164,6 +192,14 @@ class LilyHop {
     }
   }
   ripple(c, col) { this.ripples.push({ x: c.x, y: c.y, t: 0, col }); }
+  /** droplets flicked up round the pad's rim on landing (looks only) */
+  splash(c) {
+    const r = this.tile * 0.4;
+    for (let k = 0; k < 10; k++) {
+      const a = k / 10 * Math.PI * 2 + Math.random() * 0.5, v = 40 + Math.random() * 50;
+      this.drops.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r * 0.9, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, z: 0, vz: 90 + Math.random() * 80 });
+    }
+  }
 
   update(dt) {
     this.t += dt;
@@ -172,10 +208,11 @@ class LilyHop {
     this.ripples = this.ripples.filter((r) => r.t < 1.2);
     for (const q of this.sinking) {
       const before = q.t; q.t += dt;
-      if (before < 0.12 && q.t >= 0.12) { this.sfx('sink'); for (let k = 0; k < 4; k++) this.bubbles.push({ ...this.center(q.i), dx: (Math.random() - 0.5) * 30, t: -k * 0.12 }); }
+      if (before < 0.15 && q.t >= 0.15) { this.sfx('sink'); for (let k = 0; k < 4; k++) this.bubbles.push({ ...this.center(q.i), dx: (Math.random() - 0.5) * 30, t: -k * 0.12 }); }
     }
     for (const b of this.bubbles) b.t += dt;
     this.bubbles = this.bubbles.filter((b) => b.t < 0.8);
+    this.cosmetics(dt);
     if (this.anim) {
       this.anim.t += dt;
       if (this.anim.t >= HOP_T) { this.finishHop(); const d = this.queue.shift(); if (d) this.try(d); }
@@ -188,6 +225,29 @@ class LilyHop {
     if (!this.anim && !moves(this.B, this.state).length && !this.stuckShown) {
       this.stuckShown = true;
       this.sfx('stuck');
+    }
+  }
+
+  /** smooth looks only: turning, squash and bounce, splashes, blinks, dragonflies */
+  cosmetics(dt) {
+    this.faceA += angTo(this.faceA, FACE[this.face]) * (1 - Math.exp(-dt * 16));
+    this.landT += dt;
+    if (this.dip && (this.dip.t += dt) > 0.8) this.dip = null;
+    if (this.rising && (this.rising.t += dt) > 0.35) this.rising = null;
+    this.glowK = this.anim || this.done ? Math.max(0, this.glowK - dt * 8) : Math.min(1, this.glowK + dt * 3);
+    for (const d of this.drops) { d.x += d.vx * dt; d.y += d.vy * dt; d.vz -= 520 * dt; d.z += d.vz * dt; }
+    this.drops = this.drops.filter((d) => d.z > -1);
+    if ((this.blinkT -= dt) < -0.12) this.blinkT = 2 + Math.random() * 3;
+    if (this.anim) this.puffT = Math.max(this.puffT, 3);
+    else if ((this.puffT -= dt) < 0) this.puffT = 5 + Math.random() * 5;
+    this.puff = this.puffT < 0.6 ? Math.sin(this.puffT / 0.6 * Math.PI * 2) ** 2 : 0;
+    for (const f of this.dflies) {
+      if ((f.wait -= dt) > 0) { f.x += Math.sin(this.t * 9) * 0.15; continue; }
+      const dx = f.tx - f.x, dy = f.ty - f.y, dist = Math.hypot(dx, dy);
+      if (dist < 4) { f.wait = 0.6 + Math.random() * 2; f.tx = 30 + Math.random() * (W - 60); f.ty = TOP + 30 + Math.random() * (this.padY - TOP - 80); continue; }
+      const sp = Math.min(dist, 260 * dt);
+      f.x += dx / dist * sp; f.y += dy / dist * sp;
+      f.a += angTo(f.a, Math.atan2(dy, dx)) * (1 - Math.exp(-dt * 12));
     }
   }
 
@@ -219,25 +279,30 @@ class LilyHop {
     }
     ctx.globalAlpha = 1;
     // where the frog can hop: a soft line and a glowing ring on the pad
-    const can = this.done || this.anim ? [] : DIR_NAMES.map((d) => target(B, this.state, d)).filter((i) => i >= 0);
+    const gk = this.glowK, can = gk <= 0 ? [] : DIR_NAMES.map((d) => target(B, this.state, d)).filter((i) => i >= 0);
     const fc = this.center(this.state.f);
     for (const i of can) {
-      const c = this.center(i), a = 0.35 + 0.25 * Math.sin(t * 5);
+      const c = this.center(i), a = (0.35 + 0.25 * Math.sin(t * 5)) * gk;
       ctx.strokeStyle = `rgba(253,224,71,${a * 0.5})`; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
       ctx.beginPath(); ctx.moveTo(fc.x, fc.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.setLineDash([]);
     }
     // the pads
     for (let i = 0; i < B.pads.length; i++) {
       const sunk = this.isSunk(i), sk = this.sinking.find((q) => q.i === i);
-      if (sunk && (!sk || sk.t > 0.6)) { this.drawSunkMark(ctx, i); continue; }
-      const k = sk ? Math.max(0, 1 - sk.t / 0.6) : 1;
-      this.drawPad(ctx, i, k, can.includes(i));
+      if (sunk && (!sk || sk.t > 0.8)) { this.drawSunkMark(ctx, i); continue; }
+      let k = sk ? Math.max(0, 1 - sk.t / 0.8) : 1;
+      const rs = this.rising;
+      if (rs && rs.i.includes(i)) k = Math.min(k, ease(clamp(rs.t / 0.35, 0, 1)));
+      this.drawPad(ctx, i, k, can.includes(i) ? gk : 0, !!sk);
     }
     for (const b of this.bubbles) {
       if (b.t < 0) continue;
       ctx.strokeStyle = `rgba(204,251,241,${0.7 * (1 - b.t / 0.8)})`; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(b.x + b.dx * b.t, b.y - b.t * 14, 3 + b.t * 4, 0, Math.PI * 2); ctx.stroke();
     }
+    // splash droplets
+    ctx.fillStyle = 'rgba(204,251,241,.8)';
+    for (const d of this.drops) { ctx.beginPath(); ctx.arc(d.x, d.y - d.z, 2, 0, Math.PI * 2); ctx.fill(); }
     // fireflies over the water
     for (const f of this.flies) {
       const x = f.x + Math.sin(t * 0.6 + f.ph) * 30, y = f.y + Math.cos(t * 0.5 + f.ph) * 20;
@@ -245,6 +310,7 @@ class LilyHop {
       ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
     }
     this.drawFrog(ctx);
+    for (const f of this.dflies) this.drawDragonfly(ctx, f);
     this.drawHud(ctx, bottom);
   }
   isSunk(i) { return Math.floor(this.state.sunk / 2 ** i) % 2 === 1; }
@@ -255,18 +321,25 @@ class LilyHop {
     ctx.beginPath(); ctx.ellipse(c.x, c.y, T * 0.3, T * 0.17, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
-  drawPad(ctx, i, k, glow) {
-    const c = this.center(i), T = this.tile, r = T * 0.42 * (0.4 + 0.6 * k), look = this.padLook[i], lotus = i === this.B.lotus;
-    const bob = Math.sin(this.t * 1.5 + i) * 1.2;
-    ctx.save(); ctx.translate(c.x, c.y + bob); ctx.globalAlpha = 0.3 + 0.7 * k;
-    if (glow) { ctx.fillStyle = `rgba(253,224,71,${0.18 + 0.12 * Math.sin(this.t * 5)})`; ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(3, 4, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  drawPad(ctx, i, k, glow, sinking) {
+    const c = this.center(i), T = this.tile, look = this.padLook[i], lotus = i === this.B.lotus;
+    const dip = this.dip && this.dip.i === i ? Math.sin(this.dip.t * 16) * Math.exp(-this.dip.t * 6) : 0;
+    const r = T * 0.42 * (sinking ? 0.55 + 0.45 * k : k) * (1 - dip * 0.08);
+    const bob = Math.sin(this.t * 1.5 + i) * 1.2 + (sinking ? (1 - k) * 8 : 0) + dip * 3;
+    if (r < 0.5) return;
+    ctx.save(); ctx.translate(c.x, c.y + bob);
+    if (sinking) { ctx.rotate((1 - k) * 0.5 * (i % 2 ? 1 : -1)); ctx.scale(1, 0.45 + 0.55 * k); }   // tipping as it goes under
+    if (glow) { ctx.fillStyle = `rgba(253,224,71,${(0.18 + 0.12 * Math.sin(this.t * 5)) * glow})`; ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = `rgba(0,0,0,${0.25 * k})`; ctx.beginPath(); ctx.ellipse(3, 4, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
     const pg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
     pg.addColorStop(0, lotus ? '#bef264' : '#86efac'); pg.addColorStop(1, lotus ? '#4d7c0f' : '#15803d');
     ctx.fillStyle = pg;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, look.rot + 0.35, look.rot - 0.35 + Math.PI * 2); ctx.closePath(); ctx.fill();   // the notch
     ctx.strokeStyle = 'rgba(20,83,45,.5)'; ctx.lineWidth = 1.2;
     for (let v = 0; v < 7; v++) { const a = look.rot + 0.6 + v * 0.8; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85); ctx.stroke(); }
+    // a wet shine along the rim
+    ctx.strokeStyle = 'rgba(236,253,245,.22)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.9, Math.PI * 1.05, Math.PI * 1.45); ctx.stroke();
     if (lotus) {
       // the golden lotus: two rings of petals
       ctx.fillStyle = `rgba(253,224,71,${0.25 + 0.15 * Math.sin(this.t * 3)})`; ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill();
@@ -279,32 +352,44 @@ class LilyHop {
         }
       }
       ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
+      for (let p = 0; p < 4; p++) {                                       // sparkles drifting up off the lotus
+        const u = (this.t * 0.5 + p / 4) % 1, a = p * 1.7 + this.t * 0.3;
+        ctx.fillStyle = `rgba(254,240,138,${Math.sin(u * Math.PI) * 0.9})`;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.3 - u * r * 1.1, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (look.flower) {
       ctx.fillStyle = '#fbcfe8'; for (let p = 0; p < 5; p++) { const a = p * 1.256; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 4 - r * 0.3, Math.sin(a) * 4 + r * 0.2, 4, 2.5, a, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(-r * 0.3, r * 0.2, 2, 0, Math.PI * 2); ctx.fill();
     }
+    if (sinking) { ctx.fillStyle = `rgba(19,78,74,${(1 - k) * 0.85})`; ctx.beginPath(); ctx.arc(0, 0, r + 1, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
 
   drawFrog(ctx) {
     const T = this.tile, a = this.anim;
-    let c = this.center(this.state.f), lift = 0, d = a ? a.d : this.face || 'up';
+    let c = this.center(this.state.f), lift = 0, crouch = 0;
     if (a) {
-      const k = clamp(a.t / HOP_T, 0, 1), p = this.center(a.from), q = this.center(a.to);
-      c = { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
-      lift = Math.sin(k * Math.PI);
-      this.face = a.d;
+      // crouch, leap (eased across, stretched along the way), then land
+      const k = clamp(a.t / HOP_T, 0, 1), u = ease(clamp((k - 0.14) / 0.76, 0, 1)), p = this.center(a.from), q = this.center(a.to);
+      c = { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u };
+      lift = k > 0.14 && k < 0.9 ? Math.sin(u * Math.PI) : 0;
+      crouch = k < 0.14 ? Math.sin(k / 0.14 * Math.PI / 2) : 0;
     }
-    if (this.nudge) { const [dx, dy] = DIRS[this.nudge.d]; c = { x: c.x + dx * 4, y: c.y + dy * 4 }; }
-    const S = T / 70 * (1 + lift * 0.35), gold = this.s.gold;
-    const ang = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[d];
+    if (this.done) lift = Math.abs(Math.sin(this.doneT * 9)) * 0.45 * Math.max(0, 1 - this.doneT);   // a happy bounce on the lotus
+    if (this.nudge) { const [dx, dy] = DIRS[this.nudge.d]; const w = Math.sin(this.nudge.t / 0.15 * Math.PI); c = { x: c.x + dx * 5 * w, y: c.y + dy * 5 * w }; }
+    const land = this.landT < 0.4 ? Math.sin(this.landT / 0.4 * Math.PI * 2) * Math.exp(-this.landT * 7) : 0;
+    const dip = this.dip && this.dip.i === this.state.f && !a ? Math.sin(this.dip.t * 16) * Math.exp(-this.dip.t * 6) * 3 : 0;
+    const breathe = a ? 0 : Math.sin(this.t * 2.4) * 0.02;
+    const S = T / 70 * (1 + lift * 0.35);
+    const sy = 1 - 0.16 * crouch + 0.2 * lift - 0.2 * land + breathe, sx = 1 + 0.12 * crouch - 0.08 * lift + 0.16 * land - breathe * 0.5;
+    const gold = this.s.gold;
     // shadow on the water while in the air
-    ctx.fillStyle = `rgba(0,0,0,${0.25 - lift * 0.1})`; ctx.beginPath(); ctx.ellipse(c.x + 3, c.y + 6 + lift * 10, 20 * S, 15 * S, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.translate(c.x, c.y - lift * 14); ctx.rotate(ang); ctx.scale(S, S);
+    ctx.fillStyle = `rgba(0,0,0,${0.25 - lift * 0.1})`; ctx.beginPath(); ctx.ellipse(c.x + 3 + lift * 6, c.y + 6 + lift * 12, 20 * S * (1 - lift * 0.25), 15 * S * (1 - lift * 0.25), 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(c.x, c.y - lift * 16 + dip); ctx.rotate(this.faceA); ctx.scale(S * sx, S * sy);
     const body = gold ? '#f59e0b' : '#22c55e', dark = gold ? '#b45309' : '#15803d', belly = gold ? '#fde68a' : '#bbf7d0';
     // legs: tucked in on a pad, kicked out behind in the air
     ctx.fillStyle = dark;
-    const kick = lift * 14;
+    const kick = lift * 14 - crouch * 3;
     for (const sd of [-1, 1]) {
       ctx.beginPath(); ctx.ellipse(sd * 16, 10 + kick, 7, 12 + kick * 0.6, sd * (0.5 - lift * 0.4), 0, Math.PI * 2); ctx.fill();   // back legs
       ctx.beginPath(); ctx.ellipse(sd * 22, 18 + kick * 1.3, 8, 4, sd * 0.3, 0, Math.PI * 2); ctx.fill();                          // webbed feet
@@ -318,11 +403,23 @@ class LilyHop {
     ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, -12, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
     for (const sd of [-1, 1]) {
       ctx.fillStyle = body; ctx.beginPath(); ctx.arc(sd * 9, -18, 7, 0, Math.PI * 2); ctx.fill();
+      if (this.blinkT < 0 && !a) { ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sd * 9 - 4, -19); ctx.lineTo(sd * 9 + 4, -19); ctx.stroke(); continue; }
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sd * 9, -19, 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(sd * 9, -20.5, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sd * 9 + 1, -21.5, 0.9, 0, Math.PI * 2); ctx.fill();
     }
+    if (this.puff > 0.02) { ctx.fillStyle = `rgba(254,249,195,${0.85 * this.puff})`; ctx.beginPath(); ctx.ellipse(0, -22, 7 * this.puff, 5 * this.puff, 0, 0, Math.PI * 2); ctx.fill(); }   // throat puffing out
     ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, -11, 6, 0.2 * Math.PI, 0.8 * Math.PI, true); ctx.stroke();   // a smile (seen from above, at the front)
+    ctx.restore();
+  }
+
+  drawDragonfly(ctx, f) {
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a);
+    const flap = Math.sin(this.t * 60) * 0.25;
+    ctx.fillStyle = 'rgba(224,242,254,.35)';
+    for (const [x, sd] of [[2, -1], [2, 1], [-3, -1], [-3, 1]]) { ctx.beginPath(); ctx.ellipse(x, sd * 7, 3, 8, sd * (0.3 + flap), 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = f.col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-14, 0); ctx.stroke();
+    ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(7, 0, 2.6, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
