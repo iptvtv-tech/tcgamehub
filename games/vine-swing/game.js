@@ -10,6 +10,7 @@
 //  Gameplay randomness comes only from s.rng (Daily Challenge). Rules and level
 //  generation live in world.js, shared with check.mjs and bench.mjs.
 // ─────────────────────────────────────────────────────────────
+import { Scenery } from './scenery.js';
 import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 import {
   W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, BIRD_R,
@@ -18,7 +19,7 @@ import {
 
 // Original music: a swaying Mixolydian loop high in the canopy (assets/js/audio.js 'canopy').
 const GRIP_UP = 40;          // px from the gibbon's middle up to its hands on the rope (drawing only)
-const MUSIC = { bpm: 112, style: 'canopy', lead: 'triangle', arp: [0, 2, 1, 2, 0, 3, 2, 1], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'half' };
+const MUSIC = { bpm: 104, style: 'canopy', lead: 'sine', kit: 'jungle', arp: [0, 2, 1, 3, 2, 1, 4, 2], oct: [12, 12, 12, 12, 12, 24, 12, 24], hook: [3, null, 4, 2, 5, null, 4, 3] };
 
 runGame({
   id: 'vine-swing',
@@ -55,20 +56,23 @@ const kingPace = (level) => ({ every: 2.6 - (Math.min(20, level) / 5 - 1) * 0.2,
 
 /** Vine Swing's own sounds, synthesised with Sound.tone / Sound.noise (S = the shell's sound). */
 const SFX = {
-  whoosh: (S, k = 1) => S.noise({ dur: 0.3, vol: 0.06 + 0.1 * k, freq: 2600, to: 500, type: 'bandpass' }),
+  whoosh: (S, k = 1) => { S.noise({ dur: 0.32, vol: 0.06 + 0.1 * k, freq: 2600, to: 500, type: 'bandpass' }); S.noise({ dur: 0.2, vol: 0.05, freq: 4200, to: 2500, type: 'bandpass' }); },
   swish: (S, k = 1) => S.noise({ dur: 0.22, vol: 0.025 * k, freq: 900, to: 1800, type: 'bandpass' }),
-  grab: (S) => {                                               // a thud on the rope and a creak of the vine
-    S.tone({ freq: 150, to: 85, dur: 0.1, type: 'sine', vol: 0.22 });
-    S.noise({ dur: 0.07, vol: 0.12, freq: 900, type: 'lowpass' });
-    S.tone({ freq: 330, to: 260, dur: 0.16, type: 'sawtooth', vol: 0.025, delay: 0.04 });
+  grab: (S) => {                                               // a hollow bamboo knock, a leafy rustle and the vine's creak
+    S.tone({ freq: 520, to: 440, dur: 0.09, type: 'sine', vol: 0.2, attack: 0.001 });
+    S.tone({ freq: 1560, to: 1320, dur: 0.04, type: 'sine', vol: 0.05, attack: 0.001 });
+    S.noise({ dur: 0.18, vol: 0.09, freq: 3200, to: 1800, type: 'bandpass' });
+    S.tone({ freq: 300, to: 240, dur: 0.18, type: 'sawtooth', vol: 0.02, delay: 0.05 });
   },
   hoot: (S, base = 0, n = 2) => {                              // a gibbon's call: rising whoops
     for (let i = 0; i < n; i++) S.tone({ freq: S.note(67 + base + i * 4), to: S.note(76 + base + i * 4), dur: 0.17, type: 'sine', vol: 0.12, delay: i * 0.18, attack: 0.03 });
   },
-  banana: (S, k = 0) => {                                      // a bright two-note pluck, higher for each one in a flight
-    const b = 79 + Math.min(12, k * 2);
-    S.tone({ freq: S.note(b), dur: 0.08, type: 'triangle', vol: 0.14 });
-    S.tone({ freq: S.note(b + 7), dur: 0.13, type: 'triangle', vol: 0.12, delay: 0.06 });
+  banana: (S, k = 0) => {                                      // two marimba notes, higher for each one in a flight
+    const b = 74 + [0, 2, 4, 7, 9, 12, 14][Math.min(6, k)];
+    for (const [d, dl] of [[0, 0], [7, 0.07]]) {
+      S.tone({ freq: S.note(b + d), dur: 0.22, type: 'sine', vol: 0.16, delay: dl, attack: 0.001 });
+      S.tone({ freq: S.note(b + d) * 4, dur: 0.05, type: 'sine', vol: 0.04, delay: dl, attack: 0.001 });
+    }
   },
   ouch: (S) => S.tone({ freq: 950, to: 380, dur: 0.24, type: 'square', vol: 0.07 }),
   splash: (S) => { S.noise({ dur: 0.55, vol: 0.3, freq: 1800, to: 300, type: 'lowpass' }); S.tone({ freq: 210, to: 70, dur: 0.25, type: 'sine', vol: 0.2 }); },
@@ -83,12 +87,24 @@ const SFX = {
   creak: (S) => { S.tone({ freq: 180, to: 140, dur: 0.35, type: 'sawtooth', vol: 0.05 }); S.tone({ freq: 230, to: 170, dur: 0.3, type: 'sawtooth', vol: 0.035, delay: 0.15 }); },
   gust: (S) => S.noise({ dur: 1.4, vol: 0.05, freq: 450, to: 1100, type: 'bandpass' }),
   tree: (S) => S.tone({ freq: 120, to: 80, dur: 0.12, type: 'sine', vol: 0.18 }),
-  win: (S) => { SFX.hoot(S, 0, 3); [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.15, type: 'triangle', vol: 0.11, delay: 0.55 + i * 0.08 })); },
+  win: (S) => {                                                // whoops, then a marimba run up the scale and a conga flourish
+    SFX.hoot(S, 0, 3);
+    [0, 2, 4, 7, 9, 12, 16].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.25, type: 'sine', vol: 0.13, delay: 0.5 + i * 0.07, attack: 0.001 }));
+    [0, 0.09, 0.18, 0.36].forEach((dl, i) => S.tone({ freq: i === 3 ? 180 : 300, to: i === 3 ? 140 : 250, dur: 0.15, type: 'sine', vol: 0.18, delay: 1.05 + dl, attack: 0.002 }));
+  },
+  // the jungle around you (pan = -1 left … 1 right)
+  chirp: (S, pan = 0) => { for (let i = 0; i < 3; i++) S.tone({ freq: 2600 + i * 180, to: 3300 + i * 200, dur: 0.05, type: 'sine', vol: 0.03, delay: i * 0.09, pan }); },
+  whistle: (S, pan = 0) => { S.tone({ freq: 1900, to: 950, dur: 0.32, type: 'sine', vol: 0.035, pan, attack: 0.02 }); S.tone({ freq: 1250, to: 1350, dur: 0.18, type: 'sine', vol: 0.03, delay: 0.38, pan }); },
+  toucan: (S, pan = 0) => { for (let i = 0; i < 4; i++) S.tone({ freq: 340, to: 300, dur: 0.06, type: 'square', vol: 0.018, delay: i * 0.11, pan }); },
+  frog: (S, pan = 0) => { for (let i = 0; i < 2; i++) S.tone({ freq: 380, to: 300, dur: 0.07, type: 'sine', vol: 0.05, delay: i * 0.16, pan, attack: 0.004 }); },
+  insects: (S, pan = 0) => { for (let i = 0; i < 10; i++) S.noise({ dur: 0.06, vol: 0.012, freq: 5200, type: 'bandpass', delay: i * 0.09, pan }); },
+  howler: (S, pan = 0) => { S.tone({ freq: 140, to: 210, dur: 0.6, type: 'sawtooth', vol: 0.016, pan, attack: 0.15 }); S.tone({ freq: 210, to: 130, dur: 0.7, type: 'sawtooth', vol: 0.014, delay: 0.55, pan, attack: 0.05 }); },
 };
 
 class VineSwing {
   constructor(s) {
     this.s = s; this.t = 0;
+    this.scenery = new Scenery();
     // background trees and leaves, drawn once per session (cosmetic → Math.random is fine)
     this.trees = Array.from({ length: 40 }, (_, i) => ({ x: i * 140 - 100 + Math.random() * 90, w: 18 + Math.random() * 26, z: 0.3 + Math.random() * 0.35, hue: 110 + Math.random() * 40 }));
     this.leaves = Array.from({ length: 75 }, () => ({ x: Math.random() * 6400 - 200, y: Math.random() * 60, r: 10 + Math.random() * 18, hue: 100 + Math.random() * 50 }));
@@ -312,6 +328,12 @@ class VineSwing {
     for (const c of this.crocs) if (c.bite > 0) c.bite -= dt;
     if (this.raid) this.raidStep(dt);
     if (this.king) this.kingStep(dt);
+    // the jungle around you: birds, frogs, insects and far-off monkeys (looks and sounds only: Math.random)
+    if ((this.ambT = (this.ambT ?? 1) - dt) <= 0) {
+      this.ambT = 1.2 + Math.random() * 2.8;
+      const pick = ['chirp', 'chirp', 'whistle', 'toucan', 'frog', 'insects', 'insects', 'howler'][Math.floor(Math.random() * 8)];
+      this.sfx(pick, Math.random() * 1.6 - 0.8);
+    }
     if (this.wind && (this.gustT -= dt) <= 0) { this.gustT = 2.5 + (this.t * 7.3 % 1.5); this.sfx('gust'); }
 
     if (this.swing) {
@@ -375,24 +397,8 @@ class VineSwing {
     this.stepRopes(rdt);
     const cam = this.cam;
 
-    // sky through the canopy
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    if (this.bonus) { sky.addColorStop(0, '#3b2a05'); sky.addColorStop(0.6, '#14532d'); sky.addColorStop(1, '#052e16'); }
-    else { sky.addColorStop(0, '#0f3d2a'); sky.addColorStop(0.55, '#166534'); sky.addColorStop(1, '#052e16'); }
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-    // light shafts
-    ctx.fillStyle = 'rgba(254,249,195,.05)';
-    for (let i = 0; i < 4; i++) {
-      const x = ((i * 190 - cam * 0.15) % (W + 200) + W + 200) % (W + 200) - 100;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 60, 0); ctx.lineTo(x + 180, H); ctx.lineTo(x + 90, H); ctx.closePath(); ctx.fill();
-    }
-    // far trunks (parallax)
-    for (const tr of this.trees) {
-      const x = tr.x - cam * tr.z;
-      if (x < -60 || x > W + 60) continue;
-      ctx.fillStyle = `hsla(${tr.hue}, 35%, ${12 + tr.z * 14}%, 1)`;
-      ctx.fillRect(x, 0, tr.w * tr.z * 1.6, H);
-    }
+    // the jungle behind: hills, a waterfall, far crowns, light shafts, big trunks, birds and motes
+    this.scenery.back(ctx, cam, this.t, rdt);
 
     ctx.save();
     ctx.translate(-cam, 0);
@@ -414,6 +420,7 @@ class VineSwing {
     for (let x = Math.floor(cam / 37) * 37; x < cam + W; x += 37) {
       ctx.beginPath(); ctx.moveTo(x, ry + 4); ctx.quadraticCurveTo(x + 4, ry - 14, x + 8 + Math.sin(this.t + x) * 3, ry - 26); ctx.stroke();
     }
+    this.scenery.river(ctx, cam, this.t);
 
     // treehouse
     this.drawTreehouse(ctx);
@@ -465,14 +472,8 @@ class VineSwing {
       if (!held) { ctx.fillStyle = '#a3e635'; ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fill(); }
     }
 
-    // canopy branch line
-    ctx.fillStyle = '#3f2a14'; ctx.fillRect(cam, CANOPY - 16, W, 10);
-    for (const lf of this.leaves) {
-      const x = lf.x;
-      if (x < cam - 30 || x > cam + W + 30) continue;
-      ctx.fillStyle = `hsl(${lf.hue}, 55%, 28%)`;
-      ctx.beginPath(); ctx.arc(x, lf.y, lf.r, 0, Math.PI * 2); ctx.fill();
-    }
+    // the canopy: a band of leaves over the branch the vines hang from
+    ctx.save(); ctx.translate(cam, 0); this.scenery.canopyBand(ctx, cam); ctx.restore();
 
     // fruit
     for (const fr of this.fruit) {
@@ -480,6 +481,7 @@ class VineSwing {
       const bob = Math.sin(this.t * 3 + fr.x) * 2;
       this.drawFruit(ctx, fr.x, fr.y + bob);
     }
+    this.scenery.life(ctx, cam, this.t);
 
     this.drawCrocs(ctx);
     this.drawBirds(ctx);
@@ -497,6 +499,7 @@ class VineSwing {
 
     this.drawGibbon(ctx, g, s.gold);
     ctx.restore();
+    this.scenery.frontLeaves(ctx, cam);
 
     // wind: streaks and leaves blowing across (cosmetic)
     if (this.wind) {
