@@ -13,11 +13,16 @@
 //       the river); flying past one with the button up and pressing after it catches the next vine
 //   8 · SNAPPING VINES (from level 7): one breaks SNAP_T s after it is caught and drops the gibbon;
 //       a fall puts it back on the last vine that can't snap, and snapped vines grow back after a fall
+//  10 · CROCODILES (from level 6): a flight low under one is a life; a gibbon on a vine is never taken
+//  11 · BIRDS (from level 12): flying into one bumps the gibbon off course with no grip until the river
+//  12 · SWAYING VINES (from level 14): the place to catch one moves with the level clock
+//  13 · MONKEY RAIDS (fruit rounds from level 5): the troop takes fruit it passes, and taken fruit is gone
+//  14 · WIND (from level 11): it pushes a flight sideways, and only from level 11
 //   9 · the big tree: no vine's swing, however high, reaches past the treehouse deck's far end (a
 //       level-1 canopy let a fast catch on the last vine swing the gibbon through it; found by the benchmark)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { AMP, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, swingPos, trace, outcome, predict } from './world.js';
+import { AMP, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, SWAY_A, swingPos, trace, outcome, predict, catchable, hazard } from './world.js';
 
 const G = await loadGame('vine-swing');
 const { release } = await import('./world.js');
@@ -178,4 +183,95 @@ for (let level = 1; level <= 19; level++) {
   }
 }
 
-t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the fruit swing and the seed all check out`);
+// ── 10 · crocodiles ──
+{
+  let found = 0;
+  for (let seed = 1; seed <= 20 && found < 3; seed++) {
+    const s = G.start({ seed, level: CROC_FROM + 2 }), g = s.game;
+    if (!g.crocs.length) continue;
+    found++;
+    const c = g.crocs[0];
+    s.hold([]); s.run(0.1);
+    g.swing = null; g.fly = { x: c.x, y: c.reach + 30, vx: 0, vy: 40, t: 0, from: null };
+    s.run(1, (sh) => sh.livesLost > 0);
+    t.check(s.livesLost === 1, `seed ${seed}: flying under a crocodile cost ${s.livesLost} lives`);
+    // the same flight above its reach is not taken
+    const s2 = G.start({ seed, level: CROC_FROM + 2 }), g2 = s2.game;
+    t.check(hazard(g2, { x: c.x, y: c.reach - 20 }) === null && hazard(g2, { x: c.x + CROC_W + 2, y: c.reach + 20 }) === null, `seed ${seed}: a crocodile reaches too far`);
+    // hanging and swinging is safe: hold on for a long while
+    s2.hold(['action']); s2.run(12);
+    t.check(s2.livesLost === 0, `seed ${seed}: a crocodile took a gibbon on its vine`);
+  }
+  t.check(found >= 3, `only ${found} levels with a crocodile found`);
+  t.check(G.start({ seed: 3, level: CROC_FROM - 1 }).game.crocs.length === 0, `crocodiles before level ${CROC_FROM}`);
+}
+
+// ── 11 · birds ──
+{
+  let found = 0;
+  for (let seed = 1; seed <= 40 && found < 3; seed++) {
+    const s = G.start({ seed, level: BIRD_FROM + 1 }), g = s.game;
+    if (!g.birds.length) continue;
+    found++;
+    const b = g.birds[0];
+    s.hold(['action']); s.run(0.1);
+    g.swing = null; g.fly = { x: b.x - 40, y: b.y, vx: 300, vy: 0, t: 0, from: null }; g.T0 = g.t;
+    s.run(0.3, () => g.knocked);
+    t.check(g.knocked, `seed ${seed}: flying into a bird did not bump the gibbon`);
+    s.run(4, (sh) => sh.livesLost > 0 || !!g.swing);
+    t.check(s.livesLost === 1 && !(g.swing && g.swing.vine !== g.lastVine), `seed ${seed}: a bumped gibbon caught a vine (button held)`);
+  }
+  t.check(found >= 3, `only ${found} levels with a bird found`);
+  t.check(G.start({ seed: 3, level: BIRD_FROM - 1 }).game.birds.length === 0, `birds before level ${BIRD_FROM}`);
+}
+
+// ── 12 · swaying vines ──
+{
+  let found = 0;
+  for (let seed = 1; seed <= 20 && found < 3; seed++) {
+    const g = G.start({ seed, level: SWAY_FROM + 2 }).game, v = g.vines.find((u) => u.sway);
+    if (!v) continue;
+    found++;
+    const lv = { vines: [v], grab: 10 }, y = v.y + v.L - 4;
+    let left = 0, right = 0;
+    for (let T = 0; T < 6; T += 0.05) {
+      const ex = SWAY_A * Math.sin(1.4 * T + v.ph) * (y - v.y) / v.L;
+      if (ex < -SWAY_A * 0.6) { left++; t.check(catchable({ ...lv, T0: T }, { x: v.x + ex, y, t: 0 }) === v && catchable({ ...lv, T0: T }, { x: v.x - ex, y, t: 0 }) === null, `seed ${seed}: catching a swaying vine at T ${T.toFixed(2)}`); }
+      if (ex > SWAY_A * 0.6) right++;
+    }
+    t.check(left > 0 && right > 0, `seed ${seed}: the vine did not sway both ways`);
+  }
+  t.check(found >= 3, `only ${found} levels with a swaying vine found`);
+  t.check(G.start({ seed: 3, level: SWAY_FROM - 1 }).game.vines.every((v) => !v.sway), `swaying vines before level ${SWAY_FROM}`);
+}
+
+// ── 13 · monkey raids ──
+{
+  const s = G.start({ seed: 4, level: 5 }), g = s.game;
+  t.check(!!g.raid, 'level 5 fruit round is not a monkey raid');
+  s.hold(['action']); s.run(12);
+  const stolen = g.fruit.filter((f) => f.stolen);
+  t.check(stolen.length > 0 && g.raid.stolen === stolen.length, `the troop took ${stolen.length} fruit`);
+  t.check(stolen.every((f) => !f.got && f.x <= g.raid.x), 'the troop took fruit it had not reached, or fruit already got');
+  const f = stolen[0];
+  g.swing = null; g.fly = { x: f.x, y: f.y, vx: 0, vy: 0, t: 0, from: null }; g.T0 = g.t;
+  s.run(0.02);
+  t.check(!f.got, 'a stolen fruit could still be picked up');
+  t.check(!G.start({ seed: 4, level: 6 }).game.raid, 'a raid on an ordinary level');
+}
+
+// ── 14 · wind ──
+{
+  for (let seed = 1; seed <= 10; seed++) {
+    t.check(G.start({ seed, level: WIND_FROM - 1 }).game.wind === 0, `seed ${seed}: wind before level ${WIND_FROM}`);
+    const g = G.start({ seed, level: WIND_FROM + 1 }).game;
+    t.check(Math.abs(g.wind) >= 90, `seed ${seed}: no wind on level ${WIND_FROM + 1}`);
+  }
+  const s = G.start({ seed: 2, level: WIND_FROM + 1 }), g = s.game;
+  s.hold(['action']); s.run(0.1);
+  g.swing = null; g.fly = { x: 500, y: 100, vx: 0, vy: -400, t: 0, from: null }; g.T0 = g.t;
+  s.run(0.5);
+  t.check(Math.sign(g.fly.vx) === Math.sign(g.wind) && Math.abs(g.fly.vx) > 30, `the wind did not push the flight (vx ${g.fly.vx.toFixed(0)})`);
+}
+
+t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the fruit swing, the seed, crocodiles, birds, swaying vines, monkey raids and wind all check out`);

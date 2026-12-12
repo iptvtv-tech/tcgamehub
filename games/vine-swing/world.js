@@ -35,7 +35,13 @@ export const MIN_PRESS = 0.12;       // s: the least time a flight must leave to
 export const SNAP_T = 3.6;           // s a snapping vine holds after it is caught
 export const FAIR_WIN = 0.2;          // rad: generation never settles for a narrower release window than this
 export const SNAP_ROOM = 0.2;         // s: the least time a snapping vine must give to let go well, however it was reached
-export const THORN_FROM = 4, SNAP_FROM = 7;
+export const THORN_FROM = 4, CROC_FROM = 6, SNAP_FROM = 7, WIND_FROM = 11, BIRD_FROM = 12, SWAY_FROM = 14;
+export const CROC_W = 34;            // px either side of a crocodile that its leap reaches
+export const BIRD_R = 24;            // px: a circling bird's reach (its loop plus its wings)
+export const SWAY_A = 26;            // px a swaying vine's end moves either side
+export const SWAY_W = 1.4;           // rad/s: how fast it sways
+/** The wind on a level (px/s² sideways, + = behind you), felt only in the air. */
+export const windFor = (level) => Math.min(230, 90 + (level - WIND_FROM) * 14);
 
 // ── Swinging ────────────────────────────────────────────────
 /** Highest swing energy on a rope of length r (the AMP swing). */
@@ -66,15 +72,38 @@ export function settled(v, th) {
 // ── Flying ──────────────────────────────────────────────────
 /** Let go: a flight from the swing o. */
 export function release(o) { const p = swingPos(o), v = swingVel(o); return { x: p.x, y: p.y, vx: v.vx, vy: v.vy, t: 0, from: o.vine }; }
-export function stepFlight(f, dt = STEP) { f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.t += dt; }
+export function stepFlight(f, dt = STEP, wind = 0) { f.vx += wind * dt; f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.t += dt; }
 
 /** The vine (or thorny vine) a held hand would catch at the flight's position (or null).
  *  lv = { vines, thorns }. A snapped vine (broken) can't be caught. */
 export function catchable(lv, f) {
   for (const list of [lv.vines, lv.thorns || []]) for (const v of list) {
     if (v.broken || (v === f.from && f.t < REGRAB)) continue;
-    if (Math.abs(f.x - v.x) < (lv.grab || GRAB) && f.y > v.y + MIN_GRIP && f.y < v.y + v.L + 6) return v;
+    const vx = v.x + swayOff(v, lv.T0 != null ? lv.T0 + f.t : null) * (f.y - v.y) / v.L;
+    if (Math.abs(f.x - vx) < (lv.grab || GRAB) && f.y > v.y + MIN_GRIP && f.y < v.y + v.L + 6) return v;
   }
+  return null;
+}
+/** How far a swaying vine's end is off its rest line at time T (s on the level clock; v.off pins it,
+ *  for generation's worst cases; without a clock it hangs straight). */
+export function swayOff(v, T) {
+  if (v.off != null) return v.off;
+  return v.sway && T != null ? SWAY_A * Math.sin(SWAY_W * T + v.ph) : 0;
+}
+/** The lowest a gibbon hanging on (or swinging from) any of `vines` comes within a crocodile's
+ *  reach of x: a crocodile must leap no higher than this. */
+export function hangLow(vines, x) {
+  let y = -Infinity;
+  for (const u of vines) {
+    const dx = Math.max(0, Math.abs(x - u.x) - CROC_W);
+    if (dx < u.L) y = Math.max(y, u.y + Math.sqrt(u.L * u.L - dx * dx) + BODY);
+  }
+  return y;
+}
+/** A crocodile or a bird in the flight's way: 'croc' | 'bird' | null. */
+export function hazard(lv, f) {
+  if (lv.crocs) for (const c of lv.crocs) if (Math.abs(f.x - c.x) < CROC_W && f.y > c.reach) return 'croc';
+  if (lv.birds) for (const b of lv.birds) if (Math.hypot(f.x - b.x, f.y - b.y) < BIRD_R + BODY) return 'bird';
   return null;
 }
 /** Catch vine v: keep the part of the velocity across the rope. */
@@ -98,10 +127,11 @@ export function trace(lv, f, { path = null, fromI = null } = {}) {
   const spans = []; let open = null, after = 0;
   while (f.t < MAX_FLIGHT) {
     const py = f.y;
-    stepFlight(f);
+    stepFlight(f, STEP, lv.wind || 0);
     if (path && (Math.round(f.t / STEP) % 6 === 0)) path.push({ x: f.x, y: f.y, t: f.t });
     if (lv.goal && onDeck(lv.goal, f, py)) { if (open) open.t1 = f.t; return { spans, end: 'goal', t: f.t }; }
     if (lv.goal) hitTree(lv.goal, f);
+    if (hazard(lv, f)) { if (open) open.t1 = f.t; return { spans, end: null, t: f.t }; }
     const v = catchable(lv, f);
     if (open && open.v !== v) {
       open.t1 = f.t;
@@ -138,7 +168,8 @@ export function near(lv, i) {
   const n = lv.vines.length, a = Math.max(0, i - 1), b = Math.min(n, i + 4);
   if (lv.vines.length <= 5) return lv;
   const x0 = lv.vines[a].x, x1 = b < n ? lv.vines[b - 1].x : Infinity;
-  return { vines: lv.vines.slice(a, b), thorns: (lv.thorns || []).filter((t) => t.x >= x0 && t.x <= x1), goal: b === n ? lv.goal : null, grab: lv.grab };
+  return { vines: lv.vines.slice(a, b), thorns: (lv.thorns || []).filter((t) => t.x >= x0 && t.x <= x1), goal: b === n ? lv.goal : null, grab: lv.grab, wind: lv.wind || 0, T0: lv.T0,
+    crocs: (lv.crocs || []).filter((c) => c.x >= x0 - 60 && c.x <= x1 + 60), birds: (lv.birds || []).filter((q) => q.x >= x0 - 60 && q.x <= x1 + 60) };
 }
 /** Where letting go of the swing o right now can get to. */
 export const predict = (lv, o) => outcome(trace(near(lv, o.vine.i), release(o), { fromI: o.vine.i }), o.vine.i);
@@ -180,9 +211,9 @@ export function snapRoom(lv, i, th) {
   // fly again, holding from h0, to the catch
   let o = null;
   while (f.t < MAX_FLIGHT) {
-    stepFlight(f);
+    stepFlight(f, STEP, lv.wind || 0);
     if (f.t >= o0.h0) { const c = catchable(lv, f); if (c === v) { o = grab(v, f); break; } if (c) return 0; }
-    if (f.y > RIVER) return 0;
+    if (f.y > RIVER || hazard(lv, f)) return 0;
   }
   if (!o) return 0;
   let best = 0, run = 0;
@@ -199,7 +230,7 @@ export function snapRoom(lv, i, th) {
 /** The difficulty curve. win = the smallest release window (rad) generation accepts; thorn and snap
  *  = the share of gaps with a thorny vine in the way, and of vines that snap. */
 export function levelSpec(level, bonus = false) {
-  if (bonus) return { count: 40, gapMin: 150, gapMax: 190, lenMin: 230, lenMax: 290, win: 0.45, fruit: 3, thorn: 0, snap: 0 };
+  if (bonus) return { count: 40, gapMin: 150, gapMax: 190, lenMin: 230, lenMax: 290, win: 0.45, fruit: 3, thorn: 0, snap: 0, croc: 0, bird: 0, sway: 0 };
   return {
     count: Math.min(14, 1 + Math.ceil(level * 0.7)),           // 2 vines on level 1, 3 on level 2 … 14 from level 18
     gapMin: 160 + Math.min(100, level * 9),
@@ -210,6 +241,9 @@ export function levelSpec(level, bonus = false) {
     fruit: 1,
     thorn: level < THORN_FROM ? 0 : Math.min(0.4, 0.25 + (level - THORN_FROM) * 0.02),
     snap: level < SNAP_FROM ? 0 : Math.min(0.3, 0.12 + (level - SNAP_FROM) * 0.02),
+    croc: level < CROC_FROM ? 0 : Math.min(0.55, 0.45 + (level - CROC_FROM) * 0.01),
+    bird: level < BIRD_FROM ? 0 : Math.min(0.35, 0.3 + (level - BIRD_FROM) * 0.01),
+    sway: level < SWAY_FROM ? 0 : 0.35,
   };
 }
 
@@ -220,6 +254,9 @@ const size = (w, to) => (w && w.to === to ? w.hi - w.lo : 0);
 export function makeLevel(level, rng, bonus = false) {
   const sp = levelSpec(level, bonus), grab = bonus ? 24 : grabFor(level);
   const vines = [], thorns = [];
+  // wind from level 10: a headwind on two levels in three, a tailwind on the rest
+  const wind = bonus || level < WIND_FROM ? 0 : windFor(level) * (rng.chance(0.65) ? -1 : 1);
+  const crocs = [], birds = [];
   let x = 170;
   for (let i = 0; i < sp.count; i++) {
     if (i === 0) { vines.push({ x, y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i }); continue; }
@@ -227,21 +264,21 @@ export function makeLevel(level, rng, bonus = false) {
     let best = null;                                           // the candidate with the widest window to it
     for (let tries = 0; tries < 40; tries++) {
       const cand = { x: prev.x + rng.range(sp.gapMin, sp.gapMax), y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i };
-      const w = size(bestWindow({ vines: [prev, cand], grab }, prev), i);
+      const w = size(bestWindow({ vines: [prev, cand], grab, wind }, prev), i);
       if (!best || w > best.w) best = { v: cand, w };
       if (w >= sp.win) break;
     }
     // nothing fair among them (a run of far-apart draws): bring the vine in closer until there is
     for (let k = 1; best.w < FAIR_WIN && k <= 30; k++) {
       const cand = { x: prev.x + sp.gapMin * 0.97 ** k, y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i };
-      const w = size(bestWindow({ vines: [prev, cand], grab }, prev), i);
+      const w = size(bestWindow({ vines: [prev, cand], grab, wind }, prev), i);
       if (w > best.w) best = { v: cand, w };
     }
     const v = best.v;
     vines.push(v);
     // a thorny vine hanging across the good line (from level 6): press only once it has gone by
     if (i >= 2 && rng.chance(sp.thorn)) {
-      const lv = { vines: [prev, v], grab }, w = bestWindow(lv, prev);
+      const lv = { vines: [prev, v], grab, wind }, w = bestWindow(lv, prev);
       if (w && w.to === i) {
         const path = [];
         simulateRelease(lv, prev, (w.lo + w.hi) / 2, { path });
@@ -250,7 +287,43 @@ export function makeLevel(level, rng, bonus = false) {
         const ty = CANOPY + rng.range(-4, 10), tL = p ? p.y - ty + rng.range(30, 80) : 0;
         if (p && tL > MIN_GRIP + 30 && ty + tL < RIVER - 80) {
           const th = { x: xt, y: ty, L: tL, thorn: true, i: -1 };
-          if (size(bestWindow({ vines: [prev, v], thorns: [th], grab }, prev), i) >= Math.min(best.w, sp.win) * 0.6) thorns.push(th);
+          if (size(bestWindow({ vines: [prev, v], thorns: [th], grab, wind }, prev), i) >= Math.min(best.w, sp.win) * 0.6) thorns.push(th);
+        }
+      }
+    }
+    // a crocodile under the gap (from level 6) or a bird circling in it (from level 12): it takes the
+    // low (or the middle) flights, and generation keeps it only where a fair window is left
+    const gapLv = () => ({ vines: [prev, v], thorns: thorns.filter((t) => t.x > prev.x && t.x < v.x), crocs: crocs.filter((c) => c.x > prev.x - 60), birds: birds.filter((q) => q.x > prev.x - 60), grab, wind });
+    const keepIf = (list, h) => { list.push(h); if (size(bestWindow(gapLv(), prev), i) < Math.max(FAIR_WIN, Math.min(best.w, sp.win) * 0.6)) list.pop(); };
+    if (sp.croc && rng.chance(sp.croc)) {
+      const w = bestWindow(gapLv(), prev);
+      if (w && w.to === i) {
+        // under the middle of the gap, leaping high enough to take the lowest share of the good flights
+        const cx = (prev.x + v.x) / 2, ys = [];
+        for (let th = w.lo; th <= w.hi + 1e-9; th += 0.03) {
+          const path = [];
+          simulateRelease(gapLv(), prev, th, { path });
+          const p = path.find((q) => q.x >= cx);
+          if (p) ys.push(p.y);
+        }
+        ys.sort((a, b) => b - a);
+        if (ys.length) {
+          const y = ys[Math.min(ys.length - 1, Math.floor(ys.length * rng.range(0.35, 0.6)))];
+          // it leaps only at a gibbon in the air (one swinging on a vine is out of its sight)
+          if (y > CANOPY + 100 && y < RIVER - 50) keepIf(crocs, { x: cx, reach: y });
+        }
+      }
+    }
+    if (sp.bird && rng.chance(sp.bird)) {
+      const w = bestWindow(gapLv(), prev);
+      if (w && w.to === i) {
+        const path = [];
+        simulateRelease(gapLv(), prev, rng.range(w.lo, w.hi), { path });
+        const p = path[Math.floor(path.length * rng.range(0.3, 0.6))];
+        if (p) {
+          const q = { x: p.x, y: p.y + rng.range(-20, 20) };
+          const clear = [prev, v].every((u) => Math.hypot(q.x - u.x, q.y - u.y) > u.L + BIRD_R + BODY + 8);
+          if (clear && q.y > CANOPY + 40 && q.y < RIVER - 60) keepIf(birds, q);
         }
       }
     }
@@ -261,17 +334,17 @@ export function makeLevel(level, rng, bonus = false) {
   for (let tries = 0; tries < 40; tries++) {
     const cand = { x0: last.x + rng.range(sp.gapMin, sp.gapMax) * 0.75, y: rng.range(360, 470) };
     cand.x1 = Math.max(cand.x0 + DECK_W, last.x + last.L + 30);   // the big tree stands clear of the last vine's swing, however high it goes
-    const w = size(bestWindow({ vines: [last], goal: cand, grab }, last), 'goal');
+    const w = size(bestWindow({ vines: [last], goal: cand, grab, wind, crocs, birds }, last), 'goal');
     if (w > gsize) { goal = cand; gsize = w; }
     if (w >= sp.win) break;
   }
   for (let k = 1; gsize < FAIR_WIN && k <= 30; k++) {
     const cand = { x0: last.x + sp.gapMin * 0.75 * 0.97 ** k, y: rng.range(360, 470) };
     cand.x1 = Math.max(cand.x0 + DECK_W, last.x + last.L + 30);
-    const w = size(bestWindow({ vines: [last], goal: cand, grab }, last), 'goal');
+    const w = size(bestWindow({ vines: [last], goal: cand, grab, wind, crocs, birds }, last), 'goal');
     if (w > gsize) { goal = cand; gsize = w; }
   }
-  const lv = { vines, thorns, goal, grab };
+  const lv = { vines, thorns, goal, grab, wind, crocs, birds };
   // snapping vines (from level 8): never the first or the last two, never two in a row, and only
   // where every way of arriving still leaves a fair moment to let go before it snaps
   for (let i = 2; i < vines.length - 2; i++) {
@@ -281,6 +354,16 @@ export function makeLevel(level, rng, bonus = false) {
     vines[i].snap = true;
     const ok = [w.lo, (w.lo + w.hi) / 2, w.hi].every((th) => snapRoom(lv, i, th) >= SNAP_ROOM);
     if (!ok) delete vines[i].snap;
+  }
+  // swaying vines (from level 14): only where one release works however far it has swung
+  for (let i = 1; i < vines.length; i++) {
+    const v = vines[i];
+    if (!sp.sway || v.snap || !rng.chance(sp.sway)) continue;
+    const at = (off) => { v.off = off; const ws = windows(lv, vines[i - 1]).filter((w) => w.to === i); return ws; };
+    const a = at(-SWAY_A), b = at(SWAY_A); delete v.off;
+    let both = 0;
+    for (const x of a) for (const y of b) both = Math.max(both, Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo));
+    if (both >= FAIR_WIN * 0.75) { v.sway = true; v.ph = rng.range(0, Math.PI * 2); }
   }
   // fruit on the good lines between vines (and a little off them)
   const fruit = [];
@@ -295,7 +378,7 @@ export function makeLevel(level, rng, bonus = false) {
       if (rng.chance(0.75)) fruit.push({ x: p.x, y: p.y + rng.range(-14, 14), got: false });
     }
   }
-  return { vines, thorns, goal, fruit, grab };
+  return { vines, thorns, goal, fruit, grab, wind, crocs, birds };
 }
 
 /** Can the treehouse be reached from the first vine? Returns the vine indices of a route, or null. */

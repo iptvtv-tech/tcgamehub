@@ -12,8 +12,8 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 import {
-  W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM,
-  stepSwing, swingPos, release, stepFlight, catchable, grab, onDeck, hitTree, makeLevel,
+  W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, BIRD_R,
+  stepSwing, swingPos, release, stepFlight, catchable, grab, hazard, swayOff, onDeck, hitTree, makeLevel,
 } from './world.js';
 
 // Original music: a swaying Mixolydian loop high in the canopy (assets/js/audio.js 'canopy').
@@ -31,12 +31,16 @@ runGame({
   music: MUSIC,
 
   levelInfo: (level, bonus) => bonus
-    ? '★ FRUIT SWING! No river: swing as far as you can and grab all the fruit.'
+    ? (level >= 5 ? '★ MONKEY RAID! A troop is racing you along the canopy: grab the fruit before they do.' : '★ FRUIT SWING! No river: swing as far as you can and grab all the fruit.')
     : level === 1 ? 'Hold to hang on. Let go to fly, then hold again to catch the next vine.'
     : level === 2 ? 'Let go on the way up for the longest flights.'
     : level === 3 ? 'Fruit hangs on the best lines between the vines.'
     : level === THORN_FROM ? 'Thorny vines! Fly past them, THEN hold on to catch the next vine.'
+    : level === CROC_FROM ? 'Crocodiles! They leap at low flights: let go a little higher.'
     : level === SNAP_FROM ? 'Old dry vines snap! Get off one before it breaks.'
+    : level === WIND_FROM ? 'Wind! It pushes you in the air: watch the arrow and let go earlier or later.'
+    : level === BIRD_FROM ? 'Hornbills circle in the gaps. Fly over or under them: one bump and you fall.'
+    : level === SWAY_FROM ? 'Some vines sway in the breeze. Catch them where they are, not where they were.'
     : 'Further apart, and higher up. Watch your timing.',
 
   create: (shell) => new VineSwing(shell),
@@ -54,7 +58,11 @@ class VineSwing {
   startLevel(level, bonus) {
     this.level = level; this.bonus = bonus;
     const L = makeLevel(level, this.s.rng, bonus);
-    this.vines = L.vines; this.thorns = L.thorns; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab;
+    this.vines = L.vines; this.thorns = L.thorns; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab; this.wind = L.wind || 0;
+    this.crocs = L.crocs || []; this.birds = L.birds || []; this.T0 = this.t; this.knocked = false;
+    for (const c of this.crocs) c.up = 0;
+    this.raid = bonus && level >= 5 ? { x: this.vines[0].x - 220, wait: 2.5, stolen: 0 } : null;
+    this.gusts = this.wind ? Array.from({ length: 22 }, () => ({ x: Math.random() * W, y: 40 + Math.random() * (H - 140), k: 0.6 + Math.random() * 0.8, leaf: Math.random() < 0.35 })) : [];
     this.snapT = 0; this.pricks = 0;
     this.best = 0;               // furthest vine reached this level
     this.deaths = 0;
@@ -72,6 +80,7 @@ class VineSwing {
     this.lastVine = v;
     this.snapT = 0;
     this.thornHit = null;
+    this.knocked = false;
   }
 
   holding() {
@@ -94,7 +103,7 @@ class VineSwing {
   snap() {
     const s = this.s, v = this.swing.vine;
     v.broken = true;
-    this.fly = release(this.swing);
+    this.fly = release(this.swing); this.T0 = this.t;
     this.swing = null; this.snapT = 0;
     s.sound.play('brick', 1);
     s.fx.text(this.fly.x - this.cam, this.fly.y - 40, 'Snap!', { color: '#fdba74', size: 22, life: 1 });
@@ -103,7 +112,7 @@ class VineSwing {
   letGo() {
     const s = this.s;
     if (this.swing.vine.snap && this.snapT > 0 && this.snapT < 0.5) s.unlock('closeshave');
-    this.fly = release(this.swing);
+    this.fly = release(this.swing); this.T0 = this.t;
     this.swing = null;
     this.releaseT = 0.3;
     s.sound.play('flap', 1);
@@ -127,6 +136,39 @@ class VineSwing {
     }
   }
 
+  /** Monkey raid: the troop runs along the canopy and takes every fruit it passes. */
+  raidStep(dt) {
+    const r = this.raid, s = this.s;
+    if (r.wait > 0) { r.wait -= dt; return; }
+    r.x += 85 * dt;
+    for (const fr of this.fruit) {
+      if (fr.got || fr.stolen || fr.x > r.x) continue;
+      fr.stolen = true; r.stolen++;
+      s.fx.text(fr.x - this.cam, fr.y - 20, 'Stolen!', { color: '#fdba74', size: 14, life: 0.7 });
+    }
+  }
+
+  /** A crocodile got you. */
+  chomp(f) {
+    const s = this.s;
+    s.sound.play('hit'); s.fx.shake(6, 0.3);
+    s.fx.burst(f.x, f.y, { color: '#7dd3fc', count: 20, speed: 180 });
+    s.fx.text(f.x - this.cam, f.y - 50, 'Chomp!', { color: '#86efac', size: 24, life: 1 });
+    for (const c of this.crocs) if (Math.abs(f.x - c.x) < CROC_W * 2) c.bite = 0.6;
+    this.fly = null; this.knocked = false; this.thornHit = null;
+    return s.hurt();
+  }
+
+  /** Flew into a hornbill: bumped, and no grip until the river. */
+  bump(f) {
+    const s = this.s;
+    this.knocked = true;
+    f.vx = -f.vx * 0.3; f.vy = Math.min(f.vy, -80);
+    s.sound.play('hit', 0.8);
+    s.fx.burst(f.x, f.y, { color: '#e5e7eb', count: 16, speed: 150, life: 0.5 });
+    s.fx.text(f.x - this.cam, f.y - 40, 'Bonk!', { color: '#fde68a', size: 22, life: 1 });
+  }
+
   /** Caught a thorny vine: ouch, let go and fall. */
   pricked(v) {
     const s = this.s, f = this.fly;
@@ -145,6 +187,7 @@ class VineSwing {
     if (!this.bonus && this.fruit.length && this.fruit.every((x) => x.got)) s.unlock('basket');
     if (!this.bonus && this.level >= 3 && this.deaths === 0) s.unlock('flawless');
     if (!this.bonus && this.thorns.length >= 2 && this.pricks === 0) s.unlock('thorns');
+    if (!this.bonus && this.wind < 0 && this.deaths === 0) s.unlock('headwind');
     s.award(150 * this.level, f.x, this.goal.y - 30, { chain: true, color: '#fde047', size: 22 });
     if (!this.bonus && this.deaths === 0) s.award(50 * this.level, f.x, this.goal.y - 56, { chain: false, color: '#fef08a' });
     s.sound.play('powerup');
@@ -158,6 +201,8 @@ class VineSwing {
     if (this.hintT > 0) this.hintT -= dt;
     if (this.catchT > 0) this.catchT = Math.max(0, this.catchT - dt);
     if (this.releaseT > 0) this.releaseT = Math.max(0, this.releaseT - dt);
+    for (const c of this.crocs) if (c.bite > 0) c.bite -= dt;
+    if (this.raid) this.raidStep(dt);
 
     if (this.swing) {
       // the vine holds itself after a start or a fall until the button is seen down (pressed now,
@@ -176,19 +221,23 @@ class VineSwing {
     const f = this.fly;
     if (!f) return;
     const py = f.y;
-    stepFlight(f, dt);
+    stepFlight(f, dt, this.wind);
     this.trail.push({ x: f.x, y: f.y }); if (this.trail.length > 18) this.trail.shift();
     for (const fr of this.fruit) {
-      if (!fr.got && Math.hypot(fr.x - f.x, fr.y - f.y) < BODY + 12) {
+      if (!fr.got && !fr.stolen && Math.hypot(fr.x - f.x, fr.y - f.y) < BODY + 12) {
         fr.got = true;
+        if (this.raid && this.fruit.filter((x) => x.got).length >= 10) s.unlock('raid');
         s.award(10 * this.level, fr.x, fr.y - 14, { chain: false, color: '#fde68a' });
         s.sound.play('gem', 1);
         s.fx.burst(fr.x, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
       }
     }
-    if (onDeck(this.goal, f, py)) return this.reachDeck();
+    if (!this.knocked && onDeck(this.goal, f, py)) return this.reachDeck();
     if (hitTree(this.goal, f)) s.sound.play('hit', 0.5);
-    if (this.holding()) { const v = catchable(this, f); if (v && v !== this.thornHit) return this.caught(v); }
+    const hz = hazard(this, f);
+    if (hz === 'croc') return this.chomp(f);
+    if (hz === 'bird' && !this.knocked) this.bump(f);
+    if (!this.knocked && this.holding()) { const v = catchable(this, f); if (v && v !== this.thornHit) return this.caught(v); }
     if (f.y > RIVER) {
       this.thornHit = null;
       s.fx.burst(f.x, RIVER, { color: '#7dd3fc', count: 18, speed: 160 });
@@ -284,7 +333,7 @@ class VineSwing {
       const held = this.swing && this.swing.vine === v;
       let ex = v.x, ey = v.y + v.L;
       if (held) { const p = this.gripPoint(); ex = p.x; ey = p.y; }
-      else { ex = v.x + Math.sin(this.t * 1.3 + v.i) * 4; }
+      else { ex = v.x + (v.sway ? swayOff(v, this.t) : Math.sin(this.t * 1.3 + v.i) * 4); }
       const mx = (v.x + ex) / 2 + (held ? 0 : Math.sin(this.t + v.i) * 5), my = (v.y + ey) / 2;
       const creak = held && v.snap && this.snapT < 1 ? Math.sin(this.t * 60) * 2 : 0;
       ctx.strokeStyle = v.snap ? (held && this.snapT < 1 ? '#ea580c' : '#a16207') : v.i <= this.best ? '#65a30d' : '#4d7c0f';
@@ -316,10 +365,14 @@ class VineSwing {
 
     // fruit
     for (const fr of this.fruit) {
-      if (fr.got) continue;
+      if (fr.got || fr.stolen) continue;
       const bob = Math.sin(this.t * 3 + fr.x) * 2;
       this.drawFruit(ctx, fr.x, fr.y + bob);
     }
+
+    this.drawCrocs(ctx);
+    this.drawBirds(ctx);
+    if (this.raid) this.drawTroop(ctx);
 
     // flight trail
     for (let i = 0; i < this.trail.length; i++) {
@@ -333,11 +386,34 @@ class VineSwing {
     this.drawGibbon(ctx, g, s.gold);
     ctx.restore();
 
+    // wind: streaks and leaves blowing across (cosmetic)
+    if (this.wind) {
+      const dir = Math.sign(this.wind), sp = Math.abs(this.wind) * 1.6, dt = 1 / 60;
+      for (const q of this.gusts) {
+        q.x += dir * sp * q.k * dt; q.y += Math.sin(this.t * 3 + q.k * 9) * 0.4;
+        if (q.x < -40) q.x = W + 40; if (q.x > W + 40) q.x = -40;
+        if (q.leaf) {
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(this.t * 4 * q.k * dir);
+          ctx.fillStyle = 'rgba(163,230,53,.75)'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.strokeStyle = 'rgba(236,253,245,.16)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - dir * 50 * q.k, q.y); ctx.stroke();
+        }
+      }
+    }
+
     // HUD
     const n = this.vines.length;
     const got = this.fruit.filter((x) => x.got).length;
     progressBar(ctx, 16, 14, W - 32, 16, clamp((g.x - this.vines[0].x) / (this.goal.x0 - this.vines[0].x || 1), 0, 1), '#a3e635',
       this.bonus ? `Fruit ${got}` : `Vine ${this.best + 1}/${n}  ·  Fruit ${got}/${this.fruit.length}`);
+    if (this.wind) {
+      const strong = Math.abs(this.wind) > 170;
+      ctx.fillStyle = this.wind < 0 ? '#fca5a5' : '#bef264'; ctx.font = '700 14px system-ui'; ctx.textAlign = 'center';
+      const arrows = (this.wind < 0 ? '◀' : '▶').repeat(strong ? 3 : 2);
+      ctx.fillText(`${this.wind < 0 ? 'Headwind' : 'Tailwind'} ${arrows}`, W / 2, 50);
+    }
     if (this.hintT > 0) {
       ctx.fillStyle = 'rgba(236,253,245,.9)'; ctx.font = '600 15px system-ui'; ctx.textAlign = 'center';
       const line = this.ready
@@ -367,6 +443,96 @@ class VineSwing {
     ctx.fillStyle = '#facc15';
     const wv = Math.sin(this.t * 4) * 3;
     ctx.beginPath(); ctx.moveTo(hx + hw / 2, y - 130); ctx.lineTo(hx + hw / 2 + 26, y - 123 + wv); ctx.lineTo(hx + hw / 2, y - 114); ctx.closePath(); ctx.fill();
+  }
+
+  /** Crocodiles: eyes and snout in the river; they surge up to their reach when you fly close and
+   *  low, and leap now and then so you can see how high they get. */
+  drawCrocs(ctx) {
+    const f = this.fly, ry = RIVER + 8;
+    for (const c of this.crocs) {
+      const near = f && Math.abs(f.x - c.x) < 170 && f.y > c.reach - 120;
+      const show = Math.max(0, Math.sin(this.t * 1.6 + c.x * 0.01)) ** 8;            // a practice leap every few seconds
+      const want = c.bite > 0 || near ? 1 : show;
+      c.up += (want - c.up) * 0.18;
+      const top = ry - (ry - c.reach) * c.up;                                        // the snout tip's height
+      ctx.save();
+      if (c.up > 0.05) {
+        // the whole crocodile leaping straight up, snout first, jaws snapping
+        const len = 96, open = 0.3 + 0.25 * Math.sin(this.t * 14);
+        ctx.translate(c.x, top);
+        ctx.fillStyle = '#3f6212';
+        ctx.beginPath();                                              // body and tail
+        ctx.moveTo(-13, 30); ctx.quadraticCurveTo(-16, 60, -6, len); ctx.quadraticCurveTo(0, len + 26, 8, len + 40);
+        ctx.quadraticCurveTo(6, len + 10, 6, len); ctx.quadraticCurveTo(16, 60, 13, 30); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#84cc16';                                    // pale belly
+        ctx.beginPath(); ctx.ellipse(0, 62, 6, 26, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3f6212';                                    // legs
+        for (const [lx, ly] of [[-14, 44], [14, 44], [-12, 84], [12, 84]]) { ctx.beginPath(); ctx.ellipse(lx, ly, 6, 3, lx < 0 ? 0.6 : -0.6, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#4d7c0f';                                    // jaws
+        ctx.save(); ctx.translate(0, 30); ctx.rotate(-open); ctx.fillRect(-1, -32, 9, 32); ctx.restore();
+        ctx.save(); ctx.translate(0, 30); ctx.rotate(open); ctx.fillRect(-8, -32, 9, 32); ctx.restore();
+        ctx.fillStyle = '#f8fafc';
+        for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-3 - k * 3 * open, 6 + k * 6); ctx.lineTo(1 - k * 3 * open, 10 + k * 6); ctx.lineTo(-4 - k * 3 * open, 12 + k * 6); ctx.fill(); }
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(-7, 34, 3, 0, Math.PI * 2); ctx.arc(7, 34, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-7, 34, 1.3, 0, Math.PI * 2); ctx.arc(7, 34, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.translate(-c.x, -top);
+        // a splash where it left the water
+        ctx.fillStyle = 'rgba(186,230,253,.6)';
+        for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.arc(c.x + k * 9, ry - 4 - (2 - Math.abs(k)) * 5 * c.up, 4, 0, Math.PI * 2); ctx.fill(); }
+      } else {
+        // lurking: eyes and nostrils on the water
+        ctx.fillStyle = '#365314';
+        ctx.beginPath(); ctx.ellipse(c.x, ry + 2, 30, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4d7c0f';
+        ctx.beginPath(); ctx.arc(c.x - 10, ry - 2, 5, Math.PI, 0); ctx.arc(c.x + 4, ry - 2, 5, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(c.x - 10, ry - 3, 2, 0, Math.PI * 2); ctx.arc(c.x + 4, ry - 3, 2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Hornbills circling in the gaps: black and white, with a big yellow beak. */
+  drawBirds(ctx) {
+    for (const b of this.birds) {
+      const a = this.t * 2.2 + b.x * 0.01, r = BIRD_R - 12;
+      const x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r * 0.6, dir = -Math.sin(a) >= 0 ? 1 : -1;
+      const flap = Math.sin(this.t * 16 + b.x) * 0.9;
+      ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2); ctx.fill();               // body
+      ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-24, -4); ctx.lineTo(-24, 5); ctx.closePath(); ctx.fill();   // tail
+      ctx.fillStyle = '#f9fafb'; ctx.fillRect(-24, -1, 6, 4);                                    // white tail band
+      ctx.fillStyle = '#1f2937';                                                                 // wing
+      ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(4, -2); ctx.lineTo(-2 + flap * 4, -18 * Math.cos(flap)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(12, -4, 6, 0, Math.PI * 2); ctx.fill();   // head
+      ctx.fillStyle = '#facc15';                                                                 // beak and casque
+      ctx.beginPath(); ctx.moveTo(16, -6); ctx.quadraticCurveTo(30, -2, 30, 6); ctx.quadraticCurveTo(24, 0, 16, -1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.ellipse(19, -9, 6, 3, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(13, -5, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /** The monkey troop running along the canopy branch on a raid. */
+  drawTroop(ctx) {
+    const r = this.raid;
+    for (let k = 0; k < 3; k++) {
+      const x = r.x - k * 34, hop = Math.abs(Math.sin(this.t * 9 + k)) * 8, y = CANOPY + 14 - hop;
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath(); ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(9, -6, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.quadraticCurveTo(-20, -4, -16, -14); ctx.stroke();   // tail
+      ctx.fillStyle = '#fcd9b6'; ctx.beginPath(); ctx.arc(11, -5, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(12, -6, 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    if (r.wait <= 0 && r.x < this.cam + 30) {                                                   // off screen behind: a warning
+      ctx.fillStyle = '#fdba74'; ctx.font = '700 13px system-ui'; ctx.textAlign = 'left';
+      ctx.fillText(`🐒 ${Math.round((this.gibbonPos().x - r.x) / 10)} m behind`, this.cam + 12, CANOPY + 30);
+    }
   }
 
   drawFruit(ctx, x, y) {

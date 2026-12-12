@@ -10,13 +10,13 @@
 //     the window that reaches it; it is never the first or last two vines, never two in a row;
 //   · thorny vines hang between the canopy and the river and are never on the first gap;
 //   · the last vine's swing stays clear of the big tree behind the treehouse.
-import { makeLevel, route, bestWindow, snapRoom, levelSpec, RIVER, CANOPY, AMP, SNAP_ROOM, THORN_FROM, SNAP_FROM } from './world.js';
+import { makeLevel, route, bestWindow, windows, snapRoom, levelSpec, RIVER, CANOPY, AMP, BODY, SNAP_ROOM, THORN_FROM, SNAP_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, BIRD_R, SWAY_A, FAIR_WIN } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', 30), SEEDS = arg('--seeds', 12);
 const MIN_WIN = 0.1;
-let bad = 0, n = 0, nThorn = 0, nSnap = 0;
+let bad = 0, n = 0, nThorn = 0, nSnap = 0, nCroc = 0, nBird = 0, nSway = 0;
 for (let level = 1; level <= LEVELS; level++) {
   const bonus = level % 5 === 0;
   let narrow = Infinity, sum = 0, cnt = 0;
@@ -44,6 +44,31 @@ for (let level = 1; level <= LEVELS; level++) {
       for (const th of [w.lo, (w.lo + w.hi) / 2, w.hi]) if (snapRoom(lv, v.i, th) < SNAP_ROOM - 1e-9) fail(`snapping vine ${v.i}: too little time to let go`);
     }
     nThorn += thorns.length;
+    // crocodiles: never early, and never leaping into the canopy
+    const { crocs, birds } = lv;
+    nCroc += crocs.length; nBird += birds.length;
+    if (crocs.length && (bonus || level < CROC_FROM)) fail('crocodiles too early');
+    for (const c of crocs) {
+      if (c.reach < CANOPY + 100) fail(`a crocodile at x ${c.x.toFixed(0)} leaps into the canopy`);
+      if (c.reach > RIVER - 50) fail(`a crocodile at x ${c.x.toFixed(0)} that can't reach anything`);
+    }
+    // birds: never early, and out of reach of the vines either side of their gap
+    if (birds.length && (bonus || level < BIRD_FROM)) fail('birds too early');
+    for (const q of birds) {
+      const i = vines.findIndex((v) => v.x > q.x);
+      for (const v of [vines[i - 1], vines[i]].filter(Boolean)) if (Math.hypot(q.x - v.x, q.y - v.y) <= v.L + BIRD_R + BODY) fail(`a bird at x ${q.x.toFixed(0)} is in vine ${v.i}'s swing`);
+    }
+    // swaying vines: never early, and one release still catches them wherever they have swung to
+    for (const v of vines) {
+      if (!v.sway) continue;
+      nSway++;
+      if (bonus || level < SWAY_FROM || v.snap || v.i === 0) fail(`vine ${v.i} sways where it shouldn't`);
+      const at = (off) => { v.off = off; const ws = windows(lv, vines[v.i - 1]).filter((w) => w.to === v.i); delete v.off; return ws; };
+      const a = at(-SWAY_A), b = at(SWAY_A);
+      let both = 0;
+      for (const x of a) for (const y of b) both = Math.max(both, Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo));
+      if (both < FAIR_WIN * 0.75 - 1e-9) fail(`swaying vine ${v.i}: no release catches it at both ends of its sway`);
+    }
     for (let i = 0; i < vines.length; i++) {
       const w = bestWindow(lv, vines[i]);
       if (!w) { fail(`vine ${i}: no release goes anywhere`); continue; }
@@ -55,5 +80,5 @@ for (let level = 1; level <= LEVELS; level++) {
   }
   console.log(`L${String(level).padStart(2)}${bonus ? ' ★' : '  '}: ${levelSpec(level, bonus).count} vines · release window ${(sum / cnt).toFixed(2)} rad avg, ${narrow.toFixed(2)} narrowest`);
 }
-console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} canopies checked, ${nThorn} thorny vines, ${nSnap} snapping vines`);
+console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} canopies checked, ${nThorn} thorny vines, ${nSnap} snapping vines, ${nCroc} crocodiles, ${nBird} birds, ${nSway} swaying vines`);
 process.exit(bad ? 1 : 0);
