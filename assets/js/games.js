@@ -812,7 +812,7 @@ export const GAMES = [
     genres: ['action', 'arcade'],
     gold: 'Golden Gibbon',          // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
     title: 'Vine Swing',
-    tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Dodge thorny vines, snapping vines, leaping crocodiles and circling hornbills, ride out the wind, beat the monkeys to the fruit and land on the treehouse.',
+    tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Dodge thorny vines, snapping vines, leaping crocodiles and circling hornbills, ride out the wind, chase off the Monkey King and land on the treehouse.',
     controls: 'Hold Space, the mouse or a finger to hang on · let go to fly · hold again to catch a vine',
     color: '#84cc16',
     isNew: true,
@@ -825,7 +825,8 @@ export const GAMES = [
       { id: 'thorns',    icon: '🌹', title: 'Thorn Dodger',    desc: 'Finish a level with two or more thorny vines without touching one' },
       { id: 'closeshave', icon: '🪵', title: 'Close Shave',    desc: 'Let go of a snapping vine in the last half second before it breaks' },
       { id: 'headwind',  icon: '🍃', title: 'Into the Wind',   desc: 'Reach the treehouse against a headwind without falling' },
-      { id: 'raid',      icon: '🐒', title: 'Beat the Monkeys', desc: 'Grab 10 fruit in a monkey raid before the troop takes them' },
+      { id: 'raid',      icon: '🐒', title: 'Beat the Monkeys', desc: 'Grab 10 bananas on a Monkey King level before his troop takes them' },
+      { id: 'kingbeat',  icon: '👑', title: 'King of the Swingers', desc: 'Chase the Monkey King off by reaching the treehouse on his level' },
       { id: 'level10',   icon: '🌳', title: 'Deep Jungle',     desc: 'Reach level 10' },
       { id: 'score10k',  icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],

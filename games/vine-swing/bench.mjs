@@ -18,9 +18,18 @@ export function predict(g, dt = 0) {
   return whereFrom({ ...g, T0: g.t + dt }, o);           // a swaying vine will have moved on by then
 }
 
+/** A coconut on its way down in front of the gibbon, or one about to be thrown. */
+function kingDanger(g) {
+  const k = g.king;
+  if (!k || k.fled) return false;
+  const x = g.gibbonPos().x;
+  return k.wind > 0 || k.nuts.some((n) => n.y < 520 && n.x > x - 40 && n.x < x + 420);
+}
+
 export default {
   curveSeeds: 24,                            // every canopy is different: 24 runs keep a level's reading steady (12 read level 1 anywhere from 0.3 to 0.6)
   levels: 20,
+  bosses: [5, 10, 15, 20],                   // the Monkey King's levels
   limit: (level) => 120 + level * 10,
   stuck: 30,                                 // a swing is under 2 s: half a minute with no new vine = stuck
 
@@ -62,6 +71,8 @@ export default {
     if (!g.swing) return;
     if (g.ready || m.deaths !== g.deaths) { m.deaths = g.deaths; m.plan = null; m.vine = null; s.hold(['action']); return; }   // a start or a fall: plan afresh
     if (m.plan && m.plan.vine === g.swing.vine) {
+      // the Monkey King: don't let go while he winds up or a coconut is falling ahead (seen, not foreseen)
+      if (b.t >= m.plan.at && kingDanger(g)) { m.plan = null; m.lookAt = b.t + 0.15; s.hold(['action']); return; }
       s.hold(b.t >= m.plan.at ? [] : ['action']);
       return;
     }

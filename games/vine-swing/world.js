@@ -240,10 +240,10 @@ export function levelSpec(level, bonus = false) {
     win: Math.max(0.2, 1.0 - level * 0.055),
     fruit: 1,
     thorn: level < THORN_FROM ? 0 : Math.min(0.4, 0.25 + (level - THORN_FROM) * 0.02),
-    snap: level < SNAP_FROM ? 0 : Math.min(0.3, 0.12 + (level - SNAP_FROM) * 0.02),
-    croc: level < CROC_FROM ? 0 : Math.min(0.55, 0.45 + (level - CROC_FROM) * 0.01),
+    snap: level < SNAP_FROM || level % 5 === 0 ? 0 : Math.min(0.3, 0.12 + (level - SNAP_FROM) * 0.02),   // none on the Monkey King's levels
+    croc: level < CROC_FROM ? 0 : Math.min(0.5, 0.25 + (level - CROC_FROM) * 0.03),
     bird: level < BIRD_FROM ? 0 : Math.min(0.35, 0.3 + (level - BIRD_FROM) * 0.01),
-    sway: level < SWAY_FROM ? 0 : 0.35,
+    sway: level < SWAY_FROM || level % 5 === 0 ? 0 : 0.35,
   };
 }
 
@@ -308,7 +308,9 @@ export function makeLevel(level, rng, bonus = false) {
         }
         ys.sort((a, b) => b - a);
         if (ys.length) {
-          const y = ys[Math.min(ys.length - 1, Math.floor(ys.length * rng.range(0.35, 0.6)))];
+          // on the first crocodile levels only the lowest flights; more of them as the levels go on
+          const share = Math.min(0.5, 0.1 + (level - CROC_FROM) * 0.04);
+          const y = ys[Math.min(ys.length - 1, Math.floor(ys.length * rng.range(share * 0.6, share)))];
           // it leaps only at a gibbon in the air (one swinging on a vine is out of its sight)
           if (y > CANOPY + 100 && y < RIVER - 50) keepIf(crocs, { x: cx, reach: y });
         }

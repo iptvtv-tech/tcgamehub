@@ -28,10 +28,13 @@ runGame({
   comboStep: 2,              // every two vines caught in a row raise the multiplier
   maxMultiplier: 5,
   bonusTime: 20,
+  bonusLevels: [],             // levels 5, 10, 15 and 20 are the Monkey King's (bosses, not fruit rounds)
   music: MUSIC,
 
   levelInfo: (level, bonus) => bonus
-    ? (level >= 5 ? '★ MONKEY RAID! A troop is racing you along the canopy: grab the fruit before they do.' : '★ FRUIT SWING! No river: swing as far as you can and grab all the fruit.')
+    ? '★ FRUIT SWING! No river: swing as far as you can and grab all the fruit.'
+    : isBoss(level) ? (level === 5 ? '👑 THE MONKEY KING! He drops coconuts in front of you: don\'t let go under one. His troop grabs the bananas you leave behind.'
+      : '👑 The Monkey King is back, and throwing faster. Reach the treehouse to chase him off.')
     : level === 1 ? 'Hold to hang on. Let go to fly, then hold again to catch the next vine.'
     : level === 2 ? 'Let go on the way up for the longest flights.'
     : level === 3 ? 'Fruit hangs on the best lines between the vines.'
@@ -45,6 +48,10 @@ runGame({
 
   create: (shell) => new VineSwing(shell),
 });
+
+const isBoss = (level) => level % 5 === 0;
+/** The Monkey King's throws on boss level `level`: seconds between coconuts, and the wind-up. */
+const kingPace = (level) => ({ every: 2.6 - (Math.min(20, level) / 5 - 1) * 0.2, windup: 0.75 });
 
 class VineSwing {
   constructor(s) {
@@ -61,7 +68,9 @@ class VineSwing {
     this.vines = L.vines; this.thorns = L.thorns; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab; this.wind = L.wind || 0;
     this.crocs = L.crocs || []; this.birds = L.birds || []; this.T0 = this.t; this.knocked = false;
     for (const c of this.crocs) c.up = 0;
-    this.raid = bonus && level >= 5 ? { x: this.vines[0].x - 220, wait: 2.5, stolen: 0 } : null;
+    this.boss = !bonus && isBoss(level);
+    this.raid = this.boss ? { x: this.vines[0].x - 220, wait: 3, stolen: 0 } : null;
+    this.king = this.boss ? { x: this.vines[0].x + 260, cd: 2.5, wind: 0, nuts: [], fled: false } : null;
     this.gusts = this.wind ? Array.from({ length: 22 }, () => ({ x: Math.random() * W, y: 40 + Math.random() * (H - 140), k: 0.6 + Math.random() * 0.8, leaf: Math.random() < 0.35 })) : [];
     this.snapT = 0; this.pricks = 0;
     this.best = 0;               // furthest vine reached this level
@@ -148,6 +157,45 @@ class VineSwing {
     }
   }
 
+  /** The Monkey King swings along under the canopy a little ahead of the gibbon and drops coconuts:
+   *  a wind-up (his arm up, a shadow line where it will fall), then one falls straight down. A coconut
+   *  only knocks a gibbon in the air; one on a vine is safe. */
+  kingStep(dt) {
+    const k = this.king, s = this.s, g = this.gibbonPos(), pace = kingPace(this.level);
+    if (k.fled) { k.x += 300 * dt; return; }
+    const to = Math.min(g.x + 150, this.goal.x0 - 30);
+    k.x += Math.max(-260 * dt, Math.min(260 * dt, to - k.x));
+    if (k.wind > 0) {
+      k.wind -= dt;
+      if (k.wind <= 0) {
+        k.nuts.push({ x: k.x, y: CANOPY + 20, vy: 0 });
+        if (this.level >= 20) k.nuts.push({ x: k.x + 70, y: CANOPY + 30, vy: -60 });
+        k.cd = pace.every; s.sound.play('flap', 0.6);
+      }
+    } else if ((k.cd -= dt) <= 0) k.wind = pace.windup;
+    for (const n of k.nuts) { n.vy += 1400 * dt; n.y += n.vy * dt; }
+    k.nuts = k.nuts.filter((n) => n.y < RIVER + 20);
+    const f = this.fly;
+    if (f && !this.knocked) for (const n of k.nuts) if (Math.hypot(n.x - f.x, n.y - f.y) < BODY + 12) {
+      n.y = RIVER + 30;
+      this.bump(f, 'Coconut!');
+      break;
+    }
+  }
+
+  /** Pick up any banana within reach of the gibbon at (x, y): in the air or on a vine, every level. */
+  pickFruit(x, y) {
+    const s = this.s;
+    for (const fr of this.fruit) {
+      if (fr.got || fr.stolen || Math.hypot(fr.x - x, fr.y - y) >= BODY + 18) continue;
+      fr.got = true;
+      if (this.raid && this.fruit.filter((q) => q.got).length >= 10) s.unlock('raid');
+      s.award(25 * this.level, fr.x, fr.y - 14, { chain: false, color: '#fde68a' });
+      s.sound.play('gem', 1);
+      s.fx.burst(fr.x, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
+    }
+  }
+
   /** A crocodile got you. */
   chomp(f) {
     const s = this.s;
@@ -160,13 +208,13 @@ class VineSwing {
   }
 
   /** Flew into a hornbill: bumped, and no grip until the river. */
-  bump(f) {
+  bump(f, what = 'Bonk!') {
     const s = this.s;
     this.knocked = true;
     f.vx = -f.vx * 0.3; f.vy = Math.min(f.vy, -80);
     s.sound.play('hit', 0.8);
     s.fx.burst(f.x, f.y, { color: '#e5e7eb', count: 16, speed: 150, life: 0.5 });
-    s.fx.text(f.x - this.cam, f.y - 40, 'Bonk!', { color: '#fde68a', size: 22, life: 1 });
+    s.fx.text(f.x - this.cam, f.y - 40, what, { color: '#fde68a', size: 22, life: 1 });
   }
 
   /** Caught a thorny vine: ouch, let go and fall. */
@@ -188,6 +236,12 @@ class VineSwing {
     if (!this.bonus && this.level >= 3 && this.deaths === 0) s.unlock('flawless');
     if (!this.bonus && this.thorns.length >= 2 && this.pricks === 0) s.unlock('thorns');
     if (!this.bonus && this.wind < 0 && this.deaths === 0) s.unlock('headwind');
+    if (this.king) {
+      this.king.fled = true; this.king.nuts = [];
+      s.unlock('kingbeat');
+      s.award(300 * this.level, f.x, this.goal.y - 84, { chain: false, color: '#fbbf24', size: 22 });
+      s.fx.text(W / 2, 140, 'The Monkey King flees!', { color: '#fbbf24', size: 24, life: 1.6 });
+    }
     s.award(150 * this.level, f.x, this.goal.y - 30, { chain: true, color: '#fde047', size: 22 });
     if (!this.bonus && this.deaths === 0) s.award(50 * this.level, f.x, this.goal.y - 56, { chain: false, color: '#fef08a' });
     s.sound.play('powerup');
@@ -203,12 +257,14 @@ class VineSwing {
     if (this.releaseT > 0) this.releaseT = Math.max(0, this.releaseT - dt);
     for (const c of this.crocs) if (c.bite > 0) c.bite -= dt;
     if (this.raid) this.raidStep(dt);
+    if (this.king) this.kingStep(dt);
 
     if (this.swing) {
       // the vine holds itself after a start or a fall until the button is seen down (pressed now,
       // or still held from before), then letting go flies
       if (this.ready && (s.input.isDown('action') || s.input.pointer.down)) this.ready = false;
       stepSwing(this.swing, dt);
+      { const p = swingPos(this.swing); this.pickFruit(p.x, p.y); }   // fruit on a swing's arc counts too
       if (this.swing.vine.snap && this.snapT > 0) {
         const before = this.snapT;
         this.snapT -= dt;
@@ -223,15 +279,7 @@ class VineSwing {
     const py = f.y;
     stepFlight(f, dt, this.wind);
     this.trail.push({ x: f.x, y: f.y }); if (this.trail.length > 18) this.trail.shift();
-    for (const fr of this.fruit) {
-      if (!fr.got && !fr.stolen && Math.hypot(fr.x - f.x, fr.y - f.y) < BODY + 12) {
-        fr.got = true;
-        if (this.raid && this.fruit.filter((x) => x.got).length >= 10) s.unlock('raid');
-        s.award(10 * this.level, fr.x, fr.y - 14, { chain: false, color: '#fde68a' });
-        s.sound.play('gem', 1);
-        s.fx.burst(fr.x, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
-      }
-    }
+    this.pickFruit(f.x, f.y);
     if (!this.knocked && onDeck(this.goal, f, py)) return this.reachDeck();
     if (hitTree(this.goal, f)) s.sound.play('hit', 0.5);
     const hz = hazard(this, f);
@@ -373,6 +421,7 @@ class VineSwing {
     this.drawCrocs(ctx);
     this.drawBirds(ctx);
     if (this.raid) this.drawTroop(ctx);
+    if (this.king) this.drawKing(ctx);
 
     // flight trail
     for (let i = 0; i < this.trail.length; i++) {
@@ -450,10 +499,10 @@ class VineSwing {
   drawCrocs(ctx) {
     const f = this.fly, ry = RIVER + 8;
     for (const c of this.crocs) {
-      const near = f && Math.abs(f.x - c.x) < 170 && f.y > c.reach - 120;
+      const near = f && Math.abs(f.x - c.x) < 260 && f.y > c.reach - 160;
       const show = Math.max(0, Math.sin(this.t * 1.6 + c.x * 0.01)) ** 8;            // a practice leap every few seconds
       const want = c.bite > 0 || near ? 1 : show;
-      c.up += (want - c.up) * 0.18;
+      c.up += (want - c.up) * 0.1;
       const top = ry - (ry - c.reach) * c.up;                                        // the snout tip's height
       ctx.save();
       if (c.up > 0.05) {
@@ -512,6 +561,50 @@ class VineSwing {
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(13, -5, 1.8, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+  }
+
+  /** The Monkey King: a big golden-maned monkey with a crown and a red cape, hanging under the canopy
+   *  by one arm; his free arm goes up with a coconut on the wind-up, and a shadow line shows the drop. */
+  drawKing(ctx) {
+    const k = this.king, t = this.t;
+    if (k.wind > 0) {                                                   // where the coconut will fall
+      ctx.save(); ctx.strokeStyle = `rgba(254,202,202,${0.25 + 0.25 * Math.sin(t * 20)})`; ctx.lineWidth = 3; ctx.setLineDash([8, 10]);
+      ctx.beginPath(); ctx.moveTo(k.x, CANOPY + 60); ctx.lineTo(k.x, RIVER); ctx.stroke(); ctx.restore();
+    }
+    for (const n of k.nuts) {
+      ctx.fillStyle = '#92400e'; ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#451a03'; ctx.beginPath(); ctx.arc(n.x - 3, n.y - 3, 1.6, 0, Math.PI * 2); ctx.arc(n.x + 2, n.y - 4, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    const sw = Math.sin(t * 5) * 0.15, x = k.x, y = CANOPY + 30;
+    ctx.save(); ctx.translate(x, CANOPY - 8); ctx.rotate(sw); ctx.translate(-x, -(CANOPY - 8));
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 6, CANOPY - 8); ctx.lineTo(x - 10, y - 14); ctx.stroke();        // the arm he hangs by
+    ctx.fillStyle = '#b91c1c';                                                                        // cape
+    ctx.beginPath(); ctx.moveTo(x - 16, y - 12); ctx.quadraticCurveTo(x - 30 + Math.sin(t * 6) * 4, y + 20, x - 14, y + 34); ctx.lineTo(x + 14, y + 30); ctx.lineTo(x + 14, y - 12); ctx.closePath(); ctx.fill();
+    const body = ctx.createRadialGradient(x - 4, y - 4, 3, x, y, 26);
+    body.addColorStop(0, '#b45309'); body.addColorStop(1, '#78350f');
+    ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(x, y + 6, 17, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fcd9b6'; ctx.beginPath(); ctx.ellipse(x + 2, y + 10, 9, 13, 0, 0, Math.PI * 2); ctx.fill();   // belly
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 6;                                                   // legs
+    ctx.beginPath(); ctx.moveTo(x - 8, y + 24); ctx.lineTo(x - 12, y + 42); ctx.moveTo(x + 8, y + 24); ctx.lineTo(x + 12, y + 42); ctx.stroke();
+    // free arm: up with a coconut on the wind-up, else on his hip
+    const up = k.wind > 0;
+    ctx.beginPath(); ctx.moveTo(x + 12, y - 4); ctx.lineTo(up ? x + 20 : x + 22, up ? y - 30 : y + 12); ctx.stroke();
+    if (up) { ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.arc(x + 20, y - 36, 9, 0, Math.PI * 2); ctx.fill(); }
+    // head, mane, face
+    ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(x, y - 22, 17, 0, Math.PI * 2); ctx.fill();   // golden mane
+    ctx.fillStyle = '#92400e'; ctx.beginPath(); ctx.arc(x, y - 22, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fcd9b6'; ctx.beginPath(); ctx.ellipse(x + 2, y - 19, 8, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(x - 1, y - 23, 1.8, 0, Math.PI * 2); ctx.arc(x + 6, y - 23, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.6;                                                    // a cross grin and brows
+    ctx.beginPath(); ctx.moveTo(x - 4, y - 27); ctx.lineTo(x + 1, y - 25); ctx.moveTo(x + 9, y - 27); ctx.lineTo(x + 4, y - 25); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 2, y - 15, 4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    ctx.fillStyle = '#facc15';                                                                         // crown
+    ctx.beginPath(); ctx.moveTo(x - 10, y - 34); ctx.lineTo(x - 10, y - 44); ctx.lineTo(x - 5, y - 38); ctx.lineTo(x, y - 47); ctx.lineTo(x + 5, y - 38); ctx.lineTo(x + 10, y - 44); ctx.lineTo(x + 10, y - 34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(x, y - 38, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   /** The monkey troop running along the canopy branch on a raid. */
