@@ -53,6 +53,39 @@ const isBoss = (level) => level % 5 === 0;
 /** The Monkey King's throws on boss level `level`: seconds between coconuts, and the wind-up. */
 const kingPace = (level) => ({ every: 2.6 - (Math.min(20, level) / 5 - 1) * 0.2, windup: 0.75 });
 
+/** Vine Swing's own sounds, synthesised with Sound.tone / Sound.noise (S = the shell's sound). */
+const SFX = {
+  whoosh: (S, k = 1) => S.noise({ dur: 0.3, vol: 0.06 + 0.1 * k, freq: 2600, to: 500, type: 'bandpass' }),
+  swish: (S, k = 1) => S.noise({ dur: 0.22, vol: 0.025 * k, freq: 900, to: 1800, type: 'bandpass' }),
+  grab: (S) => {                                               // a thud on the rope and a creak of the vine
+    S.tone({ freq: 150, to: 85, dur: 0.1, type: 'sine', vol: 0.22 });
+    S.noise({ dur: 0.07, vol: 0.12, freq: 900, type: 'lowpass' });
+    S.tone({ freq: 330, to: 260, dur: 0.16, type: 'sawtooth', vol: 0.025, delay: 0.04 });
+  },
+  hoot: (S, base = 0, n = 2) => {                              // a gibbon's call: rising whoops
+    for (let i = 0; i < n; i++) S.tone({ freq: S.note(67 + base + i * 4), to: S.note(76 + base + i * 4), dur: 0.17, type: 'sine', vol: 0.12, delay: i * 0.18, attack: 0.03 });
+  },
+  banana: (S, k = 0) => {                                      // a bright two-note pluck, higher for each one in a flight
+    const b = 79 + Math.min(12, k * 2);
+    S.tone({ freq: S.note(b), dur: 0.08, type: 'triangle', vol: 0.14 });
+    S.tone({ freq: S.note(b + 7), dur: 0.13, type: 'triangle', vol: 0.12, delay: 0.06 });
+  },
+  ouch: (S) => S.tone({ freq: 950, to: 380, dur: 0.24, type: 'square', vol: 0.07 }),
+  splash: (S) => { S.noise({ dur: 0.55, vol: 0.3, freq: 1800, to: 300, type: 'lowpass' }); S.tone({ freq: 210, to: 70, dur: 0.25, type: 'sine', vol: 0.2 }); },
+  chomp: (S) => {
+    S.noise({ dur: 0.12, vol: 0.35, freq: 500, type: 'lowpass' });
+    S.tone({ freq: 110, to: 55, dur: 0.18, type: 'square', vol: 0.12 });
+    S.noise({ dur: 0.05, vol: 0.3, freq: 3000, type: 'highpass', delay: 0.11 });
+  },
+  bonk: (S) => { S.tone({ freq: 700, to: 300, dur: 0.1, type: 'triangle', vol: 0.16 }); S.tone({ freq: 1500, to: 1050, dur: 0.14, type: 'square', vol: 0.04, delay: 0.05 }); },
+  nut: (S) => S.tone({ freq: 1500, to: 450, dur: 0.55, type: 'sine', vol: 0.045 }),   // a coconut's falling whistle
+  snap: (S) => { S.noise({ dur: 0.08, vol: 0.35, freq: 2500, type: 'highpass' }); S.noise({ dur: 0.25, vol: 0.15, freq: 600, type: 'lowpass', delay: 0.05 }); },
+  creak: (S) => { S.tone({ freq: 180, to: 140, dur: 0.35, type: 'sawtooth', vol: 0.05 }); S.tone({ freq: 230, to: 170, dur: 0.3, type: 'sawtooth', vol: 0.035, delay: 0.15 }); },
+  gust: (S) => S.noise({ dur: 1.4, vol: 0.05, freq: 450, to: 1100, type: 'bandpass' }),
+  tree: (S) => S.tone({ freq: 120, to: 80, dur: 0.12, type: 'sine', vol: 0.18 }),
+  win: (S) => { SFX.hoot(S, 0, 3); [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.15, type: 'triangle', vol: 0.11, delay: 0.55 + i * 0.08 })); },
+};
+
 class VineSwing {
   constructor(s) {
     this.s = s; this.t = 0;
@@ -61,6 +94,24 @@ class VineSwing {
     this.leaves = Array.from({ length: 75 }, () => ({ x: Math.random() * 6400 - 200, y: Math.random() * 60, r: 10 + Math.random() * 18, hue: 100 + Math.random() * 50 }));
     this.startLevel(1, false);
   }
+
+  /** The vines as ropes (looks only): a held vine follows the swing; let go and it keeps swinging,
+   *  slowing to a stop, instead of jumping back to hanging straight. */
+  stepRopes(dt) {
+    const R = this.ropes || (this.ropes = new Map());
+    for (const v of this.vines) {
+      let r = R.get(v);
+      if (!r) R.set(v, r = { a: 0, w: 0 });
+      if (this.swing && this.swing.vine === v) { r.a = this.swing.th; r.w = this.swing.om; continue; }
+      for (let k = 0; k < 4; k++) {
+        const h = dt / 4;
+        r.w += (-1500 / v.L * Math.sin(r.a)) * h; r.w *= Math.exp(-1.6 * h); r.a += r.w * h;
+      }
+    }
+  }
+
+  /** Play one of Vine Swing's own sounds (muted and headless runs are handled by the shell). */
+  sfx(name, ...a) { try { SFX[name](this.s.sound, ...a); } catch { /* no audio */ } }
 
   startLevel(level, bonus) {
     this.level = level; this.bonus = bonus;
@@ -79,6 +130,8 @@ class VineSwing {
     this.cam = 0; this.catchT = 0; this.releaseT = 0; this.landed = null;
     this.hintT = level === 1 ? 8 : 0;
     this.hang(this.vines[0]);
+    this.ropes = null; this.pose = null; this.gustT = 2;
+    this.sfx('hoot', bonus ? 5 : 0, 2);
   }
 
   /** Hang still on vine v, holding on by itself until the player first presses (a level start or after a fall). */
@@ -114,7 +167,7 @@ class VineSwing {
     v.broken = true;
     this.fly = release(this.swing); this.T0 = this.t;
     this.swing = null; this.snapT = 0;
-    s.sound.play('brick', 1);
+    this.sfx('snap');
     s.fx.text(this.fly.x - this.cam, this.fly.y - 40, 'Snap!', { color: '#fdba74', size: 22, life: 1 });
   }
 
@@ -124,7 +177,7 @@ class VineSwing {
     this.fly = release(this.swing); this.T0 = this.t;
     this.swing = null;
     this.releaseT = 0.3;
-    s.sound.play('flap', 1);
+    this.sfx('whoosh', Math.min(1, Math.hypot(this.fly.vx, this.fly.vy) / 900)); this.nanas = 0;
   }
 
   caught(v) {
@@ -135,12 +188,13 @@ class VineSwing {
     this.catchT = 0.22;
     this.fly = null; this.trail = [];
     if (v.snap) this.snapT = SNAP_T; else { this.snapT = 0; this.lastVine = v; }   // a fall puts you back on the last vine that can't snap
-    s.sound.play('bounce', 1);
+    this.sfx('grab');
+    { const q = swingPos(this.swing); s.fx.burst(q.x - this.cam, q.y - 30, { color: '#84cc16', count: 5, speed: 60, life: 0.5 }); }   // a few leaves shaken off
     if (v.i > this.best) {
       if (v.i > this.best + 1 && !this.bonus) s.unlock('skip');
       this.best = v.i;
       const p = swingPos(this.swing);
-      s.award(20 * this.level, p.x, p.y - 22, { chain: true, color: '#86efac' });
+      s.award(20 * this.level, p.x - this.cam, p.y - 22, { chain: true, color: '#86efac' });
       s.unlock('first');
     }
   }
@@ -170,7 +224,7 @@ class VineSwing {
       if (k.wind <= 0) {
         k.nuts.push({ x: k.x, y: CANOPY + 20, vy: 0 });
         if (this.level >= 20) k.nuts.push({ x: k.x + 70, y: CANOPY + 30, vy: -60 });
-        k.cd = pace.every; s.sound.play('flap', 0.6);
+        k.cd = pace.every; this.sfx('nut');
       }
     } else if ((k.cd -= dt) <= 0) k.wind = pace.windup;
     for (const n of k.nuts) { n.vy += 1400 * dt; n.y += n.vy * dt; }
@@ -190,17 +244,17 @@ class VineSwing {
       if (fr.got || fr.stolen || Math.hypot(fr.x - x, fr.y - y) >= BODY + 18) continue;
       fr.got = true;
       if (this.raid && this.fruit.filter((q) => q.got).length >= 10) s.unlock('raid');
-      s.award(25 * this.level, fr.x, fr.y - 14, { chain: false, color: '#fde68a' });
-      s.sound.play('gem', 1);
-      s.fx.burst(fr.x, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
+      s.award(25 * this.level, fr.x - this.cam, fr.y - 14, { chain: false, color: '#fde68a' });
+      this.sfx('banana', this.nanas = (this.nanas || 0) + 1);
+      s.fx.burst(fr.x - this.cam, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
     }
   }
 
   /** A crocodile got you. */
   chomp(f) {
     const s = this.s;
-    s.sound.play('hit'); s.fx.shake(6, 0.3);
-    s.fx.burst(f.x, f.y, { color: '#7dd3fc', count: 20, speed: 180 });
+    this.sfx('chomp'); s.fx.shake(6, 0.3);
+    s.fx.burst(f.x - this.cam, f.y, { color: '#7dd3fc', count: 20, speed: 180 });
     s.fx.text(f.x - this.cam, f.y - 50, 'Chomp!', { color: '#86efac', size: 24, life: 1 });
     for (const c of this.crocs) if (Math.abs(f.x - c.x) < CROC_W * 2) c.bite = 0.6;
     this.fly = null; this.knocked = false; this.thornHit = null;
@@ -212,8 +266,8 @@ class VineSwing {
     const s = this.s;
     this.knocked = true;
     f.vx = -f.vx * 0.3; f.vy = Math.min(f.vy, -80);
-    s.sound.play('hit', 0.8);
-    s.fx.burst(f.x, f.y, { color: '#e5e7eb', count: 16, speed: 150, life: 0.5 });
+    this.sfx('bonk');
+    s.fx.burst(f.x - this.cam, f.y, { color: '#e5e7eb', count: 16, speed: 150, life: 0.5 });
     s.fx.text(f.x - this.cam, f.y - 40, what, { color: '#fde68a', size: 22, life: 1 });
   }
 
@@ -221,8 +275,8 @@ class VineSwing {
   pricked(v) {
     const s = this.s, f = this.fly;
     this.pricks++;
-    s.sound.play('hit');
-    s.fx.burst(f.x, f.y, { color: '#f87171', count: 14, speed: 140 });
+    this.sfx('ouch');
+    s.fx.burst(f.x - this.cam, f.y, { color: '#f87171', count: 14, speed: 140 });
     s.fx.text(f.x - this.cam, f.y - 40, 'Ouch! Thorns!', { color: '#fca5a5', size: 20, life: 1 });
     f.vx *= 0.3; f.vy = Math.max(f.vy, 60);
     this.thornHit = v;
@@ -239,13 +293,13 @@ class VineSwing {
     if (this.king) {
       this.king.fled = true; this.king.nuts = [];
       s.unlock('kingbeat');
-      s.award(300 * this.level, f.x, this.goal.y - 84, { chain: false, color: '#fbbf24', size: 22 });
+      s.award(300 * this.level, f.x - this.cam, this.goal.y - 84, { chain: false, color: '#fbbf24', size: 22 });
       s.fx.text(W / 2, 140, 'The Monkey King flees!', { color: '#fbbf24', size: 24, life: 1.6 });
     }
-    s.award(150 * this.level, f.x, this.goal.y - 30, { chain: true, color: '#fde047', size: 22 });
-    if (!this.bonus && this.deaths === 0) s.award(50 * this.level, f.x, this.goal.y - 56, { chain: false, color: '#fef08a' });
-    s.sound.play('powerup');
-    s.fx.burst(f.x, this.goal.y, { color: '#fde047', count: 36, speed: 240 });
+    s.award(150 * this.level, f.x - this.cam, this.goal.y - 30, { chain: true, color: '#fde047', size: 22 });
+    if (!this.bonus && this.deaths === 0) s.award(50 * this.level, f.x - this.cam, this.goal.y - 56, { chain: false, color: '#fef08a' });
+    this.sfx('win');
+    s.fx.burst(f.x - this.cam, this.goal.y, { color: '#fde047', count: 36, speed: 240 });
     s.completeLevel();
   }
 
@@ -258,17 +312,20 @@ class VineSwing {
     for (const c of this.crocs) if (c.bite > 0) c.bite -= dt;
     if (this.raid) this.raidStep(dt);
     if (this.king) this.kingStep(dt);
+    if (this.wind && (this.gustT -= dt) <= 0) { this.gustT = 2.5 + (this.t * 7.3 % 1.5); this.sfx('gust'); }
 
     if (this.swing) {
       // the vine holds itself after a start or a fall until the button is seen down (pressed now,
       // or still held from before), then letting go flies
       if (this.ready && (s.input.isDown('action') || s.input.pointer.down)) this.ready = false;
+      const th0 = this.swing.th;
       stepSwing(this.swing, dt);
+      if (Math.sign(th0) !== Math.sign(this.swing.th) && Math.abs(this.swing.om) > 1.5) this.sfx('swish', Math.min(1, Math.abs(this.swing.om) / 4));
       { const p = swingPos(this.swing); this.pickFruit(p.x, p.y); }   // fruit on a swing's arc counts too
       if (this.swing.vine.snap && this.snapT > 0) {
         const before = this.snapT;
         this.snapT -= dt;
-        if (before > 1 && this.snapT <= 1) { s.sound.play('metal', 0.5); s.fx.shake(3, 0.2); }
+        if (before > 1 && this.snapT <= 1) { this.sfx('creak'); s.fx.shake(3, 0.2); }
         if (this.snapT <= 0) return this.snap();
       }
       if (!this.holding()) this.letGo();
@@ -281,16 +338,16 @@ class VineSwing {
     this.trail.push({ x: f.x, y: f.y }); if (this.trail.length > 18) this.trail.shift();
     this.pickFruit(f.x, f.y);
     if (!this.knocked && onDeck(this.goal, f, py)) return this.reachDeck();
-    if (hitTree(this.goal, f)) s.sound.play('hit', 0.5);
+    if (hitTree(this.goal, f)) this.sfx('tree');
     const hz = hazard(this, f);
     if (hz === 'croc') return this.chomp(f);
     if (hz === 'bird' && !this.knocked) this.bump(f);
     if (!this.knocked && this.holding()) { const v = catchable(this, f); if (v && v !== this.thornHit) return this.caught(v); }
     if (f.y > RIVER) {
       this.thornHit = null;
-      s.fx.burst(f.x, RIVER, { color: '#7dd3fc', count: 18, speed: 160 });
+      s.fx.burst(f.x - this.cam, RIVER, { color: '#7dd3fc', count: 18, speed: 160 });
       if (this.bonus) { s.sound.play('bounce', 0.5); return this.hang(this.lastVine); }
-      s.sound.play('hit');
+      this.sfx('splash');
       s.fx.text(f.x - this.cam, RIVER - 60, 'Splash!', { color: '#bae6fd', size: 22, life: 1 });
       this.fly = null;
       return s.hurt();
@@ -313,7 +370,9 @@ class VineSwing {
     const s = this.s, g = this.gibbonPos();
     const end = this.goal.x1 + 70;
     const target = clamp(g.x - W * 0.32, -110, Math.max(0, end - W));   // a little room left of the first vine for its back swing
-    this.cam += (target - this.cam) * 0.14;
+    const rdt = clamp(this.t - (this.lastDraw ?? this.t), 0, 0.1); this.lastDraw = this.t;
+    this.cam += (target - this.cam) * (1 - Math.exp(-rdt * 9));   // the same glide at 60 or 120 frames a second
+    this.stepRopes(rdt);
     const cam = this.cam;
 
     // sky through the canopy
@@ -381,7 +440,11 @@ class VineSwing {
       const held = this.swing && this.swing.vine === v;
       let ex = v.x, ey = v.y + v.L;
       if (held) { const p = this.gripPoint(); ex = p.x; ey = p.y; }
-      else { ex = v.x + (v.sway ? swayOff(v, this.t) : Math.sin(this.t * 1.3 + v.i) * 4); }
+      else {
+        const r = this.ropes && this.ropes.get(v), a = r ? r.a : 0;
+        ex = v.x + v.L * Math.sin(a) + (v.sway ? swayOff(v, this.t) : Math.sin(this.t * 1.3 + v.i) * 4);
+        ey = v.y + v.L * Math.cos(a);
+      }
       const mx = (v.x + ex) / 2 + (held ? 0 : Math.sin(this.t + v.i) * 5), my = (v.y + ey) / 2;
       const creak = held && v.snap && this.snapT < 1 ? Math.sin(this.t * 60) * 2 : 0;
       ctx.strokeStyle = v.snap ? (held && this.snapT < 1 ? '#ea580c' : '#a16207') : v.i <= this.best ? '#65a30d' : '#4d7c0f';
@@ -700,6 +763,25 @@ class VineSwing {
         const flap = Math.sin(t * 12) * 0.25;
         hands = [-1, 1].map((sd) => ({ x: C.x + side.x * 26 * sd * S + up.x * (8 + 10 * flap * sd) * S, y: C.y + side.y * 26 * sd * S + up.y * (8 + 10 * flap * sd) * S }));
         mood = f && vy > 500 ? 'scared' : 'eager';
+      }
+    }
+    // ease between poses (a catch, a let-go, turning round) instead of jumping: hands relative to the
+    // body, the body's lean and the way it faces each glide to where they are going. On a vine after a
+    // catch the hands sit exactly on the rope.
+    {
+      const P = this.pose, rdt = P ? clamp(t - P.t, 0, 0.1) : 0;
+      const rel = hands.map((h) => ({ x: h.x - C.x, y: h.y - C.y }));
+      if (!P) this.pose = { t, up: { ...up }, rel, facing };
+      else {
+        const exact = this.swing && this.catchT <= 0;
+        const kh = exact ? 1 : 1 - Math.exp(-rdt * 24), ku = 1 - Math.exp(-rdt * 14), kf = 1 - Math.exp(-rdt * 9);
+        P.rel.forEach((r, i) => { r.x += (rel[i].x - r.x) * kh; r.y += (rel[i].y - r.y) * kh; });
+        P.up.x += (up.x - P.up.x) * (exact ? 1 : ku); P.up.y += (up.y - P.up.y) * (exact ? 1 : ku);
+        const n = Math.hypot(P.up.x, P.up.y) || 1; P.up.x /= n; P.up.y /= n;
+        P.facing += (facing - P.facing) * kf;
+        P.t = t;
+        up = { ...P.up }; facing = Math.abs(P.facing) < 0.15 ? Math.sign(P.facing || 1) * 0.15 : P.facing;
+        hands = P.rel.map((r) => ({ x: C.x + r.x, y: C.y + r.y }));
       }
     }
     const side = { x: -up.y, y: up.x };
