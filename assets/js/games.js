@@ -832,6 +832,25 @@ export const GAMES = [
     ],
   },
   {
+    id: 'canopy-glide',
+    genres: ['action', 'arcade'],
+    gold: 'Golden Squirrel',        // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
+    title: 'Canopy Glide',
+    tagline: 'Glide through the jungle as a flying squirrel. Hold to dive for speed, let go to spread out and glide, ride the warm updrafts and swoop from tree to tree to the nest, under the boughs and over the snags.',
+    controls: 'Tap Space, the mouse or a finger to leap · hold to dive · let go to glide',
+    color: '#f59e0b',
+    isNew: true,
+    achievements: [
+      { id: 'first',    icon: '🌳', title: 'Tree to Tree',     desc: 'Land on the next tree' },
+      { id: 'nest',     icon: '🪺', title: 'Home to the Nest', desc: 'Reach the nest at the end of a level' },
+      { id: 'acorns',   icon: '🌰', title: 'Acorn Hoard',      desc: 'Grab every acorn on a level' },
+      { id: 'updraft',  icon: '🌬️', title: 'Riding the Warm Air', desc: 'Rise 120 px in one updraft' },
+      { id: 'flawless', icon: '🌟', title: 'Soft Landings',    desc: 'Finish a level from level 3 on without a fall' },
+      { id: 'level10',  icon: '🍃', title: 'Deep Canopy',      desc: 'Reach level 10' },
+      { id: 'score10k', icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
     id: 'lily-hop',
     genres: ['puzzle'],
     gold: 'Golden Frog',            // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
@@ -918,7 +937,7 @@ export const ZONES = [
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
-    slots: ['vine-swing', 'lily-hop', null, null, null, null] },
+    slots: ['vine-swing', 'lily-hop', 'canopy-glide', null, null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

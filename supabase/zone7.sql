@@ -20,3 +20,11 @@ on conflict (id) do update set title = excluded.title, max_points_per_second = e
 insert into public.games (id, title, max_points_per_second)
 values ('lily-hop', 'Lily Hop', 3000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 39 · Canopy Glide joins the leaderboard.
+-- A new tree pays 20 × level, an acorn 25 × level, the nest 150 × level (plus 50 × level with no
+-- fall), in the x5 combo. A glide between trees takes a couple of seconds, so even level 20 at x5
+-- pays well under 1,500 points a second; 4,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('canopy-glide', 'Canopy Glide', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;

@@ -192,6 +192,7 @@ const PROGRESSIONS = {
   tombtrap: [[50, 53, 57], [49, 52, 55], [50, 53, 57], [51, 55, 58], [50, 53, 57], [46, 50, 53], [49, 52, 55], [50, 53, 57]], // Dm C#dim Dm Eb Dm Bb C#dim Dm — Sunken Tomb: the trap chambers
   tombsun: [[52, 56, 59], [54, 57, 61], [52, 56, 59], [57, 61, 64], [56, 59, 63], [54, 57, 61], [50, 54, 57], [52, 56, 59]], // E F#m E A G#m F#m D E — Sunken Tomb: sunlight at the bottom
   pond: [[53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [46, 50, 53], [48, 52, 55]], // F C Dm Bb F C Bb C — Lily Hop: a bouncy calypso by the pond
+  glide: [[50, 54, 57], [57, 61, 64], [59, 62, 66], [55, 59, 62], [50, 54, 57], [57, 61, 64], [55, 59, 62], [50, 54, 57]], // D A Bm G D A G D — Canopy Glide: soaring over the jungle at golden hour
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
@@ -278,6 +279,16 @@ function jungleStep(chord, s, pitch, t, stepDur, bar) {
   const mv = s % 2 ? 0.045 : 0.06;
   tone({ freq: note(pitch), dur: stepDur * 1.1, type: 'sine', vol: mv, delay: t, bus: musicBus, attack: 0.002 });
   tone({ freq: note(pitch) * 4, dur: stepDur * 0.25, type: 'sine', vol: mv * 0.25, delay: t, bus: musicBus, attack: 0.001 });
+  // a whole tune on the wooden flute (music.melody: one MIDI note or null per eighth), resting every 4th time round
+  if (music.melody) {
+    const m = phrase < 3 ? music.melody[(bar * 8 + s) % music.melody.length] : null;
+    if (m != null) {
+      synth({ freq: note(m), dur: stepDur * 1.7, type: 'triangle', vol: 0.04, delay: t, cutoff: 2600, detune: 3, attack: 0.03, release: stepDur * 0.9, send: 0.35 });
+      tone({ freq: note(m) * 2, dur: stepDur * 0.6, type: 'sine', vol: 0.008, delay: t, bus: musicBus, attack: 0.02 });
+      noiseHit(t, 0.008, 1800, stepDur * 0.8, 'bandpass');                         // breath
+    }
+    return;
+  }
   // wooden flute hook: long breathy notes over the top
   if (music.hook && (phrase === 1 || phrase === 3) && (s === 0 || s === 4)) {
     const h = music.hook[(bar * 2 + (s ? 1 : 0)) % music.hook.length];

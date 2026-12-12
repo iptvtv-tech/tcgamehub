@@ -154,6 +154,12 @@ export const COPY = {
     how: ['Hold Space to thrust; tilt with ↑ and ↓, turn with ← and →, sidestep with Q and E. On a phone use the stick and hold THRUST.', 'Hover low over the waiting crate to hook it.', 'Set it down gently inside the green ring at the next base.', 'Land on any pad to refuel.'],
     tip: 'Touch down at under 1 m/s for the Feather Touch bonus.',
   },
+  'canopy-glide': {
+    kind: 'gliding game',
+    blurb: 'Glide through the jungle as a flying squirrel: hold to dive, let go to glide, ride the updrafts and swoop from tree to tree to the nest. Free, one button.',
+    how: ['Tap Space, click or touch to leap off the branch.', 'In the air, HOLD to tuck in and dive: you drop fast and pick up speed. LET GO to spread out and glide: you sink slowly, and spare speed swoops you back up.', 'Land on the branch on the next tree (or grab its trunk just above the branch). You climb to the far side and go again.', 'Boughs hang from the canopy and snags stand up from the floor: touch one and you tumble. Glide through warm updrafts to rise. Reach the nest on the last tree.'],
+    tip: 'A short dive followed by letting go is how to get UNDER a bough and still come back up. Stay high early: height is easy to lose and hard to win back.',
+  },
   'lily-hop': {
     kind: 'frog-hop puzzle game',
     blurb: 'A free frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks. Use every pad once and finish on the golden lotus. UNDO and RESTART are free.',

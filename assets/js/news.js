@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-12', icon: '🐿️', title: 'New in Zone 7: Canopy Glide', href: 'games/canopy-glide/',
+    text: 'Glide through the jungle as a flying squirrel. Hold to dive, let go to glide, ride the warm updrafts and swoop from tree to tree to the nest.' },
   { date: '2026-12-12', icon: '🪷', title: 'New in Zone 7: Lily Hop', href: 'games/lily-hop/',
     text: 'A frog-hop puzzle on a jungle pond. Each lily pad sinks once you hop off it, so plan a way that uses every pad and finishes on the golden lotus.' },
   { date: '2026-12-12', icon: '🌿', title: 'Zone 7 opens: Vine Swing', href: 'games/vine-swing/',
