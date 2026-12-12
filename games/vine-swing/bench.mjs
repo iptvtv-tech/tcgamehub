@@ -15,7 +15,7 @@ import { player, ready, aimNoise, slips, notices } from '../../tools/lib/player.
 export function predict(g, dt = 0) {
   const o = { ...g.swing };
   for (let t = 0; t < dt - 1e-9; t += STEP) stepSwing(o, STEP);
-  return whereFrom(g, o);
+  return whereFrom({ ...g, T0: g.t + dt }, o);           // a swaying vine will have moved on by then
 }
 
 export default {
