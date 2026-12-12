@@ -831,6 +831,24 @@ export const GAMES = [
       { id: 'score10k',  icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],
   },
+  {
+    id: 'lily-hop',
+    genres: ['puzzle'],
+    gold: 'Golden Frog',            // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
+    title: 'Lily Hop',
+    tagline: 'A frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks behind you. Use every pad once and finish on the golden lotus. UNDO and RESTART are free.',
+    controls: 'Arrow keys or tap a glowing pad to hop · UNDO · RESTART',
+    color: '#14b8a6',
+    isNew: true,
+    achievements: [
+      { id: 'first',    icon: '🪷', title: 'Lotus Landing',   desc: 'Finish a pond on the golden lotus' },
+      { id: 'clean',    icon: '🐸', title: 'Clean Hops',      desc: 'Finish a pond from pond 3 on without UNDO or RESTART' },
+      { id: 'pond10',   icon: '🌿', title: 'Deep Pond',       desc: 'Finish pond 10' },
+      { id: 'pads20',   icon: '🍃', title: 'Twenty Pads',     desc: 'Finish a pond of 20 pads or more' },
+      { id: 'level10',  icon: '🌳', title: 'Pond Ten',        desc: 'Reach pond 10' },
+      { id: 'score10k', icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
+    ],
+  },
 ];
 
 // Badges that any game can earn (unlocked automatically by the engine).
@@ -899,7 +917,7 @@ export const ZONES = [
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
-    slots: ['vine-swing', null, null, null, null, null] },
+    slots: ['vine-swing', 'lily-hop', null, null, null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

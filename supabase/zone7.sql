@@ -12,3 +12,11 @@
 insert into public.games (id, title, max_points_per_second)
 values ('vine-swing', 'Vine Swing', 4000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 38 · Lily Hop joins the leaderboard.
+-- A hop pays 10 × level (no combo), the lotus 100 × level, plus 50 × level with no UNDO or RESTART.
+-- A hop takes at least a quarter of a second to show, so even pond 30 pays under 1,500 points a
+-- second; 3,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('lily-hop', 'Lily Hop', 3000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
