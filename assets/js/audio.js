@@ -213,6 +213,7 @@ function scheduleMusic() {
     const pitch = (a >= 3 ? chord[a - 3] + 12 : chord[a]) + music.oct[s];
     const t = music.nextTime - c.currentTime;
     if (music.kit === 'synth') { synthStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
+    if (music.kit === 'jungle') { jungleStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     tone({ freq: note(pitch), dur: stepDur * 0.9, type: music.lead, vol: 0.05, delay: t, bus: musicBus });
     if (music.bass === 'drive') tone({ freq: note(chord[0] - (s % 2 ? 12 : 24)), dur: stepDur * 0.8, type: 'triangle', vol: 0.13, delay: t, bus: musicBus });
     else if (s % 2 === 0) tone({ freq: note(chord[0] - 12), dur: stepDur * 1.6, type: 'triangle', vol: 0.12, delay: t, bus: musicBus });
@@ -254,6 +255,34 @@ function synthStep(chord, s, pitch, t, stepDur, bar) {
     if (h != null) {
       const n = (h >= 3 ? chord[h - 3] + 12 : chord[h]) + 24;
       synth({ freq: note(n), dur: stepDur * 3.6, type: 'sawtooth', vol: 0.03, delay: t, cutoff: 3200, detune: 6, attack: 0.03, release: stepDur * 1.5, send: 0.35 });
+    }
+  }
+}
+/** one eighth-note of the jungle kit (Vine Swing): congas and bongos in a loose tumbao, a shaker on
+ *  every eighth, a log-drum bass, and a marimba playing the arp (a struck bar: the note plus its high
+ *  partial, quick to fade), with a long wooden-flute hook over phrases 1 and 3 */
+function jungleStep(chord, s, pitch, t, stepDur, bar) {
+  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4, full = phrase > 0;
+  // hand drums: low conga on 1 and the "and" of 3, open conga on 4, bongos ticking between
+  if (s === 0 || s === 5) tone({ freq: 190, to: 150, dur: 0.22, type: 'sine', vol: 0.24, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 6 || (full && s === 7 && bar % 2)) tone({ freq: 260, to: 225, dur: 0.16, type: 'sine', vol: 0.16, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 2 || s === 3 || (full && s === 1)) tone({ freq: 420, to: 360, dur: 0.07, type: 'sine', vol: 0.09, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 2 || s === 6) noiseHit(t, 0.05, 2400, 0.03, 'bandpass');                 // the slap on the skin
+  // shaker: every eighth, leaning on the offbeats
+  noiseHit(t, s % 2 ? 0.035 : 0.018, 6500, 0.05, 'highpass');
+  // log-drum bass on the bar's root
+  if (s === 0 || s === 3 || (full && s === 6)) tone({ freq: note(chord[0] - 24), to: note(chord[0] - 24) * 0.92, dur: stepDur * 1.4, type: 'sine', vol: 0.2, delay: t, bus: musicBus, attack: 0.004 });
+  // marimba: the arp, a little softer on the off-steps
+  const mv = s % 2 ? 0.045 : 0.06;
+  tone({ freq: note(pitch), dur: stepDur * 1.1, type: 'sine', vol: mv, delay: t, bus: musicBus, attack: 0.002 });
+  tone({ freq: note(pitch) * 4, dur: stepDur * 0.25, type: 'sine', vol: mv * 0.25, delay: t, bus: musicBus, attack: 0.001 });
+  // wooden flute hook: long breathy notes over the top
+  if (music.hook && (phrase === 1 || phrase === 3) && (s === 0 || s === 4)) {
+    const h = music.hook[(bar * 2 + (s ? 1 : 0)) % music.hook.length];
+    if (h != null) {
+      const n = (h >= 3 ? chord[h - 3] + 12 : chord[h]) + 24;
+      synth({ freq: note(n), dur: stepDur * 3.4, type: 'triangle', vol: 0.035, delay: t, cutoff: 2200, detune: 4, attack: 0.08, release: stepDur * 1.4, send: 0.4 });
+      noiseHit(t, 0.012, 1800, stepDur * 3, 'bandpass');                                // breath
     }
   }
 }
