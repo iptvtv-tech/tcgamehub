@@ -191,6 +191,7 @@ const PROGRESSIONS = {
   tomb: [[52, 55, 59], [53, 57, 60], [50, 53, 57], [52, 55, 59], [48, 52, 55], [53, 57, 60], [47, 50, 54], [52, 55, 59]], // Em F Dm Em C F Bdim Em — Sunken Tomb: under the sand, by torchlight
   tombtrap: [[50, 53, 57], [49, 52, 55], [50, 53, 57], [51, 55, 58], [50, 53, 57], [46, 50, 53], [49, 52, 55], [50, 53, 57]], // Dm C#dim Dm Eb Dm Bb C#dim Dm — Sunken Tomb: the trap chambers
   tombsun: [[52, 56, 59], [54, 57, 61], [52, 56, 59], [57, 61, 64], [56, 59, 63], [54, 57, 61], [50, 54, 57], [52, 56, 59]], // E F#m E A G#m F#m D E — Sunken Tomb: sunlight at the bottom
+  canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
 const music = { on: false, timer: null, step: 0, nextTime: 0, bpm: 110, prog: PROGRESSIONS.minor, lead: 'square', arp: ARP, oct: OCT, bass: 'half', kit: 'chip', hook: null };

@@ -807,6 +807,25 @@ export const GAMES = [
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],
   },
+  {
+    id: 'vine-swing',
+    genres: ['action', 'arcade'],
+    gold: 'Golden Gibbon',          // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
+    title: 'Vine Swing',
+    tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Grab the fruit on the way and land on the treehouse, without dropping into the river.',
+    controls: 'Hold Space, the mouse or a finger to hang on · let go to fly · hold again to catch a vine',
+    color: '#84cc16',
+    isNew: true,
+    achievements: [
+      { id: 'first',     icon: '🌿', title: 'First Catch',     desc: 'Catch a vine in mid-air' },
+      { id: 'treehouse', icon: '🛖', title: 'Home Tree',       desc: 'Land on a treehouse deck' },
+      { id: 'skip',      icon: '🐒', title: 'Vine Skipper',    desc: 'Fly past a vine and catch the one after it' },
+      { id: 'basket',    icon: '🍌', title: 'Full Basket',     desc: 'Grab every piece of fruit on a level' },
+      { id: 'flawless',  icon: '🌟', title: 'Sure Grip',       desc: 'Finish a level from level 3 on without a splash' },
+      { id: 'level10',   icon: '🌳', title: 'Deep Jungle',     desc: 'Reach level 10' },
+      { id: 'score10k',  icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
+    ],
+  },
 ];
 
 // Badges that any game can earn (unlocked automatically by the engine).
@@ -874,8 +893,8 @@ export const ZONES = [
   { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice: lava, snow and the desert. Inferno Vault is this zone\'s Legends game.',
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
-  { n: 7, name: 'Zone 7 · Coming soon', blurb: 'A whole new zone is being built. Check back soon!',
-    slots: [null, null, null, null, null, null] },
+  { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
+    slots: ['vine-swing', null, null, null, null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */
