@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-12', icon: '🌿', title: 'Zone 7 opens: Vine Swing', href: 'games/vine-swing/',
+    text: 'The Emerald Wilds, a jungle zone, opens with Vine Swing. Hold to hang on, let go to fly, and hold again to catch the next vine. Swing across the canopy to the treehouse, grab the fruit, and keep out of the river.' },
   { date: '2026-12-11', icon: '⛳', title: 'Crazy Putt: four new championship holes', href: 'games/crazy-putt/',
     text: 'Holes 16-19 are new: Pond Corner, Island Green, The Gate and The Causeway, with water on every one and only 2 strokes over par to spare. Conveyor belts no longer run across a sliding blocker\'s track.' },
   { date: '2026-12-11', icon: '🫧', title: 'Bubble Blitz: a fairer level 9, and a fresh ceiling after a lost life', href: 'games/bubble-blitz/',

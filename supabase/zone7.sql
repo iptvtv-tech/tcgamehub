@@ -1,0 +1,14 @@
+-- ─────────────────────────────────────────────────────────────
+--  Zone 7 · Emerald Wilds — one combined, re-runnable file.
+--  Paste the whole thing into Supabase → SQL Editor → Run.
+--  New Zone 7 games get added to this same file as they're built.
+-- ─────────────────────────────────────────────────────────────
+
+-- Game 37 · Vine Swing joins the leaderboard.
+-- Points scale with the level, in the x5 combo: a new vine caught 20 × level, fruit 10 × level,
+-- the treehouse 150 × level (plus 50 × level with no splash). A vine takes at least about a second
+-- (a swing up, a flight), so even level 20 at x5 with every piece of fruit pays well under 1,500
+-- points a second; 4,000 leaves lots of room.
+insert into public.games (id, title, max_points_per_second)
+values ('vine-swing', 'Vine Swing', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
