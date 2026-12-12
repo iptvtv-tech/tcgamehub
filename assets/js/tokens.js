@@ -11,6 +11,9 @@
 //  Balance = earned − price of everything owned. Which theme/avatar is equipped is
 //  a per-browser setting.
 //
+//  The Iceman's wardrobe (WARDROBE): outfits for the mascot, bought like anything else; which one he
+//  wears is a per-browser setting (Tokens.outfit()). keeper.js icemanImg() draws him wearing it.
+//
 //  Crown sets (CROWN_SET): never sold, only won. Each crown's set is yours while you hold that
 //  crown — and a crown is never taken away — so the items need no storage of their own and come
 //  back with a Legend code along with the crystals.
@@ -98,19 +101,36 @@ export const FLAIR = [
   { id: 'flair-icecrown', name: 'Ice Crown', crown: 1, emoji: '❄' },
 ];
 
+/** The Iceman's wardrobe: an outfit for the mascot wherever he turns up on the site (the Hall door, the
+ *  Crown Room, the celebrations, the zone tiles). Pictures: assets/img/wardrobe/<id>.png, drawn by
+ *  tools/brand/wardrobe.mjs from his own art plus tools/brand/outfits.js. Only the mascot wears them —
+ *  never a character you play — and none is gold: golden characters are crystal-only. */
+export const WARDROBE = [
+  { id: 'o-shades',     name: 'Shades',         price: 100, emoji: '🕶️', h: 400, desc: 'Too cool to melt.' },
+  { id: 'o-party',      name: 'Party Hat',      price: 100, emoji: '🥳', h: 437, desc: 'Every level is a party.' },
+  { id: 'o-beanie',     name: 'Bobble Hat',     price: 120, emoji: '🧶', h: 400, desc: 'Knitted, for the coldest zones.' },
+  { id: 'o-headphones', name: 'Headphones',     price: 150, emoji: '🎧', h: 400, desc: 'He hears the music of every game.' },
+  { id: 'o-santa',      name: 'Santa Hat',      price: 150, emoji: '🎅', h: 400, desc: 'Red, white and full of snow.' },
+  { id: 'o-pirate',     name: 'Pirate Hat',     price: 200, emoji: '🏴‍☠️', h: 400, desc: 'A tricorn for raiding vaults.' },
+  { id: 'o-explorer',   name: 'Explorer Hat',   price: 200, emoji: '🧭', h: 400, desc: 'Ready for the jungle.' },
+  { id: 'o-wizard',     name: 'Wizard Hat',     price: 250, emoji: '🧙', h: 450, desc: 'Tall, violet and starry.' },
+];
+
 /** Everything a crown wins, in shop order (crown: the chapter whose crown unlocks it; egg: a crystal
  *  it also needs — the Golden Iceman, like every golden character, needs the Inferno Crystal). */
 export const CROWN_SET = [...AVATARS, ...EFFECTS, ...SOUNDPACKS, ...FLAIR].filter((i) => i.crown);
-/** Picture avatars live in assets/img/avatars/. */
+/** Picture avatars live in assets/img/avatars/, the Iceman's outfits in assets/img/wardrobe/. */
 const AVATAR_IMG = (name) => new URL(`../img/avatars/${name}.png`, import.meta.url).href;
+export const OUTFIT_IMG = (id) => new URL(`../img/wardrobe/${id}.png`, import.meta.url).href;
 
 const CATALOG = [...THEMES.map((t) => ({ ...t, kind: 'theme' })), ...AVATARS.map((a) => ({ ...a, kind: 'avatar' })),
-  ...EFFECTS.map((e) => ({ ...e, kind: 'fx' })), ...SOUNDPACKS.map((e) => ({ ...e, kind: 'sfx' })), ...FLAIR.map((e) => ({ ...e, kind: 'flair' }))];
+  ...EFFECTS.map((e) => ({ ...e, kind: 'fx' })), ...SOUNDPACKS.map((e) => ({ ...e, kind: 'sfx' })), ...FLAIR.map((e) => ({ ...e, kind: 'flair' })),
+  ...WARDROBE.map((e) => ({ ...e, kind: 'outfit' }))];
 const byId = (id) => CATALOG.find((i) => i.id === id);
 const THEME_KEY = 'arcade:theme';   // mirrored here so theme-boot.js can apply it before the page paints
 
 export const Tokens = {
-  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, CATALOG,
+  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, CATALOG,
   earned() { return Store.tokensEarned(); },
   spent() { return Object.keys(Store.owned()).reduce((sum, id) => sum + (byId(id)?.price || 0), 0); },
   balance() { return Math.max(0, this.earned() - this.spent()); },
@@ -147,6 +167,9 @@ export const Tokens = {
   /** Equipped flair id, or null. Flair is optional — setFlair(null) takes it off. */
   flair() { const v = Store.setting('flair'); return FLAIR.some((x) => x.id === v) && this.owns(v) ? v : null; },
   setFlair(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('flair', id); return true; },
+  /** The Iceman's outfit (an item of WARDROBE), or null. Optional, like flair — setOutfit(null) takes it off. */
+  outfit() { const v = Store.setting('outfit'); return WARDROBE.find((x) => x.id === v && this.owns(v)) || null; },
+  setOutfit(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('outfit', id); return true; },
   /** The flair mark for a leaderboard row (safe for unknown/absent ids). */
   /** The flair after a name on a board. A crown flair shows only if the Hall shows that name holding a crown
    *  (call Legends.crownNames() first, as for crownMark). */

@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-12', icon: '🎩', title: 'The Iceman\'s wardrobe opens in the Token Shop', href: 'shop/',
+    text: 'Dress the arcade\'s mascot in shades, headphones or one of six hats, from Santa to wizard, from 100 tokens. He wears your pick at the Hall of Legends door, on the home page and in the celebrations. Just for looks, like everything in the Shop.' },
   { date: '2026-12-11', icon: '⛳', title: 'Crazy Putt: four new championship holes', href: 'games/crazy-putt/',
     text: 'Holes 16-19 are new: Pond Corner, Island Green, The Gate and The Causeway, with water on every one and only 2 strokes over par to spare. Conveyor belts no longer run across a sliding blocker\'s track.' },
   { date: '2026-12-11', icon: '🫧', title: 'Bubble Blitz: a fairer level 9, and a fresh ceiling after a lost life', href: 'games/bubble-blitz/',

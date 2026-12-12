@@ -494,6 +494,8 @@ body.unearned-only .badge.got { display: none; }
 
 /* ── Shop: effect/sound packs and flair ─────────────────────── */
 .shop-card .pack-ico { font-size: 2em; line-height: 1; }
+.outfit-card .outfit-pic { display: flex; align-items: flex-end; justify-content: center; height: 132px; border-radius: 12px; background: radial-gradient(circle at 50% 60%, #0e4a6b, #041019 78%); }
+.outfit-card .outfit-pic img { width: 84px; height: auto; filter: drop-shadow(0 4px 12px rgba(56,189,248,.45)); margin-bottom: 6px; }
 .shop-card .btn.small { font-size: .85em; padding: .35em .8em; }
 .flair { font-size: .9em; margin-left: .15em; }
 /* picture avatars (the crown sets) fill the avatar's circle */
