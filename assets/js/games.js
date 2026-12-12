@@ -845,6 +845,7 @@ export const GAMES = [
       { id: 'clean',    icon: '🐸', title: 'Clean Hops',      desc: 'Finish a pond from pond 3 on without UNDO or RESTART' },
       { id: 'pond10',   icon: '🌿', title: 'Deep Pond',       desc: 'Finish pond 10' },
       { id: 'pads20',   icon: '🍃', title: 'Twenty Pads',     desc: 'Finish a pond of 20 pads or more' },
+      { id: 'beatclock', icon: '⏱️', title: 'Beat the Clock',  desc: 'Finish pond 15 or later before the lotus clock runs out' },
       { id: 'level10',  icon: '🌳', title: 'Pond Ten',        desc: 'Reach pond 10' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],
