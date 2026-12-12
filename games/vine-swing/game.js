@@ -12,11 +12,12 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 import {
-  W, H, CANOPY, RIVER, BODY, DECK_W,
+  W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM,
   stepSwing, swingPos, release, stepFlight, catchable, grab, onDeck, hitTree, makeLevel,
 } from './world.js';
 
 // Original music: a swaying Mixolydian loop high in the canopy (assets/js/audio.js 'canopy').
+const GRIP_UP = 40;          // px from the gibbon's middle up to its hands on the rope (drawing only)
 const MUSIC = { bpm: 112, style: 'canopy', lead: 'triangle', arp: [0, 2, 1, 2, 0, 3, 2, 1], oct: [12, 12, 12, 24, 12, 12, 24, 12], bass: 'half' };
 
 runGame({
@@ -34,6 +35,8 @@ runGame({
     : level === 1 ? 'Hold to hang on. Let go to fly, then hold again to catch the next vine.'
     : level === 2 ? 'Let go on the way up for the longest flights.'
     : level === 3 ? 'Fruit hangs on the best lines between the vines.'
+    : level === THORN_FROM ? 'Thorny vines! Fly past them, THEN hold on to catch the next vine.'
+    : level === SNAP_FROM ? 'Old dry vines snap! Get off one before it breaks.'
     : 'Further apart, and higher up. Watch your timing.',
 
   create: (shell) => new VineSwing(shell),
@@ -51,11 +54,12 @@ class VineSwing {
   startLevel(level, bonus) {
     this.level = level; this.bonus = bonus;
     const L = makeLevel(level, this.s.rng, bonus);
-    this.vines = L.vines; this.goal = L.goal; this.fruit = L.fruit;
+    this.vines = L.vines; this.thorns = L.thorns; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab;
+    this.snapT = 0; this.pricks = 0;
     this.best = 0;               // furthest vine reached this level
     this.deaths = 0;
     this.fly = null; this.trail = [];
-    this.cam = 0;
+    this.cam = 0; this.catchT = 0; this.releaseT = 0; this.landed = null;
     this.hintT = level === 1 ? 8 : 0;
     this.hang(this.vines[0]);
   }
@@ -66,6 +70,8 @@ class VineSwing {
     this.fly = null; this.trail = [];
     this.ready = true;
     this.lastVine = v;
+    this.snapT = 0;
+    this.thornHit = null;
   }
 
   holding() {
@@ -80,21 +86,37 @@ class VineSwing {
   onLifeLost() {
     this.deaths++;
     this.s.resetCombo();
+    for (const v of this.vines) v.broken = false;           // snapped vines grow back for the next try
     this.hang(this.lastVine);
+  }
+
+  /** The dry vine breaks: fall with it. */
+  snap() {
+    const s = this.s, v = this.swing.vine;
+    v.broken = true;
+    this.fly = release(this.swing);
+    this.swing = null; this.snapT = 0;
+    s.sound.play('brick', 1);
+    s.fx.text(this.fly.x - this.cam, this.fly.y - 40, 'Snap!', { color: '#fdba74', size: 22, life: 1 });
   }
 
   letGo() {
     const s = this.s;
+    if (this.swing.vine.snap && this.snapT > 0 && this.snapT < 0.5) s.unlock('closeshave');
     this.fly = release(this.swing);
     this.swing = null;
+    this.releaseT = 0.3;
     s.sound.play('flap', 1);
   }
 
   caught(v) {
     const s = this.s, f = this.fly;
+    if (v.thorn) return this.pricked(v);
+    this.thornHit = null;
     this.swing = grab(v, f);
+    this.catchT = 0.22;
     this.fly = null; this.trail = [];
-    this.lastVine = v;
+    if (v.snap) this.snapT = SNAP_T; else { this.snapT = 0; this.lastVine = v; }   // a fall puts you back on the last vine that can't snap
     s.sound.play('bounce', 1);
     if (v.i > this.best) {
       if (v.i > this.best + 1 && !this.bonus) s.unlock('skip');
@@ -105,12 +127,24 @@ class VineSwing {
     }
   }
 
+  /** Caught a thorny vine: ouch, let go and fall. */
+  pricked(v) {
+    const s = this.s, f = this.fly;
+    this.pricks++;
+    s.sound.play('hit');
+    s.fx.burst(f.x, f.y, { color: '#f87171', count: 14, speed: 140 });
+    s.fx.text(f.x - this.cam, f.y - 40, 'Ouch! Thorns!', { color: '#fca5a5', size: 20, life: 1 });
+    f.vx *= 0.3; f.vy = Math.max(f.vy, 60);
+    this.thornHit = v;
+  }
+
   reachDeck() {
     const s = this.s, f = this.fly;
     this.fly = null; this.landed = { x: f.x, y: this.goal.y };
     s.unlock('treehouse');
     if (!this.bonus && this.fruit.length && this.fruit.every((x) => x.got)) s.unlock('basket');
     if (!this.bonus && this.level >= 3 && this.deaths === 0) s.unlock('flawless');
+    if (!this.bonus && this.thorns.length >= 2 && this.pricks === 0) s.unlock('thorns');
     s.award(150 * this.level, f.x, this.goal.y - 30, { chain: true, color: '#fde047', size: 22 });
     if (!this.bonus && this.deaths === 0) s.award(50 * this.level, f.x, this.goal.y - 56, { chain: false, color: '#fef08a' });
     s.sound.play('powerup');
@@ -122,12 +156,20 @@ class VineSwing {
     const s = this.s;
     this.t += dt;
     if (this.hintT > 0) this.hintT -= dt;
+    if (this.catchT > 0) this.catchT = Math.max(0, this.catchT - dt);
+    if (this.releaseT > 0) this.releaseT = Math.max(0, this.releaseT - dt);
 
     if (this.swing) {
       // the vine holds itself after a start or a fall until the button is seen down (pressed now,
       // or still held from before), then letting go flies
       if (this.ready && (s.input.isDown('action') || s.input.pointer.down)) this.ready = false;
       stepSwing(this.swing, dt);
+      if (this.swing.vine.snap && this.snapT > 0) {
+        const before = this.snapT;
+        this.snapT -= dt;
+        if (before > 1 && this.snapT <= 1) { s.sound.play('metal', 0.5); s.fx.shake(3, 0.2); }
+        if (this.snapT <= 0) return this.snap();
+      }
       if (!this.holding()) this.letGo();
       return;
     }
@@ -146,8 +188,9 @@ class VineSwing {
     }
     if (onDeck(this.goal, f, py)) return this.reachDeck();
     if (hitTree(this.goal, f)) s.sound.play('hit', 0.5);
-    if (this.holding()) { const v = catchable(this.vines, f); if (v) return this.caught(v); }
+    if (this.holding()) { const v = catchable(this, f); if (v && v !== this.thornHit) return this.caught(v); }
     if (f.y > RIVER) {
+      this.thornHit = null;
       s.fx.burst(f.x, RIVER, { color: '#7dd3fc', count: 18, speed: 160 });
       if (this.bonus) { s.sound.play('bounce', 0.5); return this.hang(this.lastVine); }
       s.sound.play('hit');
@@ -219,15 +262,40 @@ class VineSwing {
     // treehouse
     this.drawTreehouse(ctx);
 
+    // thorny vines: dark red, spiked
+    for (const v of this.thorns) {
+      const ex = v.x + Math.sin(this.t * 1.1 + v.x) * 3, ey = v.y + v.L;
+      ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.quadraticCurveTo((v.x + ex) / 2 + 3, (v.y + ey) / 2, ex, ey); ctx.stroke();
+      ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1.5;
+      for (let y = v.y + 20; y < ey - 4; y += 14) {
+        const k = (y - v.y) / v.L, x = v.x + (ex - v.x) * k * k;
+        ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x - 8, y - 4); ctx.moveTo(x + 2, y + 6); ctx.lineTo(x + 8, y + 2); ctx.stroke();
+      }
+    }
+
     // vines
     for (const v of this.vines) {
+      if (v.broken) {                                         // a snapped vine: a frayed stub
+        ctx.strokeStyle = '#a16207'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + 2, v.y + 34); ctx.stroke();
+        continue;
+      }
       const held = this.swing && this.swing.vine === v;
       let ex = v.x, ey = v.y + v.L;
-      if (held) { const p = swingPos(this.swing); ex = p.x; ey = p.y; }
+      if (held) { const p = this.gripPoint(); ex = p.x; ey = p.y; }
       else { ex = v.x + Math.sin(this.t * 1.3 + v.i) * 4; }
       const mx = (v.x + ex) / 2 + (held ? 0 : Math.sin(this.t + v.i) * 5), my = (v.y + ey) / 2;
-      ctx.strokeStyle = v.i <= this.best ? '#65a30d' : '#4d7c0f'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+      const creak = held && v.snap && this.snapT < 1 ? Math.sin(this.t * 60) * 2 : 0;
+      ctx.strokeStyle = v.snap ? (held && this.snapT < 1 ? '#ea580c' : '#a16207') : v.i <= this.best ? '#65a30d' : '#4d7c0f';
+      ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.quadraticCurveTo(mx + creak, my, ex, ey); ctx.stroke();
+      if (v.snap) {                                           // dry vine: cracks instead of leaves
+        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2;
+        for (let k = 1; k < 5; k++) { const q = k / 5, lx = (1 - q) * (1 - q) * v.x + 2 * (1 - q) * q * mx + q * q * ex, ly = (1 - q) * (1 - q) * v.y + 2 * (1 - q) * q * my + q * q * ey; ctx.beginPath(); ctx.moveTo(lx - 4, ly - 2); ctx.lineTo(lx + 1, ly + 1); ctx.lineTo(lx + 4, ly - 3); ctx.stroke(); }
+        if (!held) { ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fill(); }
+        continue;
+      }
       // leaves along it
       ctx.fillStyle = '#84cc16';
       for (let k = 1; k < 5; k++) {
@@ -289,7 +357,7 @@ class VineSwing {
     ctx.fillStyle = '#b45309';
     for (let x = x0; x < x1; x += 15) ctx.fillRect(x + 1, y, 13, 4);
     // hut
-    const hx = x0 + DECK_W * 0.45, hw = 74;
+    const hx = x0 + (x1 - x0) * 0.45, hw = 74;
     ctx.fillStyle = '#a16207'; ctx.fillRect(hx, y - 58, hw, 58);
     ctx.fillStyle = '#422006'; ctx.fillRect(hx + 26, y - 34, 22, 34);
     ctx.fillStyle = '#65a30d';
@@ -308,36 +376,156 @@ class VineSwing {
     ctx.fillStyle = '#713f12'; ctx.fillRect(x - 1, y - 9, 3, 4);
   }
 
-  /** The gibbon: long arms up to the vine while swinging, spread while flying. */
+  /** Where the hands hold the rope: an arm's length up it from the body. */
+  gripPoint() {
+    const o = this.swing, p = swingPos(o), v = o.vine;
+    const dx = v.x - p.x, dy = v.y - p.y, n = Math.hypot(dx, dy) || 1, k = Math.min(GRIP_UP, n - 6);
+    return { x: p.x + dx / n * k, y: p.y + dy / n * k };
+  }
+
+  /** Two-bone arm or leg from joint a towards target t (segments l1, l2), elbow bent to side `bend`
+   *  (+1 / −1). Returns { e: elbow, h: hand } — the hand stops short if the target is out of reach. */
+  limb(a, t, l1, l2, bend) {
+    let dx = t.x - a.x, dy = t.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+    const reach = l1 + l2 - 0.01;
+    if (d > reach) { dx *= reach / d; dy *= reach / d; d = reach; }
+    const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), ang = Math.atan2(dy, dx) + bend * Math.acos(cos);
+    const e = { x: a.x + Math.cos(ang) * l1, y: a.y + Math.sin(ang) * l1 };
+    return { e, h: { x: a.x + dx, y: a.y + dy } };
+  }
+
+  /** The gibbon, drawn around the point the physics uses (its hands on a vine, its middle in the air):
+   *  a round furry body hanging from long arms. On a vine both hands grip the rope and the arms flex
+   *  with the pump while the legs trail the swing; letting go flings the arms up; in the air, holding
+   *  the button stretches both arms out ahead ready to catch, and a catch snaps the hands onto the rope. */
   drawGibbon(ctx, p, gold) {
-    const fur = gold ? '#fbbf24' : '#78350f', face = gold ? '#fef3c7' : '#d6a77a', dark = gold ? '#b45309' : '#451a03';
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(1.45, 1.45);
-    let ang = 0;
-    if (this.swing) ang = -this.swing.th;
-    else if (this.fly) ang = clamp(this.fly.vx * 0.0012, -0.6, 0.6) + clamp(this.fly.vy * 0.0008, -0.4, 0.4);
-    ctx.rotate(ang);
-    // arms
-    ctx.strokeStyle = fur; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    const t = this.t;
+    const fur = gold ? '#f59e0b' : '#6b3a1f', furHi = gold ? '#fde68a' : '#a0623a', furLo = gold ? '#b45309' : '#3f2010';
+    const face = gold ? '#fff7d6' : '#e8c39e', skin = gold ? '#fde68a' : '#c9956b', ink = '#1c0d05';
+    const S = 1.35;                                             // drawing scale (world px per unit)
+    let up, C, hands, facing, mood = 'calm';
+    const holding = this.holding();
     if (this.swing) {
-      ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(-2, -16); ctx.moveTo(4, -4); ctx.lineTo(2, -16); ctx.stroke();
+      const o = this.swing, v = o.vine;
+      up = { x: v.x - p.x, y: v.y - p.y }; const n = Math.hypot(up.x, up.y) || 1; up.x /= n; up.y /= n;
+      C = { x: p.x, y: p.y };                                  // the body is where the physics is; the hands grip the rope above it
+      const side = { x: -up.y, y: up.x }, gp = this.gripPoint();
+      hands = [{ x: gp.x + up.x * 5 + side.x * 2.5, y: gp.y + up.y * 5 + side.y * 2.5 }, { x: gp.x - up.x * 3 - side.x * 2.5, y: gp.y - up.y * 3 - side.y * 2.5 }];
+      facing = o.om >= 0 ? 1 : -1;
+      if (this.catchT > 0) {                                    // just caught: the hands snap in from the reach
+        const k = this.catchT / 0.22;
+        for (const h of hands) { h.x += facing * 14 * k; h.y -= 10 * k; }
+        mood = 'happy';
+      }
+      if (v.snap && this.snapT > 0 && this.snapT < 1) mood = 'scared';
     } else {
-      const k = Math.sin(this.t * 10) * 3;
-      ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(-17, -10 + k); ctx.moveTo(5, -3); ctx.lineTo(17, -10 - k); ctx.stroke();
+      const f = this.fly;
+      C = { x: p.x, y: p.y };
+      const vx = f ? f.vx : 0, vy = f ? f.vy : 0;
+      facing = vx >= 0 ? 1 : -1;
+      const tilt = f ? clamp(vx * 0.0011, -0.5, 0.5) : 0;
+      up = { x: Math.sin(tilt), y: -Math.cos(tilt) };
+      const side = { x: -up.y, y: up.x };
+      if (!f) {                                                 // landed on the deck (or between lives): arms up, cheering
+        hands = [-1, 1].map((k) => ({ x: C.x + side.x * 16 * k * S + up.x * 26 * S, y: C.y + side.y * 16 * k * S + up.y * 26 * S + Math.sin(t * 9 + k) * 3 }));
+        mood = this.landed ? 'happy' : 'calm';
+      } else if (holding) {                                     // ready to catch: both arms stretched out ahead and up
+        const dir = { x: facing * 0.75 + up.x * 0.6, y: up.y * 0.75 };
+        hands = [0, 1].map((k) => ({ x: C.x + dir.x * 32 * S + side.x * (k ? 4 : -4), y: C.y + dir.y * 32 * S - 6 + side.y * (k ? 4 : -4) - k * 5 }));
+        mood = 'eager';
+      } else if (this.releaseT > 0) {                           // just let go: the arms fling up and back
+        const k = this.releaseT / 0.3;
+        hands = [-1, 1].map((sd) => ({ x: C.x + up.x * 28 * S - facing * 10 * k + side.x * 9 * sd, y: C.y + up.y * 28 * S + side.y * 9 * sd }));
+        mood = 'eager';
+      } else {                                                  // flying with the button up: arms spread like wings
+        const flap = Math.sin(t * 12) * 0.25;
+        hands = [-1, 1].map((sd) => ({ x: C.x + side.x * 26 * sd * S + up.x * (8 + 10 * flap * sd) * S, y: C.y + side.y * 26 * sd * S + up.y * (8 + 10 * flap * sd) * S }));
+        mood = f && vy > 500 ? 'scared' : 'eager';
+      }
     }
-    // legs
-    ctx.beginPath(); ctx.moveTo(-4, 8); ctx.lineTo(-7, 17); ctx.moveTo(4, 8); ctx.lineTo(7, 17); ctx.stroke();
-    // body and head
-    ctx.fillStyle = fur;
-    ctx.beginPath(); ctx.ellipse(0, 3, 8, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, -8, 7.5, 0, Math.PI * 2); ctx.fill();
+    const side = { x: -up.y, y: up.x };
+    const at = (u, s2) => ({ x: C.x + up.x * u * S + side.x * s2 * S, y: C.y + up.y * u * S + side.y * s2 * S });
+    const shoulders = [at(12, -5), at(12, 5)], hips = [at(-9, -4), at(-9, 4)];
+
+    // legs: they trail the swing (or the flight) and tuck up a little
+    const swingV = this.swing ? this.swing.om : (this.fly ? this.fly.vx / 300 : 0);
+    const trail = clamp(-swingV * 6, -12, 12);
+    const feet = [-1, 1].map((sd) => ({ x: C.x - up.x * 30 * S + side.x * (6 * sd + trail) * S, y: C.y - up.y * 30 * S + side.y * (6 * sd + trail) * S - (this.fly ? 6 : 0) }));
+    // arms: elbows bend more as the swing pulls hardest (the pump)
+    const pump = this.swing ? clamp(Math.abs(this.swing.om) / 3, 0, 1) : 0;
+    const armL = 17 * S, foreL = 17 * S - pump * 2;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // far arm and leg first (darker), then the body, then the near ones
+    const drawLimb = (a, tgt, l1, l2, bend, w, col, end) => {
+      const L = this.limb(a, tgt, l1, l2, bend);
+      ctx.strokeStyle = col; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(L.e.x, L.e.y); ctx.lineTo(L.h.x, L.h.y); ctx.stroke();
+      ctx.fillStyle = end; ctx.beginPath(); ctx.arc(L.h.x, L.h.y, w * 0.62, 0, Math.PI * 2); ctx.fill();
+    };
+    drawLimb(hips[0], feet[0], 10 * S, 10 * S, facing, 5.2 * S, furLo, skin);
+    drawLimb(shoulders[0], hands[0], armL, foreL, -facing, 4.6 * S, furLo, skin);
+    // body: a round furry torso with a lighter belly
+    ctx.save();
+    ctx.translate(C.x, C.y); ctx.rotate(Math.atan2(up.y, up.x) + Math.PI / 2);
+    const g = ctx.createRadialGradient(-3 * S, -4 * S, 2, 0, 0, 16 * S);
+    g.addColorStop(0, furHi); g.addColorStop(1, fur);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, 10 * S, 14 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = gold ? 'rgba(255,247,214,.55)' : 'rgba(232,195,158,.35)';
+    ctx.beginPath(); ctx.ellipse(facing * 1.5 * S, 2 * S, 5.5 * S, 8.5 * S, 0, 0, Math.PI * 2); ctx.fill();
+    // fur tufts on the edge
+    ctx.strokeStyle = furLo; ctx.lineWidth = 1.2;
+    for (let k = 0; k < 6; k++) { const a = Math.PI * (0.15 + k * 0.14); ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 10 * S * facing, Math.sin(a) * 13 * S); ctx.lineTo(-Math.cos(a) * 12 * S * facing, Math.sin(a) * 15 * S); ctx.stroke(); }
+    // head
+    ctx.translate(0, -20 * S);
+    const hg = ctx.createRadialGradient(-2 * S, -3 * S, 1, 0, 0, 11 * S);
+    hg.addColorStop(0, furHi); hg.addColorStop(1, fur);
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(0, 0, 9.5 * S, 0, Math.PI * 2); ctx.fill();
+    // fluffy crown
+    ctx.beginPath(); ctx.arc(-3 * S, -8 * S, 3 * S, 0, Math.PI * 2); ctx.arc(2 * S, -8.8 * S, 3.2 * S, 0, Math.PI * 2); ctx.fill();
+    // ears
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.arc(-9 * S, 0, 2.4 * S, 0, Math.PI * 2); ctx.arc(9 * S, 0, 2.4 * S, 0, Math.PI * 2); ctx.fill();
+    // face mask (heart-shaped), turned a little toward where it's going
+    const fx = facing * 1.6 * S;
     ctx.fillStyle = face;
-    ctx.beginPath(); ctx.ellipse(0, -7, 5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = dark;
-    ctx.fillRect(-3, -9, 2, 2); ctx.fillRect(1.5, -9, 2, 2);
-    ctx.fillRect(-1.5, -5, 3, 1.2);
-    if (gold) { ctx.strokeStyle = 'rgba(254,240,138,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, -2, 15, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.beginPath();
+    ctx.moveTo(fx, -4.5 * S);
+    ctx.bezierCurveTo(fx - 8.5 * S, -9 * S, fx - 9 * S, 3 * S, fx, 7.5 * S);
+    ctx.bezierCurveTo(fx + 9 * S, 3 * S, fx + 8.5 * S, -9 * S, fx, -4.5 * S);
+    ctx.fill();
+    // eyes: white, pupils looking ahead
+    const look = facing * 0.9 * S, eyeY = -1.5 * S, big = mood === 'scared' ? 1.25 : 1;
+    for (const ex of [-3.2, 3.2]) {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(fx + ex * S, eyeY, 2.3 * S * big, 2.6 * S * big, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(fx + ex * S + look, eyeY + 0.3 * S, 1.3 * S, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(fx + ex * S + look + 0.5 * S, eyeY - 0.4 * S, 0.45 * S, 0, Math.PI * 2); ctx.fill();
+    }
+    // brows
+    ctx.strokeStyle = furLo; ctx.lineWidth = 1.3 * S;
+    const browLift = mood === 'scared' ? -1.2 : mood === 'eager' ? -0.4 : 0;
+    ctx.beginPath(); ctx.moveTo(fx - 5 * S, (-4.6 + browLift) * S); ctx.lineTo(fx - 1.6 * S, (-4.1 + browLift * 0.5) * S);
+    ctx.moveTo(fx + 1.6 * S, (-4.1 + browLift * 0.5) * S); ctx.lineTo(fx + 5 * S, (-4.6 + browLift) * S); ctx.stroke();
+    // nose and mouth
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(fx - 0.7 * S, 2.2 * S, 0.45 * S, 0, Math.PI * 2); ctx.arc(fx + 0.7 * S, 2.2 * S, 0.45 * S, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.9 * S;
+    ctx.beginPath();
+    if (mood === 'happy') ctx.arc(fx, 3.4 * S, 2.4 * S, 0.15 * Math.PI, 0.85 * Math.PI);
+    else if (mood === 'scared') { ctx.ellipse(fx, 4.8 * S, 1.2 * S, 1.6 * S, 0, 0, Math.PI * 2); }
+    else if (mood === 'eager') ctx.arc(fx, 3.8 * S, 1.6 * S, 0.1 * Math.PI, 0.9 * Math.PI);
+    else { ctx.moveTo(fx - 1.6 * S, 4.6 * S); ctx.lineTo(fx + 1.6 * S, 4.6 * S); }
+    ctx.stroke();
+    ctx.restore();
+    // near leg and arm on top
+    drawLimb(hips[1], feet[1], 10 * S, 10 * S, facing, 5.2 * S, fur, skin);
+    drawLimb(shoulders[1], hands[1], armL, foreL, -facing, 4.6 * S, fur, skin);
+    if (gold) {                                                 // the Golden Gibbon's shimmer
+      ctx.strokeStyle = `rgba(254,240,138,${0.45 + 0.25 * Math.sin(t * 5)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(C.x + up.x * 6 * S, C.y + up.y * 6 * S, 30 * S, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.restore();
   }
 }

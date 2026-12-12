@@ -8,18 +8,18 @@
 // In the air it presses again a little before the flight reaches the vine, late by a reaction time
 // when it slips.
 // The mistake: one release the bot knows ends in the river.
-import { STEP, MAX_FLIGHT, AMP, stepSwing, release, fly } from './world.js';
+import { STEP, MAX_FLIGHT, AMP, stepSwing, trace, outcome, predict as whereFrom } from './world.js';
 import { player, ready, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 
-/** Where letting go `dt` seconds from now ends: { to: vine index | 'goal' | null, t }. */
+/** Where letting go `dt` seconds from now can get to: { to: vine index | 'goal' | null, h0, h1 }. */
 export function predict(g, dt = 0) {
   const o = { ...g.swing };
   for (let t = 0; t < dt - 1e-9; t += STEP) stepSwing(o, STEP);
-  return fly(g.vines, g.goal, release(o));
+  return whereFrom(g, o);
 }
 
 export default {
-  curveSeeds: 12,                            // every canopy is different: 12 runs keep a level's reading steady
+  curveSeeds: 24,                            // every canopy is different: 24 runs keep a level's reading steady (12 read level 1 anywhere from 0.3 to 0.6)
   levels: 20,
   limit: (level) => 120 + level * 10,
   stuck: 30,                                 // a swing is under 2 s: half a minute with no new vine = stuck
@@ -44,15 +44,18 @@ export default {
 
   bot(g, s, b) {
     const m = b.mem, P = player(b);
-    if (g.fly) {                                        // in the air: press again before the vine
-      if (!m.press) {
-        const f = { ...g.fly }, r = fly(g.vines, g.goal, f);
-        const tc = r.to == null || r.to === 'goal' ? 0.3 : r.t;      // seconds until the catch
-        let at = tc * 0.4 + aimNoise(b, tc * 0.3);
-        if (slips(b)) at += P.react;
-        m.press = { at: b.t + Math.max(0.02, at) };
+    if (g.fly) {                                        // in the air: press once the thorns have gone by, before the vine
+      if (!m.press || m.press.fly !== g.fly) {
+        const f = g.fly, from = f.from ? f.from.i : -1, r = outcome(trace(g, { ...f }, { fromI: from }), from);
+        let at = Infinity;                                // nothing to catch (the treehouse, or a fall): don't press
+        if (r.to != null && r.to !== 'goal') {
+          const room = r.h1 - Math.max(r.h0, f.t);
+          at = Math.max(r.h0, f.t) + room * 0.4 + aimNoise(b, room * 0.3);
+          if (slips(b)) at += P.react;
+        }
+        m.press = { fly: f, at };
       }
-      s.hold(b.t >= m.press.at ? ['action'] : []);
+      s.hold(g.fly.t >= m.press.at ? ['action'] : []);
       return;
     }
     m.press = null;
@@ -67,7 +70,7 @@ export default {
     if (b.t < (m.lookAt || 0) || !ready(b, 'look')) return;
     const here = g.swing.vine.i;
     const good = (r) => r.to === 'goal' || (r.to != null && r.to > here);
-    const d = 1 / 60, span = 2.4;                       // a full swing is under 2 s on the longest vine
+    const d = 1 / 60, span = g.swing.vine.snap && g.snapT > 0 ? Math.max(0, g.snapT - 0.05) : 2.4;   // a full swing is under 2 s; a dry vine only until it snaps
     let t0 = -1, t1 = -1;
     for (let dt = 0; dt <= span; dt += d) {
       const ok = good(predict(g, dt));

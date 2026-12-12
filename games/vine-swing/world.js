@@ -20,7 +20,9 @@ export const STEP = 1 / 120;
 export const G = 1500;               // gravity, px/s²
 export const CANOPY = 56;            // y of the canopy branches the vines hang from
 export const RIVER = 668;            // falling below this is a splash (a life)
-export const GRAB = 15;              // px either side of a vine that a held hand catches it
+export const GRAB = 15;              // px either side of a vine that a held hand catches it (from level 8; more before)
+/** Reach either side of a vine: generous on the first levels, GRAB from level 8. */
+export const grabFor = (level) => Math.max(GRAB, 36 - level * 3);
 export const MIN_GRIP = 40;          // can't catch a vine closer to the branch than this
 export const BODY = 11;              // the gibbon's radius
 export const AMP = 1.15;             // the height (rad) every swing pumps up to
@@ -29,6 +31,11 @@ export const SLIDE = 520;            // px/s sliding down a vine to its knot
 export const REGRAB = 0.25;          // s after letting go before the same vine can be caught again
 export const MAX_FLIGHT = 3;         // s in the air at most (a safety net; the river comes first)
 export const DECK_W = 150;           // treehouse deck width
+export const MIN_PRESS = 0.12;       // s: the least time a flight must leave to press in (after any thorns)
+export const SNAP_T = 3.6;           // s a snapping vine holds after it is caught
+export const FAIR_WIN = 0.2;          // rad: generation never settles for a narrower release window than this
+export const SNAP_ROOM = 0.2;         // s: the least time a snapping vine must give to let go well, however it was reached
+export const THORN_FROM = 4, SNAP_FROM = 7;
 
 // ── Swinging ────────────────────────────────────────────────
 /** Highest swing energy on a rope of length r (the AMP swing). */
@@ -61,11 +68,12 @@ export function settled(v, th) {
 export function release(o) { const p = swingPos(o), v = swingVel(o); return { x: p.x, y: p.y, vx: v.vx, vy: v.vy, t: 0, from: o.vine }; }
 export function stepFlight(f, dt = STEP) { f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.t += dt; }
 
-/** The vine a held hand catches at the flight's position (or null). */
-export function catchable(vines, f) {
-  for (const v of vines) {
-    if (v === f.from && f.t < REGRAB) continue;
-    if (Math.abs(f.x - v.x) < GRAB && f.y > v.y + MIN_GRIP && f.y < v.y + v.L + 6) return v;
+/** The vine (or thorny vine) a held hand would catch at the flight's position (or null).
+ *  lv = { vines, thorns }. A snapped vine (broken) can't be caught. */
+export function catchable(lv, f) {
+  for (const list of [lv.vines, lv.thorns || []]) for (const v of list) {
+    if (v.broken || (v === f.from && f.t < REGRAB)) continue;
+    if (Math.abs(f.x - v.x) < (lv.grab || GRAB) && f.y > v.y + MIN_GRIP && f.y < v.y + v.L + 6) return v;
   }
   return null;
 }
@@ -84,32 +92,69 @@ export function hitTree(goal, f) {
   return false;
 }
 
-/** Fly a flight f to the end, holding on all the way (hold = false: never catch). Returns
- *  { to: vine index | 'goal' | null, t, path? } — null is the river. */
-export function fly(vines, goal, f, { hold = true, path = null } = {}) {
+/** Fly a flight f to the end WITHOUT holding on, noting every stretch of it where a held hand
+ *  would catch something: { spans: [{ v, t0, t1 }], end: 'goal' | null, t }. */
+export function trace(lv, f, { path = null, fromI = null } = {}) {
+  const spans = []; let open = null, after = 0;
   while (f.t < MAX_FLIGHT) {
     const py = f.y;
     stepFlight(f);
     if (path && (Math.round(f.t / STEP) % 6 === 0)) path.push({ x: f.x, y: f.y, t: f.t });
-    if (goal && onDeck(goal, f, py)) return { to: 'goal', t: f.t };
-    if (goal) hitTree(goal, f);
-    if (hold) { const v = catchable(vines, f); if (v) return { to: v.i, t: f.t, f }; }
-    if (f.y > RIVER) return { to: null, t: f.t };
+    if (lv.goal && onDeck(lv.goal, f, py)) { if (open) open.t1 = f.t; return { spans, end: 'goal', t: f.t }; }
+    if (lv.goal) hitTree(lv.goal, f);
+    const v = catchable(lv, f);
+    if (open && open.v !== v) {
+      open.t1 = f.t;
+      // given fromI, stop once outcome() has its answer: a vine further on with room to press
+      if (fromI != null && !path) {
+        if (open.v.thorn || open.v.i <= fromI || open.t1 - after < MIN_PRESS) after = Math.max(after, open.t1);
+        else return { spans, end: null, t: f.t };
+      }
+      open = null;
+    }
+    if (v && !open) { open = { v, t0: f.t, t1: Infinity }; spans.push(open); }
+    if (f.y > RIVER) { if (open) open.t1 = f.t; return { spans, end: null, t: f.t }; }
   }
-  return { to: null, t: f.t };
+  if (open) open.t1 = f.t;
+  return { spans, end: null, t: f.t };
 }
 
-/** Where a settled forward swing on vine `from`, let go at angle th, ends. */
-export function simulateRelease(vines, goal, from, th, opts) {
-  return fly(vines, goal, release(settled(from, th)), opts);
+/** What a flight from vine index `fromI` can do, given its trace: the first vine further on that the
+ *  player can catch by pressing after every thorny vine (and anything behind) has gone by, with at
+ *  least `minPress` s to press in. { to: index | 'goal' | null, h0, h1 }: press in [h0, h1). */
+export function outcome(tr, fromI, minPress = MIN_PRESS) {
+  let after = 0;
+  for (const sp of tr.spans) {
+    if (sp.v.thorn || sp.v.i <= fromI) { after = Math.max(after, sp.t1); continue; }
+    if (sp.t1 - after >= minPress) return { to: sp.v.i, h0: after, h1: sp.t1, t: Math.max(sp.t0, after) };
+    after = Math.max(after, sp.t1);
+  }
+  if (tr.end === 'goal') return { to: 'goal', h0: Infinity, h1: Infinity, t: tr.t };
+  return { to: null };
+}
+/** The part of a level a flight from vine i can reach (a flight never gets past the vine three
+ *  on): the same answers as the whole level, much faster on long ones. */
+export function near(lv, i) {
+  const n = lv.vines.length, a = Math.max(0, i - 1), b = Math.min(n, i + 4);
+  if (lv.vines.length <= 5) return lv;
+  const x0 = lv.vines[a].x, x1 = b < n ? lv.vines[b - 1].x : Infinity;
+  return { vines: lv.vines.slice(a, b), thorns: (lv.thorns || []).filter((t) => t.x >= x0 && t.x <= x1), goal: b === n ? lv.goal : null, grab: lv.grab };
+}
+/** Where letting go of the swing o right now can get to. */
+export const predict = (lv, o) => outcome(trace(near(lv, o.vine.i), release(o), { fromI: o.vine.i }), o.vine.i);
+
+/** Where a settled forward swing on vine `from`, let go at angle th, can get to. */
+export function simulateRelease(lv, from, th, opts) {
+  return outcome(trace(lv, release(settled(from, th)), { fromI: from.i, ...opts }), from.i);
 }
 
-/** The release windows on vine `from` that land somewhere further on: [{ lo, hi, to }] (angles),
+/** The release windows on vine `from` that get somewhere further on: [{ lo, hi, to }] (angles),
  *  sampled every `d` rad across the forward swing. */
-export function windows(vines, goal, from, d = 0.01) {
+export function windows(lv, from, d = 0.02) {
   const out = []; let cur = null;
+  lv = near(lv, from.i);
   for (let th = -AMP + d; th < AMP - d / 2; th += d) {
-    const r = simulateRelease(vines, goal, from, th);
+    const r = simulateRelease(lv, from, th);
     const ok = r.to === 'goal' || (r.to != null && r.to > from.i);
     if (ok && cur && cur.to === r.to) cur.hi = th;
     else if (ok) { cur = { lo: th, hi: th, to: r.to }; out.push(cur); }
@@ -118,31 +163,63 @@ export function windows(vines, goal, from, d = 0.01) {
   return out;
 }
 /** The widest window from vine `from` (or null). */
-export function bestWindow(vines, goal, from) {
+export function bestWindow(lv, from) {
   let best = null;
-  for (const w of windows(vines, goal, from)) if (!best || w.hi - w.lo > best.hi - best.lo) best = w;
+  for (const w of windows(lv, from)) if (!best || w.hi - w.lo > best.hi - best.lo) best = w;
+  return best;
+}
+
+/** A snapping vine: caught after a release from the vine before it at angle th (held from the
+ *  earliest safe moment), can the player get on before it snaps? Returns the widest stretch of
+ *  time (s) in which letting go gets further on, or 0. */
+export function snapRoom(lv, i, th) {
+  const prev = lv.vines[i - 1], v = lv.vines[i];
+  const f = release(settled(prev, th));
+  const o0 = outcome(trace(lv, { ...f }, { fromI: prev.i }), prev.i);
+  if (o0.to !== i) return 0;
+  // fly again, holding from h0, to the catch
+  let o = null;
+  while (f.t < MAX_FLIGHT) {
+    stepFlight(f);
+    if (f.t >= o0.h0) { const c = catchable(lv, f); if (c === v) { o = grab(v, f); break; } if (c) return 0; }
+    if (f.y > RIVER) return 0;
+  }
+  if (!o) return 0;
+  let best = 0, run = 0;
+  const d = 1 / 60;
+  for (let t = 0; t < SNAP_T - 0.05; t += d) {
+    for (let k = 0; k < 2; k++) stepSwing(o, d / 2);
+    const r = predict(lv, o);
+    if (r.to === 'goal' || (r.to != null && r.to > i)) { run += d; best = Math.max(best, run); } else run = 0;
+  }
   return best;
 }
 
 // ── Levels ──────────────────────────────────────────────────
-/** The difficulty curve. win = the smallest release window (rad) generation accepts. */
+/** The difficulty curve. win = the smallest release window (rad) generation accepts; thorn and snap
+ *  = the share of gaps with a thorny vine in the way, and of vines that snap. */
 export function levelSpec(level, bonus = false) {
-  if (bonus) return { count: 40, gapMin: 150, gapMax: 190, lenMin: 230, lenMax: 290, win: 0.6, fruit: 3 };
+  if (bonus) return { count: 40, gapMin: 150, gapMax: 190, lenMin: 230, lenMax: 290, win: 0.45, fruit: 3, thorn: 0, snap: 0 };
   return {
-    count: Math.min(14, 3 + Math.ceil(level * 0.6)),           // 4 vines on level 1 … 14 from level 18
-    gapMin: 150 + Math.min(80, level * 6),
-    gapMax: 185 + Math.min(120, level * 8),
+    count: Math.min(14, 1 + Math.ceil(level * 0.7)),           // 2 vines on level 1, 3 on level 2 … 14 from level 18
+    gapMin: 160 + Math.min(100, level * 9),
+    gapMax: 195 + Math.min(125, level * 10),
     lenMin: Math.max(150, 250 - level * 6),
     lenMax: Math.max(200, 310 - level * 6),
-    win: Math.max(0.2, 1.0 - level * 0.045),
+    win: Math.max(0.2, 1.0 - level * 0.055),
     fruit: 1,
+    thorn: level < THORN_FROM ? 0 : Math.min(0.4, 0.25 + (level - THORN_FROM) * 0.02),
+    snap: level < SNAP_FROM ? 0 : Math.min(0.3, 0.12 + (level - SNAP_FROM) * 0.02),
   };
 }
 
-/** Build a level: vines (left to right), the treehouse deck and the fruit. rng = the engine's seeded one. */
+const size = (w, to) => (w && w.to === to ? w.hi - w.lo : 0);
+
+/** Build a level: vines (left to right), thorny vines, the treehouse deck and the fruit.
+ *  rng = the engine's seeded one. */
 export function makeLevel(level, rng, bonus = false) {
-  const sp = levelSpec(level, bonus);
-  const vines = [];
+  const sp = levelSpec(level, bonus), grab = bonus ? 24 : grabFor(level);
+  const vines = [], thorns = [];
   let x = 170;
   for (let i = 0; i < sp.count; i++) {
     if (i === 0) { vines.push({ x, y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i }); continue; }
@@ -150,52 +227,86 @@ export function makeLevel(level, rng, bonus = false) {
     let best = null;                                           // the candidate with the widest window to it
     for (let tries = 0; tries < 40; tries++) {
       const cand = { x: prev.x + rng.range(sp.gapMin, sp.gapMax), y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i };
-      const w = bestWindow([prev, cand], null, prev), size = w && w.to === i ? w.hi - w.lo : 0;
-      if (!best || size > best.size) best = { v: cand, size };
-      if (size >= sp.win) break;
+      const w = size(bestWindow({ vines: [prev, cand], grab }, prev), i);
+      if (!best || w > best.w) best = { v: cand, w };
+      if (w >= sp.win) break;
+    }
+    // nothing fair among them (a run of far-apart draws): bring the vine in closer until there is
+    for (let k = 1; best.w < FAIR_WIN && k <= 30; k++) {
+      const cand = { x: prev.x + sp.gapMin * 0.97 ** k, y: CANOPY + rng.range(-4, 12), L: rng.range(sp.lenMin, sp.lenMax), i };
+      const w = size(bestWindow({ vines: [prev, cand], grab }, prev), i);
+      if (w > best.w) best = { v: cand, w };
     }
     const v = best.v;
     vines.push(v);
+    // a thorny vine hanging across the good line (from level 6): press only once it has gone by
+    if (i >= 2 && rng.chance(sp.thorn)) {
+      const lv = { vines: [prev, v], grab }, w = bestWindow(lv, prev);
+      if (w && w.to === i) {
+        const path = [];
+        simulateRelease(lv, prev, (w.lo + w.hi) / 2, { path });
+        const xt = prev.x + (v.x - prev.x) * rng.range(0.4, 0.6);
+        const p = path.find((q) => q.x >= xt);
+        const ty = CANOPY + rng.range(-4, 10), tL = p ? p.y - ty + rng.range(30, 80) : 0;
+        if (p && tL > MIN_GRIP + 30 && ty + tL < RIVER - 80) {
+          const th = { x: xt, y: ty, L: tL, thorn: true, i: -1 };
+          if (size(bestWindow({ vines: [prev, v], thorns: [th], grab }, prev), i) >= Math.min(best.w, sp.win) * 0.6) thorns.push(th);
+        }
+      }
+    }
   }
   // the treehouse: a deck a little way past the last vine
   const last = vines[vines.length - 1];
   let goal = null, gsize = -1;
   for (let tries = 0; tries < 40; tries++) {
     const cand = { x0: last.x + rng.range(sp.gapMin, sp.gapMax) * 0.75, y: rng.range(360, 470) };
-    cand.x1 = cand.x0 + DECK_W;
-    const w = bestWindow([last], cand, last), size = w && w.to === 'goal' ? w.hi - w.lo : 0;
-    if (size > gsize) { goal = cand; gsize = size; }
-    if (size >= sp.win) break;
+    cand.x1 = Math.max(cand.x0 + DECK_W, last.x + last.L + 30);   // the big tree stands clear of the last vine's swing, however high it goes
+    const w = size(bestWindow({ vines: [last], goal: cand, grab }, last), 'goal');
+    if (w > gsize) { goal = cand; gsize = w; }
+    if (w >= sp.win) break;
   }
-  // fruit on the good lines between vines (and a little off them), never below the swing
+  for (let k = 1; gsize < FAIR_WIN && k <= 30; k++) {
+    const cand = { x0: last.x + sp.gapMin * 0.75 * 0.97 ** k, y: rng.range(360, 470) };
+    cand.x1 = Math.max(cand.x0 + DECK_W, last.x + last.L + 30);
+    const w = size(bestWindow({ vines: [last], goal: cand, grab }, last), 'goal');
+    if (w > gsize) { goal = cand; gsize = w; }
+  }
+  const lv = { vines, thorns, goal, grab };
+  // snapping vines (from level 8): never the first or the last two, never two in a row, and only
+  // where every way of arriving still leaves a fair moment to let go before it snaps
+  for (let i = 2; i < vines.length - 2; i++) {
+    if (vines[i - 1].snap || !rng.chance(sp.snap)) continue;
+    const w = bestWindow(lv, vines[i - 1]);
+    if (!w || w.to !== i) continue;
+    vines[i].snap = true;
+    const ok = [w.lo, (w.lo + w.hi) / 2, w.hi].every((th) => snapRoom(lv, i, th) >= SNAP_ROOM);
+    if (!ok) delete vines[i].snap;
+  }
+  // fruit on the good lines between vines (and a little off them)
   const fruit = [];
   for (let i = 0; i < vines.length; i++) {
-    const w = bestWindow(vines, i === vines.length - 1 ? goal : null, vines[i]);
+    const w = bestWindow(lv, vines[i]);
     if (!w) continue;
     for (let k = 0; k < sp.fruit; k++) {
       const path = [];
-      simulateRelease(vines, i === vines.length - 1 ? goal : null, vines[i], rng.range(w.lo, w.hi), { path });
+      simulateRelease(lv, vines[i], rng.range(w.lo, w.hi), { path });
       if (path.length < 3) continue;
       const p = path[Math.floor(path.length * rng.range(0.3, 0.7))];
       if (rng.chance(0.75)) fruit.push({ x: p.x, y: p.y + rng.range(-14, 14), got: false });
     }
   }
-  return { vines, goal, fruit };
+  return { vines, thorns, goal, fruit, grab };
 }
 
 /** Can the treehouse be reached from the first vine? Returns the vine indices of a route, or null. */
-export function route(vines, goal) {
+export function route(lv) {
   const path = [0];
   let i = 0;
   while (true) {
-    const last = i === vines.length - 1;
-    const ws = windows(vines, last ? goal : null, vines[i]);
+    const ws = windows(lv, lv.vines[i]);
     if (!ws.length) return null;
-    const best = ws.reduce((a, b) => (b.hi - b.lo > a.hi - a.lo ? b : a));
-    if (best.to === 'goal') return path;
-    // prefer going one vine on (it is what generation made sure of)
-    const next = ws.find((w) => w.to === i + 1) || best;
-    if (next.to === 'goal') return path;
+    if (ws.some((w) => w.to === 'goal')) return path;
+    const next = ws.find((w) => w.to === i + 1) || ws.reduce((a, b) => (b.hi - b.lo > a.hi - a.lo ? b : a));
     i = next.to; path.push(i);
   }
 }
