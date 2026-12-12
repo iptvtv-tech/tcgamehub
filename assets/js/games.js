@@ -812,7 +812,7 @@ export const GAMES = [
     genres: ['action', 'arcade'],
     gold: 'Golden Gibbon',          // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
     title: 'Vine Swing',
-    tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Grab the fruit on the way and land on the treehouse, without dropping into the river.',
+    tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Dodge the thorny vines, get off the dry ones before they snap, grab the fruit and land on the treehouse, without dropping into the river.',
     controls: 'Hold Space, the mouse or a finger to hang on · let go to fly · hold again to catch a vine',
     color: '#84cc16',
     isNew: true,
@@ -822,6 +822,8 @@ export const GAMES = [
       { id: 'skip',      icon: '🐒', title: 'Vine Skipper',    desc: 'Fly past a vine and catch the one after it' },
       { id: 'basket',    icon: '🍌', title: 'Full Basket',     desc: 'Grab every piece of fruit on a level' },
       { id: 'flawless',  icon: '🌟', title: 'Sure Grip',       desc: 'Finish a level from level 3 on without a splash' },
+      { id: 'thorns',    icon: '🌹', title: 'Thorn Dodger',    desc: 'Finish a level with two or more thorny vines without touching one' },
+      { id: 'closeshave', icon: '🪵', title: 'Close Shave',    desc: 'Let go of a snapping vine in the last half second before it breaks' },
       { id: 'level10',   icon: '🌳', title: 'Deep Jungle',     desc: 'Reach level 10' },
       { id: 'score10k',  icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],

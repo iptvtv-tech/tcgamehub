@@ -157,7 +157,7 @@ export const COPY = {
   'vine-swing': {
     kind: 'vine swinging game',
     blurb: 'Swing through the jungle canopy like a gibbon: hold to hang on, let go to fly and catch the next vine. Grab the fruit and land on the treehouse. Free.',
-    how: ['Hold Space, the mouse button or a finger to hang on. The vine swings higher by itself.', 'Let go to fly. You leave the vine in the direction you are swinging.', 'Hold again while you fly to catch the next vine your flight crosses.', 'Land on the treehouse deck at the end to finish the level. Fall into the river and you lose a life and start again on the last vine you held.'],
+    how: ['Hold Space, the mouse button or a finger to hang on. The vine swings higher by itself.', 'Let go to fly. You leave the vine in the direction you are swinging.', 'Hold again while you fly to catch the next vine your flight crosses.', 'Land on the treehouse deck at the end to finish the level. Fall into the river and you lose a life and start again on the last vine you held.', 'From level 4, dark red thorny vines hang in the way: fly past them with the button up, then hold. From level 7, dry brown vines snap a few seconds after you catch them, so get off quickly.'],
     tip: 'Let go on the way up, just before the top of the swing, for the longest flights.',
   },
   'orbit-hopper': {
