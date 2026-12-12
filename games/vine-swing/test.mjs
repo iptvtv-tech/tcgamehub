@@ -7,7 +7,8 @@
 //       letting it go flies (it used to need a fresh press, so the gibbon hung there for good)
 //   3 · held on, every swing settles at the AMP height (a fast catch settles back down)
 //   4 · without the button held a flight never catches a vine
-//   5 · FRUIT SWING (bonus): the river costs nothing, and it ends on its 20 s timer
+//   5 · THE MONKEY KING (levels 5, 10, 15, 20): coconuts come after a wind-up, knock a gibbon in the
+//       air (a life) but never one on a vine, and the treehouse chases him off
 //   6 · the same seed builds the same canopy (Daily Challenge)
 //   7 · THORNY VINES (from level 4): catching one pricks — the gibbon lets go and falls (a life in
 //       the river); flying past one with the button up and pressing after it catches the next vine
@@ -16,7 +17,8 @@
 //  10 · CROCODILES (from level 6): a flight low under one is a life; a gibbon on a vine is never taken
 //  11 · BIRDS (from level 12): flying into one bumps the gibbon off course with no grip until the river
 //  12 · SWAYING VINES (from level 14): the place to catch one moves with the level clock
-//  13 · MONKEY RAIDS (fruit rounds from level 5): the troop takes fruit it passes, and taken fruit is gone
+//  13 · MONKEY RAIDS (the Monkey King's troop): it takes bananas it passes, and taken ones are gone; bananas
+//       count on a vine as well as in the air
 //  14 · WIND (from level 11): it pushes a flight sideways, and only from level 11
 //   9 · the big tree: no vine's swing, however high, reaches past the treehouse deck's far end (a
 //       level-1 canopy let a fast catch on the last vine swing the gibbon through it; found by the benchmark)
@@ -86,15 +88,34 @@ for (let level = 1; level <= 19; level++) {
   t.check(caught === 0, `${caught} flights caught a vine with the button up`);
 }
 
-// ── 5 · the bonus round ──
+// ── 5 · the Monkey King ──
 {
-  const s = G.start({ seed: 2, level: 5, unlimited: false }), g = s.game;
-  t.check(s.bonus, 'level 5 is not a bonus round');
-  for (let k = 0; k < 6; k++) { s.hold(['action']); s.run(1.3); s.hold([]); s.run(1.2); }
-  t.check(s.livesLost === 0, `the fruit swing cost ${s.livesLost} lives`);
-  s.hold(['action']);
-  s.run(25, (sh) => sh.cleared > 0);
-  t.check(s.cleared === 1, 'the fruit swing did not end on its timer');
+  for (const level of [5, 10, 15, 20]) {
+    const s = G.start({ seed: 2, level }), g = s.game;
+    t.check(!s.bonus && !!g.king, `level ${level} is not the Monkey King's`);
+    t.check(g.vines.every((v) => !v.snap && !v.sway), `level ${level}: a snapping or swaying vine on a boss level`);
+    // every coconut comes after a wind-up, and a gibbon holding on is never knocked off
+    s.hold(['action']);
+    let wound = false, bad = false;
+    s.run(9, () => { if (g.king.wind > 0) wound = true; if (g.king.nuts.length && !wound) bad = true; return false; });
+    t.check(wound && !bad, `level ${level}: a coconut without a wind-up`);
+    t.check(s.livesLost === 0 && !!g.swing, `level ${level}: a coconut knocked a gibbon off its vine`);
+  }
+  // a coconut hits a gibbon in the air: knocked, no grip, a life in the river
+  const s = G.start({ seed: 3, level: 5 }), g = s.game;
+  s.hold(['action']); s.run(0.1);
+  g.swing = null; g.fly = { x: 600, y: 300, vx: 0, vy: 0, t: 0, from: null }; g.T0 = g.t;
+  g.king.nuts.push({ x: 600, y: 270, vy: 300 });
+  s.run(0.2, () => g.knocked);
+  t.check(g.knocked, 'a falling coconut did not knock the gibbon');
+  s.run(4, (sh) => sh.livesLost > 0);
+  t.check(s.livesLost === 1, `the coconut cost ${s.livesLost} lives`);
+  // the treehouse chases him off
+  const s2 = G.start({ seed: 3, level: 5 }), g2 = s2.game;
+  s2.hold([]); s2.run(0.1);
+  g2.swing = null; g2.fly = { x: g2.goal.x0 + 40, y: g2.goal.y - 30, vx: 0, vy: 50, t: 0, from: null }; g2.T0 = g2.t;
+  s2.run(1, (sh) => sh.cleared > 0);
+  t.check(s2.cleared === 1 && g2.king.fled, 'reaching the treehouse did not chase the Monkey King off');
 }
 
 // ── 6 · seeded ──
@@ -248,7 +269,7 @@ for (let level = 1; level <= 19; level++) {
 // ── 13 · monkey raids ──
 {
   const s = G.start({ seed: 4, level: 5 }), g = s.game;
-  t.check(!!g.raid, 'level 5 fruit round is not a monkey raid');
+  t.check(!!g.raid, 'no monkey troop on level 5');
   s.hold(['action']); s.run(12);
   const stolen = g.fruit.filter((f) => f.stolen);
   t.check(stolen.length > 0 && g.raid.stolen === stolen.length, `the troop took ${stolen.length} fruit`);
@@ -258,6 +279,14 @@ for (let level = 1; level <= 19; level++) {
   s.run(0.02);
   t.check(!f.got, 'a stolen fruit could still be picked up');
   t.check(!G.start({ seed: 4, level: 6 }).game.raid, 'a raid on an ordinary level');
+  // a banana on a swing's arc is picked up from the vine
+  const s3 = G.start({ seed: 5, level: 2 }), g3 = s3.game;
+  s3.hold(['action']); s3.run(0.5);
+  const p = swingPos(g3.swing), fr = { x: p.x, y: p.y, got: false };
+  g3.fruit.push(fr);
+  const before = s3.score;
+  s3.run(0.05);
+  t.check(fr.got && s3.score > before, 'a banana swung through on a vine was not picked up');
 }
 
 // ── 14 · wind ──
@@ -274,4 +303,4 @@ for (let level = 1; level <= 19; level++) {
   t.check(Math.sign(g.fly.vx) === Math.sign(g.wind) && Math.abs(g.fly.vx) > 30, `the wind did not push the flight (vx ${g.fly.vx.toFixed(0)})`);
 }
 
-t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the fruit swing, the seed, crocodiles, birds, swaying vines, monkey raids and wind all check out`);
+t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the Monkey King, the seed, crocodiles, birds, swaying vines, monkey raids and wind all check out`);

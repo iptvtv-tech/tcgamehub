@@ -18,7 +18,7 @@ const LEVELS = arg('--levels', 30), SEEDS = arg('--seeds', 12);
 const MIN_WIN = 0.1;
 let bad = 0, n = 0, nThorn = 0, nSnap = 0, nCroc = 0, nBird = 0, nSway = 0;
 for (let level = 1; level <= LEVELS; level++) {
-  const bonus = level % 5 === 0;
+  const bonus = false;                                       // levels 5, 10, 15, 20 are the Monkey King's: ordinary canopies (the fruit swing is no longer played)
   let narrow = Infinity, sum = 0, cnt = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const lv = makeLevel(level, makeRng(seed * 7919 + level), bonus), { vines, thorns, goal } = lv;
