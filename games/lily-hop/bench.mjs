@@ -2,7 +2,8 @@
 // The bot plays through the real controls: it looks at the pond first, then presses an arrow key once
 // a hop has finished showing, following the way through the solver (pond.js solve) finds from where
 // the frog sits. A less skilled player now and then hops the wrong way, sees it, and takes it back
-// with UNDO. With no way through left it presses UNDO (or RESTART).
+// with UNDO. With no way through left it presses UNDO (or RESTART). From pond 6 a pond has only 3 undos,
+// so with none left it presses RESTART instead (RESTART gives them back).
 // The real mistake: a hop that ruins the pond (if the pond has one to make): the bot plays on, finds
 // no way through, and undoes its way back.
 import { solve, hop, moves, alive, popcount } from './pond.js';
@@ -33,11 +34,12 @@ export default {
     const m = b.mem;
     if (!ready(g) || b.t < THINK || (m.next && b.t < m.next)) return;
     m.next = b.t + STEP_T;
-    if (m.undo) { m.undo = false; tapBtn(g, s, 'undo'); m.key = null; return; }
+    const undoOr = (k) => (k === 'undo' && g.undoLeft <= 0 ? 'restart' : k);
+    if (m.undo) { m.undo = false; tapBtn(g, s, undoOr('undo')); m.key = null; return; }
     const key = keyOf(g.state);
     if (m.key !== key || !m.plan?.length) { m.plan = solve(g.B, g.state)?.moves || []; m.key = key; }
-    if (!m.plan.length) { tapBtn(g, s, g.history.length > 3 && b.rand() < 0.15 ? 'restart' : 'undo'); m.key = null; return; }
-    if (b.rand() < (1 - b.skill) * 0.15) {
+    if (!m.plan.length) { tapBtn(g, s, undoOr(g.history.length > 3 && b.rand() < 0.15 ? 'restart' : 'undo')); m.key = null; return; }
+    if (g.undoLeft > 0 && b.rand() < (1 - b.skill) * 0.15) {
       const wrong = moves(g.B, g.state).filter((d) => d !== m.plan[0]);
       if (wrong.length) { press(s, wrong[Math.floor(b.rand() * wrong.length)]); m.undo = true; m.key = null; return; }
     }

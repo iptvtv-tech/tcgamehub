@@ -117,4 +117,31 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
   t.check(JSON.stringify(a.B.pads) === JSON.stringify(b.B.pads) && a.B.lotus === b.B.lotus && a.B.start === b.B.start, 'the same seed built two different ponds');
 }
 
-t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO, RESTART, the lotus, taps and the seed all check out`);
+// ── 7 · 3 undos from pond 6, and the lotus clock from pond 11 (a bonus only) ──
+{
+  const s5 = G.start({ seed: 4, level: 5 }).game;
+  t.check(s5.undoLeft === Infinity && s5.clockMax === 0, 'pond 5 already limits undos or runs the clock');
+  const s = G.start({ seed: 4, level: 8 }), g = s.game, way = solve(g.B).moves;
+  const tapBtn = (k) => s.tap(g.btn[k].x, g.btn[k].y);
+  t.check(g.undoLeft === 3 && g.clockMax === 0, 'pond 8 should have 3 undos and no clock');
+  for (const d of way.slice(0, 5)) { s.keyDown(d); s.keyUp(d); settle(s); }
+  for (let k = 0; k < 3; k++) { tapBtn('undo'); settle(s); }
+  t.check(g.history.length === 2 && g.undoLeft === 0, `3 undos left ${g.history.length} hops and ${g.undoLeft} undos`);
+  tapBtn('undo'); settle(s);
+  t.check(g.history.length === 2, 'a 4th UNDO still took a hop back');
+  tapBtn('restart'); settle(s);
+  t.check(g.history.length === 0 && g.undoLeft === 3, 'RESTART did not give the 3 undos back');
+  for (const d of solve(g.B).moves) { s.keyDown(d); s.keyUp(d); settle(s); }
+  s.run(2, (sh) => sh.cleared > 0);
+  t.check(s.cleared === 1, 'pond 8 did not clear after using every undo and a restart');
+  // the clock runs down but never ends the pond
+  const c = G.start({ seed: 6, level: 12 }), h = c.game;
+  t.check(h.clockMax > 20, `pond 12's clock is only ${h.clockMax}s`);
+  c.run(h.clockMax + 5, () => false);
+  t.check(h.clock === 0 && !h.done, 'the lotus clock did not run out');
+  for (const d of solve(h.B).moves) { c.keyDown(d); c.keyUp(d); settle(c); }
+  c.run(2, (sh) => sh.cleared > 0);
+  t.check(c.cleared === 1, 'a pond could not be finished after the lotus clock ran out');
+}
+
+t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO (3 a pond from pond 6), RESTART, the lotus clock, the lotus, taps and the seed all check out`);

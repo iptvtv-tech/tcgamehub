@@ -20,6 +20,9 @@ const TUNE = [
   77, 76, 74, _, 72, _, 70, 69,   67, _, 72, _, 72, _, _, _,
 ];
 const MUSIC = { bpm: 116, style: 'pond', kit: 'pond', arp: [0, 1, 2, 1, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 12, 12, 12], melody: TUNE };
+const UNDO_FROM = 6, UNDOS = 3;       // from pond 6: 3 undos a pond (RESTART gives them back)
+const CLOCK_FROM = 11;                 // from pond 11: the lotus clock, a time bonus only (never ends a pond)
+const clockFor = (pads) => Math.round(15 + pads * 3);
 const ease = (k) => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;   // ease in and out
 const angTo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 const FACE = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
@@ -32,6 +35,7 @@ const SFX = {
   croak: (S) => { for (let i = 0; i < 2; i++) S.tone({ freq: 130, to: 95, dur: 0.12, type: 'square', vol: 0.05, delay: i * 0.17 }); },
   nope: (S) => S.tone({ freq: 160, to: 140, dur: 0.08, type: 'triangle', vol: 0.12 }),
   undo: (S) => S.noise({ dur: 0.18, vol: 0.08, freq: 600, to: 2400, type: 'bandpass' }),
+  tick: (S) => { for (let i = 0; i < 3; i++) S.tone({ freq: 1400, dur: 0.03, type: 'sine', vol: 0.08, delay: i * 0.25, attack: 0.001 }); },
   stuck: (S) => { S.tone({ freq: 330, dur: 0.16, type: 'triangle', vol: 0.1 }); S.tone({ freq: 247, dur: 0.24, type: 'triangle', vol: 0.1, delay: 0.17 }); },
   lotus: (S) => {
     [0, 2, 4, 7, 9, 12, 16, 19].forEach((d, i) => { S.tone({ freq: S.note(67 + d), dur: 0.3, type: 'sine', vol: 0.13, delay: i * 0.07, attack: 0.001 }); S.tone({ freq: S.note(67 + d) * 4, dur: 0.06, type: 'sine', vol: 0.03, delay: i * 0.07 }); });
@@ -53,8 +57,11 @@ runGame({
   levelInfo: (level) => level === 1 ? 'Hop to the nearest pad in a line. The pad you leave sinks. Use every pad, and finish on the golden lotus.'
     : level === 2 ? 'Tap a glowing pad (or use the arrow keys) to hop to it.'
     : level === 3 ? 'Plan ahead: a pad left behind is a pad you can’t reach. UNDO and RESTART are free.'
-    : level <= 9 ? 'A bigger pond. Leave the lotus for last.'
-    : 'Every pad, once, and the lotus last.',
+    : level < UNDO_FROM ? 'A bigger pond. Leave the lotus for last.'
+    : level === UNDO_FROM ? 'From now on: 3 undos a pond. Unused undos score a bonus, and RESTART gives them all back.'
+    : level < CLOCK_FROM ? 'Every pad, once, and the lotus last. 3 undos a pond.'
+    : level === CLOCK_FROM ? 'The lotus clock! Finish before it runs out for a time bonus. Run out and you can still finish.'
+    : 'Every pad, once, and the lotus last. Beat the lotus clock for a bonus.',
   titleHint: 'Hop from pad to pad. Each pad sinks when you leave it, so use them all and end on the golden lotus. UNDO and RESTART are free.',
   create: (shell) => new LilyHop(shell),
 });
@@ -78,7 +85,9 @@ class LilyHop {
     this.B = makePond(level, this.s.rng);
     this.state = startState(this.B);
     this.history = []; this.anim = null; this.queue = [];
-    this.undos = 0; this.restarts = 0; this.hops = 0;
+    this.undos = 0; this.restarts = 0; this.hops = 0; this.reached = 0;
+    this.undoLeft = level >= UNDO_FROM ? UNDOS : Infinity;
+    this.clock = level >= CLOCK_FROM ? clockFor(this.B.pads.length) : 0; this.clockMax = this.clock;
     this.done = false; this.doneT = 0; this.cleared = false; this.stuckShown = false;
     this.sinking = [];              // pads sinking now: { i, t }
     this.rising = null;             // a pad coming back up after UNDO: { i, t }
@@ -146,8 +155,10 @@ class LilyHop {
   }
   undo() {
     if (this.done || !this.history.length) return;
+    if (this.undoLeft <= 0) { this.sfx('nope'); this.noUndoT = 1.2; return; }
     if (this.anim) this.finishHop();
     const was = this.state.f;
+    this.undoLeft--;
     this.state = this.history.pop();
     this.sinking = this.sinking.filter((q) => q.i !== this.state.f);
     this.undos++; this.stuckShown = false;
@@ -166,6 +177,7 @@ class LilyHop {
     this.rising = { i: was, t: 0 };         // the sunk pads come back up
     this.landT = 0; this.dip = { i: this.state.f, t: 0 };
     this.restarts++; this.stuckShown = false;
+    if (this.level >= UNDO_FROM) this.undoLeft = UNDOS;
     this.sfx('undo');
   }
   finishHop() {
@@ -176,7 +188,7 @@ class LilyHop {
     this.splash(c);
     this.sfx('land');
     if (a.back) return;
-    s.award(10 * this.level, c.x, c.y - 30, { color: '#bbf7d0' });
+    if (this.history.length > this.reached) { this.reached = this.history.length; s.award(10 * this.level, c.x, c.y - 30, { color: '#bbf7d0' }); }   // undoing and hopping again scores nothing new
     if (won(this.B, this.state)) {
       this.done = true; this.doneT = 0;
       s.award(100 * this.level, W / 2, this.oy - 6, { color: '#fde047', size: 24 });
@@ -184,6 +196,8 @@ class LilyHop {
         s.award(50 * this.level, W / 2, this.oy + 22, { color: '#fef08a' });
         if (this.level >= 3) s.unlock('clean');
       }
+      if (this.level >= UNDO_FROM && this.undoLeft > 0) s.award(20 * this.level * this.undoLeft, W / 2, this.oy + 50, { color: '#99f6e4' });
+      if (this.clock > 0) { s.award(5 * this.level * Math.ceil(this.clock), W / 2, this.oy + 78, { color: '#fda4af' }); if (this.level >= 15) s.unlock('beatclock'); }
       s.unlock('first');
       if (this.level >= 10) s.unlock('pond10');
       if (this.B.pads.length >= 20) s.unlock('pads20');
@@ -216,6 +230,12 @@ class LilyHop {
     if (this.anim) {
       this.anim.t += dt;
       if (this.anim.t >= HOP_T) { this.finishHop(); const d = this.queue.shift(); if (d) this.try(d); }
+    }
+    if (this.noUndoT > 0) this.noUndoT -= dt;
+    if (this.clock > 0 && !this.done) {
+      const was = this.clock; this.clock = Math.max(0, this.clock - dt);
+      if (was > 10 && this.clock <= 10) this.sfx('tick');
+      if (was > 0 && this.clock === 0) this.sfx('stuck');
     }
     if (this.done) {
       this.doneT += dt;
@@ -427,18 +447,30 @@ class LilyHop {
     const left = this.B.pads.length - 1 - popcount(this.state.sunk);
     ctx.fillStyle = 'rgba(0,0,0,.3)'; roundRect(ctx, 14, 12, W - 28, 40, 20); ctx.fill();
     ctx.fillStyle = '#ecfdf5'; ctx.font = '700 17px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(this.done ? 'The lotus! 🪷' : `Pads left: ${left}   ·   Hops: ${this.hops}`, W / 2, 38);
+    const clk = !this.clockMax ? '' : this.clock > 0 ? `   ·   🪷 ${Math.ceil(this.clock)}s` : '   ·   🪷 time up';
+    ctx.fillText(this.done ? 'The lotus! 🪷' : `Pads left: ${left}   ·   Hops: ${this.hops}${clk}`, W / 2, 36);
     if (this.stuckShown && !this.done) {
       ctx.fillStyle = 'rgba(0,0,0,.55)'; roundRect(ctx, 60, this.padY - 52, W - 120, 38, 19); ctx.fill();
       ctx.fillStyle = '#fde68a'; ctx.font = '700 15px system-ui';
-      ctx.fillText(this.state.f === this.B.lotus ? 'On the lotus too soon! Undo or Restart' : 'No hops left! Undo or Restart', W / 2, this.padY - 27);
+      const how = this.undoLeft > 0 ? 'Undo or Restart' : 'Restart';
+      ctx.fillText(this.state.f === this.B.lotus ? `On the lotus too soon! ${how}` : `No hops left! ${how}`, W / 2, this.padY - 27);
+    } else if (this.noUndoT > 0 && !this.done) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; roundRect(ctx, 60, this.padY - 52, W - 120, 38, 19); ctx.fill();
+      ctx.fillStyle = '#fde68a'; ctx.font = '700 15px system-ui';
+      ctx.fillText('No undos left: RESTART gives them back', W / 2, this.padY - 27);
+    }
+    // the lotus clock: a bar along the bottom of the top pill
+    if (this.clockMax) {
+      const k = this.clock / this.clockMax, low = this.clock > 0 && this.clock <= 10;
+      ctx.fillStyle = 'rgba(255,255,255,.1)'; roundRect(ctx, 34, 47, W - 68, 5, 2.5); ctx.fill();
+      if (k > 0) { ctx.fillStyle = low ? `rgba(251,113,133,${0.7 + 0.3 * Math.sin(this.t * 12)})` : '#f9a8d4'; roundRect(ctx, 34, 47, (W - 68) * k, 5, 2.5); ctx.fill(); }
     }
     for (const [k, b] of Object.entries(this.btn)) {
-      const off = !this.history.length || this.done;
+      const off = !this.history.length || this.done || (k === 'undo' && this.undoLeft <= 0);
       ctx.fillStyle = off ? 'rgba(255,255,255,.08)' : k === 'undo' ? '#0f766e' : '#7c2d12';
       roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 16); ctx.fill();
       ctx.fillStyle = off ? 'rgba(255,255,255,.35)' : '#fff'; ctx.font = '700 18px system-ui';
-      ctx.fillText(k === 'undo' ? '↶ UNDO' : '⟲ RESTART', b.x, b.y + 6);
+      ctx.fillText(k === 'undo' ? (this.undoLeft < Infinity ? `↶ UNDO ×${this.undoLeft}` : '↶ UNDO') : '⟲ RESTART', b.x, b.y + 6);
     }
   }
 }
