@@ -1,4 +1,4 @@
-import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, CROWN_SET, EARN, DAILY_CAP } from './tokens.js';
+import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP } from './tokens.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -63,6 +63,18 @@ function flairCard(f) {
     <span class="small">${on ? '✓ On — tap to take off' : owned ? 'Wear' : `🪙 ${fmtN(f.price)}`}</span>
   </button>`;
 }
+/** An outfit for the Iceman: a picture of him wearing it. Optional, like flair: tap again to take it off. */
+function outfitCard(o) {
+  const owned = Tokens.owns(o.id), on = Tokens.outfit()?.id === o.id, can = Tokens.canBuy(o.id);
+  return `<div class="shop-card outfit-card${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${o.id}">
+    <div class="outfit-pic"><img src="${OUTFIT_IMG(o.id)}" alt="The Iceman wearing the ${esc(o.name.toLowerCase())}" width="300" height="${o.h}" loading="lazy"></div>
+    <b>${esc(o.name)}</b>
+    <span class="muted small">${esc(o.desc)}</span>
+    ${on ? '<button class="btn" data-act="unequip">✓ Wearing it — take off</button>'
+      : owned ? '<button class="btn primary" data-act="equip">Put it on him</button>'
+      : `<button class="btn${can ? ' primary' : ''}" data-act="buy" ${can ? '' : 'disabled'}>${can ? 'Buy' : 'Need'} 🪙 ${fmtN(o.price)}</button>`}
+  </div>`;
+}
 /** A crown-set item: never sold — yours while you hold its crown, locked (and shown) for everyone else. */
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const KIND_NAME = { avatar: 'Avatar', fx: 'Effect pack', sfx: 'Sound pack', flair: 'Name flair' };
@@ -99,15 +111,17 @@ function render() {
   $('fx-grid').innerHTML = forSale(EFFECTS).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx')).join('');
   $('sfx-grid').innerHTML = forSale(SOUNDPACKS).map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx')).join('');
   $('flair-grid').innerHTML = forSale(FLAIR).map(flairCard).join('');
+  $('outfit-grid').innerHTML = WARDROBE.map(outfitCard).join('');
   $('crown-sets').innerHTML = crownSets();
 }
 render();
 
 function kindOf(id) {
   return THEMES.some((t) => t.id === id) ? 'theme' : AVATARS.some((a) => a.id === id) ? 'avatar'
-    : EFFECTS.some((x) => x.id === id) ? 'fx' : SOUNDPACKS.some((x) => x.id === id) ? 'sfx' : 'flair';
+    : EFFECTS.some((x) => x.id === id) ? 'fx' : SOUNDPACKS.some((x) => x.id === id) ? 'sfx'
+    : WARDROBE.some((x) => x.id === id) ? 'outfit' : 'flair';
 }
-const equip = { theme: (id) => Tokens.setTheme(id), avatar: (id) => Tokens.setAvatar(id), fx: (id) => Tokens.setFxPack(id), sfx: (id) => Tokens.setSfxPack(id), flair: (id) => Tokens.setFlair(id) };
+const equip = { theme: (id) => Tokens.setTheme(id), avatar: (id) => Tokens.setAvatar(id), fx: (id) => Tokens.setFxPack(id), sfx: (id) => Tokens.setSfxPack(id), flair: (id) => Tokens.setFlair(id), outfit: (id) => Tokens.setOutfit(id) };
 function previewPack(id) {
   const prev = Tokens.sfxPack();
   Sound.unlock(); Sound.setPack(id);
@@ -120,7 +134,7 @@ document.addEventListener('click', (e) => {
   const card = btn.closest('[data-id]'), id = card.dataset.id;
   const kind = kindOf(id);
   if (btn.dataset.act === 'preview') return previewPack(id);
-  if (btn.dataset.act === 'unequip') { Tokens.setFlair(null); Sound.unlock(); Sound.play('click'); render(); return; }
+  if (btn.dataset.act === 'unequip') { equip[kind === 'outfit' ? 'outfit' : 'flair'](null); Sound.unlock(); Sound.play('click'); render(); return; }
   if (btn.dataset.act === 'buy') {
     if (!Tokens.buy(id)) return;
     statEvent('buy', id);   // anonymous: just the item id
