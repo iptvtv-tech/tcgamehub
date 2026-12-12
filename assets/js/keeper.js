@@ -6,15 +6,20 @@
 import { chapters, gameById, crownTitle, chapterPrizes, CHAPTER_ZONES } from './games.js';
 import { eggName, prizesText } from './eggs.js';
 import { Legends } from './legends.js';
+import { Tokens, OUTFIT_IMG } from './tokens.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const IMG = (path) => new URL(`../img/${path}`, import.meta.url).href;
 const GAME = (id) => new URL(`../../games/${id}/`, import.meta.url).href;
 
-/** The Iceman's picture: full height, or (crowned) his head and shoulders wearing the Frost Crown. */
-export const icemanImg = (cls = '', crowned = false) => crowned
-  ? `<img class="iceman-img crowned ${cls}" src="${IMG('avatars/crowned-iceman.png')}" alt="The Iceman, wearing the Frost Crown" width="128" height="128" loading="lazy">`
-  : `<img class="iceman-img ${cls}" src="${IMG('iceman.png')}" alt="The Iceman" width="300" height="400" loading="lazy">`;
+/** The Iceman's picture: full height, wearing the player's Shop outfit if they've picked one, or (crowned)
+ *  his head and shoulders wearing the Frost Crown (the crown stays on: no hat goes over it). */
+export const icemanImg = (cls = '', crowned = false) => {
+  if (crowned) return `<img class="iceman-img crowned ${cls}" src="${IMG('avatars/crowned-iceman.png')}" alt="The Iceman, wearing the Frost Crown" width="128" height="128" loading="lazy">`;
+  const o = Tokens.outfit();
+  return o ? `<img class="iceman-img ${cls}" src="${OUTFIT_IMG(o.id)}" alt="The Iceman, wearing his ${esc(o.name.toLowerCase())}" width="300" height="${o.h}" loading="lazy">`
+    : `<img class="iceman-img ${cls}" src="${IMG('iceman.png')}" alt="The Iceman" width="300" height="400" loading="lazy">`;
+};
 
 /** The next crystal to hunt: the first Legends zone (chapter by chapter) whose crystal isn't won yet. */
 export function nextCrystal() {
