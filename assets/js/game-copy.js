@@ -154,6 +154,12 @@ export const COPY = {
     how: ['Hold Space to thrust; tilt with ↑ and ↓, turn with ← and →, sidestep with Q and E. On a phone use the stick and hold THRUST.', 'Hover low over the waiting crate to hook it.', 'Set it down gently inside the green ring at the next base.', 'Land on any pad to refuel.'],
     tip: 'Touch down at under 1 m/s for the Feather Touch bonus.',
   },
+  'lily-hop': {
+    kind: 'frog-hop puzzle game',
+    blurb: 'A free frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks. Use every pad once and finish on the golden lotus. UNDO and RESTART are free.',
+    how: ['Use the arrow keys, or tap a glowing pad, to hop up, down, left or right.', 'A hop lands on the nearest pad still floating in that line, over water and over pads that have sunk.', 'The pad you hop from sinks. Use every pad once.', 'Finish on the golden lotus: land on it last. If you run out of hops, press UNDO or RESTART (they are free).'],
+    tip: 'Pads in a corner or on their own have few ways in. Plan your way to them early, and keep the lotus for last.',
+  },
   'vine-swing': {
     kind: 'vine swinging game',
     blurb: 'Swing through the jungle canopy like a gibbon: hold to hang on, let go to fly and catch the next vine. Grab the fruit and land on the treehouse. Free.',

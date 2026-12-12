@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-12', icon: '🪷', title: 'New in Zone 7: Lily Hop', href: 'games/lily-hop/',
+    text: 'A frog-hop puzzle on a jungle pond. Each lily pad sinks once you hop off it, so plan a way that uses every pad and finishes on the golden lotus.' },
   { date: '2026-12-12', icon: '🌿', title: 'Zone 7 opens: Vine Swing', href: 'games/vine-swing/',
     text: 'The Emerald Wilds, a jungle zone, opens with Vine Swing. Hold to hang on, let go to fly, and hold again to catch the next vine. Swing across the canopy to the treehouse, grab the fruit, and keep out of the river.' },
   { date: '2026-12-11', icon: '⛳', title: 'Crazy Putt: four new championship holes', href: 'games/crazy-putt/',
