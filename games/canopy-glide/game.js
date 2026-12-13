@@ -19,15 +19,16 @@ import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FRO
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
-// Original music: a harp and a wooden flute over the treetops at sunset (assets/js/audio.js 'dusk' kit).
+// Original music: hunted through the treetops at dusk. War drums, stabbing low strings, a dry harp and a
+// wooden flute calling over them, in D minor with a Phrygian edge (assets/js/audio.js 'hunt' kit).
 const _ = null;
 const TUNE = [
-  74, _, 76, 78, _, 81, _, 78,   76, _, 74, _, 71, _, _, _,
-  71, _, 74, 76, _, 78, _, 76,   74, _, _, 69, 71, _, _, _,
-  74, _, 76, 78, _, 81, _, 83,   81, _, 78, _, 76, _, 74, _,
-  76, _, 78, 76, _, 74, _, 71,   74, _, _, _, _, _, _, _,
+  62, _, 65, _, 69, _, 67, 65,   63, _, 67, _, 70, _, 69, 67,
+  65, _, 62, _, 69, _, _, _,     64, _, 67, _, 72, _, 70, 69,
+  70, _, 69, _, 65, _, 62, _,    63, _, 65, _, 67, _, 70, _,
+  69, _, 67, _, 64, _, 61, _,    62, _, _, _, _, _, _, _,
 ];
-const MUSIC = { bpm: 92, style: 'dusk', kit: 'dusk', melody: TUNE };
+const MUSIC = { bpm: 138, style: 'hunt', kit: 'hunt', melody: TUNE };
 
 runGame({
   id: 'canopy-glide',
