@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
-import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, stepFly, launch, meets, draftAt, makeLevel } from './world.js';
+import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_WARN, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
@@ -43,6 +43,8 @@ runGame({
     : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
     : level === 3 ? 'Dive for speed, then let go: the speed swoops you back up.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
+    : level === HAWK_FROM ? 'Hawks! One circles, screeches and shows its line, then swoops. Be somewhere else when it does.'
+    : level === WIND_FROM ? 'Wind in the treetops! A headwind slows you, a tailwind carries you. Watch the arrow and the leaves.'
     : 'Tree to tree, all the way to the nest.',
   titleHint: 'Hold to dive, let go to glide. Swoop from tree to tree to the nest.',
   create: (shell) => new CanopyGlide(shell),
@@ -69,6 +71,13 @@ const SFX = {
     S.tone({ freq: S.note(b + 12), dur: 0.2, type: 'sine', vol: 0.04, attack: 0.001, delay: 0.02 });
   },
   draft: (S) => { S.noise({ dur: 1.0, vol: 0.05, freq: 300, to: 1200, type: 'bandpass' }); S.tone({ freq: S.note(74), to: S.note(81), dur: 0.8, type: 'sine', vol: 0.025, attack: 0.2 }); },
+  screech: (S) => {                                                 // a hawk's cry, falling away
+    S.tone({ freq: 3200, to: 2100, dur: 0.55, type: 'sawtooth', vol: 0.05, attack: 0.02 });
+    S.tone({ freq: 3300, to: 2250, dur: 0.5, type: 'sine', vol: 0.06, attack: 0.02, delay: 0.02 });
+    S.noise({ dur: 0.45, vol: 0.03, freq: 3000, to: 2000, type: 'bandpass' });
+  },
+  rush: (S) => S.noise({ dur: 0.5, vol: 0.09, freq: 600, to: 2400, type: 'bandpass' }),   // a hawk's wings going past
+  gust: (S, k = 0.5) => { S.noise({ dur: 1.4, vol: 0.03 + 0.04 * k, freq: 350, to: 900, type: 'bandpass', attack: 0.4 }); S.noise({ dur: 1.0, vol: 0.015, freq: 2400, to: 1600, type: 'bandpass', delay: 0.3 }); },
   bonk: (S) => { S.noise({ dur: 0.12, vol: 0.14, freq: 900, type: 'lowpass' }); S.tone({ freq: 380, to: 200, dur: 0.1, type: 'triangle', vol: 0.12 }); },
   crash: (S) => { S.noise({ dur: 0.6, vol: 0.2, freq: 2600, to: 500, type: 'bandpass' }); S.noise({ dur: 0.3, vol: 0.12, freq: 500, type: 'lowpass', delay: 0.05 }); },
   win: (S) => {                                                     // chirps and a harp running up the scale
@@ -108,6 +117,7 @@ class CanopyGlide {
   perch(i) {
     this.from = i; this.fly = null; this.knock = null; this.climb = null;
     this.waiting = true; this.latch = true; this.dived = false; this.rise = 0; this.preT = 0; this.idleT = 0;
+    for (const h of this.lv.hawks) if (h.gap === i) h.cried = h.rushed = false;
   }
 
   held() { const i = this.s.input; return i.isDown('action') || i.pointer.down; }
@@ -172,13 +182,13 @@ class CanopyGlide {
     }
   }
 
-  bonk(f) {
+  bonk(f, word = 'Bonk!') {
     const s = this.s;
     this.knock = { t: 0 };
     f.vx = -70; f.vy = -90;
     this.sfx('bonk'); this.sfx('squeak'); s.fx.shake(4, 0.2);
     s.fx.burst(f.x - this.cam, f.y, { color: '#a3e635', count: 14, speed: 140, life: 0.5 });
-    s.fx.text(f.x - this.cam, f.y - 40, 'Bonk!', { color: '#fde68a', size: 22, life: 1 });
+    s.fx.text(f.x - this.cam, f.y - 40, word, { color: '#fde68a', size: 22, life: 1 });
   }
 
   update(dt) {
@@ -210,6 +220,7 @@ class CanopyGlide {
     if (!hold && this.dived) { this.dived = false; if (f.vx > 300) this.sfx('swoop'); }
     const py = f.y, inDraft = draftAt(this.lv, f.x) > 0;
     stepFly(this.lv, f, hold, dt);
+    this.hawkCries(f);
     if (inDraft && !hold) {
       this.rise += Math.max(0, py - f.y);
       if (this.rise > 120) s.unlock('updraft');
@@ -220,7 +231,17 @@ class CanopyGlide {
     const e = meets(this.lv, f, py, this.from);
     if (e === 'land') return this.land(this.from + 1);
     if (e === 'bonk') return this.bonk(f);
+    if (e === 'hawk') { this.sfx('screech'); return this.bonk(f, 'Hawk!'); }
     if (e === 'floor') return this.fall(f);
+  }
+
+  /** A hawk screeches as it starts to show its line, and its wings rush past as it swoops. */
+  hawkCries(f) {
+    for (const h of this.lv.hawks) {
+      if (h.gap !== this.from) continue;
+      if (!h.cried && f.t >= h.tp - HAWK_SPAN - HAWK_WARN) { h.cried = true; this.sfx('screech'); }
+      if (!h.rushed && f.t >= h.tp - 0.25) { h.rushed = true; this.sfx('rush'); }
+    }
   }
 
   fall(f) {
@@ -241,6 +262,8 @@ class CanopyGlide {
       const pick = ['thrush', 'thrush', 'cicada', 'cicada', 'evening', 'owl'][Math.floor(Math.random() * 6)];
       this.sfx(pick, Math.random() * 1.6 - 0.8);
     }
+    const w = this.level >= WIND_FROM ? windAt(this.lv, this.pos().x) : 0;
+    if (Math.abs(w - (this.windNow || 0)) > 5) { if (w) this.sfx('gust', Math.min(1, Math.abs(w) / 60)); this.windNow = w; }
     const f = this.fly;
     if (f && !this.knock && (this.windT -= dt) <= 0) {
       this.windT = 0.22;
@@ -305,16 +328,19 @@ class CanopyGlide {
     for (const tr of this.trees) if (tr.tx > cam - 200 && tr.tx < cam + W + 200) this.drawTree(ctx, tr);
     for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y);
     this.drawTrail(ctx);
+    this.drawHawks(ctx);
     for (const l of this.leaves) { ctx.fillStyle = `rgba(163,230,53,${1 - l.t / 1.6})`; ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.t * 5 + l.r); ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     this.drawSquirrel(ctx, p);
     ctx.restore();
     this.sky.floor(ctx, cam, band);
     this.drawSpeedLines(ctx, p.x - cam, p.y, rdt);
     this.sky.bugs(ctx, cam, this.t, dusk);
+    this.drawWind(ctx, rdt, band);
 
     // HUD: how far to the nest
     const t0 = this.trees[0].tx, frac = clamp((p.x - t0) / (this.nestX - t0 || 1), 0, 1);
     progressBar(ctx, 16, 14, W - 32, 16, frac, '#fbbf24', `Tree ${this.from + 1} of ${this.trees.length}`);
+    if (this.windNow) this.drawWindArrow(ctx, this.windNow);
     if (this.hintT > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(1, this.hintT);
       ctx.fillStyle = 'rgba(30,20,40,.55)'; roundRect(ctx, 40, H - 128, W - 80, 54, 27); ctx.fill();
@@ -345,6 +371,103 @@ class CanopyGlide {
       ctx.strokeStyle = `rgba(255,250,235,${0.5 * (1 - l.t / 0.35)})`;
       ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(l.x + Math.cos(l.ang) * l.len, l.y + Math.sin(l.ang) * l.len); ctx.stroke();
     }
+  }
+
+  /**
+   * The hawks of the gap you're crossing. Until its swoop a hawk circles over the spot where its swoop
+   * starts (S); HAWK_WARN s before the swoop it screeches, shows its line (dashed) and drops onto S,
+   * wings half folded; then it swoops along that
+   * line at HAWK_V, exactly where world.js says it is. Hawks of gaps ahead circle; gaps behind are gone.
+   */
+  drawHawks(ctx) {
+    const ft = this.fly ? this.fly.t : 0;
+    for (const h of this.lv.hawks) {
+      if (h.gap < this.from) continue;
+      const t0 = h.tp - HAWK_SPAN, S = hawkAt(h, t0), E = hawkAt(h, h.tp + HAWK_SPAN), ang = Math.atan2(h.dy, h.dx);
+      const C = { x: S.x, y: Math.max(S.y, CEIL + 30) - 18 };         // where it circles: over the start of its swoop
+      if (C.x < this.cam - 400 || C.x > this.cam + W + 400) continue;
+      const mine = h.gap === this.from && this.fly, t = mine ? ft : -1;
+      if (mine && t >= t0) {                                        // the swoop (and away)
+        const q = hawkAt(h, t);
+        if (q.x > this.cam - 80 && q.x < this.cam + W + 80 && q.y > -80 && q.y < H + 80) {
+          ctx.strokeStyle = 'rgba(255,240,220,.3)'; ctx.lineWidth = 2;
+          for (let j = 1; j <= 3; j++) { ctx.beginPath(); ctx.moveTo(q.x - h.dx * 22 * j, q.y - h.dy * 22 * j - 8); ctx.lineTo(q.x - h.dx * (22 * j + 26), q.y - h.dy * (22 * j + 26) - 8); ctx.stroke(); }
+          this.drawHawk(ctx, q.x, q.y, ang, 0, 1);
+        } else if (t < h.tp) this.drawEdgeMark(ctx, q.x, q.y);
+      } else if (mine && t >= t0 - HAWK_WARN) {                    // warning: pulling up to its start, its line showing
+        const u = clamp((t - (t0 - HAWK_WARN)) / HAWK_WARN, 0, 1), e = u * u * (3 - 2 * u), blink = 0.65 + 0.3 * Math.sin(t * 28);
+        ctx.save(); ctx.strokeStyle = `rgba(239,68,68,${blink})`; ctx.lineWidth = 4; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -t * 80;
+        ctx.beginPath(); ctx.moveTo(S.x, S.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.restore();
+        const x = C.x + (S.x - C.x) * e, y = C.y + (S.y - C.y) * e;
+        this.drawHawk(ctx, x, y, ang + Math.PI * (1 - e) * 0.15, t * 16, e * 0.6);
+        this.drawEdgeMark(ctx, x, y);
+      } else {                                                      // circling, waiting
+        const a = this.t * 1.5 + h.px * 0.01;
+        this.drawHawk(ctx, C.x + Math.cos(a) * 40, C.y - 14 + Math.sin(a) * 12, Math.sin(a) > 0 ? Math.PI : 0, this.t * 5, 0);
+      }
+    }
+  }
+
+  /** A red-tailed hawk: body along ang; flap is a phase, tuck 0 = wings spread .. 1 = folded to swoop. */
+  drawHawk(ctx, x, y, ang, flap, tuck) {
+    const right = Math.cos(ang) >= 0;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(right ? ang : ang - Math.PI); if (!right) ctx.scale(-1, 1); ctx.scale(1.45, 1.45);
+    const span = 30 - tuck * 14, lift = Math.sin(flap) * 10 * (1 - tuck);
+    ctx.fillStyle = '#5b3a22';
+    for (const side of [-1, 1]) {                                  // wings
+      ctx.beginPath(); ctx.moveTo(-4, 0);
+      ctx.quadraticCurveTo(-10 - tuck * 8, side * span * 0.6 - lift * side, -18 - tuck * 10, side * span + lift * 0.4);
+      ctx.lineTo(-4 - tuck * 6, side * span * 0.55); ctx.quadraticCurveTo(4, side * 6, 6, 0); ctx.fill();
+    }
+    ctx.fillStyle = '#c2410c'; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-26, -6); ctx.lineTo(-26, 6); ctx.closePath(); ctx.fill();   // red tail
+    ctx.fillStyle = '#7c4a2a'; ctx.beginPath(); ctx.ellipse(0, 0, 15, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f5e6cc'; ctx.beginPath(); ctx.ellipse(2, 2.5, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6b4226'; ctx.beginPath(); ctx.arc(14, -1, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(18, -2); ctx.lineTo(23, 0); ctx.lineTo(18, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(15.5, -2.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** A pulsing "!" at the screen's edge when a warning hawk is out of sight. */
+  drawEdgeMark(ctx, x, y) {
+    const sx = x - this.cam;
+    if (sx > 10 && sx < W - 10 && y > 40) return;
+    const ex = clamp(sx, 24, W - 24), ey = clamp(y, 56, H - 24);
+    ctx.save(); ctx.fillStyle = 'rgba(239,68,68,.9)'; ctx.beginPath(); ctx.arc(ex, ey, 12 + Math.sin(this.t * 20) * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', ex, ey + 1); ctx.restore();
+  }
+
+  /** Wind: leaves and streaks blowing across the screen (screen coords, looks only: Math.random). */
+  drawWind(ctx, rdt, band) {
+    const w = this.windNow || 0, gl = this.gusts || (this.gusts = []);
+    if (w && Math.random() < Math.abs(w) / 60 * 0.6) {
+      const from = w > 0 ? -20 : W + 20;
+      gl.push({ x: from, y: CEIL + Math.random() * (FLOOR - CEIL), v: w * (5 + Math.random() * 3), r: Math.random() * 6, leaf: Math.random() < 0.5, t: 0 });
+    }
+    for (const g of gl) { g.t += rdt; g.x += g.v * rdt; g.y += Math.sin(g.t * 4 + g.r) * 30 * rdt + 20 * rdt; }
+    this.gusts = gl.filter((g) => g.t < 3 && g.x > -40 && g.x < W + 40);
+    for (const g of this.gusts) {
+      if (g.leaf) {
+        ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.t * 6 + g.r); ctx.fillStyle = g.r > 3 ? 'rgba(217,119,6,.85)' : 'rgba(132,204,22,.8)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(255,245,230,.28)'; ctx.lineWidth = 1.2; const L = 26 + g.r * 6;
+        ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.quadraticCurveTo(g.x - Math.sign(w) * L / 2, g.y - 4, g.x - Math.sign(w) * L, g.y); ctx.stroke();
+      }
+    }
+  }
+
+  /** The HUD arrow: which way the wind blows here and how hard. */
+  drawWindArrow(ctx, w) {
+    const k = Math.min(1, Math.abs(w) / 60), x = W / 2, y = 48, len = 22 + 26 * k, d = Math.sign(w);
+    ctx.save();
+    ctx.fillStyle = 'rgba(20,12,30,.5)'; roundRect(ctx, x - 92, y - 13, 184, 26, 13); ctx.fill();
+    ctx.fillStyle = w > 0 ? '#86efac' : '#fca5a5'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(w > 0 ? 'TAILWIND' : 'HEADWIND', x - 82, y + 1);
+    const ax = x + 30;
+    ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax - d * len / 2, y); ctx.lineTo(ax + d * len / 2, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ax + d * (len / 2 + 6), y); ctx.lineTo(ax + d * (len / 2 - 4), y - 7); ctx.lineTo(ax + d * (len / 2 - 4), y + 7); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
 
   drawDrafts(ctx) {

@@ -7,18 +7,21 @@
 //     the floor, and the launch branch is never below the landing branch on the same tree;
 //   · boughs hang from the canopy and snags stand on the floor, inside their own gap, never before
 //     level SNAG_FROM; updrafts never before level DRAFT_FROM;
-//   · every acorn is in the air between the trees.
-import { makeLevel, search, launch, levelSpec, CEIL, FLOOR, SNAG_FROM, DRAFT_FROM, MIN_ROOM } from './world.js';
+//   · every acorn is in the air between the trees;
+//   · hawks never before level HAWK_FROM, each over a real gap, circling long enough to be seen before it
+//     swoops and passing clear of the gap's own line; wind never before level WIND_FROM and never past
+//     the level's strongest.
+import { makeLevel, search, launch, levelSpec, hawkAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', 24), SEEDS = arg('--seeds', 8);
-let bad = 0, n = 0, gaps = 0;
+let bad = 0, n = 0, gaps = 0, hawks = 0;
 for (let level = 1; level <= LEVELS; level++) {
   let least = Infinity, sum = 0, cnt = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const lv = makeLevel(level, makeRng(seed * 7919 + level)), { trees, obs, drafts, fruit } = lv;
-    n++;
+    n++; hawks += lv.hawks.length;
     const fail = (m) => { console.log(`L${level} seed ${seed}: ${m}`); bad++; };
     if (trees.length !== levelSpec(level).gaps + 1) fail(`${trees.length} trees`);
     if (!trees[trees.length - 1].nest || trees.slice(0, -1).some((t) => t.nest)) fail('the nest is not (only) on the last tree');
@@ -35,6 +38,16 @@ for (let level = 1; level <= LEVELS; level++) {
       const i = trees.findIndex((t) => t.tx > o.x0);
       if (i < 1 || o.x1 >= trees[i].land.x0 || o.x0 <= trees[i - 1].tx + 34) fail(`a ${o.kind} at x ${o.x0.toFixed(0)} is out of its gap`);
     }
+    const sp = levelSpec(level);
+    if (lv.hawks.length && level < HAWK_FROM) fail('hawks too early');
+    if (lv.winds.length && level < WIND_FROM) fail('wind too early');
+    for (const w of lv.winds) if (Math.abs(w.w) > sp.wind + 1e-9) fail(`a wind of ${w.w.toFixed(0)} px/s`);
+    for (const h of lv.hawks) {
+      if (!(h.gap >= 0 && h.gap < trees.length - 1)) { fail(`a hawk over gap ${h.gap}`); continue; }
+      if (h.tp - HAWK_SPAN <= 0.3) fail(`gap ${h.gap}: a hawk swoops ${(h.tp - HAWK_SPAN).toFixed(2)} s after the leap`);
+      const line = lv.lines[h.gap];
+      for (const p of line) if (Math.abs(p.t - h.tp) <= HAWK_SPAN) { const q = hawkAt(h, p.t); if (Math.hypot(q.x - p.x, q.y - p.y) < BODY + HAWK_R + sp.margin * 0.6 - 0.5) { fail(`gap ${h.gap}: a hawk crosses the gap's own line`); break; } }
+    }
     for (const q of fruit) if (q.y < CEIL || q.y > FLOOR) fail(`an acorn at y ${q.y.toFixed(0)}`);
     for (let i = 0; i < trees.length - 1; i++) {
       gaps++;
@@ -46,5 +59,5 @@ for (let level = 1; level <= LEVELS; level++) {
   }
   console.log(`L${String(level).padStart(2)}: ${levelSpec(level).gaps} glides · room ${(sum / cnt).toFixed(0)} px avg, ${least.toFixed(0)} least`);
 }
-console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} jungles checked, ${gaps} glides, every one with a line to the next branch`);
+console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} jungles checked, ${gaps} glides, every one with a line to the next branch, ${hawks} hawks`);
 process.exit(bad ? 1 : 0);
