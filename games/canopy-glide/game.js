@@ -1,23 +1,25 @@
 // ─────────────────────────────────────────────────────────────
 //  CANOPY GLIDE — Zone 7 (Emerald Wilds), slot 39.
 //
-//  One button. On a tree, press to leap off the launch branch. In the air,
-//  HOLD to tuck in and dive (fast and steep, gaining speed), LET GO to spread
-//  out and glide (a slow sink; spare speed swoops you back up). Warm updrafts
-//  lift a glide. Land on the next tree's branch (or grab its trunk near
-//  it), scamper up to its launch branch, and go again, tree to tree to the nest.
-//  Boughs and snags knock you down; the forest floor costs a life (back on the
-//  last tree you reached).
+//  One button. On a tree, press to leap off the launch branch (a crouch and a
+//  wiggle first). In the air, HOLD to tuck in and dive (fast and steep, gaining
+//  speed), LET GO to spread out and glide (a slow sink; spare speed swoops you
+//  back up). Warm updrafts lift a glide. Land on the next tree's branch (or grab
+//  its trunk near it), scamper up to its launch branch, and go again, tree to
+//  tree to the nest. Dead snags and hanging boughs knock you down; falling into
+//  the crowns below costs a life (back on the last tree you reached).
 //
-//  Gameplay randomness comes only from s.rng (Daily Challenge). Rules and level
-//  generation live in world.js, shared with check.mjs and bench.mjs.
+//  High in the treetops at sunset (sky.js): the sun sinks a little lower each
+//  level. Gameplay randomness comes only from s.rng (Daily Challenge). Rules and
+//  level generation live in world.js, shared with check.mjs and bench.mjs.
 // ─────────────────────────────────────────────────────────────
-import { Scenery } from '../vine-swing/scenery.js';
+import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
 import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, stepFly, launch, meets, draftAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
-// Original music: a soaring tune on a wooden flute over the jungle kit (assets/js/audio.js 'glide').
+const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
+// Original music: a harp and a wooden flute over the treetops at sunset (assets/js/audio.js 'dusk' kit).
 const _ = null;
 const TUNE = [
   74, _, 76, 78, _, 81, _, 78,   76, _, 74, _, 71, _, _, _,
@@ -25,7 +27,7 @@ const TUNE = [
   74, _, 76, 78, _, 81, _, 83,   81, _, 78, _, 76, _, 74, _,
   76, _, 78, 76, _, 74, _, 71,   74, _, _, _, _, _, _, _,
 ];
-const MUSIC = { bpm: 108, style: 'glide', lead: 'sine', kit: 'jungle', arp: [0, 2, 1, 2, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 12, 12, 12], melody: TUNE };
+const MUSIC = { bpm: 92, style: 'dusk', kit: 'dusk', melody: TUNE };
 
 runGame({
   id: 'canopy-glide',
@@ -38,7 +40,7 @@ runGame({
   extend: { maxH: 900, topShare: 0 },
   music: MUSIC,
   levelInfo: (level) => level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Land on the next tree\'s branch.'
-    : level === SNAG_FROM ? 'Boughs and snags! Dive under them or glide over them.'
+    : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
     : level === 3 ? 'Dive for speed, then let go: the speed swoops you back up.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
     : 'Tree to tree, all the way to the nest.',
@@ -46,32 +48,46 @@ runGame({
   create: (shell) => new CanopyGlide(shell),
 });
 
-/** Canopy Glide's own sounds (S = the shell's sound). */
+/** Canopy Glide's own sounds (S = the shell's sound; pan -1 left … 1 right). */
 const SFX = {
-  leap: (S) => { S.noise({ dur: 0.18, vol: 0.08, freq: 3000, to: 1200, type: 'bandpass' }); S.tone({ freq: 700, to: 1100, dur: 0.1, type: 'sine', vol: 0.06 }); },
-  dive: (S) => S.noise({ dur: 0.45, vol: 0.07, freq: 700, to: 2200, type: 'bandpass' }),
-  swoop: (S) => S.noise({ dur: 0.5, vol: 0.06, freq: 2400, to: 900, type: 'bandpass' }),
-  land: (S) => { S.tone({ freq: 240, to: 160, dur: 0.08, type: 'sine', vol: 0.18, attack: 0.002 }); S.noise({ dur: 0.2, vol: 0.08, freq: 3000, to: 1500, type: 'bandpass' }); },
-  chitter: (S) => { for (let i = 0; i < 5; i++) S.tone({ freq: 2400 + (i % 2) * 500, dur: 0.035, type: 'square', vol: 0.025, delay: i * 0.05 }); },
+  scrabble: (S) => { for (let i = 0; i < 4; i++) S.noise({ dur: 0.03, vol: 0.06, freq: 2600, type: 'bandpass', delay: i * 0.03 }); },
+  leap: (S) => { S.noise({ dur: 0.3, vol: 0.09, freq: 900, to: 2800, type: 'bandpass' }); S.tone({ freq: 1800, to: 2600, dur: 0.06, type: 'sine', vol: 0.04 }); },
+  wind: (S, k = 0) => { if (k > 0.03) S.noise({ dur: 0.34, vol: 0.015 + 0.07 * k, freq: 500 + 1400 * k, to: 700 + 1600 * k, type: 'bandpass' }); },
+  dive: (S) => S.noise({ dur: 0.5, vol: 0.06, freq: 1200, to: 3800, type: 'bandpass' }),
+  swoop: (S) => { S.noise({ dur: 0.6, vol: 0.07, freq: 3200, to: 700, type: 'bandpass' }); S.tone({ freq: 900, to: 1500, dur: 0.3, type: 'sine', vol: 0.03 }); },
+  land: (S) => {                                                    // claws on bark, a leafy rustle
+    for (let i = 0; i < 3; i++) S.noise({ dur: 0.04, vol: 0.08, freq: 3500, type: 'highpass', delay: i * 0.025 });
+    S.tone({ freq: 210, to: 150, dur: 0.07, type: 'sine', vol: 0.14, attack: 0.002 });
+    S.noise({ dur: 0.3, vol: 0.06, freq: 2400, to: 1200, type: 'bandpass', delay: 0.05 });
+  },
+  chirp: (S) => { for (let i = 0; i < 3; i++) S.tone({ freq: 3400 - i * 200, to: 4200 - i * 200, dur: 0.035, type: 'sine', vol: 0.035, delay: 0.1 + i * 0.06 }); },
+  squeak: (S) => S.tone({ freq: 2600, to: 3600, dur: 0.12, type: 'sine', vol: 0.06 }),
   acorn: (S, k = 0) => {
+    S.noise({ dur: 0.05, vol: 0.08, freq: 1800, type: 'bandpass' });
     const b = 76 + [0, 2, 4, 7, 9, 12][Math.min(5, k)];
-    S.tone({ freq: S.note(b), dur: 0.2, type: 'sine', vol: 0.15, attack: 0.001 });
-    S.tone({ freq: S.note(b) * 3, dur: 0.05, type: 'sine', vol: 0.04, attack: 0.001 });
+    S.tone({ freq: S.note(b), dur: 0.35, type: 'sine', vol: 0.12, attack: 0.001, delay: 0.02 });
+    S.tone({ freq: S.note(b + 12), dur: 0.2, type: 'sine', vol: 0.04, attack: 0.001, delay: 0.02 });
   },
-  draft: (S) => S.noise({ dur: 0.9, vol: 0.05, freq: 400, to: 1600, type: 'bandpass' }),
-  bonk: (S) => { S.tone({ freq: 500, to: 220, dur: 0.12, type: 'triangle', vol: 0.18 }); S.noise({ dur: 0.15, vol: 0.12, freq: 1200, type: 'lowpass' }); },
-  thud: (S) => { S.tone({ freq: 140, to: 60, dur: 0.25, type: 'sine', vol: 0.25 }); S.noise({ dur: 0.35, vol: 0.15, freq: 600, type: 'lowpass' }); },
-  win: (S) => {
-    SFX.chitter(S);
-    [0, 4, 7, 12, 16, 19, 24].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.26, type: 'sine', vol: 0.13, delay: 0.2 + i * 0.07, attack: 0.001 }));
+  draft: (S) => { S.noise({ dur: 1.0, vol: 0.05, freq: 300, to: 1200, type: 'bandpass' }); S.tone({ freq: S.note(74), to: S.note(81), dur: 0.8, type: 'sine', vol: 0.025, attack: 0.2 }); },
+  bonk: (S) => { S.noise({ dur: 0.12, vol: 0.14, freq: 900, type: 'lowpass' }); S.tone({ freq: 380, to: 200, dur: 0.1, type: 'triangle', vol: 0.12 }); },
+  crash: (S) => { S.noise({ dur: 0.6, vol: 0.2, freq: 2600, to: 500, type: 'bandpass' }); S.noise({ dur: 0.3, vol: 0.12, freq: 500, type: 'lowpass', delay: 0.05 }); },
+  win: (S) => {                                                     // chirps and a harp running up the scale
+    SFX.chirp(S);
+    [0, 2, 4, 7, 9, 12, 14, 16, 19, 24].forEach((d, i) => { S.tone({ freq: S.note(62 + d), dur: 0.5, type: 'sine', vol: 0.11, delay: 0.25 + i * 0.05, attack: 0.002 }); S.tone({ freq: S.note(74 + d), dur: 0.15, type: 'sine', vol: 0.03, delay: 0.25 + i * 0.05 }); });
   },
+  // the evening around you
+  thrush: (S, pan = 0) => { const b = 2000 + Math.random() * 800; [0, 0.12, 0.2, 0.36].forEach((d, i) => S.tone({ freq: b + (i % 2) * 500, to: b + 300 + (i % 2) * 400, dur: 0.09, type: 'sine', vol: 0.025, delay: d, pan })); },
+  cicada: (S, pan = 0) => { for (let i = 0; i < 14; i++) S.noise({ dur: 0.05, vol: 0.009, freq: 6000, type: 'bandpass', delay: i * 0.06, pan }); },
+  evening: (S, pan = 0) => { S.tone({ freq: 1500, to: 1100, dur: 0.4, type: 'sine', vol: 0.025, pan, attack: 0.05 }); },
+  owl: (S, pan = 0) => { [0, 0.35, 0.55].forEach((d) => S.tone({ freq: 380, to: 340, dur: 0.22, type: 'sine', vol: 0.03, delay: d, pan, attack: 0.04 })); },
 };
 
 class CanopyGlide {
   constructor(s) {
     this.s = s; this.t = 0;
-    this.scenery = new Scenery();
-    this.ferns = Array.from({ length: 90 }, (_, i) => ({ x: i * 70 + Math.random() * 50, h: 18 + Math.random() * 30, ph: Math.random() * 6 }));
+    this.sky = new Sky();
+    this.pose = { spread: 0, crouch: 0, brake: 0, tilt: 0, tail: 0, look: 0, nib: 0, ear: 0, grab: 0 };
+    this.idleT = 0; this.earT = 2; this.ambT = 1; this.windT = 0; this.lines = [];
     this.startLevel(1);
   }
   sfx(name, ...a) { try { SFX[name](this.s.sound, ...a); } catch { /* no audio */ } }
@@ -91,7 +107,7 @@ class CanopyGlide {
   /** On tree i, at its launch branch, waiting for a press. */
   perch(i) {
     this.from = i; this.fly = null; this.knock = null; this.climb = null;
-    this.waiting = true; this.latch = true; this.dived = false; this.rise = 0;
+    this.waiting = true; this.latch = true; this.dived = false; this.rise = 0; this.preT = 0; this.idleT = 0;
   }
 
   held() { const i = this.s.input; return i.isDown('action') || i.pointer.down; }
@@ -99,11 +115,11 @@ class CanopyGlide {
   onAction(a) {
     if (a !== 'action' && a !== 'press') return;
     this.hintT = Math.min(this.hintT, 4);
-    if (this.waiting && !this.climb && !this.landed) this.leap();
+    if (this.waiting && !this.climb && !this.landed && !this.preT) { this.preT = LEAP_T; this.sfx('scrabble'); }   // a crouch and a wiggle, then the leap
   }
 
   leap() {
-    this.waiting = false; this.latch = true;
+    this.waiting = false; this.latch = true; this.preT = 0;
     this.fly = launch(this.lv, this.from); this.prevY = this.fly.y;
     this.trail = [];
     this.sfx('leap');
@@ -119,8 +135,8 @@ class CanopyGlide {
   land(i) {
     const s = this.s, f = this.fly, tr = this.trees[i];
     const x = Math.min(f.x, tr.tx - BODY + 2), y = f.x + BODY >= tr.tx ? Math.min(f.y, tr.land.y + 24) : tr.land.y - BODY;   // on the trunk: it climbs from there
-    this.fly = null; this.from = i;
-    this.sfx('land');
+    this.fly = null; this.from = i; this.grabT = 0.35;
+    this.sfx('land'); this.sfx('chirp');
     for (let k = 0; k < 6; k++) this.leaves.push({ x, y: y + BODY, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 80, t: 0, r: Math.random() * 6 });
     if (i > this.best) {
       this.best = i;
@@ -160,7 +176,7 @@ class CanopyGlide {
     const s = this.s;
     this.knock = { t: 0 };
     f.vx = -70; f.vy = -90;
-    this.sfx('bonk'); s.fx.shake(4, 0.2);
+    this.sfx('bonk'); this.sfx('squeak'); s.fx.shake(4, 0.2);
     s.fx.burst(f.x - this.cam, f.y, { color: '#a3e635', count: 14, speed: 140, life: 0.5 });
     s.fx.text(f.x - this.cam, f.y - 40, 'Bonk!', { color: '#fde68a', size: 22, life: 1 });
   }
@@ -169,6 +185,10 @@ class CanopyGlide {
     const s = this.s;
     this.t += dt;
     if (this.hintT > 0) this.hintT -= dt;
+    if (this.grabT > 0) this.grabT -= dt;
+    this.sounds(dt);
+    if (this.preT > 0 && (this.preT -= dt) <= 0) this.leap();
+    if (this.waiting && !this.climb) this.idleT += dt;
     for (const l of this.leaves) { l.t += dt; l.vy += 300 * dt; l.vx *= 1 - dt; l.x += l.vx * dt; l.y += l.vy * dt; }
     this.leaves = this.leaves.filter((l) => l.t < 1.6);
     if (this.climb) {
@@ -205,14 +225,29 @@ class CanopyGlide {
 
   fall(f) {
     const s = this.s;
-    this.sfx('thud');
-    s.fx.burst(f.x - this.cam, FLOOR, { color: '#a16207', count: 18, speed: 150 });
-    s.fx.text(f.x - this.cam, FLOOR - 60, 'Thud!', { color: '#fde68a', size: 22, life: 1 });
+    this.sfx('crash');
+    s.fx.burst(f.x - this.cam, FLOOR, { color: '#65a30d', count: 22, speed: 170 });
+    s.fx.text(f.x - this.cam, FLOOR - 60, 'Crash!', { color: '#fde68a', size: 22, life: 1 });
     this.fly = null; this.knock = null;
     return s.hurt();
   }
 
   idle(dt) { this.t += dt; }
+
+  /** The evening around you and the wind of your own flight (sounds only: Math.random). */
+  sounds(dt) {
+    if ((this.ambT -= dt) <= 0) {
+      this.ambT = 1.5 + Math.random() * 3;
+      const pick = ['thrush', 'thrush', 'cicada', 'cicada', 'evening', 'owl'][Math.floor(Math.random() * 6)];
+      this.sfx(pick, Math.random() * 1.6 - 0.8);
+    }
+    const f = this.fly;
+    if (f && !this.knock && (this.windT -= dt) <= 0) {
+      this.windT = 0.22;
+      const sp = Math.hypot(f.vx, f.vy);
+      this.sfx('wind', Math.min(1, Math.max(0, (sp - 180) / 360)));
+    }
+  }
 
   // ── Drawing ─────────────────────────────────────────────────
   pos() {
@@ -229,189 +264,288 @@ class CanopyGlide {
     return { x: tr.tx + TW + 22, y: tr.launch.y - BODY };
   }
 
+  /** Ease the squirrel's pose towards what it's doing (looks only). */
+  stepPose(rdt) {
+    const P = this.pose, f = this.fly, k = 1 - Math.exp(-rdt * 14), want = { spread: 0, crouch: 0, brake: 0, tilt: 0, tail: 0, look: 0, nib: 0, ear: 0, grab: 0 };
+    if (f && !this.knock) {
+      const hold = !this.latch && this.held();
+      want.spread = hold ? 0.12 : 1;
+      want.tilt = Math.atan2(f.vy, f.vx) * 0.85;
+      want.tail = clamp(-f.vy / 500, -0.6, 0.6) + (want.tilt - P.tilt) * 4 + Math.sin(this.t * 5) * 0.06;   // flicks to steer
+      const tr = this.trees[this.from + 1];
+      if (tr && !hold) want.brake = clamp(1 - (tr.tx - f.x) / 120, 0, 1);
+    } else if (!f) {
+      want.crouch = this.preT > 0 ? 1 : 0;
+      const ph = this.idleT % 6;
+      want.nib = this.waiting && !this.climb && this.preT <= 0 && ph > 3 && ph < 4.6 ? 1 : 0;
+      want.look = this.waiting && ph < 3 ? Math.sin(this.idleT * 0.9) * 0.25 : 0;
+      want.grab = this.grabT > 0 ? 1 : 0;
+      if ((this.earT -= rdt) <= 0) { this.earT = 1 + Math.random() * 3; this.earFlick = 0.18; }
+    }
+    if (this.earFlick > 0) { this.earFlick -= rdt; want.ear = 1; }
+    for (const key in P) P[key] += (want[key] - P[key]) * k;
+  }
+
   render(ctx) {
-    const s = this.s, p = this.pos(), band = s.bands?.bottom || 0;
-    const end = this.nestX + 160;
-    const target = clamp(p.x - W * 0.34, -20, Math.max(0, end - W));
+    const s = this.s, p = this.pos(), band = s.bands?.bottom || 0, f = this.fly;
     const rdt = clamp(this.t - (this.lastDraw ?? this.t), 0, 0.1); this.lastDraw = this.t;
-    this.cam += (target - this.cam) * (1 - Math.exp(-rdt * 7));
-    const cam = this.cam;
+    this.stepPose(rdt);
+    // the camera leans ahead when you're fast
+    const lead = f && !this.knock ? clamp((f.vx - 210) * 0.4, -10, 100) : 0;
+    this.lead = (this.lead || 0) + (lead - (this.lead || 0)) * (1 - Math.exp(-rdt * 3));
+    const end = this.nestX + 160;
+    const target = clamp(p.x - W * 0.34 + this.lead, -20, Math.max(0, end - W));
+    this.cam += (target - this.cam) * (1 - Math.exp(-rdt * 6));
+    const cam = this.cam, dusk = clamp((this.level - 1) / 19, 0, 1);
 
-    this.scenery.back(ctx, cam, this.t, rdt);
-    // warm late-afternoon light: Canopy Glide's own tint
-    ctx.fillStyle = 'rgba(251,191,36,.07)'; ctx.fillRect(0, 0, W, H + band);
-
+    this.sky.back(ctx, cam, this.t, rdt, dusk, band);
     ctx.save(); ctx.translate(-cam, 0);
     this.drawDrafts(ctx);
-    this.drawFloor(ctx, cam, band);
-    for (const o of this.obs) if (o.x1 > cam - 40 && o.x0 < cam + W + 40) (o.kind === 'bough' ? this.drawBough : this.drawSnag).call(this, ctx, o);
+    for (const o of this.obs) if (o.x1 > cam - 60 && o.x0 < cam + W + 60) (o.kind === 'bough' ? this.drawBough : this.drawSnag).call(this, ctx, o);
     for (const tr of this.trees) if (tr.tx > cam - 200 && tr.tx < cam + W + 200) this.drawTree(ctx, tr);
-    this.scenery.life(ctx, cam, this.t);
     for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y);
-    // the trail of a glide
-    if (this.trail.length > 1) {
-      ctx.strokeStyle = 'rgba(254,249,195,.35)'; ctx.lineWidth = 2; ctx.beginPath();
-      this.trail.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
-    }
-    for (const l of this.leaves) { ctx.fillStyle = `rgba(132,204,22,${1 - l.t / 1.6})`; ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.t * 5 + l.r); ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    this.drawTrail(ctx);
+    for (const l of this.leaves) { ctx.fillStyle = `rgba(163,230,53,${1 - l.t / 1.6})`; ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.t * 5 + l.r); ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     this.drawSquirrel(ctx, p);
     ctx.restore();
-
-    this.scenery.canopyBand(ctx, cam);
-    this.scenery.frontLeaves(ctx, cam);
+    this.sky.floor(ctx, cam, band);
+    this.drawSpeedLines(ctx, p.x - cam, p.y, rdt);
+    this.sky.bugs(ctx, cam, this.t, dusk);
 
     // HUD: how far to the nest
     const t0 = this.trees[0].tx, frac = clamp((p.x - t0) / (this.nestX - t0 || 1), 0, 1);
-    progressBar(ctx, 16, 14, W - 32, 16, frac, '#a3e635', `Tree ${this.from + 1} of ${this.trees.length}`);
+    progressBar(ctx, 16, 14, W - 32, 16, frac, '#fbbf24', `Tree ${this.from + 1} of ${this.trees.length}`);
     if (this.hintT > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(1, this.hintT);
-      ctx.fillStyle = 'rgba(0,0,0,.5)'; roundRect(ctx, 40, H - 128, W - 80, 54, 27); ctx.fill();
+      ctx.fillStyle = 'rgba(30,20,40,.55)'; roundRect(ctx, 40, H - 128, W - 80, 54, 27); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = '700 17px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(this.fly ? 'HOLD to dive · LET GO to glide' : 'Tap to leap!', W / 2, H - 95);
       ctx.restore();
     }
   }
 
-  drawFloor(ctx, cam, band) {
-    const g = ctx.createLinearGradient(0, FLOOR - 10, 0, H + band);
-    g.addColorStop(0, '#3f2d17'); g.addColorStop(1, '#1c140a');
-    ctx.fillStyle = g; ctx.fillRect(cam - 10, FLOOR, W + 20, H + band - FLOOR);
-    for (const f of this.ferns) {
-      if (f.x < cam - 40 || f.x > cam + W + 40) continue;
-      const sway = Math.sin(this.t * 1.3 + f.ph) * 3;
-      ctx.strokeStyle = '#3f6212'; ctx.lineWidth = 3;
-      for (const sd of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(f.x, FLOOR + 4); ctx.quadraticCurveTo(f.x + sd * 10, FLOOR - f.h * 0.6, f.x + sd * 18 + sway, FLOOR - f.h); ctx.stroke(); }
+  /** A soft ribbon behind a glide, fading and thinning towards its tail. */
+  drawTrail(ctx) {
+    const tr = this.trail;
+    for (let i = 1; i < tr.length; i++) {
+      const a = i / tr.length;
+      ctx.strokeStyle = `rgba(255,240,200,${a * 0.35})`; ctx.lineWidth = 1 + a * 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+    }
+  }
+
+  /** Streaks of air rushing past in a fast dive (screen space). */
+  drawSpeedLines(ctx, x, y, rdt) {
+    const f = this.fly, sp = f && !this.knock ? Math.hypot(f.vx, f.vy) : 0;
+    if (sp > 330 && Math.random() < (sp - 330) / 200) this.lines.push({ x: x + 60 + Math.random() * 120, y: y + (Math.random() - 0.5) * 120, len: 30 + Math.random() * 50, t: 0, ang: Math.atan2(f.vy, f.vx) });
+    for (const l of this.lines) { l.t += rdt; l.x -= Math.cos(l.ang) * 900 * rdt; l.y -= Math.sin(l.ang) * 900 * rdt; }
+    this.lines = this.lines.filter((l) => l.t < 0.35);
+    ctx.lineWidth = 1.5;
+    for (const l of this.lines) {
+      ctx.strokeStyle = `rgba(255,250,235,${0.5 * (1 - l.t / 0.35)})`;
+      ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(l.x + Math.cos(l.ang) * l.len, l.y + Math.sin(l.ang) * l.len); ctx.stroke();
     }
   }
 
   drawDrafts(ctx) {
     for (const d of this.drafts) {
       const w = d.x1 - d.x0, g = ctx.createLinearGradient(d.x0, 0, d.x1, 0);
-      g.addColorStop(0, 'rgba(253,230,138,0)'); g.addColorStop(0.5, 'rgba(253,230,138,.13)'); g.addColorStop(1, 'rgba(253,230,138,0)');
-      ctx.fillStyle = g; ctx.fillRect(d.x0, CEIL, w, FLOOR - CEIL);
-      // rising specks and leaves
-      for (let k = 0; k < 14; k++) {
+      g.addColorStop(0, 'rgba(255,200,120,0)'); g.addColorStop(0.5, 'rgba(255,200,120,.16)'); g.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.fillStyle = g; ctx.fillRect(d.x0, CEIL - 40, w, FLOOR - CEIL + 40);
+      // heat shimmer: wavy lines rising, and seeds and petals carried up
+      ctx.strokeStyle = 'rgba(255,236,200,.18)'; ctx.lineWidth = 1.2;
+      for (let k = 0; k < 4; k++) {
+        const y0 = FLOOR - ((this.t * 90 + k * 140) % (FLOOR - CEIL));
+        ctx.beginPath();
+        for (let j = 0; j <= 6; j++) { const yy = y0 - j * 12, xx = d.x0 + w * (0.2 + k * 0.2) + Math.sin(this.t * 4 + j + k) * 4; j ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+        ctx.stroke();
+      }
+      for (let k = 0; k < 12; k++) {
         const y = FLOOR - ((this.t * (60 + (k % 4) * 25) + k * 53) % (FLOOR - CEIL)), x = d.x0 + w * ((k * 0.37) % 1) + Math.sin(this.t * 2 + k) * 6;
-        ctx.fillStyle = k % 3 ? 'rgba(254,243,199,.55)' : 'rgba(190,242,100,.6)';
-        ctx.beginPath(); ctx.ellipse(x, y, k % 3 ? 1.6 : 3.5, k % 3 ? 1.6 : 1.8, this.t + k, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = k % 3 ? 'rgba(255,247,230,.7)' : 'rgba(251,207,232,.75)';
+        ctx.beginPath(); ctx.ellipse(x, y, k % 3 ? 1.6 : 3.5, k % 3 ? 1.6 : 1.8, this.t * 2 + k, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
 
+  /** A tall emergent tree: a trunk rising out of the crowns below to its own crown above. */
   drawTree(ctx, tr) {
-    const x = tr.tx;
-    // trunk with bark
+    const x = tr.tx, h = (n) => Math.abs(Math.sin(x * 0.013 + n * 12.9898) * 43758.5453) % 1;   // the same lumps every frame
     const g = ctx.createLinearGradient(x, 0, x + TW, 0);
-    g.addColorStop(0, '#5a3d20'); g.addColorStop(0.4, '#a0743f'); g.addColorStop(1, '#4a3119');
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + TW, 0, 8, FLOOR + 6);               // its shadow, so it stands out from the far trees
+    g.addColorStop(0, '#4a3022'); g.addColorStop(0.35, '#9a6a44'); g.addColorStop(0.6, '#7a5236'); g.addColorStop(1, '#3a2418');
+    ctx.fillStyle = 'rgba(40,20,30,.3)'; ctx.fillRect(x + TW, 0, 9, FLOOR);
     ctx.fillStyle = g; ctx.fillRect(x, 0, TW, FLOOR + 6);
-    ctx.fillStyle = 'rgba(254,243,199,.18)'; ctx.fillRect(x + 4, 0, 3, FLOOR);                 // sunlit edge
-    ctx.strokeStyle = 'rgba(20,12,6,.5)'; ctx.lineWidth = 1.5;
-    for (let y = 40 + (x % 37); y < FLOOR; y += 46) { ctx.beginPath(); ctx.moveTo(x + 6, y); ctx.quadraticCurveTo(x + TW / 2, y + 10, x + TW - 5, y + 2); ctx.stroke(); }
-    // moss and a few vines on the trunk
-    ctx.fillStyle = 'rgba(101,163,13,.55)';
-    for (let y = 100 + (x % 53); y < FLOOR - 40; y += 120) { ctx.beginPath(); ctx.ellipse(x + 8, y, 7, 16, 0, 0, Math.PI * 2); ctx.fill(); }
-    // roots
-    ctx.fillStyle = '#3b2a1a';
-    ctx.beginPath(); ctx.moveTo(x - 20, FLOOR + 6); ctx.quadraticCurveTo(x, FLOOR - 20, x, FLOOR - 40); ctx.lineTo(x + TW, FLOOR - 40); ctx.quadraticCurveTo(x + TW, FLOOR - 20, x + TW + 20, FLOOR + 6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,214,150,.35)'; ctx.fillRect(x + TW - 7, 0, 3, FLOOR);   // the sunset catching its far edge
+    ctx.strokeStyle = 'rgba(30,15,10,.45)'; ctx.lineWidth = 1.5;
+    for (let y = 30 + (x % 37); y < FLOOR; y += 44) { ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.quadraticCurveTo(x + TW / 2, y + 9, x + TW - 4, y + 3); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(132,204,22,.35)';
+    for (let y = 120 + (x % 53); y < FLOOR - 60; y += 130) { ctx.beginPath(); ctx.ellipse(x + 7, y, 6, 15, 0, 0, Math.PI * 2); ctx.fill(); }
+    // its crown, up at the top
+    for (let k = 0; k < 9; k++) {
+      const cx = x + TW / 2 + (h(k) - 0.5) * 150, cy = 10 + h(k + 20) * 60, r = 26 + h(k + 40) * 22;
+      ctx.fillStyle = `hsl(${105 + h(k + 60) * 30}, 38%, ${16 + h(k + 80) * 8}%)`; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,190,110,.22)'; ctx.beginPath(); ctx.arc(cx + r * 0.3, cy - r * 0.3, r * 0.5, 0, Math.PI * 2); ctx.fill();
+    }
     if (tr.land) this.drawBranch(ctx, tr.land.x0, x + 4, tr.land.y, -1, tr.nest);
     if (tr.launch) this.drawBranch(ctx, x + TW - 4, x + TW + 46, tr.launch.y, 1, false);
   }
 
   /** A branch from x0 to x1 whose top is at y; dir = which way it grows from the trunk. */
   drawBranch(ctx, x0, x1, y, dir, nest) {
-    ctx.fillStyle = '#7a5530';
+    ctx.fillStyle = '#8a5e3a';
     ctx.beginPath();
     ctx.moveTo(x0, y); ctx.lineTo(x1, y - (dir < 0 ? 4 : 0)); ctx.lineTo(x1, y + 12); ctx.quadraticCurveTo((x0 + x1) / 2, y + 12, x0, y + 7); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
-    // a tuft of leaves at the tip
+    ctx.fillStyle = 'rgba(255,214,150,.35)'; ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
     const tip = dir < 0 ? x0 : x1;
-    ctx.fillStyle = '#4d7c0f';
+    ctx.fillStyle = '#5b7a1f';
     for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(tip + dir * (k * 5 - 4), y - 6 + (k % 2) * 8, 10, 5, dir * (0.5 + k * 0.3), 0, Math.PI * 2); ctx.fill(); }
     if (nest) {
       const nx = (x0 + x1) / 2 + 6;
       ctx.fillStyle = '#7c5a2e'; ctx.beginPath(); ctx.ellipse(nx, y - 6, 32, 14, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#a07a42'; ctx.lineWidth = 2;
+      ctx.strokeStyle = '#b08850'; ctx.lineWidth = 2;
       for (let k = 0; k < 7; k++) { ctx.beginPath(); ctx.moveTo(nx - 30 + k * 9, y - 14); ctx.lineTo(nx - 24 + k * 9, y + 2); ctx.stroke(); }
       ctx.fillStyle = '#3b2a1a'; ctx.beginPath(); ctx.ellipse(nx, y - 14, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
-      // a little sign of home: a flower
+      // a little one peeking out, waiting
+      if (!this.landed) {
+        const bob = Math.sin(this.t * 3) * 2;
+        ctx.fillStyle = '#a16207'; ctx.beginPath(); ctx.arc(nx - 4, y - 19 + bob, 6, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(nx - 7, y - 21 + bob, 1.4, 0, Math.PI * 2); ctx.arc(nx - 1, y - 21 + bob, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = '#f472b6'; for (let p = 0; p < 5; p++) { const a = p * 1.256; ctx.beginPath(); ctx.ellipse(nx + 24 + Math.cos(a) * 4, y - 22 + Math.sin(a) * 4, 4, 2.6, a, 0, Math.PI * 2); ctx.fill(); }
     }
   }
 
+  /** A leafy bough hanging down from the crowns above. */
   drawBough(ctx, o) {
-    const cx = (o.x0 + o.x1) / 2;
-    ctx.fillStyle = '#4a3420'; ctx.fillRect(cx - 7, o.y0, 14, o.y1 - o.y0 - 18);
-    ctx.strokeStyle = '#3f6212'; ctx.lineWidth = 2;
-    for (let k = 0; k < 3; k++) { const vx = o.x0 + 6 + k * (o.x1 - o.x0 - 12) / 2; ctx.beginPath(); ctx.moveTo(vx, o.y0 + 20); ctx.quadraticCurveTo(vx + Math.sin(this.t + k) * 4, (o.y0 + o.y1) / 2, vx, o.y1 - 6); ctx.stroke(); }
-    ctx.fillStyle = '#365314';
-    for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.ellipse(o.x0 + (o.x1 - o.x0) * (k / 4), o.y1 - 12 + (k % 2) * 6, 13, 9, 0, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = '#4d7c0f';
-    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(o.x0 + 6 + (o.x1 - o.x0 - 12) * (k / 3), o.y1 - 16, 10, 7, 0, 0, Math.PI * 2); ctx.fill(); }
+    const cx = (o.x0 + o.x1) / 2, w = o.x1 - o.x0, sway = Math.sin(this.t * 1.2 + o.x0) * 2;
+    ctx.strokeStyle = '#4a3022'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(cx - 10, 0); ctx.quadraticCurveTo(cx + 6, (o.y1 - 20) * 0.5, cx + sway, o.y1 - 20); ctx.stroke();
+    ctx.strokeStyle = 'rgba(77,124,15,.8)'; ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k++) { const vx = o.x0 + 6 + k * (w - 12) / 2; ctx.beginPath(); ctx.moveTo(vx, 30); ctx.quadraticCurveTo(vx + Math.sin(this.t + k) * 4, (30 + o.y1) / 2, vx + sway, o.y1 - 4); ctx.stroke(); }
+    for (let k = 0; k < 7; k++) {
+      const lx = o.x0 + w * (k / 6) + sway, ly = o.y1 - 12 + (k % 2) * 5;
+      ctx.fillStyle = k % 2 ? '#3f6212' : '#4d7c0f'; ctx.beginPath(); ctx.ellipse(lx, ly, 12, 8, 0.3 * (k - 3), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,190,110,.25)'; ctx.beginPath(); ctx.ellipse(cx + 8 + sway, o.y1 - 18, w * 0.4, 5, 0, 0, Math.PI * 2); ctx.fill();
   }
 
+  /** A dead snag: a bare grey spire standing up out of the crowns below. */
   drawSnag(ctx, o) {
-    const w = o.x1 - o.x0;
-    ctx.fillStyle = '#44352a';
-    ctx.beginPath(); ctx.moveTo(o.x0, FLOOR + 6); ctx.lineTo(o.x0 + w * 0.15, o.y0 + 14); ctx.lineTo(o.x0 + w * 0.35, o.y0); ctx.lineTo(o.x0 + w * 0.55, o.y0 + 10); ctx.lineTo(o.x0 + w * 0.8, o.y0 + 2); ctx.lineTo(o.x1, FLOOR + 6); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1.5;
-    for (let y = o.y0 + 30; y < FLOOR; y += 34) { ctx.beginPath(); ctx.moveTo(o.x0 + 6, y); ctx.lineTo(o.x1 - 6, y + 6); ctx.stroke(); }
-    // brambles with thorns at the top
-    ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 2;
-    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(o.x0 + w * (0.25 + k * 0.25), o.y0 + 8, 8, Math.PI, Math.PI * 2.2); ctx.stroke(); }
+    const w = o.x1 - o.x0, cx = (o.x0 + o.x1) / 2;
+    const g = ctx.createLinearGradient(o.x0, 0, o.x1, 0);
+    g.addColorStop(0, '#4b4450'); g.addColorStop(0.5, '#8a8090'); g.addColorStop(1, '#3d3742');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(o.x0, FLOOR + 10); ctx.lineTo(o.x0 + w * 0.2, o.y0 + 16); ctx.lineTo(cx - 2, o.y0); ctx.lineTo(cx + 5, o.y0 + 9); ctx.lineTo(o.x0 + w * 0.8, o.y0 + 14); ctx.lineTo(o.x1, FLOOR + 10); ctx.fill();
+    // broken-off branches poking out
+    ctx.strokeStyle = '#6e6575'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      const y = o.y0 + 40 + k * 55; if (y > FLOOR - 30) break;
+      const sd = k % 2 ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(cx + sd * w * 0.25, y); ctx.lineTo(cx + sd * (w * 0.25 + 16), y - 12); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,214,150,.3)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(o.x0 + w * 0.75, o.y0 + 16); ctx.lineTo(o.x1 - 3, FLOOR); ctx.stroke();
   }
 
   drawAcorn(ctx, x, y) {
-    const bob = Math.sin(this.t * 3 + x) * 2;
+    const bob = Math.sin(this.t * 3 + x) * 2, glow = 0.25 + 0.15 * Math.sin(this.t * 4 + x);
+    ctx.fillStyle = `rgba(255,214,120,${glow})`; ctx.beginPath(); ctx.arc(x, y + bob, 13, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(x, y + 3 + bob, 6, 7.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.ellipse(x, y - 3 + bob, 7.5, 4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 6 + bob); ctx.lineTo(x + 2, y - 10 + bob); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(x - 2, y + 1 + bob, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(x - 2, y + 1 + bob, 1.5, 0, Math.PI * 2); ctx.fill();
   }
 
-  /** The flying squirrel: sitting, scampering, gliding (skin spread), diving (tucked) or tumbling. */
+  /** The flying squirrel, posed by stepPose: gliding with its skin spread and rippling, tucked into
+   *  a dive, braking to land, crouching and wiggling to leap, sitting, nibbling, or scampering. */
   drawSquirrel(ctx, p) {
-    const gold = this.s.gold, f = this.fly;
-    const fur = gold ? '#f59e0b' : '#a16207', dark = gold ? '#b45309' : '#713f12', belly = gold ? '#fde68a' : '#fde7c4', skin = gold ? 'rgba(251,191,36,.85)' : 'rgba(180,120,60,.85)';
+    const gold = this.s.gold, f = this.fly, P = this.pose;
+    const C = {
+      fur: gold ? '#f59e0b' : '#9a6a3a', dark: gold ? '#b45309' : '#5e3b1d', belly: gold ? '#fde68a' : '#f5e6cc',
+      skin: gold ? 'rgba(251,191,36,.9)' : 'rgba(150,104,62,.92)', edge: gold ? '#fde68a' : '#e8d4b0',
+    };
     ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1.35, 1.35);
-    if (f && !this.knock) {
-      const hold = !this.latch && this.held();
-      const ang = Math.atan2(f.vy, f.vx);
-      ctx.rotate(ang * 0.8);
-      const spread = hold ? 0.25 : 1;
-      this.sp = (this.sp ?? 1) + (spread - (this.sp ?? 1)) * 0.25;
-      const k = this.sp;
-      // the gliding skin between front and back legs
-      ctx.fillStyle = skin;
-      ctx.beginPath(); ctx.moveTo(14, -4); ctx.quadraticCurveTo(4, -10 - 16 * k, -12, -6 - 8 * k); ctx.lineTo(-12, 6 + 8 * k); ctx.quadraticCurveTo(4, 10 + 16 * k, 14, 4); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = dark; ctx.lineWidth = 2;
-      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(10, sd * 3); ctx.lineTo(16, sd * (6 + 12 * k)); ctx.moveTo(-8, sd * 3); ctx.lineTo(-14, sd * (6 + 10 * k)); ctx.stroke(); }
-      // the flat fluffy tail streaming behind
-      ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(-24, 0, 14, 6 - 2 * (1 - k), Math.sin(this.t * 8) * 0.1, 0, Math.PI * 2); ctx.fill();
-      // body, head, eyes
-      ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = belly; ctx.beginPath(); ctx.ellipse(1, 2, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = fur; ctx.beginPath(); ctx.arc(14, -1, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(12, -7, 2.5, 4, -0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(17, -3, 2.8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(18, -4, 0.9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#3f2a14'; ctx.beginPath(); ctx.arc(21, 0, 1.4, 0, Math.PI * 2); ctx.fill();
-    } else {
-      if (this.knock) ctx.rotate(this.knock.t * 12);
-      // sitting up on a branch (or scampering), tail curled up behind
-      const hop = this.climb ? Math.abs(Math.sin(this.t * 18)) * 3 : 0;
-      ctx.translate(0, -hop - 4);
-      ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(-10, -10, 7, 14, -0.4, 0, Math.PI * 2); ctx.fill();   // tail
-      ctx.beginPath(); ctx.ellipse(0, 2, 9, 11, 0, 0, Math.PI * 2); ctx.fill();                               // body
-      ctx.fillStyle = belly; ctx.beginPath(); ctx.ellipse(3, 4, 5, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = fur; ctx.beginPath(); ctx.arc(4, -10, 7, 0, Math.PI * 2); ctx.fill();                   // head
-      ctx.beginPath(); ctx.ellipse(1, -17, 2.5, 4, -0.3, 0, Math.PI * 2); ctx.fill();
-      const blink = (this.t % 3.3) < 0.12;
-      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(7, -11, 2.8, blink ? 0.6 : 2.8, 0, 0, Math.PI * 2); ctx.fill();
-      if (!blink) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(8, -12, 0.9, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = '#3f2a14'; ctx.beginPath(); ctx.arc(11, -8, 1.3, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(5, 11, 4, 2, 0, 0, Math.PI * 2); ctx.fill();
-    }
+    if (f && !this.knock) this.drawGliding(ctx, P, C);
+    else if (this.knock) { ctx.rotate(this.knock.t * 12); this.drawSitting(ctx, P, C, 0); }
+    else if (this.climb && this.climb.t / CLIMB_T > 0.25 && this.climb.t / CLIMB_T < 0.8) { ctx.rotate(-Math.PI / 2); this.drawSitting(ctx, P, C, Math.abs(Math.sin(this.t * 20)) * 3); }
+    else this.drawSitting(ctx, P, C, this.climb ? Math.abs(Math.sin(this.t * 20)) * 3 : 0);
     ctx.restore();
+  }
+
+  drawGliding(ctx, P, C) {
+    const k = P.spread, b = P.brake, t = this.t;
+    ctx.rotate(P.tilt - b * 0.5);
+    // wrists and ankles: spread wide in a glide, tucked in a dive, legs swung forward to brake
+    const fw = (sd) => ({ x: 12 + 6 * k + 8 * b, y: sd * (4 + 14 * k - 6 * b) });
+    const bk = (sd) => ({ x: -10 - 4 * k + 10 * b, y: sd * (4 + 12 * k - 4 * b) });
+    // the skin between them, rippling in the wind
+    ctx.fillStyle = C.skin;
+    ctx.beginPath();
+    const A = fw(-1), Bk = bk(-1), Bk2 = bk(1), A2 = fw(1);
+    ctx.moveTo(8, -3); ctx.lineTo(A.x, A.y);
+    ctx.quadraticCurveTo((A.x + Bk.x) / 2, A.y - 3 * k + Math.sin(t * 22) * 2.2 * k, Bk.x, Bk.y);
+    ctx.lineTo(-8, -3); ctx.lineTo(-8, 3); ctx.lineTo(Bk2.x, Bk2.y);
+    ctx.quadraticCurveTo((A2.x + Bk2.x) / 2, A2.y + 3 * k + Math.sin(t * 22 + 1.7) * 2.2 * k, A2.x, A2.y);
+    ctx.lineTo(8, 3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = C.edge; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo((A.x + Bk.x) / 2, A.y - 3 * k + Math.sin(t * 22) * 2.2 * k, Bk.x, Bk.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(A2.x, A2.y); ctx.quadraticCurveTo((A2.x + Bk2.x) / 2, A2.y + 3 * k + Math.sin(t * 22 + 1.7) * 2.2 * k, Bk2.x, Bk2.y); ctx.stroke();
+    // paws at the corners
+    ctx.fillStyle = C.dark;
+    for (const q of [A, A2, Bk, Bk2]) { ctx.beginPath(); ctx.arc(q.x, q.y, 2, 0, Math.PI * 2); ctx.fill(); }
+    // the flat fluffy tail, steering
+    ctx.save(); ctx.translate(-12, 0); ctx.rotate(P.tail);
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(-12, 0, 14, 5 + 1.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.dark; ctx.beginPath(); ctx.ellipse(-22, 0, 5, 3 + k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // body
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(0, 0, 13, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.belly; ctx.beginPath(); ctx.ellipse(1, 1.5, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+    // head: ears back in the wind, a big dark eye, whiskers
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(14, -1, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(11, -6, 2.4, 4.2, -1.1 + P.ear * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(16.5, -2.5, 2.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(17.5, -3.4, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3f2a14'; ctx.beginPath(); ctx.arc(20.6, 0.2, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,20,10,.5)'; ctx.lineWidth = 0.6;
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(19, 1); ctx.lineTo(25, 1 + d * 2.5); ctx.stroke(); }
+  }
+
+  /** Sitting up side-on (facing right): crouching, wiggling, nibbling, looking about. hop lifts it. */
+  drawSitting(ctx, P, C, hop) {
+    const t = this.t, wig = this.preT > 0 ? Math.sin(t * 70) * 1.6 : 0;
+    ctx.translate(wig, -hop - 4);
+    ctx.scale(1 + 0.12 * P.crouch + 0.08 * P.grab, 1 - 0.22 * P.crouch - 0.1 * P.grab);
+    ctx.translate(0, 4 * P.crouch);
+    // tail: curled up over the back, with a little flick now and then
+    ctx.save(); ctx.translate(-7, 4); ctx.rotate(-0.4 - P.ear * 0.25 + Math.sin(t * 2) * 0.05 + P.crouch * 0.5);
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(-4, -12, 6.5, 14, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.dark; ctx.beginPath(); ctx.ellipse(-3, -24, 4, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // body and haunch
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(0, 3, 9, 10.5, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.dark; ctx.beginPath(); ctx.ellipse(-3, 9, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.belly; ctx.beginPath(); ctx.ellipse(4, 4, 4.5, 7, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.dark; ctx.beginPath(); ctx.ellipse(4, 12.5, 4.5, 1.8, 0, 0, Math.PI * 2); ctx.fill();   // feet
+    // head (nods down to nibble, turns to look)
+    ctx.save(); ctx.translate(4, -8); ctx.rotate(P.look * 0.6 + P.nib * 0.35 + (P.nib > 0.5 ? Math.sin(t * 24) * 0.05 : 0));
+    // front paws: up at the mouth holding an acorn when nibbling, down on the branch otherwise
+    ctx.fillStyle = C.dark;
+    if (P.nib > 0.3) {
+      ctx.beginPath(); ctx.arc(6, 6, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(8.5, 4.5, 2.8, 3.4, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.ellipse(8.2, 2, 3.2, 1.6, 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = C.fur; ctx.beginPath(); ctx.ellipse(0, 0, 7, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-2.5, -6, 2.4, 4.2, -0.35 - P.ear * 0.5, 0, Math.PI * 2); ctx.fill();   // ear, twitching
+    ctx.fillStyle = C.belly; ctx.beginPath(); ctx.ellipse(-2.4, -5.5, 1, 2.4, -0.35 - P.ear * 0.5, 0, Math.PI * 2); ctx.fill();
+    const blink = (t % 3.7) < 0.12;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(2.8, -1.2, 2.7, blink ? 0.5 : 2.9, 0, 0, Math.PI * 2); ctx.fill();
+    if (!blink) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(3.8, -2.2, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#3f2a14'; ctx.beginPath(); ctx.arc(7, 1, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,20,10,.45)'; ctx.lineWidth = 0.6;
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(6, 1.5); ctx.lineTo(11, 1.5 + d * 2 + (P.nib > 0.5 ? Math.sin(t * 24) : 0)); ctx.stroke(); }
+    ctx.restore();
+    if (P.nib <= 0.3) { ctx.fillStyle = C.dark; ctx.beginPath(); ctx.arc(7, 9 - P.grab * 4, 2, 0, Math.PI * 2); ctx.fill(); }   // a front paw (reaching to grip on landing)
   }
 }
