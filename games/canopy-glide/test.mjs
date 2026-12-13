@@ -11,9 +11,11 @@
 //   5 · landing on the next branch climbs that tree to its launch branch; the nest clears the level
 //   6 · an updraft lifts a glide (from level DRAFT_FROM only)
 //   7 · the same seed builds the same jungle (Daily Challenge)
+//   8 · a swooping hawk knocks the squirrel down (one life); no hawks before level HAWK_FROM
+//   9 · wind carries a glide along or holds it back; no wind before level WIND_FROM
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { search, launch, fly, stepFly, SINK, DRAFT_FROM, PLAN_DT } from './world.js';
+import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT } from './world.js';
 
 const G = await loadGame('canopy-glide');
 const B = (await import('./bench.mjs')).default;
@@ -125,4 +127,40 @@ for (let level = 1; level <= 20; level++) {
   t.check(JSON.stringify(a.trees) === JSON.stringify(b.trees) && JSON.stringify(a.obs) === JSON.stringify(b.obs), 'the same seed built two different jungles');
 }
 
-t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts and the seed all check out`);
+// ── 8 · hawks ──
+{
+  let found = false;
+  for (let seed = 1; seed <= 40 && !found; seed++) {
+    const s = G.start({ seed, level: HAWK_FROM + 2 }), g = s.game, h = g.lv.hawks.find((q) => q.gap === 0);
+    if (!h) continue;
+    found = true;
+    const at = hawkAt(h, h.tp), f = { x: at.x, y: at.y, vx: 210, vy: 0, t: h.tp };
+    t.check(meets(g.lv, f, f.y, 0) === 'hawk', 'flying into a swooping hawk is not a hit');
+    t.check(meets(g.lv, { ...f, t: h.tp + 3 }, f.y, 0) !== 'hawk', 'a hawk hits long after its swoop');
+    t.check(meets(g.lv, f, f.y, 1) !== 'hawk', 'a hawk hits on a gap that is not its own');
+    // in the game: leap, then be where the hawk swoops
+    s.run(1.5); s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
+    Object.assign(g.fly, { x: at.x - 1, y: at.y, vx: 210, vy: 0, t: h.tp - 1 / 120 });
+    s.run(1 / 60);
+    t.check(!!g.knock, 'a hawk did not knock the squirrel down');
+    s.run(6, (sh) => sh.livesLost > 0 && sh.state === 'playing');
+    t.check(s.livesLost === 1 && g.from === 0, `a hawk cost ${s.livesLost} lives`);
+  }
+  t.check(found, 'no hawk found');
+  for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: HAWK_FROM - 1 }).game.lv.hawks.length, 'a hawk before level HAWK_FROM');
+}
+
+// ── 9 · wind ──
+{
+  const g = G.start({ seed: 5, level: WIND_FROM + 1 }).game, lv = g.lv;
+  t.check(lv.winds.length === lv.trees.length - 1, `${lv.winds.length} winds for ${lv.trees.length - 1} gaps`);
+  const w = windAt(lv, launch(lv, 0).x);
+  t.check(Math.abs(w) >= 15, `the wind over the first gap is only ${w.toFixed(0)} px/s`);
+  const air = { ...lv, trees: [], obs: [], drafts: [], hawks: [] }, still = { ...air, winds: [] };
+  const f = { x: launch(lv, 0).x, y: 300, vx: 210, vy: 75, t: 0 };
+  const a = fly(air, f, 0, [], { maxT: 1 }).f, b = fly(still, f, 0, [], { maxT: 1 }).f;
+  t.check(Math.sign(a.x - b.x) === Math.sign(w) && Math.abs(a.x - b.x) > Math.abs(w) * 0.6, `the wind moved a glide ${(a.x - b.x).toFixed(0)} px (wind ${w.toFixed(0)})`);
+  for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: WIND_FROM - 1 }).game.lv.winds.length, 'wind before level WIND_FROM');
+}
+
+t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind and the seed all check out`);

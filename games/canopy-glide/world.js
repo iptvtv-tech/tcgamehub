@@ -34,7 +34,11 @@ export const MAX_DIVE = 430;         // fastest fall in a dive
 export const MAX_V = 520, MIN_V = 120;
 export const PLAN_DT = 0.1;          // the search (check, bot) decides hold or glide every PLAN_DT s
 export const PER = 12;               // physics steps in PLAN_DT
-export const SNAG_FROM = 2, DRAFT_FROM = 4;
+export const SNAG_FROM = 2, DRAFT_FROM = 4, HAWK_FROM = 7, WIND_FROM = 11;
+export const HAWK_R = 16;            // a hawk's reach (its body and wings)
+export const HAWK_V = 460;           // px/s a hawk swoops at
+export const HAWK_SPAN = 0.6;        // s either side of its moment that a swooping hawk is dangerous
+export const HAWK_WARN = 0.9;        // s it circles and screeches, showing its line, before it swoops
 export const MIN_ROOM = 10;          // px: every gap's safest line keeps at least this clear
 
 /** Updraft strength (px/s of lift) where the squirrel is. */
@@ -42,6 +46,16 @@ export function draftAt(lv, x) {
   for (const d of lv.drafts) if (x >= d.x0 && x <= d.x1) return d.u;
   return 0;
 }
+
+/** The wind where the squirrel is (px/s it carries you sideways; + = behind you). */
+export function windAt(lv, x) {
+  let w = 0;
+  for (const q of lv.winds || []) if (x >= q.x0) w = q.w;
+  return w;
+}
+
+/** Where hawk h is at flight time t (seconds since the leap off its gap's tree). */
+export const hawkAt = (h, t) => ({ x: h.px + h.dx * HAWK_V * (t - h.tp), y: h.py + h.dy * HAWK_V * (t - h.tp) });
 
 /** One physics step of a flight f = { x, y, vx, vy, t }. hold = diving. */
 export function stepFly(lv, f, hold, dt = STEP) {
@@ -57,7 +71,7 @@ export function stepFly(lv, f, hold, dt = STEP) {
     if (f.vy < 0) f.vx -= 0.3 * -f.vy * dt;               // climbing costs speed
   }
   f.vx = Math.max(MIN_V, Math.min(MAX_V, f.vx));
-  f.x += f.vx * dt; f.y += f.vy * dt; f.t += dt;
+  f.x += (f.vx + windAt(lv, f.x)) * dt; f.y += f.vy * dt; f.t += dt;
   if (f.y < CEIL + BODY) { f.y = CEIL + BODY; f.vy = Math.max(0, f.vy); }
 }
 
@@ -90,6 +104,11 @@ export function meets(lv, f, prevY, from) {
     if (f.x + BODY >= tr.tx) return feet >= ly - CATCH && feet <= ly + BELOW ? 'land' : 'bonk';
   }
   for (const o of lv.obs) if (touches(o, f.x, f.y)) return 'bonk';
+  for (const h of lv.hawks || []) {
+    if (h.gap !== from || Math.abs(f.t - h.tp) > HAWK_SPAN) continue;
+    const q = hawkAt(h, f.t);
+    if (Math.hypot(q.x - f.x, q.y - f.y) < BODY + HAWK_R) return 'hawk';
+  }
   return null;
 }
 
@@ -128,7 +147,7 @@ export function search(lv, f0, from, { beam = 260, maxT = 8 } = {}) {
           const py = f.y;
           stepFly(lv, f, hold);
           end = meets(lv, f, py, from);
-          if (!end) room = Math.min(room, clearance(lv, f, tr));
+          if (!end) room = Math.min(room, clearance(lv, f, tr, from));
         }
         const plan = [...node.plan, hold];
         if (end === 'land') { room = Math.min(room, landRoom(tr, f)); if (!best || room > best.room) best = { plan, room }; continue; }
@@ -154,8 +173,13 @@ export function landRoom(tr, f) {
 
 /** How close a flight is to the things that would knock it down (the floor, boughs, snags, the next
  *  trunk away from its branch), in px. */
-export function clearance(lv, f, tr) {
+export function clearance(lv, f, tr, from = -1) {
   let c = FLOOR - (f.y + BODY);
+  for (const h of lv.hawks || []) {
+    if (h.gap !== from || Math.abs(f.t - h.tp) > HAWK_SPAN) continue;
+    const q = hawkAt(h, f.t);
+    c = Math.min(c, Math.hypot(q.x - f.x, q.y - f.y) - BODY - HAWK_R);
+  }
   for (const o of lv.obs) if (Math.abs(o.x0 - f.x) < 160 || Math.abs(o.x1 - f.x) < 160) c = Math.min(c, gapTo(o, f.x, f.y));
   if (tr && f.x < tr.tx) {
     const feet = f.y + BODY;
@@ -176,13 +200,15 @@ export function levelSpec(level) {
     bw: Math.max(76, 136 - L * 3),                         // landing branch width
     draft: level < DRAFT_FROM ? 0 : Math.min(0.75, 0.4 + (L - DRAFT_FROM) * 0.03),   // chance of an updraft in a gap
     dive: Math.min(0.5, 0.15 + L * 0.02),                    // how much the generated line dives
+    hawk: level < HAWK_FROM ? 0 : Math.min(0.7, 0.35 + (L - HAWK_FROM) * 0.04),   // chance of a hawk in a gap
+    wind: level < WIND_FROM ? 0 : Math.min(60, 30 + (L - WIND_FROM) * 4),          // strongest wind, px/s
   };
 }
 
 /** Build level `level` from the seeded rng. */
 export function makeLevel(level, rng) {
   const sp = levelSpec(level);
-  const lv = { level, trees: [], obs: [], drafts: [], fruit: [], lines: [] };
+  const lv = { level, trees: [], obs: [], drafts: [], fruit: [], lines: [], hawks: [], winds: [] };
   lv.trees.push({ i: 0, tx: 40, land: null, launch: { y: 250 + rng.range(-40, 60) } });
   for (let g = 0; g < sp.gaps; g++) {
     if (gap(lv, sp, rng, g === sp.gaps - 1)) continue;
@@ -202,6 +228,10 @@ function gap(lv, sp, rng, last) {
     // an updraft, maybe
     const draft = rng.chance(sp.draft) ? (() => { const x0 = f0.x + rng.range(60, dx * 0.5); return { x0, x1: x0 + rng.range(70, 100), u: rng.range(170, 230) }; })() : null;
     if (draft) lv.drafts.push(draft);
+    // the wind over this gap, from this tree on: a headwind or a tailwind
+    const wind = sp.wind ? { x0: A.tx, w: (rng.chance(0.5) ? 1 : -1) * rng.range(sp.wind * 0.6, sp.wind) } : null;
+    if (wind) lv.winds.push(wind);
+    const undo = () => { if (draft) lv.drafts.pop(); if (wind) lv.winds.pop(); };
     // fly a random plan until the line is where the next branch should be
     const plan = [];
     let hold = false;
@@ -218,9 +248,9 @@ function gap(lv, sp, rng, last) {
       pts.push({ x: f.x, y: f.y, t: f.t });
       if (f.y > FLOOR - 110 || f.y < CEIL + 30 || f.t > 8) { ok = false; break; }
     }
-    if (!ok || f.vy < 40) { if (draft) lv.drafts.pop(); continue; }
+    if (!ok || f.vy < 40) { undo(); continue; }
     const ly = f.y + BODY + 5, tx = target + bw * 0.42;
-    if (ly < CEIL + 110 || ly > FLOOR - 90) { if (draft) lv.drafts.pop(); continue; }
+    if (ly < CEIL + 110 || ly > FLOOR - 90) { undo(); continue; }
     const tree = { i: from + 1, tx, land: { x0: tx - bw, y: ly }, launch: last ? null : { y: Math.max(CEIL + 90, Math.min(ly - 40, rng.range(170, 300))) }, nest: last };
     lv.trees.push(tree);
     const obsBefore = lv.obs.length;
@@ -240,10 +270,17 @@ function gap(lv, sp, rng, last) {
       if (pts.some((p) => gapTo(o, p.x, p.y) < sp.margin - 0.5)) continue;
       lv.obs.push(o); placed++; side = !side;
     }
+    // a hawk that swoops across the line a moment before or after the squirrel would be there
+    const hawksBefore = lv.hawks.length;
+    if (rng.chance(sp.hawk)) {
+      const P = pts[Math.floor(pts.length * rng.range(0.3, 0.75))], ang = rng.chance(0.5) ? 0.6 : Math.PI - 0.6;
+      const h = { gap: from, px: P.x, py: P.y, dx: Math.cos(ang), dy: Math.sin(ang), tp: P.t + (rng.chance(0.5) ? 1 : -1) * rng.range(0.45, 0.7) };
+      if (h.tp - HAWK_SPAN > 0.3 && pts.every((p) => Math.abs(p.t - h.tp) > HAWK_SPAN || Math.hypot(hawkAt(h, p.t).x - p.x, hawkAt(h, p.t).y - p.y) >= BODY + HAWK_R + sp.margin * 0.6)) lv.hawks.push(h);
+    }
     // the search must find a line with room to spare (the check proves the same); if not, try again
     const r = search(lv, f0, from);
     if (!r || r.room < MIN_ROOM) {
-      lv.trees.pop(); lv.obs.length = obsBefore; if (draft) lv.drafts.pop();
+      lv.trees.pop(); lv.obs.length = obsBefore; lv.hawks.length = hawksBefore; undo();
       continue;
     }
     // acorns along the line
