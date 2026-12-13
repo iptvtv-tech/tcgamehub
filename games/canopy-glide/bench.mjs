@@ -14,6 +14,7 @@ const WOBBLE = 0.16;           // s of thumb timing spread at aim 1
 
 const contract = {
   curveSeeds: 16,                            // every jungle is different
+  bosses: [5, 10, 15, 20],                   // the Great Owl's levels
   levels: 20,
   limit: (level) => 80 + level * 8,
   stuck: 30,

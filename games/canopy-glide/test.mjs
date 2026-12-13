@@ -13,9 +13,11 @@
 //   7 · the same seed builds the same jungle (Daily Challenge)
 //   8 · a swooping hawk knocks the squirrel down (one life); no hawks before level HAWK_FROM
 //   9 · wind carries a glide along or holds it back; no wind before level WIND_FROM
+//  10 · the Great Owl hunts only on every OWL_EVERY-th level, waits for the first leap, catches a squirrel
+//       that dawdles (one life, then it drops back behind the last tree), and outflying it earns its badge
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT } from './world.js';
+import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel } from './world.js';
 
 const G = await loadGame('canopy-glide');
 const B = (await import('./bench.mjs')).default;
@@ -163,4 +165,32 @@ for (let level = 1; level <= 20; level++) {
   for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: WIND_FROM - 1 }).game.lv.winds.length, 'wind before level WIND_FROM');
 }
 
-t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind and the seed all check out`);
+// ── 10 · the Great Owl ──
+{
+  for (let level = 1; level <= 20; level++) t.check(!!G.start({ seed: 3, level }).game.owl === (level % OWL_EVERY === 0), `level ${level}: owl ${isOwlLevel(level) ? 'missing' : 'where none should be'}`);
+  const s = G.start({ seed: 4, level: OWL_EVERY }), g = s.game;
+  s.run(4);
+  t.check(s.livesLost === 0 && !g.owl.go, 'the owl set off before the first leap');
+  // set it going (as a leap would) and dawdle on the branch: it catches up
+  g.owl.go = true;
+  s.run(6, (sh) => sh.livesLost > 0);
+  t.check(s.livesLost === 1 && g.caught, `a dawdling squirrel cost ${s.livesLost} lives to the owl`);
+  s.run(3, (sh) => sh.state === 'playing');
+  t.check(g.owl && !g.owl.go && g.trees[g.from].tx - g.owl.x === OWL_BACK, 'after a catch the owl is not back behind the tree');
+  // following the search's line all the way, it can be outflown: the badge
+  const s2 = G.start({ seed: 9, level: OWL_EVERY }), h = s2.game;
+  const got = [];
+  const unlock = s2.unlock; s2.unlock = (id) => { got.push(id); return unlock?.call(s2, id); };
+  s2.run(1.5);
+  for (let i = 0; i < h.trees.length - 1 && !h.landed; i++) {
+    s2.hold(['action']); s2.run(1 / 120); s2.hold([]); s2.run(1, () => !!h.fly);
+    if (!h.fly) break;
+    const r = search(h.lv, { ...h.fly }, h.from), t0 = h.fly.t;
+    for (let k = 0; k < 2400 && h.fly; k++) { s2.hold(r.plan[Math.floor((h.fly.t - t0) / PLAN_DT + 1e-9)] ? ['action'] : []); s2.run(1 / 120); }
+    s2.hold([]); s2.run(1.2, () => !h.climb || !!h.landed);
+  }
+  t.check(!!h.landed && !h.caught && s2.livesLost === 0, `a quick, clean run was caught by the owl (lives lost ${s2.livesLost})`);
+  t.check(got.includes('owl'), 'outflying the owl did not earn its badge');
+}
+
+t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl and the seed all check out`);

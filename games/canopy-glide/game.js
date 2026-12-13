@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
-import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_WARN, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
+import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
@@ -39,7 +39,8 @@ runGame({
   bonusLevels: [],
   extend: { maxH: 900, topShare: 0 },
   music: MUSIC,
-  levelInfo: (level) => level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Land on the next tree\'s branch.'
+  levelInfo: (level) => isOwlLevel(level) ? 'The Great Owl is hunting! It flies on and on behind you: keep moving and reach the nest before it catches you.'
+    : level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Land on the next tree\'s branch.'
     : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
     : level === 3 ? 'Dive for speed, then let go: the speed swoops you back up.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
@@ -89,6 +90,10 @@ const SFX = {
     S.tone({ freq: 220, to: 90, dur: 0.4, type: 'triangle', vol: 0.05 * v, delay: 0.12 });
     for (let i = 0; i < 3; i++) S.noise({ dur: 0.05, vol: 0.06 * v, freq: 700, type: 'lowpass', delay: 0.08 + i * 0.11, pan: dir * (i * 0.6 - 0.6) });   // wingbeats
   },
+  // the Great Owl: a deep, slow hoot (lower and louder as it closes in), soft heavy wingbeats, its strike
+  greatHoot: (S, k = 0) => { const b = 150 - k * 25; [0, 0.42, 0.62, 0.82].forEach((d, i) => S.tone({ freq: b + (i === 0 ? 12 : 0), to: b - 14, dur: i ? 0.17 : 0.34, type: 'sine', vol: 0.08 + 0.08 * k, delay: d, attack: 0.05 })); },
+  owlBeat: (S, k = 0) => S.noise({ dur: 0.2, vol: 0.05 + 0.08 * k, freq: 260, to: 120, type: 'lowpass' }),
+  owlStrike: (S) => { S.noise({ dur: 0.35, vol: 0.2, freq: 700, to: 160, type: 'lowpass' }); S.tone({ freq: 640, to: 220, dur: 0.5, type: 'sawtooth', vol: 0.07, attack: 0.01 }); S.tone({ freq: 2400, to: 3000, dur: 0.15, type: 'sine', vol: 0.06, delay: 0.05 }); },
   gust: (S, k = 0.5) => { S.noise({ dur: 1.4, vol: 0.03 + 0.04 * k, freq: 350, to: 900, type: 'bandpass', attack: 0.4 }); S.noise({ dur: 1.0, vol: 0.015, freq: 2400, to: 1600, type: 'bandpass', delay: 0.3 }); },
   bonk: (S) => { S.noise({ dur: 0.12, vol: 0.14, freq: 900, type: 'lowpass' }); S.tone({ freq: 380, to: 200, dur: 0.1, type: 'triangle', vol: 0.12 }); },
   crash: (S) => { S.noise({ dur: 0.6, vol: 0.2, freq: 2600, to: 500, type: 'bandpass' }); S.noise({ dur: 0.3, vol: 0.12, freq: 500, type: 'lowpass', delay: 0.05 }); },
@@ -119,6 +124,7 @@ class CanopyGlide {
     this.trees = lv.trees; this.obs = lv.obs; this.drafts = lv.drafts; this.fruit = lv.fruit;
     this.nestX = this.trees[this.trees.length - 1].tx;
     this.deaths = 0; this.best = 0; this.cam = 0;
+    this.owl = isOwlLevel(level) ? owlStart(lv, 0) : null; this.caught = false; this.hootT = 1;
     this.trail = []; this.leaves = []; this.landed = null;
     this.hintT = level === 1 ? 9 : 0;
     this.perch(0);
@@ -143,6 +149,7 @@ class CanopyGlide {
   leap() {
     this.waiting = false; this.latch = true; this.preT = 0;
     this.fly = launch(this.lv, this.from); this.prevY = this.fly.y;
+    if (this.owl && !this.owl.go) { this.owl.go = true; this.sfx('greatHoot', 0.6); }
     this.trail = [];
     this.sfx('leap');
   }
@@ -151,6 +158,7 @@ class CanopyGlide {
     this.deaths++;
     this.s.resetCombo();
     this.perch(this.from);
+    if (this.owl) this.owl = owlStart(this.lv, this.from);
   }
 
   /** Landed on tree i's branch: scamper up to its launch branch (or into the nest). */
@@ -176,6 +184,7 @@ class CanopyGlide {
     s.unlock('nest');
     if (this.fruit.length && this.fruit.every((q) => q.got)) s.unlock('acorns');
     if (this.level >= 3 && this.deaths === 0) s.unlock('flawless');
+    if (this.owl && !this.caught) { s.unlock('owl'); s.award(100 * this.level, x - this.cam, y - 92, { chain: false, color: '#fdba74' }); s.fx.text(x - this.cam, y - 120, 'Outflew the owl!', { color: '#fdba74', size: 20, life: 1.4 }); }
     s.award(150 * this.level, x - this.cam, y - 40, { chain: true, color: '#fde047', size: 22 });
     if (this.deaths === 0) s.award(50 * this.level, x - this.cam, y - 66, { chain: false, color: '#fef08a' });
     s.fx.burst(x - this.cam, y, { color: '#fde047', count: 36, speed: 240 });
@@ -213,6 +222,11 @@ class CanopyGlide {
     if (this.waiting && !this.climb) this.idleT += dt;
     for (const l of this.leaves) { l.t += dt; l.vy += 300 * dt; l.vx *= 1 - dt; l.x += l.vx * dt; l.y += l.vy * dt; }
     this.leaves = this.leaves.filter((l) => l.t < 1.6);
+    if (this.owl && !this.landed && !this.knock) {
+      const p = this.pos();
+      if (stepOwl(this.lv, this.owl, p.x, p.y, dt)) return this.caughtByOwl(p);
+      this.owlSounds(dt, p.x - this.owl.x);
+    }
     if (this.climb) {
       const c = this.climb; c.t += dt;
       if (c.t >= CLIMB_T) { this.climb = null; }
@@ -255,6 +269,24 @@ class CanopyGlide {
       if (!h.dove && f.t >= h.tp - HAWK_SPAN) { h.dove = true; this.sfx('whistle'); }
       if (!h.rushed && f.t >= h.tp - 0.2) { h.rushed = true; this.sfx('rush', Math.sign(h.dx)); }
     }
+  }
+
+  /** The Great Owl caught up: one life, and it drops back behind the last tree reached. */
+  caughtByOwl(p) {
+    const s = this.s;
+    this.caught = true;
+    this.sfx('owlStrike'); s.fx.shake(6, 0.3);
+    s.fx.burst(p.x - this.cam, p.y, { color: '#d6d3d1', count: 22, speed: 160 });
+    s.fx.text(p.x - this.cam, p.y - 50, 'Caught!', { color: '#fdba74', size: 24, life: 1.1 });
+    this.fly = null; this.knock = null; this.climb = null; this.preT = 0;
+    return s.hurt();
+  }
+
+  /** Hoots that come faster as it closes in, and the thump of its wings when it's near. */
+  owlSounds(dt, gap) {
+    const near = clamp(1 - (gap - OWL_REACH) / 260, 0, 1);
+    if ((this.hootT -= dt) <= 0) { this.hootT = 2.6 - near * 1.8; this.sfx('greatHoot', near); }
+    if (near > 0.45 && (this.beatT = (this.beatT ?? 0) - dt) <= 0) { this.beatT = 0.42; this.sfx('owlBeat', near); }
   }
 
   fall(f) {
@@ -344,6 +376,7 @@ class CanopyGlide {
     for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y);
     this.drawTrail(ctx);
     this.drawHawks(ctx);
+    if (this.owl) this.drawOwl(ctx, this.owl.x, this.owl.y + Math.sin(this.t * 2.2) * 6, p);
     for (const l of this.leaves) { ctx.fillStyle = `rgba(163,230,53,${1 - l.t / 1.6})`; ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.t * 5 + l.r); ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     this.drawSquirrel(ctx, p);
     ctx.restore();
@@ -357,6 +390,7 @@ class CanopyGlide {
     const t0 = this.trees[0].tx, frac = clamp((p.x - t0) / (this.nestX - t0 || 1), 0, 1);
     progressBar(ctx, 16, 14, W - 32, 16, frac, '#fbbf24', `Tree ${this.from + 1} of ${this.trees.length}`);
     if (this.windNow) this.drawWindArrow(ctx, this.windNow);
+    if (this.owl) this.drawOwlHud(ctx, p);
     if (this.hintT > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(1, this.hintT);
       ctx.fillStyle = 'rgba(30,20,40,.55)'; roundRect(ctx, 40, H - 128, W - 80, 54, 27); ctx.fill();
@@ -558,6 +592,91 @@ class CanopyGlide {
         this.drawHawk(ctx, b.x, b.y, Math.atan2(clamp(b.vy, -200, 200), b.vx), { flap: flapping ? b.t * 10 : 0, size: 2.1, bank: 0.15, peek: 1 });
       }
     }
+  }
+
+  /**
+   * The Great Owl, side-on, flying right: broad rounded wings beating slowly, a pale face disc turned to
+   * look at you, ear tufts, burning orange eyes, talons hanging ready. (x, y) is its body's centre.
+   */
+  drawOwl(ctx, x, y, p) {
+    if (x < this.cam - 160 || x > this.cam + W + 160) return;
+    const ph = this.t * 4.2, beat = Math.sin(ph), s = 2.2;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    // far wing
+    const wingPath = (lift, k) => {
+      ctx.beginPath(); ctx.moveTo(6, -4);
+      ctx.bezierCurveTo(8, -4 - 22 * lift * k, -4, -36 * lift * k, -22, -34 * lift * k);   // leading edge, rounded
+      for (let j = 0; j < 6; j++) { const fx = -22 + j * 3.6, fy = -34 * lift * k + j * 5.2 * lift * k; ctx.quadraticCurveTo(fx - 5, fy + 2 * lift, fx - 1, fy + 5 * lift * k); }
+      ctx.quadraticCurveTo(-10, -4, -8, 0); ctx.closePath();
+    };
+    const lift = 0.25 + 0.75 * (beat * 0.5 + 0.5), down = beat < -0.2;
+    ctx.fillStyle = '#3f3428'; wingPath(down ? -0.7 * -beat : lift, 0.95); ctx.fill();
+    // tail
+    ctx.fillStyle = '#5b4a38'; ctx.beginPath(); ctx.moveTo(-12, -3); ctx.lineTo(-22, -1); ctx.lineTo(-21, 6); ctx.lineTo(-11, 5); ctx.closePath(); ctx.fill();
+    // talons
+    ctx.strokeStyle = '#78716c'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (const dx of [-2, 3]) { ctx.beginPath(); ctx.moveTo(dx, 9); ctx.lineTo(dx + 4, 17); ctx.stroke(); }
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+    for (const dx of [-2, 3]) for (const a of [-0.6, 0.2, 1]) { ctx.beginPath(); ctx.moveTo(dx + 4, 17); ctx.lineTo(dx + 4 + Math.cos(a) * 4, 17 + Math.sin(a) * 4); ctx.stroke(); }
+    ctx.lineCap = 'butt';
+    // body: a big round barrel, mottled
+    const bg = ctx.createRadialGradient(3, 2, 2, 0, 0, 17);
+    bg.addColorStop(0, '#d6c3a1'); bg.addColorStop(0.6, '#8a6f50'); bg.addColorStop(1, '#4a3b2c');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(0, 1, 15, 12, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(60,40,24,.55)';
+    for (let j = 0; j < 9; j++) { ctx.beginPath(); ctx.ellipse(-6 + (j % 3) * 6, -2 + Math.floor(j / 3) * 5, 1.6, 0.9, 0.4, 0, Math.PI * 2); ctx.fill(); }
+    // head, turned to face you
+    const hx = 13, hy = -9;
+    ctx.fillStyle = '#5b4a38'; ctx.beginPath(); ctx.arc(hx, hy, 10.5, 0, Math.PI * 2); ctx.fill();
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(hx + sd * 4, hy - 8); ctx.lineTo(hx + sd * 8.5, hy - 17); ctx.lineTo(hx + sd * 9.5, hy - 6); ctx.closePath(); ctx.fill(); }   // ear tufts
+    ctx.fillStyle = '#cdb893'; ctx.beginPath(); ctx.ellipse(hx - 4, hy + 0.5, 5.6, 6.4, 0, 0, Math.PI * 2); ctx.ellipse(hx + 4, hy + 0.5, 5.6, 6.4, 0, 0, Math.PI * 2); ctx.fill();   // face disc
+    ctx.strokeStyle = '#3f3428'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(hx - 8, hy - 4); ctx.lineTo(hx - 1, hy - 1.5); ctx.moveTo(hx + 8, hy - 4); ctx.lineTo(hx + 1, hy - 1.5); ctx.stroke();   // a frown
+    const blink = (this.t % 4.3) < 0.12;
+    for (const sd of [-1, 1]) {
+      const ex = hx + sd * 4, ey = hy + 0.5;
+      if (blink) { ctx.strokeStyle = '#3f3428'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ex - 3, ey); ctx.lineTo(ex + 3, ey); ctx.stroke(); continue; }
+      const glow = ctx.createRadialGradient(ex, ey, 0, ex, ey, 7); glow.addColorStop(0, 'rgba(251,146,60,.9)'); glow.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(ex, ey, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(ex, ey, 3.3, 0, Math.PI * 2); ctx.fill();
+      const lx = clamp((p.x - x) / 400, -1, 1) * 1.2, ly = clamp((p.y - y) / 300, -1, 1) * 1.2;   // it watches you
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(ex + lx, ey + ly, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + lx - 0.6, ey + ly - 0.7, 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#44403c'; ctx.beginPath(); ctx.moveTo(hx - 1.3, hy + 3); ctx.lineTo(hx + 1.3, hy + 3); ctx.lineTo(hx, hy + 7); ctx.closePath(); ctx.fill();   // beak
+    // near wing, over the body
+    const wg = ctx.createLinearGradient(0, 0, -20, -30); wg.addColorStop(0, '#8a6f50'); wg.addColorStop(1, '#4a3b2c');
+    ctx.fillStyle = wg; wingPath(down ? -0.85 * -beat : lift, 1.1); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,18,.5)'; ctx.lineWidth = 0.9;
+    for (let j = 1; j <= 3; j++) { const L = (down ? -0.85 * -beat : lift) * 1.1; ctx.beginPath(); ctx.moveTo(4 - j * 4, -3); ctx.quadraticCurveTo(-4 - j * 3, -14 * L, -14 - j, -26 * L + j * 4 * L); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  /** On an owl level: how close it is (a bar that fills red), and the dark closing in from behind. */
+  drawOwlHud(ctx, p) {
+    const gap = p.x - this.owl.x, near = clamp(1 - (gap - OWL_REACH) / 240, 0, 1);
+    if (near > 0) {
+      const g = ctx.createLinearGradient(0, 0, W * 0.45, 0);
+      g.addColorStop(0, `rgba(10,5,20,${0.55 * near})`); g.addColorStop(1, 'rgba(10,5,20,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W * 0.45, H);
+    }
+    const sx = this.owl.x - this.cam;
+    if (sx < -40) {                                                  // off-screen: its eyes glowing at the left edge
+      const y = clamp(this.owl.y - 18, 80, H - 80), a = 0.7 + 0.3 * near, blink = (this.t % 3.1) < 0.12;
+      const sh = ctx.createRadialGradient(0, y, 0, 0, y, 60); sh.addColorStop(0, 'rgba(10,5,20,.6)'); sh.addColorStop(1, 'rgba(10,5,20,0)');
+      ctx.fillStyle = sh; ctx.beginPath(); ctx.arc(0, y, 60, 0, Math.PI * 2); ctx.fill();
+      if (!blink) for (const dx of [12, 32]) {
+        const gl = ctx.createRadialGradient(dx, y, 0, dx, y, 14); gl.addColorStop(0, `rgba(251,146,60,${a})`); gl.addColorStop(1, 'rgba(251,146,60,0)');
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(dx, y, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(dx, y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(dx + 1.5, y, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    const x = 16, y = this.windNow ? 66 : 40, w = 130;
+    ctx.save(); ctx.fillStyle = 'rgba(20,12,30,.55)'; roundRect(ctx, x, y, w + 34, 20, 10); ctx.fill();
+    ctx.font = '14px system-ui'; ctx.textBaseline = 'middle'; ctx.fillText('🦉', x + 6, y + 11);
+    ctx.fillStyle = 'rgba(255,255,255,.15)'; roundRect(ctx, x + 28, y + 6, w, 8, 4); ctx.fill();
+    ctx.fillStyle = near > 0.7 ? '#ef4444' : near > 0.35 ? '#f97316' : '#fbbf24'; roundRect(ctx, x + 28, y + 6, Math.max(8, w * near), 8, 4); ctx.fill();
+    ctx.restore();
   }
 
   /** A pulsing "!" at the screen's edge when a warning hawk is out of sight. */
