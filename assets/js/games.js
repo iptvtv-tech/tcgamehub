@@ -847,6 +847,8 @@ export const GAMES = [
       { id: 'updraft',  icon: '🌬️', title: 'Riding the Warm Air', desc: 'Rise 120 px in one updraft' },
       { id: 'flawless', icon: '🌟', title: 'Soft Landings',    desc: 'Finish a level from level 3 on without a fall' },
       { id: 'owl',      icon: '🦉', title: 'Outflew the Owl',  desc: 'Reach the nest on a Great Owl level without being caught' },
+      { id: 'perfect5', icon: '✨', title: 'Five Perfect',     desc: 'Land mid-branch five times in a row' },
+      { id: 'rings',    icon: '🪲', title: 'Firefly Dancer',   desc: 'Glide through every firefly ring on a level' },
       { id: 'level10',  icon: '🍃', title: 'Deep Canopy',      desc: 'Reach level 10' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
     ],

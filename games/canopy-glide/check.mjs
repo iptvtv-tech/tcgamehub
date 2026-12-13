@@ -10,8 +10,10 @@
 //   · every acorn is in the air between the trees;
 //   · hawks never before level HAWK_FROM, each over a real gap, circling long enough to be seen before it
 //     swoops and passing clear of the gap's own line; wind never before level WIND_FROM and never past
-//     the level's strongest.
-import { makeLevel, search, launch, levelSpec, hawkAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
+//     the level's strongest;
+//   · boughs swing only from level SWAY_FROM, staying inside their gap at both ends of the swing, and
+//     firefly rings (from level RING_FROM) sit on their own gap's line.
+import { makeLevel, search, launch, levelSpec, hawkAt, swayAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, RING_FROM, SWAY_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -36,7 +38,10 @@ for (let level = 1; level <= LEVELS; level++) {
     for (const o of obs) {
       if (o.kind === 'bough' ? o.y0 > CEIL : o.y1 < FLOOR) fail(`a ${o.kind} at x ${o.x0.toFixed(0)} floats`);
       const i = trees.findIndex((t) => t.tx > o.x0);
-      if (i < 1 || o.x1 >= trees[i].land.x0 || o.x0 <= trees[i - 1].tx + 34) fail(`a ${o.kind} at x ${o.x0.toFixed(0)} is out of its gap`);
+      const A = o.sw ? o.sw.a : 0;
+      if (i < 1 || o.x1 + A >= trees[i].land.x0 || o.x0 - A <= trees[i - 1].tx + 34) fail(`a ${o.kind} at x ${o.x0.toFixed(0)} is out of its gap`);
+      if (o.sw && (level < SWAY_FROM || o.kind !== 'bough')) fail(`a swinging ${o.kind} on level ${level}`);
+      if (o.gap !== i - 1) fail(`a ${o.kind} at x ${o.x0.toFixed(0)} thinks it is in gap ${o.gap}`);
     }
     const sp = levelSpec(level);
     if (lv.hawks.length && level < HAWK_FROM) fail('hawks too early');
@@ -47,6 +52,11 @@ for (let level = 1; level <= LEVELS; level++) {
       if (h.tp - HAWK_SPAN <= 0.3) fail(`gap ${h.gap}: a hawk swoops ${(h.tp - HAWK_SPAN).toFixed(2)} s after the leap`);
       const line = lv.lines[h.gap];
       for (const p of line) if (Math.abs(p.t - h.tp) <= HAWK_SPAN) { const q = hawkAt(h, p.t); if (Math.hypot(q.x - p.x, q.y - p.y) < BODY + HAWK_R + sp.margin * 0.6 - 0.5) { fail(`gap ${h.gap}: a hawk crosses the gap's own line`); break; } }
+    }
+    if (lv.rings.length && level < RING_FROM) fail('firefly rings too early');
+    for (const r of lv.rings) {
+      const line = lv.lines[r.gap];
+      if (!line || !line.some((p) => Math.hypot(p.x - r.x, p.y - r.y) < 18)) fail(`a firefly ring at x ${r.x.toFixed(0)} is off its gap's line`);
     }
     for (const q of fruit) if (q.y < CEIL || q.y > FLOOR) fail(`an acorn at y ${q.y.toFixed(0)}`);
     for (let i = 0; i < trees.length - 1; i++) {

@@ -34,7 +34,8 @@ export const MAX_DIVE = 430;         // fastest fall in a dive
 export const MAX_V = 520, MIN_V = 120;
 export const PLAN_DT = 0.1;          // the search (check, bot) decides hold or glide every PLAN_DT s
 export const PER = 12;               // physics steps in PLAN_DT
-export const SNAG_FROM = 2, DRAFT_FROM = 4, HAWK_FROM = 7, WIND_FROM = 11;
+export const SNAG_FROM = 2, DRAFT_FROM = 4, RING_FROM = 6, HAWK_FROM = 7, SWAY_FROM = 9, WIND_FROM = 11;
+export const RING_R = 26;            // fly within this of a firefly ring's centre to go through it
 export const HAWK_R = 16;            // a hawk's reach (its body and wings)
 export const HAWK_V = 460;           // px/s a hawk swoops at
 export const HAWK_SPAN = 0.6;        // s either side of its moment that a swooping hawk is dangerous
@@ -97,6 +98,12 @@ export function launch(lv, i) {
   return { x: tr.tx + TW + 22, y: tr.launch.y - BODY, vx: VG * 0.95, vy: -130, t: 0 };
 }
 
+/** How far bough o has swung sideways at flight time t (seconds since the leap into its gap). */
+export const swayAt = (o, t) => (o.sw ? o.sw.a * Math.sin(o.sw.w * t + o.sw.ph) : 0);
+
+/** Is a landing at x on tree tr's branch (not its trunk) a perfect one, in the middle of the branch? */
+export const perfectAt = (tr, x) => Math.abs(x - (tr.land.x0 + tr.tx) / 2) <= (tr.tx - tr.land.x0) * 0.22;
+
 /** Does a circle at (x, y) touch rectangle o? */
 const touches = (o, x, y, r = BODY) => {
   const cx = Math.max(o.x0, Math.min(o.x1, x)), cy = Math.max(o.y0, Math.min(o.y1, y));
@@ -119,7 +126,7 @@ export function meets(lv, f, prevY, from) {
     if (was <= ly && feet >= ly && f.x >= tr.land.x0 - 4 && f.x <= tr.tx + 4) return 'land';
     if (f.x + BODY >= tr.tx) return feet >= ly - CATCH && feet <= ly + BELOW ? 'land' : 'bonk';
   }
-  for (const o of lv.obs) if (touches(o, f.x, f.y)) return 'bonk';
+  for (const o of lv.obs) if (touches(o, f.x - swayAt(o, f.t), f.y)) return 'bonk';
   for (const h of lv.hawks || []) {
     if (h.gap !== from || Math.abs(f.t - h.tp) > HAWK_SPAN) continue;
     const q = hawkAt(h, f.t);
@@ -196,7 +203,7 @@ export function clearance(lv, f, tr, from = -1) {
     const q = hawkAt(h, f.t);
     c = Math.min(c, Math.hypot(q.x - f.x, q.y - f.y) - BODY - HAWK_R);
   }
-  for (const o of lv.obs) if (Math.abs(o.x0 - f.x) < 160 || Math.abs(o.x1 - f.x) < 160) c = Math.min(c, gapTo(o, f.x, f.y));
+  for (const o of lv.obs) if (Math.abs(o.x0 - f.x) < 160 || Math.abs(o.x1 - f.x) < 160) c = Math.min(c, gapTo(o, f.x - swayAt(o, f.t), f.y));
   if (tr && f.x < tr.tx) {
     const feet = f.y + BODY;
     if (feet < tr.land.y - CATCH) c = Math.min(c, Math.hypot(tr.tx - (f.x + BODY), Math.max(0, tr.land.y - CATCH - feet)) * 0.9 + 4);
@@ -217,6 +224,8 @@ export function levelSpec(level) {
     draft: level < DRAFT_FROM ? 0 : Math.min(0.75, 0.4 + (L - DRAFT_FROM) * 0.03),   // chance of an updraft in a gap
     dive: Math.min(0.5, 0.15 + L * 0.02),                    // how much the generated line dives
     hawk: level < HAWK_FROM ? 0 : Math.min(0.7, 0.35 + (L - HAWK_FROM) * 0.04),   // chance of a hawk in a gap
+    ring: level < RING_FROM ? 0 : 0.85,                                            // chance of a firefly ring in a gap
+    sway: level < SWAY_FROM ? 0 : Math.min(30, 14 + (L - SWAY_FROM) * 1.5),       // px a bough swings either way
     wind: level < WIND_FROM ? 0 : Math.min(60, 30 + (L - WIND_FROM) * 4),          // strongest wind, px/s
   };
 }
@@ -224,7 +233,7 @@ export function levelSpec(level) {
 /** Build level `level` from the seeded rng. */
 export function makeLevel(level, rng) {
   const sp = levelSpec(level);
-  const lv = { level, trees: [], obs: [], drafts: [], fruit: [], lines: [], hawks: [], winds: [] };
+  const lv = { level, trees: [], obs: [], drafts: [], fruit: [], lines: [], hawks: [], winds: [], rings: [] };
   lv.trees.push({ i: 0, tx: 40, land: null, launch: { y: 250 + rng.range(-40, 60) } });
   for (let g = 0; g < sp.gaps; g++) {
     if (gap(lv, sp, rng, g === sp.gaps - 1)) continue;
@@ -273,17 +282,18 @@ function gap(lv, sp, rng, last) {
     // boughs from the canopy and snags from the floor, clear of the line
     let placed = 0, side = rng.chance(0.5);
     for (let k = 0; k < 14 && placed < sp.snags; k++) {
-      const w = rng.range(28, 56), x0 = rng.range(f0.x + 70, tree.land.x0 - 40 - w);
-      if (x0 < f0.x + 60) break;
+      const sw = side && sp.sway ? { a: rng.range(sp.sway * 0.6, sp.sway), w: (2 * Math.PI) / rng.range(2.2, 3.2), ph: rng.range(0, 2 * Math.PI) } : null, A = sw ? sw.a : 0;
+      const w = rng.range(28, 56), x0 = rng.range(f0.x + 70 + A, tree.land.x0 - 40 - w - A);
+      if (x0 < f0.x + 60 + A) break;
       let lo = Infinity, hi = -Infinity;
-      for (const p of pts) if (p.x > x0 - 30 && p.x < x0 + w + 30) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
+      for (const p of pts) if (p.x > x0 - 30 - A && p.x < x0 + w + 30 + A) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
       if (lo === Infinity) continue;
       const o = side
-        ? { x0, x1: x0 + w, y0: CEIL - 20, y1: lo - BODY - sp.margin - rng.range(0, 50), kind: 'bough' }
-        : { x0, x1: x0 + w, y0: hi + BODY + sp.margin + rng.range(0, 50), y1: FLOOR + 10, kind: 'snag' };
+        ? { x0, x1: x0 + w, y0: CEIL - 20, y1: lo - BODY - sp.margin - rng.range(0, 50), kind: 'bough', gap: from, ...(sw ? { sw } : {}) }
+        : { x0, x1: x0 + w, y0: hi + BODY + sp.margin + rng.range(0, 50), y1: FLOOR + 10, kind: 'snag', gap: from };
       if (o.y1 - o.y0 < 50) { side = !side; continue; }
-      if (lv.obs.some((q) => q.x1 > o.x0 - 40 && q.x0 < o.x1 + 40)) continue;
-      if (pts.some((p) => gapTo(o, p.x, p.y) < sp.margin - 0.5)) continue;
+      if (lv.obs.some((q) => q.x1 + (q.sw ? q.sw.a : 0) > o.x0 - 40 - A && q.x0 - (q.sw ? q.sw.a : 0) < o.x1 + 40 + A)) continue;
+      if (pts.some((p) => gapTo(o, p.x - swayAt(o, p.t), p.y) < sp.margin - 0.5)) continue;
       lv.obs.push(o); placed++; side = !side;
     }
     // a hawk that swoops across the line a moment before or after the squirrel would be there
@@ -302,6 +312,8 @@ function gap(lv, sp, rng, last) {
     // acorns along the line
     const nf = 2 + (rng.chance(0.5) ? 1 : 0);
     for (let k = 0; k < nf; k++) { const p = pts[Math.floor(pts.length * (0.25 + 0.55 * k / nf))]; lv.fruit.push({ x: p.x, y: p.y, got: false }); }
+    // a firefly ring on the line, maybe (scoring only: always on a line that flies)
+    if (rng.chance(sp.ring)) { const p = pts[Math.floor(pts.length * rng.range(0.4, 0.7))]; lv.rings.push({ x: p.x, y: p.y, gap: from, got: false }); }
     lv.lines.push(pts.filter((_, n) => n % 6 === 0));
     return true;
   }

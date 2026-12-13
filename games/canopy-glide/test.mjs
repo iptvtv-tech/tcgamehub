@@ -15,9 +15,11 @@
 //   9 · wind carries a glide along or holds it back; no wind before level WIND_FROM
 //  10 · the Great Owl hunts only on every OWL_EVERY-th level, waits for the first leap, catches a squirrel
 //       that dawdles (one life, then it drops back behind the last tree), and outflying it earns its badge
+//  11 · a landing mid-branch is a Perfect (a bonus that grows with the streak); a swinging bough is where
+//       its swing puts it at that moment of the flight; a firefly ring scores when flown through
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel } from './world.js';
+import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel, perfectAt, SWAY_FROM, RING_FROM, BODY } from './world.js';
 
 const G = await loadGame('canopy-glide');
 const B = (await import('./bench.mjs')).default;
@@ -193,4 +195,39 @@ for (let level = 1; level <= 20; level++) {
   t.check(got.includes('owl'), 'outflying the owl did not earn its badge');
 }
 
-t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl and the seed all check out`);
+// ── 11 · perfect landings, swinging boughs, firefly rings ──
+{
+  // land right in the middle of tree 1's branch: a Perfect
+  const s = G.start({ seed: 6, level: 3 }), g = s.game, tr = g.trees[1];
+  s.run(1.5); s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
+  const mid = (tr.land.x0 + tr.tx) / 2, before = s.score;
+  Object.assign(g.fly, { x: mid, y: tr.land.y - BODY - 2, vx: 150, vy: 120 });
+  s.run(0.2, () => !g.fly);
+  t.check(g.from === 1 && g.streak === 1 && s.score - before >= (20 + 30) * 3, `a mid-branch landing was not a Perfect (streak ${g.streak}, +${s.score - before})`);
+  t.check(perfectAt(tr, mid) && !perfectAt(tr, tr.land.x0 + 2), 'perfectAt is not the middle of the branch');
+  // a swinging bough: where it hangs depends on the flight's moment
+  let sw = null, lv = null;
+  for (let seed = 1; seed <= 20 && !sw; seed++) { lv = G.start({ seed, level: SWAY_FROM + 3 }).game.lv; sw = lv.obs.find((o) => o.sw); }
+  t.check(!!sw, 'no swinging bough found');
+  if (sw) {
+    const t1 = (Math.PI / 2 - sw.sw.ph) / sw.sw.w, tA = t1 < 0 ? t1 + 2 * Math.PI / sw.sw.w : t1;   // swung fully right
+    const x = sw.x1 + sw.sw.a * 0.6, y = sw.y1 - 5;
+    t.check(meets({ ...lv, trees: [], hawks: [] }, { x, y, t: tA }, y, -1) === 'bonk', 'a bough swung right did not knock a squirrel there');
+    t.check(meets({ ...lv, trees: [], hawks: [] }, { x, y, t: tA + Math.PI / sw.sw.w }, y, -1) !== 'bonk', 'a bough swung left still knocked a squirrel on its right');
+  }
+  for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: SWAY_FROM - 1 }).game.obs.some((o) => o.sw), 'a swinging bough before level SWAY_FROM');
+  // a firefly ring
+  let r = null, s3 = null;
+  for (let seed = 1; seed <= 20 && !r; seed++) { s3 = G.start({ seed, level: RING_FROM + 1 }); r = s3.game.rings.find((q) => q.gap === 0); }
+  t.check(!!r, 'no firefly ring found');
+  if (r) {
+    const h = s3.game;
+    s3.run(1.5); s3.hold(['action']); s3.run(1 / 120); s3.hold([]); s3.run(1, () => !!h.fly);
+    const before3 = s3.score;
+    Object.assign(h.fly, { x: r.x - 1, y: r.y }); s3.run(1 / 60);
+    t.check(r.got && s3.score > before3, 'flying through a firefly ring did not score');
+  }
+  for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: RING_FROM - 1 }).game.rings.length, 'a firefly ring before level RING_FROM');
+}
+
+t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl, perfect landings, swinging boughs, firefly rings and the seed all check out`);
