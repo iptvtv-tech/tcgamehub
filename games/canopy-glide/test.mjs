@@ -2,7 +2,7 @@
 // Plays the real Canopy Glide headless (tools/lib/headless.mjs) and proves:
 //   1 · levels can be finished after a real mistake (the benchmark's bot dives into the floor, then
 //       plays on) with the game's rules holding at every step
-//   2 · on a tree nothing happens until a press; the press leaps, and a button still held from the
+//   2 · on a tree nothing happens until a press; the press leaps (after a short crouch), and a button still held from the
 //       leap does not dive until it has been let go once
 //   3 · holding dives (falls faster and gains speed); letting go glides (a slow sink), and the spare
 //       speed from a dive swoops the squirrel back up
@@ -65,7 +65,7 @@ for (let level = 1; level <= 20; level++) {
 {
   const s = G.start({ seed: 3, level: 2 }), g = s.game;
   s.run(1.5);
-  s.hold(['action']); s.run(0.05); s.hold([]); s.run(0.05);
+  s.hold(['action']); s.run(0.05); s.hold([]); s.run(0.3);
   s.hold(['action']);
   s.run(6, (sh) => sh.livesLost > 0 && sh.state === 'playing');
   t.check(s.livesLost === 1, `diving into the floor cost ${s.livesLost} lives`);
@@ -77,7 +77,7 @@ for (let level = 1; level <= 20; level++) {
     const o = h.obs.find((q) => q.kind === 'bough' && q.x0 < h.trees[1].land.x0);
     if (!o) continue;
     // fly at the bough: glide, diving only to keep the line under its bottom edge out of reach
-    s2.run(1.5); s2.hold(['action']); s2.run(0.05); s2.hold([]);
+    s2.run(1.5); s2.hold(['action']); s2.run(0.05); s2.hold([]); s2.run(0.3);
     for (let k = 0; k < 2400 && h.fly && !h.knock; k++) { s2.hold(h.fly.y < o.y1 - 4 ? [] : ['action']); s2.run(1 / 120); }
     if (!h.knock) continue;
     hit = true;
@@ -94,7 +94,7 @@ for (let level = 1; level <= 20; level++) {
   const s = G.start({ seed: 8, level: 1 }), g = s.game;
   const r = search(g.lv, launch(g.lv, 0), 0);
   s.run(1.5);
-  s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1 / 120);
+  s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
   const t0 = g.fly.t;
   for (let k = 0; k < 2400 && g.fly; k++) { s.hold(r.plan[Math.floor((g.fly.t - t0) / PLAN_DT + 1e-9)] ? ['action'] : []); s.run(1 / 120); }
   t.check(g.from === 1 && !!g.climb, 'following the search\'s line did not land on tree 1');
