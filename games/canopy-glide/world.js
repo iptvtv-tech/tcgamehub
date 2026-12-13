@@ -39,6 +39,22 @@ export const HAWK_R = 16;            // a hawk's reach (its body and wings)
 export const HAWK_V = 460;           // px/s a hawk swoops at
 export const HAWK_SPAN = 0.6;        // s either side of its moment that a swooping hawk is dangerous
 export const HAWK_WARN = 0.9;        // s it circles and screeches, showing its line, before it swoops
+// The Great Owl: on every OWL_EVERY-th level it hunts the squirrel from behind, flying steadily on
+// at owlSpeed(level) whatever the squirrel does (perched, climbing or gliding). If it gets within
+// OWL_REACH it catches the squirrel (one life) and drops back OWL_BACK behind the last tree reached.
+// It sets off when the squirrel first leaps (at the start of the level and again after each life).
+export const OWL_EVERY = 5, OWL_REACH = 30, OWL_BACK = 160;
+export const isOwlLevel = (level) => level % OWL_EVERY === 0;
+export const owlSpeed = () => 162;     // px/s: a little faster than an average squirrel gets along, perches and climbs included
+/** A fresh owl behind tree i. */
+export const owlStart = (lv, i) => ({ x: lv.trees[i].tx - OWL_BACK, y: 200, go: false });
+/** One step of the owl after the squirrel at (x, y); true when it catches it. */
+export function stepOwl(lv, owl, x, y, dt = STEP) {
+  if (!owl.go) return false;
+  owl.x += owlSpeed(lv.level) * dt;
+  owl.y += (Math.max(CEIL + 20, y - 10) - owl.y) * Math.min(1, dt * 1.6);
+  return x - owl.x < OWL_REACH;
+}
 export const MIN_ROOM = 10;          // px: every gap's safest line keeps at least this clear
 
 /** Updraft strength (px/s of lift) where the squirrel is. */
