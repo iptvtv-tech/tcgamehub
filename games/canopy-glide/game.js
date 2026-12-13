@@ -442,7 +442,7 @@ class CanopyGlide {
    * motion ghosts, o.far = a hazy one far off, o.size = scale.
    */
   drawHawk(ctx, x, y, ang, o = {}) {
-    const { flap = 0, tuck = 0, bank = 0, talons = 0, ghost = false, far = false, size = 1.5 } = o;
+    const { flap = 0, tuck = 0, bank = 0, talons = 0, ghost = false, far = false, size = 1.5, peek = 0 } = o;
     const left = Math.cos(ang) < 0;
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang); if (left) ctx.scale(1, -1); ctx.scale(size, size);
     const beat = flap ? Math.sin(flap) : 0.75;                       // +1 wings up .. -1 wings down
@@ -498,7 +498,7 @@ class CanopyGlide {
       ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.moveTo(18.5, -3.2); ctx.lineTo(20.5, -2.6); ctx.lineTo(20.5, 0.2); ctx.lineTo(18.5, 0.4); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#1f2937'; ctx.beginPath(); ctx.moveTo(20.3, -2.8); ctx.quadraticCurveTo(25, -2.2, 24.2, 2.6); ctx.quadraticCurveTo(23, 0.8, 20.3, 0.6); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(16.3, -2.4, 1.9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(16.7, -2.4, 1.05, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(16.7 - peek * 0.4, -2.4 + peek * 0.75, 1.05, 0, Math.PI * 2); ctx.fill();   // peek: eyeing the squirrel below
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(17, -2.8, 0.35, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#140904'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(13.6, -5); ctx.lineTo(18.8, -3.6); ctx.stroke();   // the brow
     } else if (!ghost) { ctx.fillStyle = '#4a3a44'; ctx.beginPath(); ctx.moveTo(19, -2.5); ctx.lineTo(22.5, -0.5); ctx.lineTo(19, 0.8); ctx.closePath(); ctx.fill(); }
@@ -523,11 +523,20 @@ class CanopyGlide {
       if (this.level >= HAWK_FROM && !this.hawkNear() && (this.nearT = (this.nearT ?? 9 + Math.random() * 6) - rdt) <= 0) {
         this.nearT = 12 + Math.random() * 10;
         const dir = Math.random() < 0.5 ? 1 : -1;
-        fb.push({ kind: 'near', x: dir > 0 ? -160 : W + 160, y: 180 + Math.random() * 300, vx: dir * 1100, vy: 120 + Math.random() * 100, t: 0, ph: 0 });
-        this.sfx('rush', dir, 0.8);
+        fb.push({ kind: 'near', x: dir > 0 ? -70 : W + 70, y: 0, vx: dir * (280 + Math.random() * 60), vy: 0, t: 0, ph: Math.random() * 6, dip: 70 + Math.random() * 40, cried: false });
       }
     }
-    for (const b of fb) { b.t += rdt; b.x += b.vx * rdt; b.y += b.vy * rdt; if (b.kind === 'near') b.vy -= 500 * rdt; }
+    const sy = this.pos().y;
+    for (const b of fb) {
+      b.t += rdt; b.x += b.vx * rdt;
+      if (b.kind === 'near') {
+        // it sweeps across in a slow dip, closest to the squirrel (above it) mid-screen, then pulls away
+        const k = clamp(b.vx > 0 ? (b.x + 70) / (W + 140) : (W + 70 - b.x) / (W + 140), 0, 1), ty = Math.max(CEIL + 50, sy - 115);
+        const ny = ty - b.dip * (1 - Math.sin(Math.PI * k)) - (k > 0.5 ? (k - 0.5) * 120 : 0);
+        b.vy = b.t > 0 ? (ny - b.y) / Math.max(rdt, 1e-3) : 0; b.y = b.t > rdt ? b.y + (ny - b.y) * Math.min(1, rdt * 8) : ny;
+        if (!b.cried && k > 0.45) { b.cried = true; this.sfx('screech', Math.sign(b.vx) * 0.3, 0.55); this.sfx('rush', Math.sign(b.vx), 0.5); }
+      } else b.y += b.vy * rdt;
+    }
     this.flybys = fb.filter((b) => b.x > -220 && b.x < W + 220 && b.t < 30);
   }
 
@@ -544,9 +553,9 @@ class CanopyGlide {
       if (kind === 'far') {
         ctx.globalAlpha = 0.75; this.drawHawk(ctx, b.x, b.y, ang, { flap: Math.sin(b.t * 0.8 + b.ph) > 0.3 ? b.t * 8 : 0, far: true, size: 0.55, bank: 0.2 }); ctx.globalAlpha = 1;
       } else {
-        ctx.save(); ctx.filter = 'blur(3px)';
-        for (let j = 2; j >= 0; j--) { ctx.globalAlpha = j ? 0.12 : 0.6; this.drawHawk(ctx, b.x - Math.cos(ang) * 70 * j, b.y - Math.sin(ang) * 70 * j, ang, { ghost: true, size: 3.4, tuck: 0.4 }); }
-        ctx.restore();
+        // the hawk passing close, flapping then gliding, its eye on the squirrel: watching for its chance
+        const flapping = Math.sin(b.t * 1.4 + b.ph) > -0.2;
+        this.drawHawk(ctx, b.x, b.y, Math.atan2(clamp(b.vy, -200, 200), b.vx), { flap: flapping ? b.t * 10 : 0, size: 2.1, bank: 0.15, peek: 1 });
       }
     }
   }
