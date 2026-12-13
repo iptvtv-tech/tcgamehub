@@ -192,8 +192,7 @@ const PROGRESSIONS = {
   tombtrap: [[50, 53, 57], [49, 52, 55], [50, 53, 57], [51, 55, 58], [50, 53, 57], [46, 50, 53], [49, 52, 55], [50, 53, 57]], // Dm C#dim Dm Eb Dm Bb C#dim Dm — Sunken Tomb: the trap chambers
   tombsun: [[52, 56, 59], [54, 57, 61], [52, 56, 59], [57, 61, 64], [56, 59, 63], [54, 57, 61], [50, 54, 57], [52, 56, 59]], // E F#m E A G#m F#m D E — Sunken Tomb: sunlight at the bottom
   pond: [[53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [46, 50, 53], [48, 52, 55]], // F C Dm Bb F C Bb C — Lily Hop: a bouncy calypso by the pond
-  glide: [[50, 54, 57], [57, 61, 64], [59, 62, 66], [55, 59, 62], [50, 54, 57], [57, 61, 64], [55, 59, 62], [50, 54, 57]], // D A Bm G D A G D — Canopy Glide: soaring over the jungle at golden hour
-  dusk: [[50, 54, 57, 61], [47, 50, 54, 57], [55, 59, 62, 66], [57, 61, 64, 67], [50, 54, 57, 61], [47, 50, 54, 57], [55, 59, 62, 66], [57, 61, 64, 67]], // Dmaj7 Bm7 Gmaj7 A7 — Canopy Glide: over the treetops at sunset
+  hunt: [[50, 53, 57], [51, 55, 58], [50, 53, 57], [48, 52, 55], [46, 50, 53], [51, 55, 58], [45, 49, 52, 55], [50, 53, 57]], // Dm Eb Dm C Bb Eb A7 Dm — Canopy Glide: hunted through the treetops at dusk (Phrygian dread)
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
@@ -216,7 +215,7 @@ function scheduleMusic() {
     const pitch = (a >= 3 ? chord[a - 3] + 12 : chord[a]) + music.oct[s];
     const t = music.nextTime - c.currentTime;
     if (music.kit === 'synth') { synthStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
-    if (music.kit === 'dusk') { duskStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
+    if (music.kit === 'hunt') { huntStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'pond') { pondStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'jungle') { jungleStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     tone({ freq: note(pitch), dur: stepDur * 0.9, type: music.lead, vol: 0.05, delay: t, bus: musicBus });
@@ -331,30 +330,35 @@ function pondStep(chord, s, pitch, t, stepDur, bar) {
     synth({ freq: f, dur: stepDur * 0.5, type: 'triangle', vol: v * 0.3, delay: t, cutoff: 3000, release: stepDur * 0.5, send: 0.35 });
   }
 }
-/** one eighth-note of the dusk kit (Canopy Glide): a harp rippling up the chord, a warm pad, a soft
- *  frame drum and brushed shaker, a round bass, and a wooden flute singing music.melody (one MIDI note
- *  or null per eighth) on phrases 0-2; on phrase 3 the flute rests and the harp plays alone */
-function duskStep(chord, s, pitch, t, stepDur, bar) {
-  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4;
-  // frame drum: a soft low thump on 1, a lighter one on the "and" of 2; a brush on the offbeats
-  if (s === 0) tone({ freq: 95, to: 70, dur: 0.3, type: 'sine', vol: 0.2, delay: t, bus: musicBus, attack: 0.004 });
-  if (s === 3) tone({ freq: 120, to: 90, dur: 0.18, type: 'sine', vol: 0.1, delay: t, bus: musicBus, attack: 0.004 });
-  if (s % 2) noiseHit(t, 0.016, 5200, 0.09, 'highpass');
-  // bass: the root, round and long
-  if (s === 0 || s === 5) tone({ freq: note(chord[0] - 24), dur: stepDur * 2.6, type: 'triangle', vol: 0.15, delay: t, bus: musicBus, attack: 0.01 });
-  // pad: the chord, slow to swell, once a bar
-  if (s === 0) for (const n of chord) synth({ freq: note(n), dur: stepDur * 8, type: 'triangle', vol: 0.012, delay: t, cutoff: 1400, detune: 6, attack: stepDur * 2.5, release: stepDur * 3 });
-  // harp: up the chord over two octaves, plucked (a quick bright start, a long soft tail)
-  const h = chord[s % chord.length] + 12 + (s >= 4 ? 12 : 0);
-  const hv = phrase === 3 ? 0.06 : 0.04;
-  tone({ freq: note(h), dur: stepDur * 3, type: 'sine', vol: hv, delay: t, bus: musicBus, attack: 0.002 });
-  tone({ freq: note(h) * 2, dur: stepDur * 0.5, type: 'sine', vol: hv * 0.3, delay: t, bus: musicBus, attack: 0.001 });
-  // wooden flute: the tune
+/** one eighth-note of the hunt kit (Canopy Glide): something is following you through the trees. Deep
+ *  war drums (a heartbeat on 1 and the "and" of 1, a hard tom on 3, rolls into each phrase), a shaker
+ *  driving the offbeats, a low string ostinato stabbing root-root-octave, a staccato harp running down
+ *  the minor chord, a bowed drone that swells under each bar, and a wooden flute calling music.melody
+ *  (one MIDI note or null per eighth) on phrases 0-2; on phrase 3 the flute stops and the strings climb */
+function huntStep(chord, s, pitch, t, stepDur, bar) {
+  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4, last = bar === music.prog.length - 1;
+  // drums: a heartbeat, a tom, and a roll at the end of each phrase
+  if (s === 0 || s === 1) tone({ freq: s ? 62 : 70, to: 42, dur: 0.32, type: 'sine', vol: s ? 0.2 : 0.28, delay: t, bus: musicBus, attack: 0.003 });
+  if (s === 4) { tone({ freq: 150, to: 85, dur: 0.22, type: 'sine', vol: 0.2, delay: t, bus: musicBus, attack: 0.002 }); noiseHit(t, 0.05, 900, 0.12, 'bandpass'); }
+  if (s === 6 && bar % 2) tone({ freq: 120, to: 75, dur: 0.18, type: 'sine', vol: 0.14, delay: t, bus: musicBus, attack: 0.002 });
+  if (last && s >= 4) for (let k = 0; k < 2; k++) tone({ freq: 170 - (s - 4) * 18 - k * 9, to: 90, dur: 0.12, type: 'sine', vol: 0.12 + (s - 4) * 0.02, delay: t + k * stepDur / 2, bus: musicBus, attack: 0.002 });
+  noiseHit(t, s % 2 ? 0.03 : 0.014, 6000, 0.05, 'highpass');
+  noiseHit(t + stepDur / 2, 0.012, 6500, 0.035, 'highpass');
+  // strings: a stabbing low ostinato, root root octave root ...
+  const os = [0, 0, 12, 0, 0, 12, 0, 7][s];
+  synth({ freq: note(chord[0] - 24 + os), dur: stepDur * 0.7, type: 'sawtooth', vol: 0.03, delay: t, cutoff: 700, detune: 8, attack: 0.006, release: stepDur * 0.3 });
+  if (phrase === 3) synth({ freq: note(chord[0] - 12 + s + bar), dur: stepDur * 0.9, type: 'sawtooth', vol: 0.014 + s * 0.002, delay: t, cutoff: 1500, detune: 10, attack: 0.01, release: stepDur * 0.3 });   // climbing tension
+  // drone: the root and fifth, bowed low, swelling once a bar
+  if (s === 0) { synth({ freq: note(chord[0] - 12), dur: stepDur * 8, type: 'sawtooth', vol: 0.012, delay: t, cutoff: 500, detune: 12, attack: stepDur * 3, release: stepDur * 2 }); synth({ freq: note(chord[0] - 5), dur: stepDur * 8, type: 'triangle', vol: 0.012, delay: t, cutoff: 900, detune: 5, attack: stepDur * 3, release: stepDur * 2 }); }
+  // harp: down the chord, short and dry
+  const hs = [3, 2, 1, 0, 2, 1, 0, 1][s], h = (chord[hs % chord.length] ?? chord[0]) + 12 + (hs === 3 ? 12 : 0);
+  tone({ freq: note(h), dur: stepDur * 0.9, type: 'triangle', vol: 0.03, delay: t, bus: musicBus, attack: 0.002 });
+  // wooden flute: the call
   const m = music.melody && phrase < 3 ? music.melody[(bar * 8 + s) % music.melody.length] : null;
   if (m != null) {
-    synth({ freq: note(m), dur: stepDur * 1.9, type: 'triangle', vol: 0.042, delay: t, cutoff: 2400, detune: 3, attack: 0.04, release: stepDur, send: 0.45 });
-    tone({ freq: note(m) * 2, dur: stepDur * 0.7, type: 'sine', vol: 0.007, delay: t, bus: musicBus, attack: 0.03 });
-    noiseHit(t, 0.007, 1700, stepDur, 'bandpass');
+    synth({ freq: note(m), dur: stepDur * 1.5, type: 'triangle', vol: 0.045, delay: t, cutoff: 2600, detune: 4, attack: 0.02, release: stepDur * 0.6, send: 0.35 });
+    tone({ freq: note(m) * 2, dur: stepDur * 0.5, type: 'sine', vol: 0.008, delay: t, bus: musicBus, attack: 0.02 });
+    noiseHit(t, 0.009, 1900, stepDur * 0.6, 'bandpass');
   }
 }
 function noiseHit(delay, vol, freq, dur, type) {
