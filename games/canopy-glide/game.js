@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
-import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
+import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
@@ -45,6 +45,8 @@ runGame({
     : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
     : level === 3 ? 'Dive for speed, then let go: the speed swoops you back up.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
+    : level === RING_FROM ? 'Fireflies! Glide through their glowing rings for points that build your multiplier. Land mid-branch for a Perfect!'
+    : level === SWAY_FROM ? 'The hanging boughs swing in the evening breeze now. Time your glide past them.'
     : level === HAWK_FROM ? 'Hawks! One circles, screeches and shows its line, then swoops. Be somewhere else when it does.'
     : level === WIND_FROM ? 'Wind in the treetops! A headwind slows you, a tailwind carries you. Watch the arrow and the leaves.'
     : 'Tree to tree, all the way to the nest.',
@@ -91,6 +93,8 @@ const SFX = {
     S.tone({ freq: 220, to: 90, dur: 0.4, type: 'triangle', vol: 0.05 * v, delay: 0.12 });
     for (let i = 0; i < 3; i++) S.noise({ dur: 0.05, vol: 0.06 * v, freq: 700, type: 'lowpass', delay: 0.08 + i * 0.11, pan: dir * (i * 0.6 - 0.6) });   // wingbeats
   },
+  perfect: (S, k = 1) => { const b = 79 + Math.min(k, 5) * 2; [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(b + d), dur: 0.18, type: 'triangle', vol: 0.07, delay: i * 0.045, attack: 0.002 })); },
+  ring: (S, k = 1) => { const b = 84 + (k % 6) * 2; S.tone({ freq: S.note(b), dur: 0.5, type: 'sine', vol: 0.08, attack: 0.002 }); S.tone({ freq: S.note(b + 7), dur: 0.4, type: 'sine', vol: 0.05, delay: 0.06, attack: 0.002 }); S.noise({ dur: 0.25, vol: 0.03, freq: 7000, type: 'highpass' }); },
   // the Great Owl: a deep, slow hoot (lower and louder as it closes in), soft heavy wingbeats, its strike
   greatHoot: (S, k = 0) => { const b = 150 - k * 25; [0, 0.42, 0.62, 0.82].forEach((d, i) => S.tone({ freq: b + (i === 0 ? 12 : 0), to: b - 14, dur: i ? 0.17 : 0.34, type: 'sine', vol: 0.08 + 0.08 * k, delay: d, attack: 0.05 })); },
   owlBeat: (S, k = 0) => S.noise({ dur: 0.2, vol: 0.05 + 0.08 * k, freq: 260, to: 120, type: 'lowpass' }),
@@ -126,6 +130,7 @@ class CanopyGlide {
     this.nestX = this.trees[this.trees.length - 1].tx;
     this.deaths = 0; this.best = 0; this.cam = 0;
     this.owl = isOwlLevel(level) ? owlStart(lv, 0) : null; this.caught = false; this.hootT = 1;
+    this.rings = lv.rings; this.streak = 0;
     this.trail = []; this.leaves = []; this.landed = null;
     this.hintT = level === 1 ? 9 : 0;
     this.perch(0);
@@ -156,7 +161,7 @@ class CanopyGlide {
   }
 
   onLifeLost() {
-    this.deaths++;
+    this.deaths++; this.streak = 0;
     this.s.resetCombo();
     this.perch(this.from);
     if (this.owl) this.owl = owlStart(this.lv, this.from);
@@ -173,6 +178,16 @@ class CanopyGlide {
       this.best = i;
       s.unlock('first');
       if (!tr.nest) s.award(20 * this.level, x - this.cam, y - 30, { chain: true, color: '#86efac' });
+      // a perfect landing: on the branch itself, in its middle
+      if (f.x + BODY < tr.tx && perfectAt(tr, f.x)) {
+        this.streak++;
+        const k = Math.min(this.streak, 5);
+        s.award(30 * this.level * k, x - this.cam, y - 56, { chain: false, color: '#fde047', size: 20 });
+        s.fx.text(x - this.cam, y - 84, k > 1 ? `Perfect! ×${k}` : 'Perfect!', { color: '#fef08a', size: 20, life: 1 });
+        s.fx.burst(x - this.cam, y + BODY, { color: '#fde047', count: 14, speed: 110, life: 0.5 });
+        this.sfx('perfect', k);
+        if (this.streak >= 5) s.unlock('perfect5');
+      } else this.streak = 0;
     }
     if (tr.nest) return this.reachNest(x, y);
     this.climb = { x0: x, y0: y, x1: tr.tx + TW + 22, y1: tr.launch.y - BODY, t: 0 };
@@ -201,6 +216,19 @@ class CanopyGlide {
       s.award(25 * this.level, q.x - this.cam, q.y - 14, { chain: false, color: '#fde68a' });
       this.sfx('acorn', this.nuts = (this.nuts || 0) + 1);
       s.fx.burst(q.x - this.cam, q.y, { color: '#d97706', count: 8, speed: 90, life: 0.3 });
+    }
+  }
+
+  /** Through a firefly ring: points that build the multiplier, and the fireflies scatter. */
+  passRings(f) {
+    const s = this.s;
+    for (const r of this.rings) {
+      if (r.got || r.gap !== this.from || Math.hypot(r.x - f.x, r.y - f.y) > RING_R) continue;
+      r.got = true; this.ringRun = (this.ringRun || 0) + 1;
+      s.award(40 * this.level, r.x - this.cam, r.y - 30, { chain: true, color: '#bef264' });
+      s.fx.burst(r.x - this.cam, r.y, { color: '#d9f99d', count: 24, speed: 150, life: 0.7 });
+      this.sfx('ring', this.ringRun);
+      if (this.rings.length >= 3 && this.rings.every((q) => q.got)) s.unlock('rings');
     }
   }
 
@@ -255,6 +283,7 @@ class CanopyGlide {
     } else { this.drafting = false; this.rise = 0; }
     this.trail.push({ x: f.x, y: f.y }); if (this.trail.length > 22) this.trail.shift();
     this.pickFruit(f);
+    this.passRings(f);
     const e = meets(this.lv, f, py, this.from);
     if (e === 'land') return this.land(this.from + 1);
     if (e === 'bonk') return this.bonk(f);
@@ -372,9 +401,10 @@ class CanopyGlide {
     this.drawFlybys(ctx, 'far');
     ctx.save(); ctx.translate(-cam, 0);
     this.drawDrafts(ctx);
-    for (const o of this.obs) if (o.x1 > cam - 60 && o.x0 < cam + W + 60) (o.kind === 'bough' ? this.drawBough : this.drawSnag).call(this, ctx, o);
+    for (const o of this.obs) if (o.x1 > cam - 90 && o.x0 < cam + W + 90) (o.kind === 'bough' ? this.drawBough : this.drawSnag).call(this, ctx, o, rdt);
     for (const tr of this.trees) if (tr.tx > cam - 200 && tr.tx < cam + W + 200) this.drawTree(ctx, tr);
     for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y);
+    for (const r of this.rings) if (!r.got && r.x > cam - 60 && r.x < cam + W + 60) this.drawRing(ctx, r);
     this.drawTrail(ctx);
     this.drawHawks(ctx);
     if (this.owl) this.drawOwl(ctx, this.owl.x, this.owl.y + Math.sin(this.t * 2.2) * 6, p);
@@ -771,6 +801,11 @@ class CanopyGlide {
     ctx.beginPath();
     ctx.moveTo(x0, y); ctx.lineTo(x1, y - (dir < 0 ? 4 : 0)); ctx.lineTo(x1, y + 12); ctx.quadraticCurveTo((x0 + x1) / 2, y + 12, x0, y + 7); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,214,150,.35)'; ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), 2);
+    if (dir < 0 && !this.landed) {                                      // the sweet spot for a perfect landing: a glowing patch of moss
+      const mid = (x0 + x1 - 4) / 2, half = (x1 - 4 - x0) * 0.22, glow = 0.35 + 0.15 * Math.sin(this.t * 3);
+      ctx.fillStyle = `rgba(253,224,71,${glow})`; ctx.beginPath(); ctx.ellipse(mid, y + 1, half, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(163,230,53,.8)'; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.ellipse(mid + k * half * 0.4, y - 0.5, 3, 1.6, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
     const tip = dir < 0 ? x0 : x1;
     ctx.fillStyle = '#5b7a1f';
     for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(tip + dir * (k * 5 - 4), y - 6 + (k % 2) * 8, 10, 5, dir * (0.5 + k * 0.3), 0, Math.PI * 2); ctx.fill(); }
@@ -790,15 +825,39 @@ class CanopyGlide {
     }
   }
 
-  /** A leafy bough hanging down from the crowns above. */
-  drawBough(ctx, o) {
-    const cx = (o.x0 + o.x1) / 2, w = o.x1 - o.x0, sway = Math.sin(this.t * 1.2 + o.x0) * 2;
+  /** A firefly ring: a loose circle of glowing fireflies, drifting and pulsing. */
+  drawRing(ctx, r) {
+    const pulse = 0.75 + 0.25 * Math.sin(this.t * 3 + r.x);
+    const g = ctx.createRadialGradient(r.x, r.y, RING_R * 0.4, r.x, r.y, RING_R * 1.5);
+    g.addColorStop(0, 'rgba(217,249,157,0)'); g.addColorStop(0.6, `rgba(217,249,157,${0.32 * pulse})`); g.addColorStop(1, 'rgba(217,249,157,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(r.x, r.y, RING_R * 1.5, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2 + this.t * 0.6, rr = RING_R + Math.sin(this.t * 2.3 + k * 1.7) * 3;
+      const x = r.x + Math.cos(a) * rr, y = r.y + Math.sin(a) * rr, on = 0.5 + 0.5 * Math.sin(this.t * 5 + k * 2.1);
+      ctx.fillStyle = `rgba(236,252,203,${0.35 + 0.65 * on})`; ctx.beginPath(); ctx.arc(x, y, 2.2 + on * 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /**
+   * A leafy bough hanging down from the crowns above. A swinging one (o.sw) is drawn exactly where the
+   * rules put it while you fly its gap (its swing runs on flight time); elsewhere it eases towards where
+   * it will be at the leap, so it never jumps.
+   */
+  drawBough(ctx, o, rdt = 0) {
+    let off = 0;
+    if (o.sw) {
+      const here = o.gap === this.from;
+      const want = here && this.fly ? swayAt(o, this.fly.t) : here ? swayAt(o, 0) + Math.sin(this.t * 2) * 1.5 : swayAt(o, this.t);
+      o.disp = here && this.fly ? want : (o.disp ?? want) + (want - (o.disp ?? want)) * Math.min(1, rdt * 5);
+      off = o.disp;
+    }
+    const cx = (o.x0 + o.x1) / 2 + off, w = o.x1 - o.x0, sway = Math.sin(this.t * 1.2 + o.x0) * 2, ox0 = o.x0 + off;
     ctx.strokeStyle = '#4a3022'; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(cx - 10, 0); ctx.quadraticCurveTo(cx + 6, (o.y1 - 20) * 0.5, cx + sway, o.y1 - 20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - off - 10, 0); ctx.quadraticCurveTo(cx - off * 0.3 + 6, (o.y1 - 20) * 0.5, cx + sway, o.y1 - 20); ctx.stroke();   // hung from a fixed point: the swing is at the bottom
     ctx.strokeStyle = 'rgba(77,124,15,.8)'; ctx.lineWidth = 1.5;
-    for (let k = 0; k < 3; k++) { const vx = o.x0 + 6 + k * (w - 12) / 2; ctx.beginPath(); ctx.moveTo(vx, 30); ctx.quadraticCurveTo(vx + Math.sin(this.t + k) * 4, (30 + o.y1) / 2, vx + sway, o.y1 - 4); ctx.stroke(); }
+    for (let k = 0; k < 3; k++) { const vx = o.x0 + 6 + k * (w - 12) / 2; ctx.beginPath(); ctx.moveTo(vx, 30); ctx.quadraticCurveTo(vx + off * 0.4 + Math.sin(this.t + k) * 4, (30 + o.y1) / 2, vx + off + sway, o.y1 - 4); ctx.stroke(); }
     for (let k = 0; k < 7; k++) {
-      const lx = o.x0 + w * (k / 6) + sway, ly = o.y1 - 12 + (k % 2) * 5;
+      const lx = ox0 + w * (k / 6) + sway, ly = o.y1 - 12 + (k % 2) * 5;
       ctx.fillStyle = k % 2 ? '#3f6212' : '#4d7c0f'; ctx.beginPath(); ctx.ellipse(lx, ly, 12, 8, 0.3 * (k - 3), 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = 'rgba(255,190,110,.25)'; ctx.beginPath(); ctx.ellipse(cx + 8 + sway, o.y1 - 18, w * 0.4, 5, 0, 0, Math.PI * 2); ctx.fill();
