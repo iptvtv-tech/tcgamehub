@@ -160,6 +160,12 @@ export const COPY = {
     how: ['The current carries the raft down the river. Steer left and right with ← → (or A / D); on a phone hold ◀ or ▶.', 'Hit a rock and the raft flips: you lose a life and start again at the last flag you passed.', 'Steer into a bank and you only bump off it and slow down for a moment.', 'Pass the flags, grab the floating mangoes and slip close past the rocks for points. Reach the landing to finish the river.'],
     tip: 'Look well ahead, not at the rock in front of you: the raft takes a moment to swing across, so start steering early.',
   },
+  'emerald-temple': {
+    kind: 'side-on puzzle platformer',
+    blurb: 'Climb an overgrown jungle temple as the Iceman: keep to the shade, cool off in the springs, dodge spike traps and dart walls, and step on the glyph plates in the right order to open the Emerald Door. Free.',
+    how: ['Move with ← → (or A / D) and jump with ↑ or Space; hold the jump for a higher one. On a phone use ◀ ▶ and JUMP.', 'The temple is hot. In a sunbeam the Iceman melts fast, in the open air slowly, and in the shade not at all. Stand in a cool spring or pick up a water lily to freeze back up. Melt right down and you lose a life.', 'The ICE bar is his size: a smaller Iceman jumps lower, so keep him cool to reach the high ledges.', 'Spike traps rattle before they shoot up: wait for them to drop. Dart walls fire across a corridor every few seconds: cross between darts.', 'The Emerald Door shows its glyphs in order. Step on the plates in that order; a wrong plate resets them all and the heat bites. When the door glows, walk in.'],
+    tip: 'Plan your way from shade to shade. A short dash through a sunbeam is fine; standing about in one is not.',
+  },
   'rhino-run': {
     kind: 'top-down charging game',
     blurb: 'Charge a rhino up a jungle trail, seen from above: hold to charge through bamboo walls, let go to turn sharply round trees and mud. 20 trails to the waterhole. Free.',

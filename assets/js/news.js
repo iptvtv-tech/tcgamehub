@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-14', icon: '🛕', title: 'New in Zone 7: Emerald Temple', href: 'games/emerald-temple/',
+    text: 'Zone 7\'s Legends game. Climb an overgrown jungle temple as the Iceman: keep to the shade, dodge the spike traps and dart walls, and step on the glyph plates in order to open the Emerald Door.' },
   { date: '2026-12-14', icon: '🦏', title: 'New in Zone 7: Rhino Run', href: 'games/rhino-run/',
     text: 'Charge a rhino up a jungle trail, seen from above. Hold to charge through bamboo walls, let go to turn sharply round the trees and the mud, and reach the waterhole.' },
   { date: '2026-12-13', icon: '🛶', title: 'New in Zone 7: River Rapids 3D', href: 'games/river-rapids/',

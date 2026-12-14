@@ -877,6 +877,24 @@ export const GAMES = [
     ],
   },
   {
+    id: 'emerald-temple',
+    genres: ['puzzle', 'action'],
+    noDaily: true,                  // hand-drawn temple halls: the Daily seed changes nothing, so no Daily mode
+    gold: 'Golden Iceman (jungle)', // golden character, unlocked by the Zone 7 jewel (won in this game) — never sold
+    title: 'Emerald Temple',
+    tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps and the dart walls, and step on the glyph plates in the order carved on the Emerald Door to open it.',
+    controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash · touch: ◀ ▶, JUMP and SLASH',
+    color: '#10b981',
+    isNew: true,
+    achievements: [
+      { id: 'door',      icon: '🚪', title: 'Open Sesame',      desc: 'Open the Emerald Door' },
+      { id: 'untouched', icon: '🌟', title: 'Not a Scratch',    desc: 'Reach the Emerald Door without a spike or a dart touching you' },
+      { id: 'beads',     icon: '🟢', title: 'Bead Collector',   desc: 'Pick up every jade bead on a level' },
+      { id: 'frosty',    icon: '🧊', title: 'Cool Head',        desc: 'Reach the Emerald Door still at full size' },
+      { id: 'stair',     icon: '🐍', title: 'The Serpent Stair', desc: 'Open the door of level 5' },
+    ],
+  },
+  {
     id: 'canopy-glide',
     genres: ['action', 'arcade'],
     gold: 'Golden Squirrel',        // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
@@ -987,7 +1005,7 @@ export const ZONES = [
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
-    slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', null] },
+    slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', 'emerald-temple'] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */
