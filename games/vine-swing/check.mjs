@@ -9,14 +9,17 @@
 //   · a snapping vine leaves at least SNAP_ROOM s to let go well, from either edge and the middle of
 //     the window that reaches it; it is never the first or last two vines, never two in a row;
 //   · thorny vines hang between the canopy and the river and are never on the first gap;
-//   · the last vine's swing stays clear of the big tree behind the treehouse.
-import { makeLevel, route, bestWindow, windows, snapRoom, levelSpec, RIVER, CANOPY, AMP, BODY, SNAP_ROOM, THORN_FROM, SNAP_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, BIRD_R, SWAY_A, FAIR_WIN } from './world.js';
+//   · the last vine's swing stays clear of the big tree behind the treehouse;
+//   · LOW VINES (the low road, from level 3): never early or on the Monkey King's levels, never before a
+//     snapping or swaying vine, above the river, reachable from the vine before (the low road) while the
+//     next vine stays reachable over it (the high road), and from the low vine a release goes further on.
+import { makeLevel, route, bestWindow, windows, snapRoom, levelSpec, ROUTE_FROM, RIVER, CANOPY, AMP, BODY, SNAP_ROOM, THORN_FROM, SNAP_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, BIRD_R, SWAY_A, FAIR_WIN } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', 30), SEEDS = arg('--seeds', 12);
 const MIN_WIN = 0.1;
-let bad = 0, n = 0, nThorn = 0, nSnap = 0, nCroc = 0, nBird = 0, nSway = 0;
+let bad = 0, n = 0, nLow = 0, nThorn = 0, nSnap = 0, nCroc = 0, nBird = 0, nSway = 0;
 for (let level = 1; level <= LEVELS; level++) {
   const bonus = false;                                       // levels 5, 10, 15, 20 are the Monkey King's: ordinary canopies (the fruit swing is no longer played)
   let narrow = Infinity, sum = 0, cnt = 0;
@@ -69,6 +72,18 @@ for (let level = 1; level <= LEVELS; level++) {
       for (const x of a) for (const y of b) both = Math.max(both, Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo));
       if (both < FAIR_WIN * 0.75 - 1e-9) fail(`swaying vine ${v.i}: no release catches it at both ends of its sway`);
     }
+    for (const low of lv.lows) {
+      nLow++;
+      const k = Math.floor(low.i), next = vines[k + 1];
+      if (level < ROUTE_FROM || level % 5 === 0) fail(`a low vine on level ${level}`);
+      if (!next || next.snap || next.sway) fail(`low vine ${low.i} before a snapping or swaying vine`);
+      if (low.y + low.L > RIVER - 60 || low.y < CANOPY + 40) fail(`low vine ${low.i} out of place`);
+      const from = windows(lv, vines[k]);
+      if (!from.some((w) => w.to === low.i && w.hi - w.lo >= MIN_WIN)) fail(`low vine ${low.i}: the low road can't be taken`);
+      if (!from.some((w) => w.to === k + 1 && w.hi - w.lo >= MIN_WIN)) fail(`low vine ${low.i}: it blocks the high road`);
+      const on = bestWindow(lv, low);
+      if (!on || !(on.to === 'goal' || on.to > low.i) || on.hi - on.lo < MIN_WIN) fail(`low vine ${low.i}: no release goes further on`);
+    }
     for (let i = 0; i < vines.length; i++) {
       const w = bestWindow(lv, vines[i]);
       if (!w) { fail(`vine ${i}: no release goes anywhere`); continue; }
@@ -80,5 +95,5 @@ for (let level = 1; level <= LEVELS; level++) {
   }
   console.log(`L${String(level).padStart(2)}${bonus ? ' ★' : '  '}: ${levelSpec(level, bonus).count} vines · release window ${(sum / cnt).toFixed(2)} rad avg, ${narrow.toFixed(2)} narrowest`);
 }
-console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} canopies checked, ${nThorn} thorny vines, ${nSnap} snapping vines, ${nCroc} crocodiles, ${nBird} birds, ${nSway} swaying vines`);
+console.log(bad ? `\n${bad} problem(s)` : `\nOK — ${n} canopies checked, ${nLow} low vines, ${nThorn} thorny vines, ${nSnap} snapping vines, ${nCroc} crocodiles, ${nBird} birds, ${nSway} swaying vines`);
 process.exit(bad ? 1 : 0);

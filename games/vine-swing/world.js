@@ -42,6 +42,7 @@ export const MIN_PRESS = 0.12;       // s: the least time a flight must leave to
 export const SNAP_T = 3.6;           // s a snapping vine holds after it is caught
 export const FAIR_WIN = 0.2;          // rad: generation never settles for a narrower release window than this
 export const SNAP_ROOM = 0.2;         // s: the least time a snapping vine must give to let go well, however it was reached
+export const ROUTE_FROM = 3;          // from level 3: low vines between some pairs (the low road, see makeLevel)
 export const THORN_FROM = 4, CROC_FROM = 6, SNAP_FROM = 7, WIND_FROM = 11, BIRD_FROM = 12, SWAY_FROM = 14;
 export const CROC_W = 34;            // px either side of a crocodile that its leap reaches
 export const BIRD_R = 24;            // px: a circling bird's reach (its loop plus its wings)
@@ -95,7 +96,7 @@ export function stepFlight(f, dt = STEP, wind = 0) { f.vx += wind * dt; f.vy += 
 /** The vine (or thorny vine) a held hand would catch at the flight's position (or null).
  *  lv = { vines, thorns }. A snapped vine (broken) can't be caught. */
 export function catchable(lv, f) {
-  for (const list of [lv.vines, lv.thorns || []]) for (const v of list) {
+  for (const list of [lv.vines, lv.lows || [], lv.thorns || []]) for (const v of list) {
     if (v.broken || (v === f.from && f.t < REGRAB)) continue;
     const vx = v.x + swayOff(v, lv.T0 != null ? lv.T0 + f.t : null) * (f.y - v.y) / v.L;
     if (Math.abs(f.x - vx) < (lv.grab || GRAB) && f.y > v.y + MIN_GRIP && f.y < v.y + v.L + 6) return v;
@@ -183,10 +184,10 @@ export function outcome(tr, fromI, minPress = MIN_PRESS) {
 /** The part of a level a flight from vine i can reach (a flight never gets past the vine three
  *  on): the same answers as the whole level, much faster on long ones. */
 export function near(lv, i) {
-  const n = lv.vines.length, a = Math.max(0, i - 1), b = Math.min(n, i + 4);
+  const n = lv.vines.length, a = Math.max(0, Math.floor(i) - 1), b = Math.min(n, Math.floor(i) + 4);   // a low vine is i = k + 0.5
   if (lv.vines.length <= 5) return lv;
   const x0 = lv.vines[a].x, x1 = b < n ? lv.vines[b - 1].x : Infinity;
-  return { vines: lv.vines.slice(a, b), thorns: (lv.thorns || []).filter((t) => t.x >= x0 && t.x <= x1), goal: b === n ? lv.goal : null, grab: lv.grab, wind: lv.wind || 0, T0: lv.T0,
+  return { vines: lv.vines.slice(a, b), thorns: (lv.thorns || []).filter((t) => t.x >= x0 && t.x <= x1), lows: (lv.lows || []).filter((t) => t.x >= x0 && t.x <= x1), goal: b === n ? lv.goal : null, grab: lv.grab, wind: lv.wind || 0, T0: lv.T0,
     crocs: (lv.crocs || []).filter((c) => c.x >= x0 - 60 && c.x <= x1 + 60), birds: (lv.birds || []).filter((q) => q.x >= x0 - 60 && q.x <= x1 + 60) };
 }
 /** Where letting go of the swing o right now can get to. */
@@ -262,6 +263,7 @@ export function levelSpec(level, bonus = false) {
     croc: level < CROC_FROM ? 0 : Math.min(0.5, 0.25 + (level - CROC_FROM) * 0.03),
     bird: level < BIRD_FROM ? 0 : Math.min(0.35, 0.3 + (level - BIRD_FROM) * 0.01),
     sway: level < SWAY_FROM || level % 5 === 0 ? 0 : 0.35,
+    low: level < ROUTE_FROM || level % 5 === 0 ? 0 : Math.min(0.7, 0.45 + (level - ROUTE_FROM) * 0.02),   // none on the Monkey King's levels
   };
 }
 
@@ -385,8 +387,36 @@ export function makeLevel(level, rng, bonus = false) {
     for (const x of a) for (const y of b) both = Math.max(both, Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo));
     if (both >= FAIR_WIN * 0.75) { v.sway = true; v.ph = rng.range(0, Math.PI * 2); }
   }
+  // THE LOW ROAD (signature, 14 Dec 2026): in some gaps a short vine hangs from a low branch, i = k + 0.5
+  // between vines k and k + 1. Flying low catches it (and its golden mango); the high line flies over it to
+  // the next vine. Kept only where both roads are fair: from vine k to the low vine, from the low vine on,
+  // and the high line from k to k + 1 still open. Never before a snapping or swaying vine.
+  const lows = []; lv.lows = lows;
+  const golds = [];
+  for (let i = 1; i < vines.length; i++) {
+    const prev = vines[i - 1], v = vines[i];
+    if (!sp.low || v.snap || v.sway || !rng.chance(sp.low)) continue;
+    const high0 = size(bestWindow(lv, prev), i);
+    for (let tries = 0; tries < 6; tries++) {
+      // a little below the two vines' ends: a low branch, a short vine
+      const L = rng.range(110, 160), bottom = (prev.y + prev.L + v.y + v.L) / 2 + rng.range(40, 100), y = bottom - L;
+      if (bottom > RIVER - 70 || y < CANOPY + 60) continue;
+      const low = { x: prev.x + (v.x - prev.x) * rng.range(0.42, 0.6), y, L, i: i - 0.5, low: true };
+      lows.push(low);
+      const toLow = windows(lv, prev).filter((w) => w.to === low.i).reduce((m, w) => Math.max(m, w.hi - w.lo), 0);
+      const on = windows(lv, low).filter((w) => w.to === i || w.to === 'goal').reduce((m, w) => Math.max(m, w.hi - w.lo), 0);
+      const high = windows(lv, prev).filter((w) => w.to === i).reduce((m, w) => Math.max(m, w.hi - w.lo), 0);
+      if (toLow >= FAIR_WIN * 0.75 && on >= FAIR_WIN && high >= Math.max(FAIR_WIN, Math.min(high0, sp.win) * 0.6)) {
+        // a golden mango on the low road's line on
+        const w = bestWindow(lv, low), path = [];
+        if (w) { simulateRelease(lv, low, (w.lo + w.hi) / 2, { path }); const p = path[Math.floor(path.length * 0.35)]; if (p) golds.push({ x: p.x, y: p.y, got: false, gold: true }); }
+        break;
+      }
+      lows.pop();
+    }
+  }
   // fruit on the good lines between vines (and a little off them)
-  const fruit = [];
+  const fruit = [...golds];
   for (let i = 0; i < vines.length; i++) {
     const w = bestWindow(lv, vines[i]);
     if (!w) continue;
@@ -398,18 +428,20 @@ export function makeLevel(level, rng, bonus = false) {
       if (rng.chance(0.75)) fruit.push({ x: p.x, y: p.y + rng.range(-14, 14), got: false });
     }
   }
-  return { vines, thorns, goal, fruit, grab, wind, crocs, birds };
+  return { vines, thorns, lows, goal, fruit, grab, wind, crocs, birds };
 }
+/** A vine by its index: a main vine (whole numbers) or a low vine (k + 0.5). */
+export const vineAt = (lv, i) => (Number.isInteger(i) ? lv.vines[i] : (lv.lows || []).find((l) => l.i === i));
 
 /** Can the treehouse be reached from the first vine? Returns the vine indices of a route, or null. */
 export function route(lv) {
   const path = [0];
   let i = 0;
   while (true) {
-    const ws = windows(lv, lv.vines[i]);
+    const ws = windows(lv, vineAt(lv, i));
     if (!ws.length) return null;
     if (ws.some((w) => w.to === 'goal')) return path;
-    const next = ws.find((w) => w.to === i + 1) || ws.reduce((a, b) => (b.hi - b.lo > a.hi - a.lo ? b : a));
+    const next = ws.find((w) => w.to === Math.floor(i) + 1) || ws.reduce((a, b) => (b.hi - b.lo > a.hi - a.lo ? b : a));
     i = next.to; path.push(i);
   }
 }

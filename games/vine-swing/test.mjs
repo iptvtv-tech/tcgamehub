@@ -24,11 +24,14 @@
 //       EXTRA_MAX above AMP), a kick at the ends does nothing and breaks the streak, the extra fades when
 //       you stop; in the game ↑ kicks, a finger on the PUMP button kicks but never counts as holding on,
 //       and a pumped swing flings faster than the gibbon's own
+//  16 · THE LOW ROAD (from level 3): low vines hang in some gaps; flying low catches one, the high line
+//       flies over it to the next vine; swinging on from it to the next vine is a LOW ROAD bonus, and the
+//       golden mango on its line scores triple
 //   9 · the big tree: no vine's swing, however high, reaches past the treehouse deck's far end (a
 //       level-1 canopy let a fast catch on the last vine swing the gibbon through it; found by the benchmark)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { AMP, EXTRA_MAX, PUMP_WIN, pumpKick, stepSwing, settled, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, SWAY_A, swingPos, trace, outcome, predict, catchable, hazard } from './world.js';
+import { ROUTE_FROM, windows, AMP, EXTRA_MAX, PUMP_WIN, pumpKick, stepSwing, settled, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, SWAY_A, swingPos, trace, outcome, predict, catchable, hazard } from './world.js';
 
 const G = await loadGame('vine-swing');
 const { release } = await import('./world.js');
@@ -148,7 +151,8 @@ for (let level = 1; level <= 19; level++) {
             if (!g.swing || g.swing.vine !== v || g.swing.om <= 0) continue;
             const tr = trace(g, releaseOf(g));
             const o = outcome(tr, i);
-            if (o.to === i + 1 && tr.spans.some((x) => x.v === thorn && x.t1 <= o.h0 + 1e-9)) r = o;
+            const ts = tr.spans.find((x) => x.v === thorn);
+            if (o.to === i + 1 && ts && ts.t1 <= o.h0 + 1e-9 && !tr.spans.some((x) => x.v.low && x.t0 <= ts.t0)) r = o;   // (a low vine first would be caught first)
           }
           if (!r) continue;
           if (holdThrough) found++;
@@ -191,6 +195,7 @@ for (let level = 1; level <= 19; level++) {
     t.check(g.swing && g.swing.vine === v && Math.abs(g.snapT - SNAP_T) < 0.2, `seed ${seed}: did not catch the snapping vine`);
     s.run(SNAP_T + 0.1, () => v.broken);
     t.check(v.broken && !!g.fly, `seed ${seed}: the snapping vine did not snap after ${SNAP_T} s`);
+    s.hold([]);                                                   // let it fall (a low vine below could catch it)
     s.run(6, (sh) => sh.livesLost > 0 && sh.state === 'playing');
     t.check(s.livesLost === 1, `seed ${seed}: the fall after the snap cost ${s.livesLost} lives`);
     t.check(g.swing && g.swing.vine === safe, `seed ${seed}: after the fall the gibbon is not back on the last safe vine`);
@@ -350,4 +355,46 @@ for (let level = 1; level <= 19; level++) {
   t.check(b.x + b.r <= 480 - 26, 'the PUMP button is closer than 26 px to the screen edge');
 }
 
-t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the Monkey King, the seed, crocodiles, birds, swaying vines, monkey raids, wind and the pump all check out`);
+// ── 16 · the low road ──
+{
+  let tried = 0;
+  t.check(!G.start({ seed: 1, level: ROUTE_FROM - 1 }).game.lows.length, `low vines before level ${ROUTE_FROM}`);
+  for (let seed = 1; seed <= 30 && tried < 3; seed++) {
+    const s = G.start({ seed, level: ROUTE_FROM + 1 }), g = s.game;
+    const low = g.lows[0];
+    if (!low) continue;
+    const k = Math.floor(low.i), prev = g.vines[k];
+    const ws = windows(g, prev);
+    const wl = ws.find((w) => w.to === low.i), wh = ws.find((w) => w.to === k + 1);
+    if (!wl || !wh) { t.check(false, `seed ${seed}: no low or high road from vine ${k}`); continue; }
+    tried++;
+    const fly = (from, th, target) => {
+      s.hold(['action']); s.run(0.05);
+      g.ready = false; g.best = Math.min(g.best, from.i); g.swing = settled(from, th); g.fly = null;
+      s.hold([]); s.run(1 / 60); s.hold(['action']);
+      s.run(2.5, () => g.swing && g.swing.vine !== from);
+      return g.swing && g.swing.vine.i === target;
+    };
+    // the high road flies over the low vine
+    t.check(fly(prev, (wh.lo + wh.hi) / 2, k + 1), `seed ${seed}: the high road did not reach vine ${k + 1}`);
+    // the low road: catch the low vine, then swing on to the next for the bonus
+    t.check(fly(prev, (wl.lo + wl.hi) / 2, low.i), `seed ${seed}: the low road did not catch the low vine`);
+    g.best = low.i;
+    const won = windows(g, low).find((w) => w.to === k + 1 || w.to === 'goal');
+    const before = s.score, runs0 = g.lowRuns;
+    if (won && won.to === k + 1) {
+      t.check(fly(low, (won.lo + won.hi) / 2, k + 1), `seed ${seed}: no way on from the low vine`);
+      t.check(g.lowRuns === runs0 + 1 && s.score > before, `seed ${seed}: the low road scored no bonus`);
+    }
+  }
+  t.check(tried >= 3, `only ${tried} canopies with a low vine found`);
+  // a golden mango scores triple
+  const s = G.start({ seed: 2, level: ROUTE_FROM }), g = s.game;
+  s.hold(['action']); s.run(0.3);
+  const gold = { x: 0, y: 0, got: false, gold: true }, plain = { x: 0, y: 0, got: false };
+  g.fruit.push(gold); const a = s.score; g.pickFruit(0, 0); const da = s.score - a;
+  g.fruit.push(plain); const b = s.score; g.pickFruit(0, 0); const db = s.score - b;
+  t.check(gold.got && da === 3 * db, `a golden mango scored ${da}, a banana ${db}`);
+}
+
+t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the Monkey King, the seed, crocodiles, birds, swaying vines, monkey raids, wind, the pump and the low road all check out`);
