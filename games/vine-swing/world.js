@@ -27,6 +27,13 @@ export const MIN_GRIP = 40;          // can't catch a vine closer to the branch 
 export const BODY = 11;              // the gibbon's radius
 export const AMP = 1.15;             // the height (rad) every swing pumps up to
 export const PUMP = 0.22;            // pump strength (share of g/r)
+// THE PLAYER'S PUMP (the signature, 14 Dec 2026): a kick in time, as the gibbon swings through the
+// bottom, raises its swing above AMP (o.extra rad, up to EXTRA_MAX) for bigger arcs and longer flings.
+// Never needed: every level is drawn and checked for the AMP swing, which the gibbon keeps by itself.
+export const PUMP_WIN = 0.38;        // rad either side of straight down that a kick counts in
+export const PUMP_ADD = 0.12;        // rad a good kick adds to the swing
+export const EXTRA_MAX = 0.42;       // rad: the most the swing can be pumped above AMP
+export const PUMP_DECAY = 0.04;      // rad/s the extra swing fades by when you stop pumping
 export const SLIDE = 520;            // px/s sliding down a vine to its knot
 export const REGRAB = 0.25;          // s after letting go before the same vine can be caught again
 export const MAX_FLIGHT = 3;         // s in the air at most (a safety net; the river comes first)
@@ -53,12 +60,23 @@ export function stepSwing(o, dt = STEP) {
     const r0 = o.r; o.r = Math.min(o.vine.L, o.r + SLIDE * dt); o.om *= (r0 / o.r) ** 2;
   }
   const r = o.r, k = G / r;
-  const E = 0.5 * r * r * o.om * o.om + G * r * (1 - Math.cos(o.th)), Em = energyMax(r);
+  if (o.extra) o.extra = Math.max(0, o.extra - PUMP_DECAY * dt);
+  const E = 0.5 * r * r * o.om * o.om + G * r * (1 - Math.cos(o.th)), Em = G * r * (1 - Math.cos(AMP + (o.extra || 0)));
   const dir = o.om > 1e-6 ? 1 : o.om < -1e-6 ? -1 : (o.th > 0 ? -1 : 1);
   let acc = -k * Math.sin(o.th);
   if (E < Em) acc += dir * PUMP * k;                          // pump up
   else if (E > Em * 1.02) acc -= dir * 0.12 * k;              // came in fast: settle back to the AMP swing
   o.om += acc * dt; o.th += o.om * dt;
+}
+/** A kick: 'good' when the gibbon is swinging through the bottom (once each way: another kick on the
+ *  same pass is 'again', which does nothing), else 'miss', which loses a little of the extra swing. */
+export function pumpKick(o) {
+  const dir = o.om > 0 ? 1 : -1;
+  if (o.r < o.vine.L || Math.abs(o.th) > PUMP_WIN || Math.abs(o.om) < 0.5) { o.extra = Math.max(0, (o.extra || 0) - PUMP_ADD / 2); return 'miss'; }
+  if (o.kickDir === dir) return 'again';
+  o.kickDir = dir;
+  o.extra = Math.min(EXTRA_MAX, (o.extra || 0) + PUMP_ADD);
+  return 'good';
 }
 export const swingPos = (o) => ({ x: o.vine.x + o.r * Math.sin(o.th), y: o.vine.y + o.r * Math.cos(o.th) });
 export const swingVel = (o) => ({ vx: o.r * o.om * Math.cos(o.th), vy: -o.r * o.om * Math.sin(o.th) });

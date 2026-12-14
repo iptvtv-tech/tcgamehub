@@ -813,13 +813,14 @@ export const GAMES = [
     gold: 'Golden Gibbon',          // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
     title: 'Vine Swing',
     tagline: 'Swing through the jungle canopy one vine at a time. Hold to hang on, let go to fly, and hold again to catch the next vine. Dodge thorny vines, snapping vines, leaping crocodiles and circling hornbills, ride out the wind, chase off the Monkey King and land on the treehouse.',
-    controls: 'Hold Space, the mouse or a finger to hang on · let go to fly · hold again to catch a vine',
+    controls: 'Hold Space, the mouse or a finger to hang on · let go to fly · hold again to catch a vine · tap ↑ / W (or PUMP) at the bottom of the swing to swing higher',
     color: '#84cc16',
     isNew: true,
     achievements: [
       { id: 'first',     icon: '🌿', title: 'First Catch',     desc: 'Catch a vine in mid-air' },
       { id: 'treehouse', icon: '🛖', title: 'Home Tree',       desc: 'Land on a treehouse deck' },
       { id: 'skip',      icon: '🐒', title: 'Vine Skipper',    desc: 'Fly past a vine and catch the one after it' },
+      { id: 'pumper',    icon: '💪', title: 'Pump It Up',      desc: 'Pump the swing in time 5 times in a row' },
       { id: 'basket',    icon: '🍌', title: 'Full Basket',     desc: 'Grab every piece of fruit on a level' },
       { id: 'flawless',  icon: '🌟', title: 'Sure Grip',       desc: 'Finish a level from level 3 on without a splash' },
       { id: 'thorns',    icon: '🌹', title: 'Thorn Dodger',    desc: 'Finish a level with two or more thorny vines without touching one' },

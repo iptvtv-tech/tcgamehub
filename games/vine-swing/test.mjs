@@ -20,11 +20,15 @@
 //  13 · MONKEY RAIDS (the Monkey King's troop): it takes bananas it passes, and taken ones are gone; bananas
 //       count on a vine as well as in the air
 //  14 · WIND (from level 11): it pushes a flight sideways, and only from level 11
+//  15 · THE PUMP: a kick as the gibbon swings through the bottom raises the swing (once each way, up to
+//       EXTRA_MAX above AMP), a kick at the ends does nothing and breaks the streak, the extra fades when
+//       you stop; in the game ↑ kicks, a finger on the PUMP button kicks but never counts as holding on,
+//       and a pumped swing flings faster than the gibbon's own
 //   9 · the big tree: no vine's swing, however high, reaches past the treehouse deck's far end (a
 //       level-1 canopy let a fast catch on the last vine swing the gibbon through it; found by the benchmark)
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { AMP, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, SWAY_A, swingPos, trace, outcome, predict, catchable, hazard } from './world.js';
+import { AMP, EXTRA_MAX, PUMP_WIN, pumpKick, stepSwing, settled, RIVER, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, SWAY_A, swingPos, trace, outcome, predict, catchable, hazard } from './world.js';
 
 const G = await loadGame('vine-swing');
 const { release } = await import('./world.js');
@@ -303,4 +307,47 @@ for (let level = 1; level <= 19; level++) {
   t.check(Math.sign(g.fly.vx) === Math.sign(g.wind) && Math.abs(g.fly.vx) > 30, `the wind did not push the flight (vx ${g.fly.vx.toFixed(0)})`);
 }
 
-t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the Monkey King, the seed, crocodiles, birds, swaying vines, monkey raids and wind all check out`);
+// ── 15 · the pump ──
+{
+  const s = G.start({ seed: 3, level: 2 }), g = s.game;
+  s.hold(['action']); s.run(2.5);                       // slide down and swing up to the AMP height
+  const toBottom = () => { for (let k = 0; k < 600 && !(Math.abs(g.swing.th) < 0.1 && Math.abs(g.swing.om) > 0.5); k++) s.run(1 / 120); };
+  const peak = () => { let m = 0; for (let k = 0; k < 240; k++) { s.run(1 / 120); m = Math.max(m, Math.abs(g.swing.th)); } return m; };
+  const base = peak();
+  t.check(Math.abs(base - AMP) < 0.08, `the gibbon's own swing peaks at ${base.toFixed(2)} rad, not AMP`);
+  // a kick at the end of the swing does nothing
+  for (let k = 0; k < 400 && Math.abs(g.swing.th) < AMP - 0.1; k++) s.run(1 / 120);
+  s.hold(['action', 'up']); s.run(1 / 120); s.hold(['action']);
+  t.check(!(g.swing.extra > 0) && g.pumpStreak === 0, 'a kick at the end of the swing pumped it');
+  // kicks at the bottom, once each way
+  for (let n = 0; n < 8; n++) { toBottom(); s.hold(['action', 'up']); s.run(1 / 120); s.hold(['action']); s.run(1 / 120); s.hold(['action', 'up']); s.run(1 / 120); s.hold(['action']); s.run(0.15); }
+  t.check(g.pumpStreak === 8, `8 kicks in time made a streak of ${g.pumpStreak} (a second kick on the same pass must not count, nor break it)`);
+  t.check(g.swing.extra > 0.25 && g.swing.extra <= EXTRA_MAX + 1e-9, `the pumped swing is ${g.swing.extra.toFixed(2)} rad up`);
+  const high = peak();
+  t.check(high > AMP + 0.2, `a pumped swing peaks at ${high.toFixed(2)} rad, hardly above AMP`);
+  // left alone the extra fades and the swing settles back
+  s.run(12);
+  t.check(!(g.swing.extra > 0.01) && Math.abs(peak() - AMP) < 0.08, 'the pumped swing did not settle back after the kicks stopped');
+  // a pumped swing flings faster: the same vine at the bottom, with and without the extra
+  const v = g.swing.vine, plain = settled(v, 0);
+  const pumped = { ...settled(v, 0), extra: EXTRA_MAX };
+  for (let k = 0; k < 240; k++) { stepSwing(plain); stepSwing(pumped); }
+  const sp = (o) => Math.abs(o.om) * o.r;
+  let mp = 0, mq = 0; for (let k = 0; k < 240; k++) { stepSwing(plain); stepSwing(pumped); mp = Math.max(mp, sp(plain)); mq = Math.max(mq, sp(pumped)); }
+  t.check(mq > mp * 1.1, `a pumped swing is no faster at the bottom (${mq.toFixed(0)} vs ${mp.toFixed(0)} px/s)`);
+  t.check(pumpKick({ vine: v, r: v.L - 5, th: 0, om: 3 }) === 'miss', 'a kick counted while still sliding down the vine');
+  // on a phone: the PUMP button kicks, and a finger on it alone is not holding on
+  const c = G.start({ seed: 3, level: 2 }), h = c.game;
+  c.coarse = true;
+  c.hold(['action']); c.run(2.5);
+  for (let k = 0; k < 600 && !(Math.abs(h.swing.th) < 0.1 && Math.abs(h.swing.om) > 0.5); k++) c.run(1 / 120);
+  const b = h.pumpBtn();
+  c.pointerDown(b.x, b.y); c.run(1 / 120);
+  t.check(h.pumpStreak === 1 && h.swing, 'the PUMP button did not kick (or let go of the vine)');
+  c.hold([]); c.run(1 / 120);
+  t.check(!h.swing && h.fly, 'a finger on the PUMP button alone kept the gibbon holding on');
+  c.pointerUp(b.x, b.y);
+  t.check(b.x + b.r <= 480 - 26, 'the PUMP button is closer than 26 px to the screen edge');
+}
+
+t.done(`${runs} levels finished after a real mistake; the held button, the swing height, catching, the Monkey King, the seed, crocodiles, birds, swaying vines, monkey raids, wind and the pump all check out`);
