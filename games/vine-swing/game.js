@@ -6,6 +6,9 @@
 //  from vine to vine across the canopy and land on the treehouse deck. Falling
 //  into the river costs a life (you start again on the last vine you held).
 //  Fruit hangs on the good lines between vines.
+//  THE PUMP (signature, 14 Dec 2026): tap ↑ / W (or the PUMP button on a phone) as the gibbon swings
+//  through the bottom to kick the swing higher (world.js pumpKick): bigger arcs, longer flings, a
+//  pump streak bonus, and a LONG THROW bonus for catching a vine past the next one. Never needed.
 //
 //  Gameplay randomness comes only from s.rng (Daily Challenge). Rules and level
 //  generation live in world.js, shared with check.mjs and bench.mjs.
@@ -15,6 +18,7 @@ import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 import {
   W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, BIRD_R,
   stepSwing, swingPos, release, stepFlight, catchable, grab, hazard, swayOff, onDeck, hitTree, makeLevel,
+  pumpKick, AMP, EXTRA_MAX, PUMP_WIN,
 } from './world.js';
 
 // Original music: a swaying Mixolydian loop high in the canopy (assets/js/audio.js 'canopy').
@@ -37,8 +41,8 @@ runGame({
     : isBoss(level) ? (level === 5 ? '👑 THE MONKEY KING! He drops coconuts in front of you: don\'t let go under one. His troop grabs the bananas you leave behind.'
       : '👑 The Monkey King is back, and throwing faster. Reach the treehouse to chase him off.')
     : level === 1 ? 'Hold to hang on. Let go to fly, then hold again to catch the next vine.'
-    : level === 2 ? 'Let go on the way up for the longest flights.'
-    : level === 3 ? 'Fruit hangs on the best lines between the vines.'
+    : level === 2 ? 'PUMP! Tap ↑ (or the PUMP button) each time you swing through the bottom to swing higher and fling further.'
+    : level === 3 ? 'Fruit hangs on the best lines between the vines. Let go on the way up for the longest flights.'
     : level === THORN_FROM ? 'Thorny vines! Fly past them, THEN hold on to catch the next vine.'
     : level === CROC_FROM ? 'Crocodiles! They leap at low flights: let go a little higher.'
     : level === SNAP_FROM ? 'Old dry vines snap! Get off one before it breaks.'
@@ -57,6 +61,9 @@ const kingPace = (level) => ({ every: 2.6 - (Math.min(20, level) / 5 - 1) * 0.2,
 /** Vine Swing's own sounds, synthesised with Sound.tone / Sound.noise (S = the shell's sound). */
 const SFX = {
   whoosh: (S, k = 1) => { S.noise({ dur: 0.32, vol: 0.06 + 0.1 * k, freq: 2600, to: 500, type: 'bandpass' }); S.noise({ dur: 0.2, vol: 0.05, freq: 4200, to: 2500, type: 'bandpass' }); },
+  pump: (S, n = 1) => { S.tone({ freq: 220 + n * 40, to: 420 + n * 60, dur: 0.12, type: 'triangle', vol: 0.1, attack: 0.004 }); S.noise({ dur: 0.1, vol: 0.04, freq: 1400, to: 2600, type: 'bandpass' }); },
+  kickMiss: (S) => S.tone({ freq: 180, to: 150, dur: 0.07, type: 'triangle', vol: 0.06 }),
+  longThrow: (S) => { [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.16, type: 'square', vol: 0.05, delay: i * 0.06 })); },
   swish: (S, k = 1) => S.noise({ dur: 0.22, vol: 0.025 * k, freq: 900, to: 1800, type: 'bandpass' }),
   grab: (S) => {                                               // a hollow bamboo knock, a leafy rustle and the vine's creak
     S.tone({ freq: 520, to: 440, dur: 0.09, type: 'sine', vol: 0.2, attack: 0.001 });
@@ -144,7 +151,8 @@ class VineSwing {
     this.deaths = 0;
     this.fly = null; this.trail = [];
     this.cam = 0; this.catchT = 0; this.releaseT = 0; this.landed = null;
-    this.hintT = level === 1 ? 8 : 0;
+    this.hintT = level <= 2 ? 8 : 0;
+    this.pumpStreak = 0; this.kickFx = 0; this.upWas = false;
     this.hang(this.vines[0]);
     this.ropes = null; this.pose = null; this.gustT = 2;
     this.sfx('hoot', bonus ? 5 : 0, 2);
@@ -161,17 +169,48 @@ class VineSwing {
     this.knocked = false;
   }
 
+  // ── The pump button (phones) and holding on ──
+  pumpUI() { return this.s.coarse || this.touchSeen; }
+  pumpBtn() { return { x: W - 26 - 46, y: H - 64, r: 46 }; }      // 26 px clear of the screen's edge
+  onPump(x, y) { if (!this.pumpUI()) return false; const b = this.pumpBtn(); return Math.hypot(x - b.x, y - b.y) < b.r + 10; }
+  /** Held on: SPACE, or any finger (or the mouse) that isn't on the PUMP button. */
   holding() {
     const i = this.s.input;
-    return this.ready || i.isDown('action') || i.pointer.down;
+    if (this.ready || i.isDown('action')) return true;
+    for (const q of i.pointers.values()) if (!this.onPump(q.x, q.y)) return true;
+    return false;
   }
 
-  onAction(a) {
-    if (a === 'action' || a === 'press') { this.ready = false; this.hintT = Math.min(this.hintT, 3); }
+  onAction(a, x, y) {
+    if (a === 'press' && this.s.coarse) this.touchSeen = true;
+    if (a === 'press' && this.onPump(x, y)) { this.kick(); return; }
+    if (a === 'action' || a === 'press') { this.ready = false; if (this.level !== 2) this.hintT = Math.min(this.hintT, 3); }
+  }
+
+  /** A pump kick: in time it swings the gibbon higher (and builds the streak); out of time it breaks it. */
+  kick() {
+    const o = this.swing, s = this.s;
+    if (!o || this.ready) return;
+    const p = swingPos(o);
+    const r = pumpKick(o);
+    if (r === 'again') return;
+    if (r === 'good') {
+      this.pumpStreak++; this.kickFx = 0.35;
+      this.sfx('pump', Math.min(6, this.pumpStreak));
+      s.award(5 * this.level, p.x - this.cam, p.y + 26, { color: '#fde68a' });
+      if (this.pumpStreak % 3 === 0) {
+        s.award(10 * this.level * this.pumpStreak, p.x - this.cam, p.y - 50, { color: '#facc15', size: 20 });
+        s.fx.text(p.x - this.cam, p.y - 74, `PUMP ×${this.pumpStreak}!`, { color: '#fef08a', size: 20, life: 0.9 });
+      }
+      if (this.pumpStreak >= 5) s.unlock('pumper');
+    } else {
+      if (this.pumpStreak >= 3) s.fx.text(p.x - this.cam, p.y + 30, 'Off the beat', { color: '#fca5a5', size: 15, life: 0.7 });
+      this.pumpStreak = 0; this.sfx('kickMiss');
+    }
   }
 
   onLifeLost() {
-    this.deaths++;
+    this.deaths++; this.pumpStreak = 0;
     this.s.resetCombo();
     for (const v of this.vines) v.broken = false;           // snapped vines grow back for the next try
     this.hang(this.lastVine);
@@ -207,7 +246,13 @@ class VineSwing {
     this.sfx('grab');
     { const q = swingPos(this.swing); s.fx.burst(q.x - this.cam, q.y - 30, { color: '#84cc16', count: 5, speed: 60, life: 0.5 }); }   // a few leaves shaken off
     if (v.i > this.best) {
-      if (v.i > this.best + 1 && !this.bonus) s.unlock('skip');
+      if (v.i > this.best + 1 && !this.bonus) {
+        s.unlock('skip');
+        const q = swingPos(this.swing), n = v.i - this.best - 1;
+        s.award(50 * this.level * n, q.x - this.cam, q.y - 52, { color: '#fbbf24', size: 22 });
+        s.fx.text(q.x - this.cam, q.y - 80, n > 1 ? `LONG THROW ×${n}!` : 'LONG THROW!', { color: '#fde047', size: 22, life: 1 });
+        this.sfx('longThrow');
+      }
       this.best = v.i;
       const p = swingPos(this.swing);
       s.award(20 * this.level, p.x - this.cam, p.y - 22, { chain: true, color: '#86efac' });
@@ -339,7 +384,11 @@ class VineSwing {
     if (this.swing) {
       // the vine holds itself after a start or a fall until the button is seen down (pressed now,
       // or still held from before), then letting go flies
-      if (this.ready && (s.input.isDown('action') || s.input.pointer.down)) this.ready = false;
+      if (this.ready && (s.input.isDown('action') || [...s.input.pointers.values()].some((q) => !this.onPump(q.x, q.y)))) this.ready = false;
+      const up = s.input.isDown('up');                       // ↑ / W: a pump kick (once per press)
+      if (up && !this.upWas) this.kick();
+      this.upWas = up;
+      if (this.kickFx > 0) this.kickFx -= dt;
       const th0 = this.swing.th;
       stepSwing(this.swing, dt);
       if (Math.sign(th0) !== Math.sign(this.swing.th) && Math.abs(this.swing.om) > 1.5) this.sfx('swish', Math.min(1, Math.abs(this.swing.om) / 4));
@@ -497,6 +546,7 @@ class VineSwing {
     }
     ctx.globalAlpha = 1;
 
+    if (this.swing && !this.ready) this.drawPumpArc(ctx);
     this.drawGibbon(ctx, g, s.gold);
     ctx.restore();
     this.scenery.frontLeaves(ctx, cam);
@@ -529,13 +579,51 @@ class VineSwing {
       const arrows = (this.wind < 0 ? '◀' : '▶').repeat(strong ? 3 : 2);
       ctx.fillText(`${this.wind < 0 ? 'Headwind' : 'Tailwind'} ${arrows}`, W / 2, 50);
     }
+    if (this.pumpUI()) this.drawPumpBtn(ctx);
     if (this.hintT > 0) {
       ctx.fillStyle = 'rgba(236,253,245,.9)'; ctx.font = '600 15px system-ui'; ctx.textAlign = 'center';
       const line = this.ready
         ? (s.coarse ? 'Touch and hold to hang on' : 'Hold SPACE (or the mouse) to hang on')
+        : this.level === 2 && this.swing ? (s.coarse ? 'Keep holding · tap PUMP as you swing through the glow' : 'Keep holding · tap ↑ as you swing through the glow')
         : (s.coarse ? 'Lift to let go · touch again to catch' : 'Let go to fly · hold again to catch');
       ctx.fillText(line, W / 2, H - 22);
     }
+  }
+
+  /** How high the swing is pumped: a dotted arc under the vine (gold past the gibbon's own swing),
+   *  and a glow at the bottom while a kick would count. */
+  drawPumpArc(ctx) {
+    const o = this.swing, v = o.vine, r = o.r, ex = o.extra || 0, amp = AMP + ex;
+    if (r < v.L) return;
+    const a0 = Math.PI / 2 - amp, a1 = Math.PI / 2 + amp;      // canvas angles round the vine's top (down = π/2)
+    ctx.lineWidth = 3; ctx.setLineDash([4, 7]);
+    ctx.strokeStyle = 'rgba(254,243,199,.16)';
+    ctx.beginPath(); ctx.arc(v.x, v.y, r, Math.PI / 2 - AMP, Math.PI / 2 + AMP); ctx.stroke();
+    if (ex > 0.01) {
+      ctx.strokeStyle = `rgba(250,204,21,${0.35 + 0.5 * ex / EXTRA_MAX})`;
+      for (const [b0, b1] of [[a0, Math.PI / 2 - AMP], [Math.PI / 2 + AMP, a1]]) { ctx.beginPath(); ctx.arc(v.x, v.y, r, b0, b1); ctx.stroke(); }
+    }
+    ctx.setLineDash([]);
+    // the kick window at the bottom of the swing: brightest while the gibbon is in it
+    const inWin = Math.abs(o.th) < PUMP_WIN && o.kickDir !== (o.om > 0 ? 1 : -1);
+    ctx.strokeStyle = inWin ? 'rgba(190,242,100,.85)' : 'rgba(190,242,100,.22)'; ctx.lineWidth = inWin ? 6 : 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(v.x, v.y, r + 14, Math.PI / 2 - PUMP_WIN, Math.PI / 2 + PUMP_WIN); ctx.stroke(); ctx.lineCap = 'butt';
+    if (this.kickFx > 0) {
+      const p = swingPos(o), k = this.kickFx / 0.35;
+      ctx.strokeStyle = `rgba(253,224,71,${k})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 18 + (1 - k) * 26, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  drawPumpBtn(ctx) {
+    const b = this.pumpBtn(), on = [...this.s.input.pointers.values()].some((q) => this.onPump(q.x, q.y));
+    const live = this.swing && !this.ready, inWin = live && Math.abs(this.swing.th) < PUMP_WIN;
+    ctx.fillStyle = on ? 'rgba(250,204,21,.55)' : inWin ? 'rgba(190,242,100,.4)' : 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = live ? 'rgba(254,249,195,.8)' : 'rgba(254,249,195,.3)'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = live ? '#fefce8' : 'rgba(254,252,232,.4)'; ctx.font = '800 15px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('▲', b.x, b.y - 4); ctx.fillText('PUMP', b.x, b.y + 15);
+    if (this.pumpStreak >= 2) { ctx.fillStyle = '#fde047'; ctx.font = '800 13px system-ui'; ctx.fillText(`×${this.pumpStreak}`, b.x, b.y - b.r - 8); }
   }
 
   drawTreehouse(ctx) {
