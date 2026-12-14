@@ -40,6 +40,12 @@ export const FINAL_LEVEL = 20;
 export const ROCK_FROM = 4;           // boulders on the trail from this level: charge through, or steer round
 export const PIT_FROM = 6;            // pit traps hidden under leaves from this level: a fall costs a life
 export const PIT_PAD = 0.6;           // the rhino falls in once its middle is this share of R inside a pit's rim
+export const STAMPEDE = [5, 10, 15, 20];   // trails where a buffalo herd thunders up behind the rhino
+export const STAMP_K = 1.3;           // the herd runs this many times a trot on trail 5 (a little more each stampede after): faster
+                                      // than a trot and than charging only at the walls; a rhino that charges whenever its bar is full keeps ahead
+export const herdK = (level) => STAMP_K + 0.004 * (level - 5);
+export const STAMP_GAP = 320;         // px behind the rhino it sets off from (at the start and after a crash)
+export const STAMP_HIT = 10;          // px: the herd's front tramples the rhino once it reaches this far past its tail
 export const PACE_K = 1.2;            // the pace to beat: the trail run at this many times a trot
 export const PACE_PTS = 50;           // points × level for each second under the pace
 
@@ -91,13 +97,21 @@ export function nextBlock(t, z, broken = null) {
   }
   return best;
 }
+/** Should a rhino running from the herd charge now? Charges on a full bar and runs it low, but saves the bar
+ *  for the next wall or boulder when one is near. `hold` is the caller's memory: { on }. */
+export function fleeFor(p, blk, hold) {
+  const near = blk && blk.z - p.z < 650;
+  if (!p.charging && p.stam > 0.95) hold.on = true;
+  if (p.stam < (near ? 0.45 : 0.15)) hold.on = false;
+  return hold.on && !p.mud;
+}
 /** The pace to beat on a trail (s). */
 export const paceOf = (t) => t.len / (t.trot * PACE_K);
 
 /** Build a level's trail. rng = the engine's seeded one. */
 export function makeTrail(level, rng) {
   const sp = trailSpec(level), n = Math.ceil(sp.len / SEG) + 80;
-  const end = sp.len + 400;
+  const end = sp.len + 400, stampede = STAMPEDE.includes(level);
   // walls first: spaced out along the trail, never too near the start, a salt lick or the end
   const walls = [];
   const lo = 520, hi = sp.len - 360, count = Math.min(sp.walls, Math.floor((hi - lo) / 500)), gap = (hi - lo) / count;
@@ -127,8 +141,10 @@ export function makeTrail(level, rng) {
     if (straight(z)) ang += (0 - ang) * 0.2;                   // run straight at a wall
     else {
       if ((hold -= SEG) <= 0) { target = rng.range(120, W - 120); hold = rng.range(220, 520); }
-      const want = Math.max(-sp.wiggle, Math.min(sp.wiggle, (target - x) / 90));
-      ang += Math.max(-0.09, Math.min(0.09, want - ang));      // a turn a trotting rhino can follow
+      // a turn a trotting rhino can follow; on a stampede trail one a charging rhino can follow too
+      const wig = stampede ? Math.min(0.4, sp.wiggle) : sp.wiggle, bend = stampede ? 0.011 : 0.09;
+      const want = Math.max(-wig, Math.min(wig, (target - x) / (stampede ? 260 : 90)));
+      ang += Math.max(-bend, Math.min(bend, want - ang));
     }
     x += Math.tan(ang) * SEG;
     x = Math.max(90, Math.min(W - 90, x));
@@ -146,7 +162,7 @@ export function makeTrail(level, rng) {
   }
   for (let pass = 0; pass < 4; pass++) for (let i = 1; i < n - 1; i++) { edgeL[i] = (edgeL[i - 1] + edgeL[i] * 2 + edgeL[i + 1]) / 4; edgeR[i] = (edgeR[i - 1] + edgeR[i] * 2 + edgeR[i + 1]) / 4; }
   for (const w of walls) { const i = Math.round(w.z / SEG); w.x0 = edgeL[i] - 10; w.x1 = edgeR[i] + 10; }
-  const t = { level, len: sp.len, end, trot: sp.trot, margin: sp.margin, line, edgeL, edgeR, walls, rocks, trees: [], mud: [], pits: [], melons: [], licks: [] };
+  const t = { level, stampede: STAMPEDE.includes(level), len: sp.len, end, trot: sp.trot, margin: sp.margin, line, edgeL, edgeR, walls, rocks, trees: [], mud: [], pits: [], melons: [], licks: [] };
   for (const o of rocks) o.x = lineAt(t, o.z);
   for (let z = LICK_EVERY; z < sp.len - 300; z += LICK_EVERY) t.licks.push({ z });
   // trees: scattered over the trail, clear of the safe line by the margin
@@ -210,14 +226,19 @@ export class RhinoSim {
   /** Put the rhino at z (the start or a salt lick), on the safe line, trotting. */
   start(z) {
     this.p = { x: lineAt(this.t, z), z, a: 0, v: this.t.trot, stam: 1, tired: false, charging: false, stun: 0, mud: false };
-    this.done = false; this.crashed = false; this.fell = false;
+    this.done = false; this.crashed = false; this.fell = false; this.trampled = false;
     this.lick = z;
+    this.herd = this.t.stampede ? z - STAMP_GAP : null;     // the herd's front (z), on a stampede trail
   }
   /** One step: steer -1 | 0 | 1, charge true/false. Returns the events of the step. */
   step(steer, charge, dt = STEP) {
     const t = this.t, p = this.p, ev = [];
     if (this.done || this.crashed) return ev;
     this.time += dt;                                         // the run's clock, for the pace (it keeps going after a crash)
+    if (this.herd != null) {                                 // the stampede: it never stops, not even for a bonk
+      this.herd += t.trot * herdK(t.level) * dt;
+      if (this.herd >= p.z - R + STAMP_HIT) { this.crashed = true; this.trampled = true; this.lost++; ev.push({ type: 'crash', herd: true }); return ev; }
+    }
     if (p.stun > 0) {                                        // dazed after a bonk: backing off, then standing
       p.stun -= dt; p.v = 0; p.charging = false;
       p.stam = Math.min(1, p.stam + dt / RECHARGE_T);

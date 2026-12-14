@@ -8,23 +8,28 @@
 //   · mud never sits on the safe line or in a wall's run-up; melons sit on (or just by) the line;
 //   · every bamboo wall spans the trail (it must be charged through) and walls never come too close together
 //     for the stamina bar to fill enough;
+//   · on a stampede trail (5, 10, 15, 20) the herd catches a rhino that only charges at the walls, and a
+//     rhino that also charges whenever its bar is full (fleeFor) keeps ahead of it from the start and every lick;
 //   · a rhino steered along the safe line, charging at each wall, runs the trail from the start and from every
 //     salt lick (where a lost life starts it again) to the waterhole with no crash and no bonk, so after any
 //     mistake the trail can still be finished.
-import { makeTrail, trailSpec, RhinoSim, lineAt, edgesAt, nextBlock, steerFor, chargeFor, lineRoom, R, WALL_D, CLEAR, MELON_R, FINAL_LEVEL, PIT_PAD, ROCK_FROM, PIT_FROM } from './world.js';
+import { makeTrail, trailSpec, RhinoSim, lineAt, edgesAt, nextBlock, fleeFor, steerFor, chargeFor, lineRoom, R, WALL_D, CLEAR, MELON_R, FINAL_LEVEL, PIT_PAD, ROCK_FROM, PIT_FROM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', FINAL_LEVEL), SEEDS = arg('--seeds', 12);
 
 /** Run the trail along its safe line from z; { ok, why }. */
-export function runLine(t, z = 0) {
+export function runLine(t, z = 0, { flee = true } = {}) {
   const sim = new RhinoSim(t);
   sim.start(z);
+  const hold = { on: false };
   for (let n = 0; n < 120 * 400 && !sim.done; n++) {
     const p = sim.p, look = p.charging ? 120 : 70;
-    const ev = sim.step(steerFor(p, lineAt(t, p.z + look), look), chargeFor(p, nextBlock(t, p.z, sim.broken)));
-    for (const e of ev) if (e.type === 'crash' || e.type === 'bonk') return { ok: false, why: `${e.type} at ${Math.round(p.z)} px` };
+    // on a stampede trail it also charges whenever the bar is full, until it runs low (to keep ahead of the herd)
+    const blk = nextBlock(t, p.z, sim.broken);
+    const ev = sim.step(steerFor(p, lineAt(t, p.z + look), look), chargeFor(p, blk) || (flee && t.stampede && fleeFor(p, blk, hold)));
+    for (const e of ev) if (e.type === 'crash' || e.type === 'bonk') return { ok: false, why: `${e.herd ? 'trampled' : e.pit ? 'pit' : e.type} at ${Math.round(p.z)} px` };
   }
   return sim.done ? { ok: true } : { ok: false, why: 'never reached the waterhole' };
 }
@@ -70,6 +75,8 @@ for (let level = 1; level <= LEVELS; level++) {
       if (t.walls.some((w) => Math.abs(w.z - m.z) < 250)) fail(`mud in a wall's run-up at ${Math.round(m.z)} px`);
     }
     for (const m of t.melons) if (Math.abs(m.x - lineAt(t, m.z)) > 30) fail(`a melon off the line at ${Math.round(m.z)} px`);
+    if (t.stampede !== [5, 10, 15, 20].includes(level)) fail('stampede on the wrong trails');
+    if (t.stampede && runLine(t, 0, { flee: false }).ok) fail('the herd never catches a rhino that only charges at the walls (no chase)');
     for (const z of [0, ...t.licks.map((k) => k.z)]) {
       runs++;
       const r = runLine(t, z);
