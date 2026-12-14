@@ -10,7 +10,7 @@
 // lost life, except the rock that flipped it: that one it remembers. Logs, crocodiles, whirlpools and
 // waterfalls are read the same way, where they will be when the raft gets there (they move with the raft's
 // progress, so a paddler can see that coming); it keeps out of a whirlpool's pull. The expert has no limits.
-import { halfAt, roomTo, hazardRoom, reachZ, paddle, paddleFor, followSpeed, waterAt, PR, STEER, FERRY, TONGUE_K } from './world.js';
+import { islandRoom, islandW, forkAt, halfAt, roomTo, hazardRoom, reachZ, paddle, paddleFor, followSpeed, waterAt, PR, STEER, FERRY, TONGUE_K, BOOST_K } from './world.js';
 import { player, gauss } from '../../tools/lib/player.mjs';
 
 const DX = 0.1;          // the grid across the river (m)
@@ -75,7 +75,7 @@ function plan(g, b) {
     const z = p.z + k, room = halfAt(r, z) - PR - 0.15, row = new Uint8Array(C);
     for (let i = 0; i < C; i++) {
       const x = (i - M) * DX;
-      let ok = Math.abs(x) <= room ? 2 : 0;
+      let ok = Math.abs(x) <= room && islandRoom(r, x, z) >= 0.15 ? 2 : 0;
       for (const o of seen) {
         if (!ok || Math.abs(o.z - z) > o.r + 3) continue;
         const rm = roomTo(o, x, z);
@@ -146,10 +146,11 @@ function pick(sim, plan, seen, haz, H, old) {
     const q = { x: p0.x, z: p0.z, vx: p0.vx, th: p0.th, om: p0.om, v: p0.v }, test = { ...plan, X }, then = { ...plan, X: X2 };
     let worst = 9;
     for (let t = 0; t < H; t += dt) {
-      paddle(q, paddleFor(q, aim(t < SWITCH ? test : then, q)), dt);
       const w = waterAt(r, q.x, q.z);
-      q.z += q.v * dt; q.x += (q.vx + w.push) * dt;
+      paddle(q, paddleFor(q, aim(t < SWITCH ? test : then, q) - w.push), dt);
+      q.v += (r.v * w.k - q.v) * (1 - Math.exp(-2.5 * dt)); q.z += q.v * dt; q.x += (q.vx + w.push) * dt;
       const hb = halfAt(r, q.z) - PR; if (Math.abs(q.x) > hb) { q.x = Math.sign(q.x) * hb; q.vx = 0; }
+      const fk = forkAt(r, q.z), iw = fk ? islandW(fk, q.z) + PR : 0; if (Math.abs(q.x) < iw) return -50 + t * 10;   // into the island: no good
       const m = room(q.x, q.z);
       if (m < 0) return -100 + t * 10;
       worst = Math.min(worst, m);
@@ -185,7 +186,7 @@ function bot(g, s, b) {
   }
   m.at = { x: p.x, z: p.z };                                  // (where it was, should it flip)
   // which paddle angles the raft to follow the chosen way
-  s.hold(dirKeys(paddleFor(p, aim(m.plan, p))));
+  s.hold(dirKeys(paddleFor(p, aim(m.plan, p) - (p.water?.push || 0))));   // (leaning against the water's push)
 }
 
 export default {
@@ -199,7 +200,8 @@ export default {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) return 'the raft is nowhere';
     if (g.arrive > 0) return null;
     if (Math.abs(p.x) > halfAt(r, p.z) - PR + 1e-6) return `the raft is in the bank at x ${p.x.toFixed(2)}`;
-    if (p.v > r.v * TONGUE_K + 1e-6 || p.v < 0) return `the raft moves at ${p.v.toFixed(2)} m/s on a ${r.v} m/s river`;
+    if (islandRoom(r, p.x, p.z) < -1e-6) return `the raft is on the island at x ${p.x.toFixed(2)}, ${p.z.toFixed(1)} m`;
+    if (p.v > r.v * TONGUE_K * BOOST_K + 1e-6 || p.v < 0) return `the raft moves at ${p.v.toFixed(2)} m/s on a ${r.v} m/s river`;
     if (Math.abs(p.vx) > FERRY + 1e-6) return `the raft crosses at ${p.vx.toFixed(2)} m/s`;
     if (!(Math.abs(p.th) <= 1.05 + 1e-9)) return `the raft turned ${p.th.toFixed(2)} rad across the current`;
     return null;

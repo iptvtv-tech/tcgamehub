@@ -838,13 +838,14 @@ export const GAMES = [
     title: 'River Rapids 3D',
     is3d: true,                     // 3D view from behind the raft
     tagline: 'Ride a bamboo raft down a jungle river with a capybara at the paddle. The current carries you; steer between the boulders, bump off the banks, grab the mangoes and reach the landing. 15 rivers, each faster and rockier.',
-    controls: 'Steer ← → (or A / D) · touch: hold ◀ or ▶',
+    controls: 'Steer ← → (or A / D) · both together (or ↑): boost · touch: hold ◀ or ▶, both to boost',
     color: '#0d9488',
     isNew: true,
     achievements: [
       { id: 'landing',   icon: '🛶', title: 'Safe Landing',     desc: 'Reach the landing at the end of a river' },
       { id: 'clean',     icon: '🌟', title: 'Dry Fur',          desc: 'Finish a river without flipping' },
       { id: 'shaves',    icon: '🪨', title: 'Close Shaves',     desc: 'Slip past five rocks by a whisker on one river' },
+      { id: 'fastwater', icon: '⚡', title: 'Fast Water',       desc: 'Take a fork\'s fast channel all the way without flipping' },
       { id: 'level10',   icon: '🌊', title: 'White Water',      desc: 'Reach river 10' },
       { id: 'allrivers', icon: '🏞️', title: 'River Master',     desc: 'Reach the landing of river 15' },
       { id: 'score10k',  icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },

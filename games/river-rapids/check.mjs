@@ -14,22 +14,26 @@
 //     far it has lunged); the safe line stays out of every whirlpool's pull, and every waterfall's chute
 //     holds the safe line;
 //   · the water (stage 2): tongues only from TONGUE_FROM, on the safe line where it runs straight and clear;
-//     eddies only from EDDY_FROM, below a rock by a bank and off the safe line.
-import { paddleFor, followSpeed, makeRiver, RiverSim, riverSpec, halfAt, lineAt, safeSlope, hits, spans, reachZ, poolPull, PR, PL, CLEAR, FINAL_LEVEL, TONGUE_FROM, EDDY_FROM, TONGUE_W, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
+//     eddies only from EDDY_FROM, below a rock by a bank and off the safe line;
+//   · the forks (stage 3): one from FORK_FROM, away from the flags, hazards, tongues and eddies; the safe line
+//     takes the safe channel and the fast line the other, both clear of the island, the banks and every rock
+//     (the fast line by FAST_MARGIN of the margin), never too steep; golden mangoes on the fast line; a raft
+//     steered down the fast line runs the river to the landing too.
+import { fastAt, forkSpan, islandW, FORK_FROM, FAST_MARGIN, paddleFor, followSpeed, makeRiver, RiverSim, riverSpec, halfAt, lineAt, safeSlope, hits, spans, reachZ, poolPull, PR, PL, CLEAR, FINAL_LEVEL, TONGUE_FROM, EDDY_FROM, TONGUE_W, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', FINAL_LEVEL), SEEDS = arg('--seeds', 12);
 
 /** Run the river along its safe line from z; true when it reaches the landing without a flip. */
-export function runLine(r, z = 0) {
+export function runLine(r, z = 0, line = lineAt) {
   const sim = new RiverSim(r);
   for (const f of r.flags) f.passed = f.z <= z;
   sim.start(z);
   for (let n = 0; n < 120 * 600 && !sim.done; n++) {
     const p = sim.p, z = p.z + p.v * 0.15;
-    sim.step(paddleFor(p, followSpeed(p, lineAt(r, z), lineAt(r, z + 1) - lineAt(r, z))));
-    if (sim.flipped) return false;
+    const ev = sim.step(paddleFor(p, followSpeed(p, line(r, z), line(r, z + 1) - line(r, z))));
+    if (sim.flipped || ev.some((e) => e.island)) return false;
   }
   for (const f of r.flags) f.passed = false;
   return sim.done;
@@ -62,7 +66,7 @@ for (let level = 1; level <= LEVELS; level++) {
       }
     }
     for (let i = 1; i < r.rocks.length; i++) if (r.rocks[i].z < r.rocks[i - 1].z) fail('rocks out of order');
-    for (const q of r.fruit) if (Math.abs(q.x - lineAt(r, q.z)) > 1e-9) fail(`a mango off the line at ${q.z.toFixed(0)} m`);
+    for (const q of r.fruit) if (Math.abs(q.x - (q.gold ? fastAt(r, q.z) : lineAt(r, q.z))) > 1e-9) fail(`a ${q.gold ? 'golden mango off the fast' : 'mango off the safe'} line at ${q.z.toFixed(0)} m`);
     // the hazards
     const from = { log: LOG_FROM, croc: CROC_FROM, pool: POOL_FROM, fall: FALL_FROM };
     hazards += r.hazards.length;
@@ -82,6 +86,28 @@ for (let level = 1; level <= LEVELS; level++) {
     if (r.eddies.length && level < EDDY_FROM) fail('an eddy too early');
     for (const t of r.tongues) for (const o of r.rocks) if (o.z > t.z0 - 4 && o.z < t.z1 + 4 && Math.abs(o.x - lineAt(r, o.z)) < o.r + TONGUE_W) fail(`a rock in the tongue at ${o.z.toFixed(0)} m`);
     for (const e of r.eddies) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(lineAt(r, z) - e.x) < e.w + PR + 0.3) { fail(`an eddy on the safe line at ${z.toFixed(0)} m`); break; }
+    // the forks
+    if (r.forks.length !== (level >= FORK_FROM ? 1 : 0)) fail(`${r.forks.length} forks`);
+    for (const f of r.forks) {
+      if (r.flags.some((g) => g.z > f.z0 - 10 && g.z < f.z1 + 10)) fail(`a flag by the island at ${f.z0} m`);
+      if (r.hazards.some((h) => h.z > f.zA - 8 && h.z < f.zB + 8)) fail(`a hazard in the fork at ${f.z0} m`);
+      if (r.tongues.some((t) => t.z1 > f.zA && t.z0 < f.zB) || r.eddies.some((e) => e.z1 > f.zA && e.z0 < f.zB)) fail(`a tongue or eddy in the fork at ${f.z0} m`);
+      for (let z = f.z0; z <= f.z1; z += 0.5) {
+        const w = islandW(f, z), a = lineAt(r, z), b = fastAt(r, z);
+        if (Math.sign(a) !== f.side && w > 0) { fail(`the safe line is not in the safe channel at ${z} m`); break; }
+        if (w > 0 && (Math.abs(a) - w - PR < 0.6 || Math.abs(b) - w - PR < 0.6)) { fail(`a line brushes the island at ${z} m`); break; }
+        if (Math.abs(b) > halfAt(r, z) - PR - 0.5) { fail(`the fast line is against the bank at ${z} m`); break; }
+      }
+      for (let z = f.zA; z < f.zB; z++) if (Math.abs(fastAt(r, z + 1) - fastAt(r, z)) > slope) { fail(`the fast line is too steep at ${z} m`); break; }
+      for (const o of r.rocks) for (let dz = -o.r - PL - 1; dz <= o.r + PL + 1; dz += 0.25) {
+        if (forkSpan(r, o.z + dz) && Math.abs(o.x - fastAt(r, o.z + dz)) < o.r + PR + r.margin * FAST_MARGIN - 1e-6) { fail(`a rock within the margin of the fast line at ${o.z.toFixed(0)} m`); break; }
+        if (Math.abs(dz) <= o.r && Math.abs(o.x) - o.r * 0.6 < islandW(f, o.z + dz) - 1e-9) { fail(`a rock on the island at ${o.z.toFixed(0)} m`); break; }
+      }
+      if (r.fruit.filter((q) => q.gold).length < 4) fail('too few golden mangoes');
+      // the fast line runs too, from the last flag before the fork
+      const from = Math.max(0, ...r.flags.filter((g) => g.z < f.zA).map((g) => g.z));
+      runs++; if (!runLine(r, from, fastAt)) fail(`the fast line flips from ${from} m`);
+    }
     // run it, from the put-in and from every flag
     for (const z of [0, ...r.flags.map((f) => f.z)]) { runs++; if (!runLine(r, z)) fail(`the safe line flips from ${z} m`); }
   }
