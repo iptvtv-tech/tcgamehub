@@ -2,7 +2,8 @@
 // Plays the real River Rapids 3D headless (tools/lib/headless.mjs) and proves:
 //   1 · every river can be finished after a real mistake (the benchmark's bot paddles into a rock, then
 //       plays on), with the game's rules holding at every step
-//   2 · holding a direction swings the raft across (never faster than STEER); letting go eases it straight
+//   2 · the two paddles: holding a direction swings the raft's nose that way and the current ferries it
+//       across (never past TURN_LIM, never faster than FERRY); letting go, the current swings it straight
 //   3 · a rock flips the raft: one life, and it starts again at the last flag it passed (or the put-in),
 //       with clear water ahead
 //   4 · a bank only bumps the raft back out and slows it for a moment: never a life
@@ -12,7 +13,7 @@
 //   7 · on a phone a finger on ◀ or ▶ steers, and the buttons keep clear of the screen's side edges
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { halfAt, lineAt, STEER, PR, CLEAR, FINAL_LEVEL } from './world.js';
+import { halfAt, lineAt, paddleFor, followSpeed, FERRY, TURN_LIM, PR, CLEAR, FINAL_LEVEL } from './world.js';
 
 const G = await loadGame('river-rapids');
 const B = (await import('./bench.mjs')).default;
@@ -35,29 +36,39 @@ function bare(level = 1, seed = 3) {
   return { s, g };
 }
 
-// ── 2 · steering ──
+// ── 2 · the two paddles ──
 {
   const { s, g } = bare(), p = g.sim.p, x0 = p.x;
-  let fastest = 0;
-  s.hold(['right']); s.run(0.4, () => { fastest = Math.max(fastest, Math.abs(p.vx)); return false; });
-  t.check(p.x > x0 + 0.5, `holding right did not swing the raft right (${x0.toFixed(2)} → ${p.x.toFixed(2)})`);
-  t.check(fastest <= STEER + 1e-9, `the raft swung across at ${fastest.toFixed(2)} m/s`);
-  s.hold([]); s.run(0.6);
-  t.check(Math.abs(p.vx) < 0.01, `letting go did not ease the raft straight (vx ${p.vx.toFixed(2)})`);
-  const x1 = p.x; s.hold(['left']); s.run(0.4);
-  t.check(p.x < x1 - 0.5, 'holding left did not swing the raft left');
+  let fastest = 0, most = 0;
+  s.hold(['right']); s.run(0.15);
+  t.check(p.th > 0.05 && p.x - x0 < 0.1, `a stroke on the left did not swing the nose right before the raft moved (th ${p.th.toFixed(2)})`);
+  s.run(0.6, () => { fastest = Math.max(fastest, Math.abs(p.vx)); most = Math.max(most, Math.abs(p.th)); return false; });
+  t.check(p.x > x0 + 0.8, `holding right did not ferry the raft right (${x0.toFixed(2)} → ${p.x.toFixed(2)})`);
+  t.check(fastest <= FERRY + 1e-9 && most <= TURN_LIM + 1e-9, `the raft turned ${most.toFixed(2)} rad / crossed at ${fastest.toFixed(2)} m/s`);
+  s.hold([]);
+  const om0 = p.om; s.run(0.05);
+  t.check(Math.abs(p.th) > 0.1, 'the raft straightened at once (it should keep turning a little, then swing straight)');
+  s.run(5);
+  t.check(Math.abs(p.th) < 0.05 && Math.abs(p.vx) < 0.3, `letting go did not let the current swing the raft straight (th ${p.th.toFixed(2)}, vx ${p.vx.toFixed(2)})`);
+  const x1 = p.x; s.hold(['left']); s.run(0.75);
+  t.check(p.x < x1 - 0.8, 'holding left did not ferry the raft left');
   s.hold([]);
 }
+
+/** Paddle along the safe line (the checker's own way down every river). */
+const alongLine = (s, g) => { const p = g.sim.p, r = g.river, z = p.z + p.v * 0.15, d = paddleFor(p, followSpeed(p, lineAt(r, z), lineAt(r, z + 1) - lineAt(r, z))); s.hold(d < 0 ? ['left'] : d > 0 ? ['right'] : []); };
+/** Paddle at the next rock. */
+const atRock = (s, g) => { const p = g.sim.p, o = g.river.rocks.find((q) => q.z > p.z + 1); const d = o ? paddleFor(p, followSpeed(p, o.x, 0)) : 0; s.hold(d < 0 ? ['left'] : d > 0 ? ['right'] : []); };
 
 // ── 3 · a rock flips the raft ──
 {
   const s = G.start({ seed: 5, level: 3, unlimited: true }), g = s.game, r = g.river;
   // let it pass the first flag on the safe line, then paddle into the next rock
   const f1 = r.flags[0];
-  s.run(60, () => { const p = g.sim.p, d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1; s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']); return p.z > f1.z + 5; });
+  s.run(60, () => { alongLine(s, g); return g.sim.p.z > f1.z + 5; });
   t.check(f1.passed, 'the first flag was not passed on the safe line');
   const lost = s.livesLost;
-  s.run(30, () => { if (s.state !== 'playing') return true; const p = g.sim.p, o = r.rocks.find((q) => q.z > p.z + 1); const d = o.x - p.x; s.hold(Math.abs(d) < 0.1 ? [] : d < 0 ? ['left'] : ['right']); return s.livesLost > lost; });
+  s.run(30, () => { if (s.state !== 'playing') return true; atRock(s, g); return s.livesLost > lost; });
   s.hold([]);
   t.check(s.livesLost === lost + 1, `paddling into a rock cost ${s.livesLost - lost} lives`);
   s.run(3, () => s.state === 'playing' && !g.sim.flipped);
@@ -87,8 +98,7 @@ function bare(level = 1, seed = 3) {
   const level = s.level;
   let score0 = s.score, flagged = false, fruit = false;
   s.run(120, () => {
-    const p = g.sim.p, d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1;
-    s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']);
+    alongLine(s, g);
     if (!flagged && r.flags[0].passed) { flagged = s.score > score0; }
     if (!fruit && r.fruit.some((q) => q.got)) fruit = true;
     return s.level > level || s.cleared > 0;
@@ -107,8 +117,8 @@ function bare(level = 1, seed = 3) {
   const level = s.level; let flipped = false;
   s.run(120, () => {
     const p = g.sim.p;
-    if (!flipped && s.state === 'playing') { const o = r.rocks.find((q) => q.z > p.z + 1); const d = o ? o.x - p.x : 0; s.hold(Math.abs(d) < 0.1 ? [] : d < 0 ? ['left'] : ['right']); if (s.livesLost) flipped = true; }
-    else { const d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1; s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']); }
+    if (!flipped && s.state === 'playing') atRock(s, g);
+    else alongLine(s, g);
     if (s.livesLost) flipped = true;
     return s.level > level || s.cleared > 0;
   });
@@ -134,14 +144,14 @@ for (const bottom of [0, 220]) {
   }
   g.river.rocks.length = 0; g.sim.next = 0;
   const p = g.sim.p, x0 = p.x;
-  s.pointerDown(g.ctl.left.x, g.ctl.left.y); s.run(0.4); s.pointerUp();
+  s.pointerDown(g.ctl.left.x, g.ctl.left.y); s.run(0.5); s.pointerUp();
   t.check(p.x < x0 - 0.5, `a finger on ◀ did not steer left (band ${bottom})`);
-  s.run(0.6);
+  s.run(5);
   const x1 = p.x;
-  s.pointerDown(g.ctl.right.x, g.ctl.right.y); s.run(0.4);
+  s.pointerDown(g.ctl.right.x, g.ctl.right.y); s.run(0.5);
   t.check(p.x > x1 + 0.5, `a finger on ▶ did not steer right (band ${bottom})`);
-  s.input.pointers.clear(); s.run(0.6);
-  t.check(Math.abs(p.vx) < 0.01, 'a lost finger kept steering');
+  s.input.pointers.clear(); s.run(5);
+  t.check(Math.abs(p.vx) < 0.3 && Math.abs(p.th) < 0.05, 'a lost finger kept paddling');
 }
 
 t.done();

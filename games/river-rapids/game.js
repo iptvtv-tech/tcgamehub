@@ -12,12 +12,12 @@
 //  randomness comes only from s.rng (Daily Challenge); Math.random is for spray and leaves only.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { RiverSim, makeRiver, halfAt, roomTo, FINAL_LEVEL, PR, PL } from './world.js';
+import { RiverSim, makeRiver, halfAt, roomTo, logAt, crocAt, CROC_LEN, LUNGE, FINAL_LEVEL, PR, PL, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
 
 const W = 480, H = 720;
 const HORIZON = 250;                 // screen y of the far water
 const RAFT_Y = 610;                  // screen y of the water under the raft
-const CAM_H = 3.4;                   // the camera's height above the water (m) …
+const CAM_H = 4.6;                   // the camera's height above the water (m) …
 const BACK = 7;                      // … and how far behind the raft (m)
 const F = (RAFT_Y - HORIZON) * BACK / CAM_H;   // pixels per metre at 1 m from the camera
 const FAR = 170;                     // how far ahead the river is drawn (m)
@@ -44,7 +44,11 @@ const MUSIC = { bpm: 164, style: 'rapids', kit: 'jungle', melody: TUNE };   // f
 const LEVEL_INFO = {
   1: 'Steer with ← → (or ◀ ▶). Miss the rocks, pass the flags, reach the landing.',
   2: 'Close shaves score! Slip past a rock with only a hand\'s width to spare.',
+  [LOG_FROM]: 'Logs drift across the river. Watch which way they roll and pass behind them.',
   4: 'The banks pinch in at the narrows. A bank only bumps you; a rock flips you.',
+  [CROC_FROM]: 'Crocodiles! Two eyes by the bank means one is about to lunge out. Keep wide of it.',
+  [POOL_FROM]: 'Whirlpools drag you in. Paddle hard away from the swirl, or it sucks you under.',
+  [FALL_FROM]: 'A waterfall! Shoot the chute where the water runs smooth, not over the rocks.',
 };
 
 runGame({
@@ -77,6 +81,11 @@ const SFX = {
   fruit: (S, k = 0) => { S.noise({ dur: 0.05, vol: 0.08, freq: 2000, type: 'bandpass' }); S.tone({ freq: S.note(79 + Math.min(k, 8)), dur: 0.2, type: 'sine', vol: 0.12, delay: 0.02 }); },
   shave: (S, pan) => { S.noise({ dur: 0.3, vol: 0.1, freq: 3000, to: 900, type: 'bandpass', pan }); S.tone({ freq: S.note(84), to: S.note(91), dur: 0.15, type: 'sine', vol: 0.06, delay: 0.05 }); },
   win: (S) => [0, 4, 7, 12, 16, 19, 24].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.3, type: 'triangle', vol: 0.1, delay: i * 0.07 })),
+  snap: (S, pan) => { S.noise({ dur: 0.12, vol: 0.2, freq: 900, type: 'bandpass', pan }); S.tone({ freq: 90, to: 50, dur: 0.2, type: 'square', vol: 0.1, pan, delay: 0.03 }); },
+  lunge: (S, pan) => { S.noise({ dur: 0.5, vol: 0.12, freq: 600, to: 1800, type: 'bandpass', pan }); S.tone({ freq: 70, to: 110, dur: 0.4, type: 'sawtooth', vol: 0.05, pan }); },
+  thud: (S) => { S.tone({ freq: 110, to: 55, dur: 0.25, type: 'triangle', vol: 0.2 }); S.noise({ dur: 0.2, vol: 0.12, freq: 300, type: 'lowpass' }); },
+  gurgle: (S, pan) => [0, 0.08, 0.17].forEach((d) => S.tone({ freq: 220 + Math.random() * 160, to: 120, dur: 0.09, type: 'sine', vol: 0.05, delay: d, pan })),
+  falls: (S) => { S.noise({ dur: 1.1, vol: 0.2, freq: 1600, to: 400, type: 'bandpass' }); [0, 5, 9].forEach((d, i) => S.tone({ freq: S.note(76 + d), dur: 0.2, type: 'triangle', vol: 0.08, delay: 0.25 + i * 0.07 })); },
   bird: (S, pan) => { const b = 1800 + Math.random() * 900; [0, 0.1, 0.18].forEach((d, i) => S.tone({ freq: b + i * 250, to: b + 500, dur: 0.07, type: 'sine', vol: 0.025, delay: d, pan })); },
 };
 
@@ -97,7 +106,7 @@ class RiverRapids {
     this.arrive = 0; this.flawless = true; this.shaved = new Set(); this.nuts = 0;
     this.camX = this.sim.p.x; this.lastDir = 0; this.lean = 0;
   }
-  onLifeLost() { this.sim.reset(); this.camX = this.sim.p.x; this.flawless = false; this.spray = []; }
+  onLifeLost() { this.sim.reset(); this.camX = this.sim.p.x; this.flawless = false; this.spray = []; this.drop = 0; }
   onAction() { /* the controls are read each step (keys and touch) */ }
 
   // ── Layout and input ─────────────────────────────────────────
@@ -141,10 +150,19 @@ class RiverRapids {
       if (e.type === 'bank') {
         s.resetCombo(); this.sfx('bank', e.side * 0.7); s.fx.shake(4, 0.2);
         this.splash(e.side > 0 ? W * 0.7 : W * 0.3, RAFT_Y - 10, 14, '#d9f5f0');
+      } else if (e.type === 'fall') {
+        this.drop = 0.7; this.sfx('falls'); s.fx.shake(5, 0.3);
+        s.award(40 * L, W / 2, RAFT_Y - 180, { chain: true, color: '#7dd3fc', size: 22 });
+        s.fx.text(W / 2, RAFT_Y - 215, 'SHOT THE FALLS!', { color: '#bae6fd', size: 20, life: 1 });
+        this.splash(W / 2, RAFT_Y - 10, 40, '#f0fdff');
+      } else if (e.type === 'croc') {
+        this.sfx('lunge', e.hazard.side * 0.7);
       } else if (e.type === 'flip') {
+        if (e.hazard?.kind === 'croc') this.sfx('snap', e.hazard.side * 0.5);
+        if (e.hazard?.kind === 'log') this.sfx('thud');
         this.sfx('flip'); s.fx.shake(9, 0.4); s.fx.flash('#bfe9ff');
         this.splash(W / 2, RAFT_Y - 20, 50, '#e0fbff');
-        s.fx.text(W / 2, RAFT_Y - 150, 'FLIPPED!', { color: '#fca5a5', size: 30, life: 1.2 });
+        s.fx.text(W / 2, RAFT_Y - 150, { croc: 'SNAP!', pool: 'SUCKED UNDER!', fall: 'OVER THE ROCKS!', log: 'LOGGED!' }[e.hazard?.kind] || 'FLIPPED!', { color: '#fca5a5', size: 30, life: 1.2 });
         return s.hurt();
       } else if (e.type === 'flag') {
         s.award(50 * L, W / 2, RAFT_Y - 170, { chain: true, color: '#86efac', size: 22 });
@@ -193,6 +211,7 @@ class RiverRapids {
   }
   soundscape(dt) {
     const p = this.sim.p;
+    if (p.pool && (this.gurgleT = (this.gurgleT || 0) - dt) <= 0) { this.gurgleT = 0.35; this.sfx('gurgle', clamp((p.pool.x - p.x) / 4, -1, 1)); }
     if ((this.waterT -= dt) <= 0) { this.waterT = 0.3; this.sfx('water', clamp((p.v - 10) / 10, 0, 1)); }
     if ((this.ambT -= dt) <= 0) { this.ambT = 1.5 + Math.random() * 3; this.sfx('bird', Math.random() * 1.6 - 0.8); }
   }
@@ -201,6 +220,7 @@ class RiverRapids {
   }
   idle(dt) { this.t += dt; this.drift(dt); }
   drift(dt) {
+    if (this.drop > 0) this.drop = Math.max(0, this.drop - dt);
     for (const c of this.spray) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 500 * dt; c.life -= dt; }
     if (this.spray.length) this.spray = this.spray.filter((c) => c.life > 0);
   }
@@ -221,6 +241,7 @@ class RiverRapids {
     // everything on the river, far to near
     const z0 = p.z - BACK + 1, z1 = p.z + FAR, list = [], r = this.river;
     for (const o of r.rocks) if (o.z > z0 && o.z < z1) list.push({ z: o.z, f: () => this.drawRock(ctx, o) });
+    for (const h of r.hazards) if (h.z > z0 && h.z < z1) list.push({ z: h.z + (h.kind === 'pool' ? 3 : 0), f: () => this['draw_' + h.kind](ctx, h) });
     for (const q of r.fruit) if (!q.got && q.z > z0 && q.z < z1) list.push({ z: q.z, f: () => this.drawMango(ctx, q) });
     for (const f of r.flags) if (f.z > z0 && f.z < z1) list.push({ z: f.z, f: () => this.drawFlag(ctx, f) });
     if (r.len > z0 && r.len < z1 + 40) list.push({ z: r.len + 6, f: () => this.drawLanding(ctx) });
@@ -364,43 +385,147 @@ class RiverRapids {
     ctx.beginPath(); ctx.ellipse(x, y, 1.6 * sc, 0.5 * sc, 0, Math.PI, TAU); ctx.fill();
   }
 
-  /** The bamboo raft and its capybara, from behind; it leans into its steering. */
+  // ── Hazards ──────────────────────────────────────────────────
+  /** A log drifting across the river, rolling as it goes. */
+  draw_log(ctx, h) {
+    const p = this.sim.p, x = logAt(h, p.z, this.river);
+    const a = this.project(x - h.half, 0.25, h.z), b = this.project(x + h.half, 0.25, h.z);
+    if (!a || !b || b[0] < -60 || a[0] > W + 60) return;
+    const th = 0.5 * a[2], roll = (p.z - h.z) * h.s * h.dir * 2.2;
+    ctx.fillStyle = 'rgba(240,253,250,.7)'; ctx.beginPath(); ctx.ellipse((a[0] + b[0]) / 2, a[1] + th * 0.45, (b[0] - a[0]) * 0.56, th * 0.35, 0, 0, TAU); ctx.fill();
+    const g = ctx.createLinearGradient(0, a[1] - th / 2, 0, a[1] + th / 2);
+    g.addColorStop(0, '#a47148'); g.addColorStop(0.5, '#7c4a26'); g.addColorStop(1, '#4a2b14');
+    ctx.fillStyle = g; roundRect(ctx, a[0], a[1] - th / 2, b[0] - a[0], th, th / 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,20,8,.45)'; ctx.lineWidth = Math.max(1, th * 0.08);
+    for (let k = 0; k < 6; k++) { const u = ((k / 6 + roll) % 1 + 1) % 1, yy = a[1] - th / 2 + th * (0.5 - 0.5 * Math.cos(u * Math.PI)); ctx.beginPath(); ctx.moveTo(a[0] + th * 0.3, yy); ctx.lineTo(b[0] - th * 0.3, yy); ctx.stroke(); }   // bark, rolling
+    ctx.fillStyle = '#d4a373'; ctx.beginPath(); ctx.ellipse(b[0] - th * 0.25, a[1], th * 0.25, th * 0.48, 0, 0, TAU); ctx.fill();   // the cut end
+    ctx.strokeStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(b[0] - th * 0.25, a[1], th * 0.12, th * 0.25, 0, 0, TAU); ctx.stroke();
+  }
+
+  /** A crocodile: eyes and snout by the bank, then out across the water in a lunge, jaws open. */
+  draw_croc(ctx, h) {
+    const p = this.sim.p, { k, nose } = crocAt(h, p.z), tail = nose + h.side * CROC_LEN;
+    const n = this.project(nose, 0.15, h.z), t = this.project(tail, 0.15, h.z);
+    if (!n || !t) return;
+    const sc = n[2], up = k * 0.35 * sc, nx = n[0], ny = n[1] - up, tx = t[0], ty = t[1];
+    if (k <= 0) {                                    // lurking: two eyes and a snout tip, bubbles
+      const ex = lerp(nx, tx, 0.22);
+      ctx.fillStyle = '#365314'; ctx.beginPath(); ctx.ellipse(ex, ny, 0.35 * sc, 0.12 * sc, 0, Math.PI, TAU); ctx.fill();
+      ctx.fillStyle = '#facc15'; for (const d of [-0.12, 0.12]) { ctx.beginPath(); ctx.arc(ex + d * sc, ny - 0.07 * sc, Math.max(1, 0.06 * sc), 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#3f6212'; ctx.beginPath(); ctx.ellipse(nx, ny, 0.2 * sc, 0.06 * sc, 0, Math.PI, TAU); ctx.fill();
+      if (sc > 3) { ctx.fillStyle = 'rgba(240,253,250,.7)'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(ex + Math.sin(this.t * 3 + i * 2) * 0.4 * sc, ny + 0.1 * sc, Math.max(0.8, 0.04 * sc), 0, TAU); ctx.fill(); } }
+      return;
+    }
+    // the splash it makes, the body, the jaws
+    ctx.fillStyle = 'rgba(240,253,250,.75)'; ctx.beginPath(); ctx.ellipse((nx + tx) / 2, n[1], Math.abs(tx - nx) * 0.6, 0.18 * sc, 0, 0, TAU); ctx.fill();
+    const bw = 0.32 * sc;
+    const g = ctx.createLinearGradient(0, ny - bw, 0, ny + bw);
+    g.addColorStop(0, '#65a30d'); g.addColorStop(0.6, '#3f6212'); g.addColorStop(1, '#1a2e05');
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(nx, ny); ctx.quadraticCurveTo(lerp(nx, tx, 0.4), ny - bw * 1.3, tx, ty - bw * 0.2); ctx.quadraticCurveTo(lerp(nx, tx, 0.5), ny + bw * 0.6, nx, ny + bw * 0.2); ctx.fill();
+    ctx.fillStyle = '#4d7c0f'; for (let i = 1; i < 6; i++) { const u = i / 7, sx = lerp(nx, tx, u); ctx.beginPath(); ctx.moveTo(sx - bw * 0.15, ny - bw * (1.1 - u * 0.6)); ctx.lineTo(sx, ny - bw * (1.5 - u * 0.7)); ctx.lineTo(sx + bw * 0.15, ny - bw * (1.1 - u * 0.6)); ctx.fill(); }   // ridges
+    const jaw = 0.25 + 0.3 * Math.abs(Math.sin(this.t * 10)) * k, dir = -h.side;
+    ctx.fillStyle = '#4d7c0f'; ctx.beginPath(); ctx.moveTo(nx - dir * bw * 0.2, ny - bw * 0.3); ctx.lineTo(nx + dir * bw * 1.6, ny - bw * (0.3 + jaw)); ctx.lineTo(nx + dir * bw * 1.5, ny - bw * 0.1); ctx.fill();   // upper jaw
+    ctx.beginPath(); ctx.moveTo(nx - dir * bw * 0.2, ny + bw * 0.1); ctx.lineTo(nx + dir * bw * 1.5, ny + bw * (0.1 + jaw * 0.6)); ctx.lineTo(nx + dir * bw * 1.4, ny - bw * 0.05); ctx.fill();   // lower jaw
+    ctx.fillStyle = '#f8fafc'; for (let i = 0; i < 4; i++) { const u = 0.3 + i * 0.3; ctx.beginPath(); ctx.moveTo(nx + dir * bw * u, ny - bw * 0.15); ctx.lineTo(nx + dir * bw * (u + 0.08), ny - bw * 0.02); ctx.lineTo(nx + dir * bw * (u + 0.16), ny - bw * 0.15); ctx.fill(); }   // teeth
+    ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(nx - dir * bw * 0.4, ny - bw * 0.75, Math.max(1, bw * 0.16), 0, TAU); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(nx - dir * bw * 0.4, ny - bw * 0.75, Math.max(0.6, bw * 0.06), 0, TAU); ctx.fill();
+  }
+
+  /** A whirlpool: dark swirling rings drawn flat on the water, turning. */
+  draw_pool(ctx, h) {
+    const c = this.project(h.x, 0, h.z);
+    if (!c || c[0] < -200 || c[0] > W + 200) return;
+    const R = h.R * 1.3, sc = c[2], rx = R * sc, ry = R * sc * clamp((c[1] - HORIZON) / 260, 0.12, 0.5);
+    const g = ctx.createRadialGradient(c[0], c[1], 1, c[0], c[1], rx);
+    g.addColorStop(0, 'rgba(6,40,48,.9)'); g.addColorStop(0.5, 'rgba(16,80,90,.55)'); g.addColorStop(1, 'rgba(30,120,130,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(c[0], c[1], rx, ry, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,250,250,.6)'; ctx.lineWidth = Math.max(1, sc * 0.08);
+    for (let i = 0; i < 4; i++) {                     // spiral arms, turning
+      ctx.beginPath();
+      for (let u = 0; u <= 1; u += 0.05) { const a = this.t * 4 + i * TAU / 4 + u * 5, rr = (1 - u) * 0.95 + 0.05; const x = c[0] + Math.cos(a) * rx * rr, y = c[1] + Math.sin(a) * ry * rr; u ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.stroke();
+    }
+  }
+
+  /** A waterfall: a rock ledge across the river with one smooth chute; past it the water drops away in spray. */
+  draw_fall(ctx, h) {
+    const r = this.river, hw = halfAt(r, h.z) + 1;
+    const L = this.project(-hw, 0, h.z), A = this.project(h.a, 0, h.z), B = this.project(h.b, 0, h.z), R = this.project(hw, 0, h.z);
+    if (!L || !A || !B || !R) return;
+    const sc = A[2], y = A[1];
+    // the drop: white water and mist rising beyond the lip
+    ctx.fillStyle = 'rgba(236,254,255,.85)'; ctx.fillRect(L[0], y - 0.15 * sc, R[0] - L[0], 0.3 * sc);
+    for (let i = 0; i < 10; i++) { const u = (i + 0.5) / 10, mx = lerp(L[0], R[0], u), my = y - (0.6 + 0.4 * Math.sin(this.t * 3 + i)) * sc; ctx.fillStyle = 'rgba(240,253,255,.16)'; ctx.beginPath(); ctx.ellipse(mx, my, 0.9 * sc, 0.45 * sc, 0, 0, TAU); ctx.fill(); }
+    // the ledge: boulders either side of the chute
+    for (const [x0, x1] of [[L[0], A[0]], [B[0], R[0]]]) {
+      const n = Math.max(1, Math.round((x1 - x0) / (1.2 * sc)));
+      for (let i = 0; i < n; i++) {
+        const cx = lerp(x0, x1, (i + 0.5) / n), w = (x1 - x0) / n * 0.62, hh = w * (0.7 + 0.3 * hash(i * 7 + Math.round(h.z)));
+        const g = ctx.createLinearGradient(cx - w, y - hh, cx + w, y);
+        g.addColorStop(0, '#a8a29e'); g.addColorStop(1, '#44403c');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, y, w, hh, 0, Math.PI, TAU); ctx.fill();
+      }
+    }
+    // the chute: smooth green water with arrows
+    ctx.fillStyle = 'rgba(52,211,153,.35)'; ctx.fillRect(A[0], y - 0.12 * sc, B[0] - A[0], 0.24 * sc);
+    ctx.strokeStyle = 'rgba(236,254,255,.9)'; ctx.lineWidth = Math.max(1, 0.1 * sc);
+    const mx = (A[0] + B[0]) / 2, aw = 0.35 * sc;
+    ctx.beginPath(); ctx.moveTo(mx - aw, y - aw * 1.4); ctx.lineTo(mx, y - aw * 0.6); ctx.lineTo(mx + aw, y - aw * 1.4); ctx.stroke();
+  }
+
+  /** The bamboo raft and its capybara, in 3D: it turns with its heading, and the capybara paddles on
+   *  the side that swings the nose the way you steer (paddle on the right to turn left). */
   drawRaft(ctx) {
     const s = this.s, p = this.sim.p, gold = s.gold, bob = Math.sin(this.t * 7) * 2 + Math.sin(this.t * 3.1) * 1.5;
-    const x = W / 2 + (p.x - this.camX) * (F / BACK), y = RAFT_Y + bob, tilt = this.lean * 0.12;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
-    // the raft: six bamboo poles lashed together, seen from behind and a little above
-    ctx.fillStyle = 'rgba(10,40,40,.3)'; ctx.beginPath(); ctx.ellipse(0, 8, 70, 12, 0, 0, TAU); ctx.fill();
-    for (let i = 0; i < 6; i++) {
-      const bx = -60 + i * 20;
-      const g = ctx.createLinearGradient(bx, 0, bx + 18, 0);
-      g.addColorStop(0, '#a3a44a'); g.addColorStop(0.5, '#d9d27a'); g.addColorStop(1, '#8a8a36');
-      ctx.fillStyle = g; roundRect(ctx, bx, -34, 18, 40, 7); ctx.fill();
-      ctx.strokeStyle = 'rgba(80,80,20,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bx + 1, -14); ctx.lineTo(bx + 17, -14); ctx.stroke();
+    const dr = this.drop > 0 ? Math.sin((1 - this.drop / 0.7) * Math.PI) : 0;          // shooting a waterfall: up, over and down
+    const th = p.th + (this.drop > 0 ? 0.12 * Math.sin(this.drop * 9) : 0), ns = Math.sin(th), nc = Math.cos(th);
+    const lift = -dr * 46 + bob, roll = clamp(p.om / 1.6, -1, 1) * 0.06;
+    // a point on the raft: u across it, w along it (to the nose), y up
+    const at = (u, w, y = 0.18) => { const q = this.project(p.x + u * nc + w * ns, y, p.z + w * nc - u * ns); return q ? [q[0], q[1] + lift, q[2]] : null; };
+    const c = at(0, 0);
+    if (!c) return;
+    ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(roll); ctx.translate(-c[0], -c[1]);
+    // its shadow and the wake behind it
+    const s0 = at(-PR - 0.2, -PL - 0.2, 0), s1 = at(PR + 0.2, -PL - 0.2, 0), s2 = at(PR + 0.2, PL + 0.2, 0), s3 = at(-PR - 0.2, PL + 0.2, 0);
+    if (s0 && s1 && s2 && s3) { ctx.fillStyle = 'rgba(10,40,40,.16)'; ctx.beginPath(); ctx.moveTo(s0[0], s0[1] - lift); ctx.lineTo(s1[0], s1[1] - lift); ctx.lineTo(s2[0], s2[1] - lift); ctx.lineTo(s3[0], s3[1] - lift); ctx.fill(); }
+    // six bamboo poles, far ones first
+    const poles = [0, 1, 2, 3, 4, 5].map((i) => -PR + 0.14 + i * (2 * PR - 0.28) / 5);
+    const order = poles.slice().sort((u1, u2) => (ns > 0 ? u1 - u2 : u2 - u1));
+    for (const u of order) {
+      const back = at(u, -PL), front = at(u, PL);
+      if (!back || !front) continue;
+      const wdt = 0.26 * back[2];
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#6b6b28'; ctx.lineWidth = wdt + 2; ctx.beginPath(); ctx.moveTo(back[0], back[1]); ctx.lineTo(front[0], front[1]); ctx.stroke();
+      ctx.strokeStyle = '#cfc870'; ctx.lineWidth = wdt; ctx.beginPath(); ctx.moveTo(back[0], back[1]); ctx.lineTo(front[0], front[1]); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,220,.45)'; ctx.lineWidth = wdt * 0.25; ctx.beginPath(); ctx.moveTo(back[0] - wdt * 0.2, back[1] - wdt * 0.2); ctx.lineTo(front[0] - wdt * 0.1, front[1] - wdt * 0.1); ctx.stroke();
     }
-    ctx.fillStyle = '#7c5a2e'; ctx.fillRect(-62, -26, 124, 4); ctx.fillRect(-62, -6, 124, 4);   // lashings
-    // the capybara, sitting, seen from behind: a big round brown body, small ears, a paddle
+    ctx.lineCap = 'butt';
+    for (const w of [-PL * 0.6, PL * 0.55]) { const l = at(-PR, w, 0.3), r = at(PR, w, 0.3); if (l && r) { ctx.strokeStyle = '#7c5a2e'; ctx.lineWidth = Math.max(2, 0.08 * l[2]); ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(r[0], r[1]); ctx.stroke(); } }   // lashings
+    // the capybara, sitting in the middle facing the nose
     const fur = gold ? '#f59e0b' : '#8b5a2b', furHi = gold ? '#fde68a' : '#b07a45', furLo = gold ? '#b45309' : '#5c3a1a';
-    const by = -58 + Math.sin(this.t * 7 + 1) * 1.2;
-    const bg = ctx.createRadialGradient(-8, by - 14, 4, 0, by, 36);
-    bg.addColorStop(0, furHi); bg.addColorStop(0.7, fur); bg.addColorStop(1, furLo);
-    ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(0, by, 30, 28, 0, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(0, by - 34, 19, 16, 0, 0, TAU); ctx.fill();   // head
-    ctx.fillStyle = furLo;
-    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sd * 12, by - 47, 5, 4, sd * 0.3, 0, TAU); ctx.fill(); }   // ears
-    ctx.strokeStyle = 'rgba(60,30,10,.35)'; ctx.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-14 + i * 6, by - 10); ctx.lineTo(-16 + i * 6, by + 6); ctx.stroke(); }   // fur strokes
-    // the paddle: dipped on the side it steers to, swung round on the other when it changes
-    const side = p.steer || (Math.sin(this.t * 2.2) > 0 ? 1 : -1), stroke = Math.sin(this.t * (p.steer ? 9 : 3));
-    const px = side * 34, py = by - 8, ang = side * (0.5 + 0.3 * stroke);
-    ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
-    ctx.strokeStyle = '#7c4a1e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, 46); ctx.stroke();
-    ctx.fillStyle = '#9a5b25'; ctx.beginPath(); ctx.ellipse(0, 52, 7, 14, 0, 0, TAU); ctx.fill();
+    const body = at(0, -0.15, 0.55 + Math.sin(this.t * 7 + 1) * 0.01), head = at(0, 0.45, 0.95), sc = body ? body[2] : 100;
+    if (body && head) {
+      const bg = ctx.createRadialGradient(body[0] - 0.08 * sc, body[1] - 0.14 * sc, 2, body[0], body[1], 0.36 * sc);
+      bg.addColorStop(0, furHi); bg.addColorStop(0.7, fur); bg.addColorStop(1, furLo);
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.ellipse(body[0], body[1], 0.3 * sc, 0.28 * sc, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(head[0], head[1], 0.19 * sc * (1 - 0.15 * Math.abs(ns)) + 0.06 * sc * Math.abs(ns), 0.16 * sc, ns * 0.3, 0, TAU); ctx.fill();   // head (seen a little from the side as it turns)
+      if (Math.abs(ns) > 0.25) { ctx.fillStyle = furLo; ctx.beginPath(); ctx.ellipse(head[0] + Math.sign(ns) * 0.18 * sc, head[1] + 0.03 * sc, 0.1 * sc, 0.08 * sc, 0, 0, TAU); ctx.fill(); }   // its snout, as it looks round
+      ctx.fillStyle = furLo;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(head[0] + sd * 0.12 * sc * nc, head[1] - 0.13 * sc, 0.05 * sc, 0.04 * sc, sd * 0.3, 0, TAU); ctx.fill(); }   // ears
+      // the paddle, on the side away from where the nose is turning, stroking backwards
+      const side = p.steer ? -p.steer : (Math.sin(this.t * 1.3) > 0 ? 1 : -1), k = p.steer ? (this.t * 2.4) % 1 : 0.5 + 0.1 * Math.sin(this.t * 2);
+      const blade = at(side * (PR + 0.25), lerp(0.7, -0.9, k), k < 0.75 ? -0.05 : 0.3), grip = at(side * 0.35, lerp(0.3, -0.3, k), 1.05);
+      if (blade && grip) {
+        ctx.strokeStyle = '#7c4a1e'; ctx.lineWidth = Math.max(2, 0.05 * sc); ctx.beginPath(); ctx.moveTo(grip[0], grip[1]); ctx.lineTo(blade[0], blade[1]); ctx.stroke();
+        ctx.fillStyle = '#9a5b25'; ctx.beginPath(); ctx.ellipse(blade[0], blade[1], 0.08 * sc, 0.15 * sc, Math.atan2(blade[0] - grip[0], grip[1] - blade[1]), 0, TAU); ctx.fill();
+        ctx.fillStyle = furLo; ctx.beginPath(); ctx.ellipse(lerp(body[0], grip[0], 0.6), lerp(body[1], grip[1], 0.6), 0.08 * sc, 0.06 * sc, 0, 0, TAU); ctx.fill();   // its arm
+        if (p.steer && k < 0.75 && Math.random() < 0.7) this.splash(blade[0], blade[1], 1, '#e0fbff');
+      }
+      if (gold) { ctx.fillStyle = `rgba(255,247,214,${0.25 + 0.2 * Math.sin(this.t * 4)})`; ctx.beginPath(); ctx.ellipse(body[0] - 0.08 * sc, body[1] - 0.18 * sc, 0.09 * sc, 0.06 * sc, -0.4, 0, TAU); ctx.fill(); }
+    }
     ctx.restore();
-    ctx.fillStyle = furLo; ctx.beginPath(); ctx.ellipse(side * 26, by - 4, 8, 6, 0, 0, TAU); ctx.fill();   // its arm on the paddle
-    if (gold) { ctx.fillStyle = `rgba(255,247,214,${0.25 + 0.2 * Math.sin(this.t * 4)})`; ctx.beginPath(); ctx.ellipse(-8, by - 18, 9, 6, -0.4, 0, TAU); ctx.fill(); }
-    ctx.restore();
-    if (p.steer && Math.random() < 0.6) this.splash(x + p.steer * 60, RAFT_Y + 8, 1, '#e0fbff');
   }
 
   /** Speed lines streaking past the edges of the picture, more of them the faster the water. */
