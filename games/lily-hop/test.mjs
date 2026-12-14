@@ -10,10 +10,14 @@
 //       pad, on the lotus, clears the pond
 //   5 · TAPS: a tap on a glowing pad hops there; the UNDO and RESTART buttons work by tap
 //   6 · the same seed builds the same pond (Daily Challenge)
+//   7 · 3 undos from pond 6, and the lotus clock from pond 11 (a bonus only)
+//   8 · PAD TYPES: a double pad cracks the first time the frog leaves it and sinks the second; a
+//       frog-leap flower jumps the nearest pad; a spinning pad turns the frog clockwise and hops it on
+//       (or keeps it when nothing is that way); in the game a spin hop is one hop that UNDO takes back whole
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import B0 from './bench.mjs';
-import { solve, target, hop, startState, popcount, DIR_NAMES, DIRS, alive, moves } from './pond.js';
+import { solve, target, hop, startState, popcount, cracked, won, DIR_NAMES, DIRS, alive, moves, DOUBLE_FROM, LEAP_FROM, SPIN_FROM } from './pond.js';
 
 const G = await loadGame('lily-hop');
 const t = reporter('lily-hop');
@@ -33,7 +37,7 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
 {
   let checked = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const s = G.start({ seed, level: 8 }), g = s.game, B = g.B;
+    const s = G.start({ seed, level: 3 }), g = s.game, B = g.B;           // plain pads only before pond 4
     // play the way through, checking every hop by hand
     const way = solve(B).moves;
     for (const d of way) {
@@ -51,7 +55,7 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
       if (g.done) break;
     }
     // a way with nothing to land on does nothing
-    const s2 = G.start({ seed, level: 8 }), g2 = s2.game;
+    const s2 = G.start({ seed, level: 3 }), g2 = s2.game;
     for (const d of DIR_NAMES) if (target(g2.B, g2.state, d) < 0) {
       const before = JSON.stringify(g2.state);
       s2.keyDown(d); s2.keyUp(d); settle(s2);
@@ -85,7 +89,7 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
     const seen = new Set();
     const find = (st, path) => {
       if (st.f === B.lotus) return popcount(st.sunk) < B.pads.length - 1 ? path : null;
-      const k = `${st.f}|${st.sunk}`; if (seen.has(k) || path.length > 12) return null; seen.add(k);
+      const k = `${st.f}|${st.sunk}|${st.cr}`; if (seen.has(k) || path.length > 12) return null; seen.add(k);
       for (const d of DIR_NAMES) { const n = hop(B, st, d); if (n) { const r = find(n, [...path, d]); if (r) return r; } }
       return null;
     };
@@ -144,4 +148,65 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
   t.check(c.cleared === 1, 'a pond could not be finished after the lotus clock ran out');
 }
 
-t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO (3 a pond from pond 6), RESTART, the lotus clock, the lotus, taps and the seed all check out`);
+// ── 8 · pad types ──
+{
+  const P = (pads, start, lotus, w = 5, h = 5) => ({ w, h, pads, start, lotus });
+  // a double pad: leave it once (cracks), come back, leave it again (sinks)
+  {
+    const B = P([{ x: 0, y: 0 }, { x: 2, y: 0, k: 'double' }, { x: 4, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }], 0, 4);
+    let s = hop(B, startState(B), 'right');
+    t.check(s.f === 1, 'did not land on the double pad');
+    s = hop(B, s, 'right');
+    t.check(s.f === 2 && cracked(s, 1) && !(s.sunk & 2), 'leaving a double pad the first time sank it (it should only crack)');
+    s = hop(B, s, 'left');
+    t.check(s.f === 1, 'could not land on the cracked double pad again');
+    s = hop(B, s, 'down');
+    t.check(s.f === 3 && (s.sunk & 2) !== 0, 'leaving a cracked double pad did not sink it');
+    s = hop(B, s, 'left');
+    t.check(won(B, s), 'a pond with a double pad visited twice did not clear');
+  }
+  // a frog-leap flower jumps the nearest pad (a sunk pad doesn't count)
+  {
+    const B = P([{ x: 0, y: 0, k: 'leap' }, { x: 1, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }], 0, 1);
+    t.check(target(B, startState(B), 'right') === 2, 'a frog-leap flower did not jump the nearest pad');
+    t.check(target(B, { ...startState(B), sunk: 2 }, 'right') === 3, 'a frog-leap flower counted a sunk pad as the one to jump');
+    t.check(target(B, startState(B), 'down') === -1, 'a frog-leap flower found a pad where there is none');
+  }
+  // a spinning pad: arrive moving right, turn to face down, hop on at once
+  {
+    const B = P([{ x: 0, y: 1 }, { x: 2, y: 1, k: 'spin' }, { x: 2, y: 3 }, { x: 4, y: 1 }], 0, 3);
+    const s = hop(B, startState(B), 'right');
+    t.check(s.f === 2 && s.via.join() === '1,2', `a spinning pad did not turn the frog down and hop it on (landed on ${s.f}, via ${s.via})`);
+    t.check((s.sunk & 1) && (s.sunk & 2) && s.n === 2, 'the start pad and the spinning pad should both have sunk');
+    const C = P([{ x: 0, y: 1 }, { x: 2, y: 1, k: 'spin' }, { x: 4, y: 1 }], 0, 2);
+    const c = hop(C, startState(C), 'right');
+    t.check(c.f === 1 && c.via.length === 1 && !(c.sunk & 2), 'a spinning pad with nothing that way did not keep the frog');
+  }
+  // the levels bring the types in when the tips say so
+  for (const [L, k] of [[DOUBLE_FROM, 'double'], [LEAP_FROM, 'leap'], [SPIN_FROM, 'spin']]) {
+    const g = G.start({ seed: 2, level: L }).game, before = G.start({ seed: 2, level: L - 1 }).game;
+    t.check(g.B.pads.some((p) => p.k === k), `pond ${L} has no ${k} pad`);
+    t.check(!before.B.pads.some((p) => p.k === k), `pond ${L - 1} already has a ${k} pad`);
+  }
+  // in the game: a hop through a spinning pad is ONE hop (one UNDO takes it all back), and it clears
+  let spun = 0;
+  for (let seed = 1; seed <= 30 && spun < 2; seed++) {
+    const s = G.start({ seed, level: SPIN_FROM + 2 }), g = s.game, way = solve(g.B).moves;
+    for (let k = 0; k < way.length; k++) {
+      const n = hop(g.B, g.state, way[k]);
+      if (n.via.length < 2) { s.keyDown(way[k]); s.keyUp(way[k]); settle(s); continue; }
+      const before = JSON.stringify(g.state), hops = g.hops;
+      s.keyDown(way[k]); s.keyUp(way[k]); s.run(0.3 * n.via.length + 0.4, () => false);
+      t.check(g.state.f === n.f && g.hops === hops + 1, `seed ${seed}: the spin hop ended on ${g.state.f}, not ${n.f}`);
+      s.tap(g.btn.undo.x, g.btn.undo.y); settle(s);
+      t.check(JSON.stringify(g.state) === before, `seed ${seed}: one UNDO did not take the whole spin hop back`);
+      for (const d of way.slice(k)) { s.keyDown(d); s.keyUp(d); s.run(1.2, () => false); }
+      s.run(2, (sh) => sh.cleared > 0);
+      t.check(s.cleared === 1, `seed ${seed}: the pond with a spin hop did not clear`);
+      spun++; break;
+    }
+  }
+  t.check(spun >= 2, `only ${spun} ponds with a spin hop on the way found`);
+}
+
+t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO (3 a pond from pond 6), RESTART, the lotus clock, the lotus, taps, the seed and the pad types all check out`);

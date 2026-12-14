@@ -4,6 +4,8 @@
 //   · the pads fit the pond, never two on one square, and the count follows the curve (levelSpec)
 //   · the way the generator drew is real: replaying the solver's hops from the start clears it
 //   · the same seed builds the same pond (Daily Challenge)
+//   · the pad types (double, leap, spin) come in the numbers levelSpec asks for, never on the start
+//     pad or the lotus
 //   · THE CURVE (measure.mjs, the difficulty yardstick of this undo puzzle): ruinous hops on the way
 //     through rise with the level (each level at least the one two before it, the last three at
 //     least 3 above the first three), and none on the first two ponds
@@ -24,6 +26,11 @@ for (let L = 1; L <= LEVELS; L++) {
     if (new Set(B.pads.map((p) => p.y * B.w + p.x)).size !== B.pads.length) fail(`${at} two pads on one square`);
     if (B.pads.some((p) => p.x < 0 || p.y < 0 || p.x >= B.w || p.y >= B.h)) fail(`${at} a pad off the pond`);
     if (B.start === B.lotus) fail(`${at} the frog starts on the lotus`);
+    for (const k of ['double', 'leap', 'spin']) {
+      const got = B.pads.filter((p) => p.k === k).length;
+      if (got !== sp[k]) fail(`${at} ${got} ${k} pads (wanted ${sp[k]})`);
+    }
+    if (B.pads[B.start].k || B.pads[B.lotus].k) fail(`${at} the start pad or the lotus has a pad type`);
     const sol = solve(B);
     if (!sol) { fail(`${at} no way through`); continue; }
     let s = startState(B);
