@@ -12,6 +12,8 @@
 //    layout  the canvas sits fully inside the screen on a phone (390×844) and a desktop (1280×800)
 //    play    start · scripted taps and keys · lose a life and come back · every level, including
 //            bonus rounds and the secret level · game over · "play again" from level 1
+//    embed   the game opened with ?embed=1 (the page game directories frame) shows the game alone:
+//            no link on any screen, no Tokens chip or token rewards, nothing of the page below it
 //  Any page error or console error fails the game. The page clock is faked, so a minute of
 //  play runs in seconds and the same run plays out the same way every time.
 //
@@ -74,7 +76,7 @@ function rng(seedText) {   // small seeded RNG so a game's scripted play is the 
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-async function openGame(browser, base, gid, { phone, dpr }) {
+async function openGame(browser, base, gid, { phone, dpr, query = '' }) {
   const ctx = await browser.newContext(phone
     ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true }
     : { viewport: { width: 1280, height: 800 } });
@@ -91,7 +93,7 @@ async function openGame(browser, base, gid, { phone, dpr }) {
   page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !NOISE.some((n) => m.text().includes(n))) errors.push(`console: ${m.text()}`); });
   await page.clock.install();
-  await page.goto(`${base}/games/${gid}/`, { waitUntil: 'load' });
+  await page.goto(`${base}/games/${gid}/${query}`, { waitUntil: 'load' });
   nav.loaded = true;
   for (let i = 0; i < 150 && !(await ev(page, '() => !!(window.shell && window.shell.game)')); i++) await page.clock.runFor(100);
   return { ctx, page, errors };
@@ -230,6 +232,49 @@ async function checkPlay(browser, base, gid) {
   return [...notes, ...uniq.slice(0, 4).map((e) => `error: ${e}`)];
 }
 
+// Embed mode (?embed=1) is what game directories put in their frame (NoAdsGames, itch.io). They
+// turn away a game that leads players to token sales, promotions or the rest of an arcade, so
+// in embed mode no screen may hold a link, the Tokens chip or a token reward, and nothing of the
+// page below the game may show.
+const EMBED_CHECK = `() => { const out = [];
+  for (const a of document.querySelectorAll('a')) out.push('a link ("' + (a.textContent.trim().slice(0, 30) || a.getAttribute('href')) + '")');
+  if (document.querySelector('.stat.tokens, [data-hud="tokens"]')) out.push('the Tokens chip');
+  for (const e of document.body.children) {
+    if (e.id === 'app' || e.tagName === 'SCRIPT') continue;
+    const r = e.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) out.push('page content outside the game (' + (e.id || e.className || e.tagName.toLowerCase()) + ')');
+  }
+  return out; }`;
+async function checkEmbed(browser, base, gid) {
+  const { ctx, page, errors } = await openGame(browser, base, gid, { phone: false, dpr: 1, query: '?embed=1' });
+  const notes = [];
+  const look = async (where) => { for (const p of await ev(page, EMBED_CHECK)) notes.push(`embed, ${where}: ${p}`); };
+  try {
+    await look('title screen');
+    await ev(page, '() => window.shell.startRun(1)');
+    await runUntil(page, (s) => s.state === 'playing', 6);
+    const got = await ev(page, "() => window.shell.reward('level')");
+    if (got) notes.push(`embed, in play: a token reward was given (+${got})`);
+    await look('in play');
+    await ev(page, '() => window.shell.togglePause()');
+    await look('pause screen');
+    await ev(page, '() => window.shell.resume()');
+    await runUntil(page, (s) => s.state === 'playing', 4);
+    await ev(page, '() => { const s = window.shell; s.lives = 1; s.hurt(); }');
+    await runUntil(page, (s) => s.state === 'over', 6);
+    await page.clock.runFor(1000);
+    await look('game-over screen');
+    if (await ev(page, '() => !!window.shell.def.secretLevel')) {     // a Legends game: the crystal finale too
+      await ev(page, '() => window.shell.showLegendPanel()');
+      await look('Legends finale');
+    }
+  } catch (e) {
+    notes.push(`embed: stopped: ${String(e.message || e).split('\n')[0].slice(0, 200)}`);
+  }
+  await ctx.close();
+  return [...notes, ...[...new Set(errors.map((e) => e.slice(0, 200)))].slice(0, 2).map((e) => `embed, error: ${e}`)];
+}
+
 // ── Run ─────────────────────────────────────────────────────
 const { chromium } = await loadPlaywright();
 const srv = await serve();
@@ -244,6 +289,7 @@ for (const gid of GAMES) {
     ...(await checkLayout(browser, base, gid, true)),
     ...(await checkLayout(browser, base, gid, false)),
     ...(await checkPlay(browser, base, gid)),
+    ...(await checkEmbed(browser, base, gid)),
   ];
   const secs = ((Date.now() - g0) / 1000).toFixed(0);
   if (problems.length) {

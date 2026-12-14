@@ -23,6 +23,18 @@ import { Tokens } from './tokens.js';
 import { keeperHTML } from './keeper.js';
 import { ZoneLock } from './zones.js';
 
+/** Embed mode (?embed=1): the page that game directories put in their frame (NoAdsGames, itch.io).
+ *  They turn away a game that leads players to token sales, promotions or the rest of an arcade,
+ *  so here the game stands alone: no link on any screen (arcade, shop, leaderboard, sharing, other
+ *  games), no Tokens chip and no token rewards, and none of the page below the game.
+ *  theme-boot.js marks <html class="embed"> before the page paints; game.css hides the rest. */
+export const EMBED = /(?:^|&)embed=1(?:&|$)/.test(String(globalThis.location?.search || '').replace(/^\?/, ''));
+/** Takes every link out of a piece of the page (embed mode), then any row or box left empty. */
+function unlink(root) {
+  root.querySelectorAll('a').forEach((a) => a.remove());
+  root.querySelectorAll('.row, .try-more').forEach((el) => { if (!el.querySelector('button, input')) el.remove(); });
+}
+
 const STEP = 1 / 120; // physics runs at a fixed 120 updates per second
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -519,6 +531,7 @@ class Shell {
 
   /** Arcade tokens for an event (see tokens.js); shows "+n 🪙" and updates the HUD. */
   reward(what) {
+    if (EMBED) return 0;
     const n = Tokens.earn(what);
     if (!n) return 0;
     this.fx.text(this.W / 2, this.boxH * 0.16, `+${n} 🪙`, { color: '#fbbf24', size: 24, life: 1.4, rise: 24 });
@@ -834,9 +847,10 @@ class Shell {
     if (this.daily) document.title = `Daily Challenge · ${m.title} · ${CONFIG.siteName}`;
     document.documentElement.style.setProperty('--game-color', m.color || '#22d3ee');
     const app = document.getElementById('app');
+    if (EMBED) document.querySelectorAll('body > :not(#app):not(script)').forEach((el) => el.remove());
     app.innerHTML = `
       <header class="hud">
-        <a class="hud-home" href="../../" title="Back to the arcade">←<span> Arcade</span></a>
+        ${EMBED ? '' : '<a class="hud-home" href="../../" title="Back to the arcade">←<span> Arcade</span></a>'}
         <div class="hud-title">${esc(m.title)}${this.daily ? ' <span class="pill daily">Daily</span>' : ''}</div>
         <div class="hud-stats">
           <div class="stat"><small>${esc(this.def.levelName || 'Level')}</small><b data-hud="level">1</b></div>
@@ -845,7 +859,7 @@ class Shell {
           <div class="stat" data-hud="lives-wrap" hidden><small>Lives</small><b data-hud="lives"></b></div>
           <div class="stat timer" data-hud="timer-wrap" hidden><small>Bonus</small><b data-hud="timer">15</b></div>
           <div class="stat best"><small>Best</small><b data-hud="best">0</b></div>
-          <a class="stat tokens" href="../../shop/" title="Arcade tokens — spend them in the shop"><small>🪙 Tokens</small><b data-hud="tokens">0</b></a>
+          ${EMBED ? '' : '<a class="stat tokens" href="../../shop/" title="Arcade tokens — spend them in the shop"><small>🪙 Tokens</small><b data-hud="tokens">0</b></a>'}
         </div>
         <div class="hud-buttons">
           <button class="icon-btn" data-btn="pause" title="Pause (P)" aria-label="Pause">⏸</button>
@@ -935,6 +949,7 @@ class Shell {
   showOverlay(html) {
     this.overlayEl.className = 'overlay';
     this.overlayEl.innerHTML = `<div class="panel">${html}</div>`;
+    if (EMBED) unlink(this.overlayEl);   // also catches a game's own extras (Crown Heist's "Enter it here")
     this.overlayEl.hidden = false;
     return this.overlayEl;
   }
@@ -973,7 +988,7 @@ class Shell {
         <span>${Tokens.avatarHTML()} ${best ? `Your best: <b>${fmt(best)}</b>` : 'No best score yet — go!'}</span>
         <span data-top>…</span>
       </div>
-      <p class="small">${this.def.noDaily ? '' : this.daily ? `<a href="./">Play normal mode instead</a>` : `<a href="./?daily=1">Try today's Daily Challenge seed →</a>`}${document.getElementById('about') ? ' · <a href="#about" class="about-link">ⓘ How to play</a>' : ''}</p>
+      <p class="small">${EMBED || this.def.noDaily ? '' : this.daily ? `<a href="./">Play normal mode instead</a>` : `<a href="./?daily=1">Try today's Daily Challenge seed →</a>`}${!EMBED && document.getElementById('about') ? ' · <a href="#about" class="about-link">ⓘ How to play</a>' : ''}</p>
     `);
     o.querySelector('[data-act="play"]').onclick = () => this.startRun(this.chosenStart);
     const gb = o.querySelector('[data-gold]');
@@ -1138,7 +1153,7 @@ class Shell {
     const again = o.querySelector('[data-act="again"]');
     again.onclick = () => this.restart();
     const wa = o.querySelector('.btn.wa');
-    wa.addEventListener('click', () => { wa.href = whatsappLink(makeShare()); });
+    wa?.addEventListener('click', () => { wa.href = whatsappLink(makeShare()); });
     o.querySelector('[data-act="menu"]').onclick = () => { this.checkpoints = this.computeCheckpoints(); this.showTitle(); };
     again.focus({ preventScroll: true });
 
@@ -1177,7 +1192,7 @@ class Shell {
         const r = await Scores.submit({ game: this.id, name, score, level: this.level, mode: this.mode, session: this.session, flair: Tokens.flair() });
         Store.setName(name);
         this.unlock('famous', true);
-        box.innerHTML = `<p class="rank-msg saved">✅ Saved! <b>${esc(name)}</b> is <b>#${r.rank}</b> today. <a href="${boardUrl}">See the board →</a></p>`;
+        box.innerHTML = `<p class="rank-msg saved">✅ Saved! <b>${esc(name)}</b> is <b>#${r.rank}</b> today.${EMBED ? '' : ` <a href="${boardUrl}">See the board →</a>`}</p>`;
         again.focus({ preventScroll: true });
       } catch (err) {
         form.querySelector('button').disabled = false;

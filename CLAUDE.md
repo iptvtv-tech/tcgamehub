@@ -117,6 +117,11 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   `ctx.drawImage(glCanvas)` every frame: the 2D canvas draws the HUD over it. `?glcopy=1` brings the old
   copy back and `?fps=1` shows frames per second, for comparing on a phone. `tools/smoke.mjs` checks the layer lines up.
 - Astro Blaster fires only on Space or mouse button.
+- Embed mode: `/games/<id>/?embed=1` is the page game directories put in their frame (NoAdsGames, itch.io).
+  The game stands alone there: no link on any screen (`unlink()` in engine.js strips a game's own extras
+  too), no Tokens chip or token rewards, none of the page below the game (`html.embed` from theme-boot.js).
+  Directories turn away games that lead to token sales, promotions or the rest of an arcade. Never add a
+  link to an overlay without checking embed mode; `tools/smoke.mjs` fails a game that shows one.
 - Run the level checkers after changing levels: `tools/check-*.mjs` and
   `games/*/check.mjs`.
 
@@ -162,7 +167,7 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   SQL Editor) compares how far real players get with the bands; its table of games is written by hand: add new games.
 - `node tools/smoke.mjs` (or `--games=a,b`, `--zone=N`, `--quick`): every game in headless
   Chromium through the real engine (layout on phone + desktop, every level, lives,
-  bonus/secret, game over, play again, stale cached pictures). Needs Playwright once:
+  bonus/secret, game over, play again, stale cached pictures, embed mode with no links). Needs Playwright once:
   `npm install -g playwright && npx playwright install chromium`.
 - `node tools/e2e-leaderboard.mjs` (by hand, Playwright, made-up scores): the leaderboard page on phone and
   desktop — game links, podium, bars, your row, Classics in times.

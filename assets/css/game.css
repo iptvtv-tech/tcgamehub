@@ -155,3 +155,7 @@ body.game-page .site-footer { margin-top: 32px; }
   .hud-stats .stat.best { display: none; }
   .hud-stats .stat.combo:not(.hot) { display: none; }
 }
+
+/* Embed mode (?embed=1, inside a game directory's frame): the game alone. theme-boot.js sets the
+   class before the page paints; engine.js removes the links and the rest of the page. */
+html.embed body.game-page > :not(#app) { display: none !important; }

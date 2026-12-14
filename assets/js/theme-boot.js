@@ -8,6 +8,9 @@
 //     the page asks first (site.js, "Bring your saved progress?").
 //  2. The equipped arcade theme, applied before the page paints (so there's no flash of the
 //     default colours). tokens.js checks ownership and corrects this once it loads.
+//  3. Embed mode: a game page opened with ?embed=1 (inside a game directory's frame) gets
+//     <html class="embed"> before it paints, so game.css can hide everything but the game.
+//     engine.js does the rest (no links, no tokens).
 (function (root) {
   var OLD = 'https://tcgamehub.win';
   var PENDING = 'arcade:carry-pending';   // sessionStorage: a carry waiting for a yes
@@ -157,6 +160,8 @@
       else sessionStorage.setItem(PENDING, JSON.stringify(bundle));   // ask first (site.js)
     }
   } catch (e) { /* storage unavailable: nothing to carry into */ }
+
+  if (/(?:^|&)embed=1(?:&|$)/.test(String(location.search || '').replace(/^\?/, ''))) document.documentElement.classList.add('embed');
 
   try {
     var t = localStorage.getItem('arcade:theme');
