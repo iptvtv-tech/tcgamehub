@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-13', icon: '🛶', title: 'New in Zone 7: River Rapids 3D', href: 'games/river-rapids/',
+    text: 'Ride a bamboo raft down a jungle river with a capybara at the paddle. Steer between the boulders, bump off the banks and reach the landing, in 3D from behind the raft.' },
   { date: '2026-12-12', icon: '🐿️', title: 'New in Zone 7: Canopy Glide', href: 'games/canopy-glide/',
     text: 'Glide through the jungle as a flying squirrel. Hold to dive, let go to glide, ride the warm updrafts and swoop from tree to tree to the nest.' },
   { date: '2026-12-12', icon: '🪷', title: 'New in Zone 7: Lily Hop', href: 'games/lily-hop/',

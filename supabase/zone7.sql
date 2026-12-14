@@ -28,3 +28,11 @@ on conflict (id) do update set title = excluded.title, max_points_per_second = e
 insert into public.games (id, title, max_points_per_second)
 values ('canopy-glide', 'Canopy Glide', 4000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 40 · River Rapids 3D joins the leaderboard.
+-- A flag pays 50 × level, a mango 25 × level, a close shave 15 × level, the landing 200 × level
+-- (plus 100 × level with no flip), in the x5 combo. A river takes 40–60 s, so even river 15 at x5
+-- pays well under 1,500 points a second over a run; 4,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('river-rapids', 'River Rapids 3D', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;

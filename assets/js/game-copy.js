@@ -154,6 +154,12 @@ export const COPY = {
     how: ['Hold Space to thrust; tilt with ↑ and ↓, turn with ← and →, sidestep with Q and E. On a phone use the stick and hold THRUST.', 'Hover low over the waiting crate to hook it.', 'Set it down gently inside the green ring at the next base.', 'Land on any pad to refuel.'],
     tip: 'Touch down at under 1 m/s for the Feather Touch bonus.',
   },
+  'river-rapids': {
+    kind: '3D river rafting game',
+    blurb: 'Ride a bamboo raft down a jungle river in 3D: steer between the boulders, bump off the banks, grab the mangoes and reach the landing. 15 rivers. Free.',
+    how: ['The current carries the raft down the river. Steer left and right with ← → (or A / D); on a phone hold ◀ or ▶.', 'Hit a rock and the raft flips: you lose a life and start again at the last flag you passed.', 'Steer into a bank and you only bump off it and slow down for a moment.', 'Pass the flags, grab the floating mangoes and slip close past the rocks for points. Reach the landing to finish the river.'],
+    tip: 'Look well ahead, not at the rock in front of you: the raft takes a moment to swing across, so start steering early.',
+  },
   'canopy-glide': {
     kind: 'gliding game',
     blurb: 'Glide through the jungle as a flying squirrel: hold to dive, let go to glide, ride the updrafts and swoop from tree to tree to the nest. Free, one button.',

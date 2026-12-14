@@ -1,0 +1,147 @@
+// node games/river-rapids/test.mjs
+// Plays the real River Rapids 3D headless (tools/lib/headless.mjs) and proves:
+//   1 · every river can be finished after a real mistake (the benchmark's bot paddles into a rock, then
+//       plays on), with the game's rules holding at every step
+//   2 · holding a direction swings the raft across (never faster than STEER); letting go eases it straight
+//   3 · a rock flips the raft: one life, and it starts again at the last flag it passed (or the put-in),
+//       with clear water ahead
+//   4 · a bank only bumps the raft back out and slows it for a moment: never a life
+//   5 · flags and mangoes score; the landing finishes the river, with its badges (and Dry Fur only
+//       without a flip)
+//   6 · the same seed builds the same river (Daily Challenge)
+//   7 · on a phone a finger on ◀ or ▶ steers, and the buttons keep clear of the screen's side edges
+import { loadGame, reporter } from '../../tools/lib/headless.mjs';
+import { botPlay, why } from '../../tools/lib/bot-play.mjs';
+import { halfAt, lineAt, STEER, PR, CLEAR, FINAL_LEVEL } from './world.js';
+
+const G = await loadGame('river-rapids');
+const B = (await import('./bench.mjs')).default;
+const t = reporter('river-rapids');
+const badges = (s) => { const got = []; const u = s.unlock; s.unlock = (id) => { got.push(id); return u?.call(s, id); }; return got; };
+
+// ── 1 · finishable after a real mistake ──
+for (let level = 1; level <= FINAL_LEVEL; level++) {
+  for (let seed = 1; seed <= 2; seed++) {
+    const r = botPlay(G, B, { level, seed });
+    t.check(r.cleared, `river ${level} seed ${seed}: ${why(r)}`);
+    t.check(r.mistakeMade, `river ${level} seed ${seed}: the mistake never happened`);
+  }
+}
+
+/** A river with no rocks or mangoes (to test steering and banks on their own). */
+function bare(level = 1, seed = 3) {
+  const s = G.start({ seed, level, unlimited: true }), g = s.game;
+  g.river.rocks.length = 0; g.river.fruit.length = 0; g.sim.next = 0;
+  return { s, g };
+}
+
+// ── 2 · steering ──
+{
+  const { s, g } = bare(), p = g.sim.p, x0 = p.x;
+  let fastest = 0;
+  s.hold(['right']); s.run(0.4, () => { fastest = Math.max(fastest, Math.abs(p.vx)); return false; });
+  t.check(p.x > x0 + 0.5, `holding right did not swing the raft right (${x0.toFixed(2)} → ${p.x.toFixed(2)})`);
+  t.check(fastest <= STEER + 1e-9, `the raft swung across at ${fastest.toFixed(2)} m/s`);
+  s.hold([]); s.run(0.6);
+  t.check(Math.abs(p.vx) < 0.01, `letting go did not ease the raft straight (vx ${p.vx.toFixed(2)})`);
+  const x1 = p.x; s.hold(['left']); s.run(0.4);
+  t.check(p.x < x1 - 0.5, 'holding left did not swing the raft left');
+  s.hold([]);
+}
+
+// ── 3 · a rock flips the raft ──
+{
+  const s = G.start({ seed: 5, level: 3, unlimited: true }), g = s.game, r = g.river;
+  // let it pass the first flag on the safe line, then paddle into the next rock
+  const f1 = r.flags[0];
+  s.run(60, () => { const p = g.sim.p, d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1; s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']); return p.z > f1.z + 5; });
+  t.check(f1.passed, 'the first flag was not passed on the safe line');
+  const lost = s.livesLost;
+  s.run(30, () => { if (s.state !== 'playing') return true; const p = g.sim.p, o = r.rocks.find((q) => q.z > p.z + 1); const d = o.x - p.x; s.hold(Math.abs(d) < 0.1 ? [] : d < 0 ? ['left'] : ['right']); return s.livesLost > lost; });
+  s.hold([]);
+  t.check(s.livesLost === lost + 1, `paddling into a rock cost ${s.livesLost - lost} lives`);
+  s.run(3, () => s.state === 'playing' && !g.sim.flipped);
+  const p = g.sim.p;
+  t.check(Math.abs(p.z - f1.z) < 0.5, `after the flip the raft started at ${p.z.toFixed(1)} m, not the flag at ${f1.z} m`);
+  t.check(!r.rocks.some((o) => o.z > p.z && o.z < p.z + CLEAR - 1), 'no clear water after the restart');
+}
+
+// ── 4 · a bank only bumps ──
+{
+  const { s, g } = bare(4), p = g.sim.p;
+  s.run(1);
+  let bumped = false, slowest = Infinity;
+  s.hold(['left']); s.run(3, () => { if (Math.abs(p.x) >= halfAt(g.river, p.z) - PR - 1e-6) bumped = true; slowest = Math.min(slowest, p.v); return false; });
+  s.hold([]);
+  t.check(bumped, 'steering left for 3 s never reached the bank');
+  t.check(s.livesLost === 0, 'a bank cost a life');
+  t.check(slowest < g.river.v * 0.9, 'a bank did not slow the raft');
+  t.check(Math.abs(p.x) <= halfAt(g.river, p.z) - PR + 1e-6, 'the raft went into the bank');
+  s.run(2);
+  t.check(Math.abs(p.v - g.river.v) < 1e-6, 'the raft did not pick up the current again after the bump');
+}
+
+// ── 5 · scoring and the landing ──
+{
+  const s = G.start({ seed: 8, level: 2 }), g = s.game, r = g.river, got = badges(s);
+  const level = s.level;
+  let score0 = s.score, flagged = false, fruit = false;
+  s.run(120, () => {
+    const p = g.sim.p, d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1;
+    s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']);
+    if (!flagged && r.flags[0].passed) { flagged = s.score > score0; }
+    if (!fruit && r.fruit.some((q) => q.got)) fruit = true;
+    return s.level > level || s.cleared > 0;
+  });
+  s.hold([]);
+  t.check(flagged, 'passing a flag did not score');
+  t.check(fruit, 'no mango picked up on the safe line');
+  t.check(s.cleared > 0 || s.level > level, 'reaching the landing did not finish the river');
+  t.check(got.includes('landing'), 'no Safe Landing badge');
+  t.check(got.includes('clean'), 'no Dry Fur badge for a river without a flip');
+  t.check(s.livesLost === 0, 'the safe line flipped the raft');
+}
+{
+  // a flip on the way: no Dry Fur
+  const s = G.start({ seed: 8, level: 1 }), g = s.game, r = g.river, got = badges(s);
+  const level = s.level; let flipped = false;
+  s.run(120, () => {
+    const p = g.sim.p;
+    if (!flipped && s.state === 'playing') { const o = r.rocks.find((q) => q.z > p.z + 1); const d = o ? o.x - p.x : 0; s.hold(Math.abs(d) < 0.1 ? [] : d < 0 ? ['left'] : ['right']); if (s.livesLost) flipped = true; }
+    else { const d = lineAt(r, p.z + p.v * 0.12) - p.x - p.vx * 0.1; s.hold(Math.abs(d) < 0.05 ? [] : d < 0 ? ['left'] : ['right']); }
+    if (s.livesLost) flipped = true;
+    return s.level > level || s.cleared > 0;
+  });
+  t.check(flipped && (s.cleared > 0 || s.level > level), 'did not finish a river after a flip');
+  t.check(got.includes('landing') && !got.includes('clean'), 'Dry Fur was given after a flip');
+}
+
+// ── 6 · the same seed builds the same river ──
+{
+  const a = G.start({ seed: 42, level: 7 }).game.river, b = G.start({ seed: 42, level: 7 }).game.river, c = G.start({ seed: 43, level: 7 }).game.river;
+  const key = (r) => JSON.stringify([r.len, r.rocks.map((o) => [o.z, o.x, o.r]), r.narrows, r.line.slice(0, 200)]);
+  t.check(key(a) === key(b), 'the same seed built two different rivers');
+  t.check(key(a) !== key(c), 'two seeds built the same river');
+}
+
+// ── 7 · touch buttons ──
+for (const bottom of [0, 220]) {
+  const s = G.start({ seed: 2, level: 1, unlimited: true }), g = s.game;
+  s.coarse = true; s.bands = { top: 0, bottom }; g.onBandsChange?.();
+  for (const k of ['left', 'right']) {
+    const c = g.ctl[k];
+    t.check(c.x - c.r >= 26 && c.x + c.r <= 480 - 26, `the ${k} button (band ${bottom}) is within 26 px of the screen's side`);
+  }
+  g.river.rocks.length = 0; g.sim.next = 0;
+  const p = g.sim.p, x0 = p.x;
+  s.pointerDown(g.ctl.left.x, g.ctl.left.y); s.run(0.4); s.pointerUp();
+  t.check(p.x < x0 - 0.5, `a finger on ◀ did not steer left (band ${bottom})`);
+  s.run(0.6);
+  const x1 = p.x;
+  s.pointerDown(g.ctl.right.x, g.ctl.right.y); s.run(0.4);
+  t.check(p.x > x1 + 0.5, `a finger on ▶ did not steer right (band ${bottom})`);
+  s.input.pointers.clear(); s.run(0.6);
+  t.check(Math.abs(p.vx) < 0.01, 'a lost finger kept steering');
+}
+
+t.done();
