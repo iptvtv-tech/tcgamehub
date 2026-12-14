@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { TempleSim, TILE, ROCK, LEDGE, SHADE, SUN, SPRING, STAGES, sizeIdx, SLASH_T, tileAt, spikeState, SPIKE_P, GLYPHS, BEAD_PTS, LILY_PTS, PLATE_PTS, DOOR_PTS, DART_HW } from './world.js';
+import { TempleSim, TILE, ROCK, LEDGE, SHADE, SUN, SPRING, STAGES, sizeIdx, SLASH_T, tileAt, spikeState, SPIKE_P, GLYPHS, BEAD_PTS, LILY_PTS, PLATE_PTS, DOOR_PTS, DART_HW, canFreeze, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_R, onHold } from './world.js';
 import { mapFor, nameFor, infoFor, LEVELS } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, PAL } from '../magma-escape/art.js';
 
@@ -28,6 +28,7 @@ const TOP_ROOM = 92;               // the HUD's height: the camera may look this
 const PANEL = 150;                 // touch strip inside the box when a phone's bottom band is too short
 const TAU = Math.PI * 2;
 const SLASH_KEYS = new Set(['KeyX', 'KeyJ', 'KeyK', 'KeyC']);
+const FREEZE_KEYS = new Set(['KeyF', 'KeyL']);
 const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
 // Original music: a slow, mysterious temple groove in D minor (assets/js/audio.js 'temple'), jungle drums,
@@ -81,6 +82,12 @@ const sfx = {
   wrong: () => sfx.play(() => { Sound.noise({ dur: 0.6, vol: 0.14, freq: 600, to: 3200, type: 'bandpass' }); Sound.tone({ freq: 220, to: 110, dur: 0.4, type: 'sawtooth', vol: 0.05 }); }),
   unseal: () => sfx.play(() => { Sound.noise({ dur: 0.8, vol: 0.08, freq: 300, to: 120 }); [0, 3, 7, 10, 14].forEach((n, i) => Sound.tone({ freq: Sound.note(62 + n), dur: 0.22, type: 'triangle', vol: 0.06, delay: 0.2 + i * 0.09 })); }),
   locked: () => sfx.play(() => { Sound.tone({ freq: 160, to: 120, dur: 0.12, type: 'square', vol: 0.06 }); Sound.noise({ dur: 0.1, vol: 0.06, freq: 1200, to: 500 }); }),
+  lever: () => sfx.play(() => { Sound.tone({ freq: 180, to: 120, dur: 0.12, type: 'square', vol: 0.05 }); Sound.noise({ dur: 0.18, vol: 0.08, freq: 900, to: 300 }); }),
+  gate: () => sfx.play(() => { Sound.noise({ dur: 0.5, vol: 0.09, freq: 260, to: 90 }); Sound.tone({ freq: 70, to: 55, dur: 0.45, type: 'sawtooth', vol: 0.05 }); }),
+  freeze: () => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.08, freq: 7000, to: 2500, type: 'highpass' }); [0, 7, 12, 19].forEach((n, i) => Sound.tone({ freq: Sound.note(84 + n), dur: 0.12, type: 'sine', vol: 0.04, delay: i * 0.04 })); }),
+  thaw: () => sfx.play(() => { Sound.noise({ dur: 0.4, vol: 0.06, freq: 3000, to: 900 }); Sound.tone({ freq: 700, to: 300, dur: 0.3, type: 'sine', vol: 0.03 }); }),
+  roll: () => sfx.play(() => { Sound.noise({ dur: 0.7, vol: 0.07, freq: 220, to: 160 }); Sound.tone({ freq: 60, to: 50, dur: 0.6, type: 'triangle', vol: 0.05 }); }),
+  crumble: () => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.12, freq: 900, to: 150 }); Sound.tone({ freq: 110, to: 60, dur: 0.25, type: 'square', vol: 0.04 }); }),
   door: () => sfx.play(() => { Sound.tone({ freq: 80, to: 50, dur: 0.6, type: 'sawtooth', vol: 0.08 }); Sound.noise({ dur: 0.6, vol: 0.1, freq: 500, to: 120 }); [0, 3, 7, 12].forEach((n, i) => Sound.tone({ freq: Sound.note(74 + n), dur: 0.2, type: 'triangle', vol: 0.06, delay: 0.45 + i * 0.08 })); }),
 };
 
@@ -89,9 +96,9 @@ class EmeraldTemple {
     this.s = s; this.t = 0;
     this.parts = [];
     this.cam = { y: 0 };
-    this.press = { slash: false };
-    this.prev = { jump: false, slash: false };
-    this.btnOn = { left: false, right: false, jump: false, slash: false };
+    this.press = { slash: false, freeze: false };
+    this.prev = { jump: false, slash: false, freeze: false };
+    this.btnOn = { left: false, right: false, jump: false, slash: false, freeze: false };
     this.zHeld = false; this.touchSeen = false;
     this.anim = { phase: 0, land: 0, hurt: 0, k: 1, dead: 0, flash: 0, cool: 0 };
     this.ctl = {};
@@ -107,7 +114,7 @@ class EmeraldTemple {
     this.sim = new TempleSim(this.m, level);
     this.mapCv = null; this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0 });
-    this.hintT = level <= 5 ? 9 : 0;
+    this.hintT = level <= 10 ? 9 : 0;
     this.layout();
     this.snapCamera();
   }
@@ -134,6 +141,11 @@ class EmeraldTemple {
       jump: { x: jx, y: cy - 4, r: r + 6 },
       slash: { x: jx - (r + 6) * 2 - 14, y: cy + 10, r: r - 2 },
     };
+    if (canFreeze(this.level || 1)) {                     // from level 6: SLASH and FREEZE stacked beside JUMP
+      const rs = Math.round(r * 0.66), sx = jx - (r + 6) - 12 - rs;
+      this.ctl.slash = { x: sx, y: cy - rs - 3, r: rs };
+      this.ctl.freeze = { x: sx, y: cy + rs + 3, r: rs };
+    }
   }
   onBandsChange() { this.layout(); }
 
@@ -147,6 +159,7 @@ class EmeraldTemple {
       if (e.code === 'KeyZ') this.zHeld = true;
       if (e.repeat || !playing()) return;
       if (SLASH_KEYS.has(e.code)) this.press.slash = true;
+      if (FREEZE_KEYS.has(e.code)) this.press.freeze = true;
     });
     addEventListener('keyup', (e) => { if (e.code === 'KeyZ') this.zHeld = false; });
     addEventListener('blur', () => { this.zHeld = false; });
@@ -158,10 +171,10 @@ class EmeraldTemple {
 
   /** Which buttons fingers rest on (each finger presses the button it's nearest to, with a margin). */
   buttons() {
-    const on = { left: false, right: false, jump: false, slash: false }, C = this.ctl;
+    const on = { left: false, right: false, jump: false, slash: false, freeze: false }, C = this.ctl;
     for (const q of this.s.input.pointers.values()) {
       let best = null, bd = 1e9;
-      for (const k of ['left', 'right', 'jump', 'slash']) { const b = C[k], d = Math.hypot(q.x - b.x, q.y - b.y); if (d < b.r + 22 && d - b.r < bd) { bd = d - b.r; best = k; } }
+      for (const k of ['left', 'right', 'jump', 'slash', 'freeze']) { const b = C[k]; if (!b) continue; const d = Math.hypot(q.x - b.x, q.y - b.y); if (d < b.r + 22 && d - b.r < bd) { bd = d - b.r; best = k; } }
       if (best) on[best] = true;
     }
     return on;
@@ -169,7 +182,7 @@ class EmeraldTemple {
 
   readInput() {
     const i = this.s.input, touch = this.touchUI();
-    const tb = this.btnOn = touch ? this.buttons() : { left: false, right: false, jump: false, slash: false };
+    const tb = this.btnOn = touch ? this.buttons() : { left: false, right: false, jump: false, slash: false, freeze: false };
     const left = i.isDown('left') || tb.left, right = i.isDown('right') || tb.right;
     const up = i.isDown('up') || i.isDown('action') || this.zHeld || tb.jump;
     const p = this.sim.p, aim = touch && !left && !right && !p.ground;
@@ -179,9 +192,10 @@ class EmeraldTemple {
       up: i.isDown('up') || (aim && p.vy < 0),
       down: i.isDown('down') || (aim && p.vy >= 0),
       slashPress: this.press.slash || (tb.slash && !this.prev.slash),
+      freezePress: this.press.freeze || (tb.freeze && !this.prev.freeze),
     };
-    this.prev.jump = up; this.prev.slash = tb.slash;
-    this.press.slash = false;
+    this.prev.jump = up; this.prev.slash = tb.slash; this.prev.freeze = tb.freeze;
+    this.press.slash = false; this.press.freeze = false;
     return inp;
   }
 
@@ -283,6 +297,35 @@ class EmeraldTemple {
         s.fx.text(clamp(sx, 110, W - 110), sy - 80, 'SEALED: STAND ON THE GLYPHS', { color: '#fde68a', size: 14, life: 1.2 });
         break;
       }
+      case 'lever': {
+        sfx.lever(); s.fx.shake(2, 0.2);
+        const q = this.m.levers[0], [sx, sy] = this.scr(q ? q.x : p.x, q ? q.y : p.y);
+        if (!this.leverSeen) { this.leverSeen = true; s.fx.text(clamp(sx, 110, W - 110), sy - 56, 'THE TEMPLE SHIFTS', { color: '#fde68a', size: 15, life: 1.3 }); }
+        if (e.on && this.m.gates.some((g) => g.kind === 'b')) s.unlock('lever');
+        break;
+      }
+      case 'gate':
+        if (!this.gateSfxT || this.t - this.gateSfxT > 0.3) { sfx.gate(); this.gateSfxT = this.t; }
+        if (this.near(e.r * TILE)) this.puff(e.c * TILE + 12, (e.r + 1) * TILE, 3, ['#6b6a58', '#a3b18a'], 40, -20);
+        if (e.kind === 'h' && e.open && this.sim.statues.length) s.unlock('statue');
+        break;
+      case 'statue': {
+        sfx.freeze();
+        this.sparks(e.x, e.y - 24, 18, '#e0f2fe', 120); this.ring(e.x, e.y - 24, '#bae6fd');
+        const [sx, sy] = this.scr(e.x, e.y);
+        if (e.hold) s.fx.text(clamp(sx, 100, W - 100), sy - 70, 'THE STATUE HOLDS THE GATE', { color: '#bae6fd', size: 14, life: 1.3 });
+        break;
+      }
+      case 'nofreeze': {
+        if (this.t - (this.noFreezeT || -9) < 1) break;
+        this.noFreezeT = this.t; sfx.locked();
+        const [sx, sy] = this.scr(p.x, p.y - 60 * p.k);
+        s.fx.text(clamp(sx, 110, W - 110), sy, p.hp <= FREEZE_COST + 1 ? 'TOO MELTED TO FREEZE' : 'A STATUE STANDS HERE', { color: '#fca5a5', size: 14, life: 1 });
+        break;
+      }
+      case 'thaw': this.drops(e.x, e.y - 20, 10); if (this.near(e.y)) sfx.thaw(); break;
+      case 'roll': if (this.near(e.y)) sfx.roll(); break;
+      case 'crumble': if (this.near(e.y)) { sfx.crumble(); this.puff(e.x, e.y, 10, ['#6b6a58', '#8b8a74', '#a3b18a'], 120, -40); } break;
       case 'door': {
         sfx.door();
         s.award(DOOR_PTS * L, W / 2, vh * 0.32, { color: '#6ee7b7', size: 20 });
@@ -292,6 +335,7 @@ class EmeraldTemple {
         if (bonus > 0) s.award(bonus, W / 2, vh * 0.48, { color: '#cfe8f5', size: 18 });
         if (sizeIdx(p) === 3) s.unlock('frosty');
         if (L >= 5) s.unlock('stair');
+        if (L >= 10) s.unlock('jaguar');
         this.ring(p.x, p.y - 30, '#6ee7b7');
         s.completeLevel();
         break;
@@ -346,8 +390,9 @@ class EmeraldTemple {
       const h = hash(x * 7 + y * 13);
       if (h < 0.08) { c.strokeStyle = 'rgba(110,231,183,.08)'; c.lineWidth = 2; c.beginPath(); c.arc(x + 24, y + 24, 12, 0, TAU); c.moveTo(x + 14, y + 24); c.lineTo(x + 34, y + 24); c.moveTo(x + 24, y + 14); c.lineTo(x + 24, y + 34); c.stroke(); }
     }
+    const moving = new Set(m.gates.map((g) => g.r * m.C + g.c));              // gates and bridges are drawn live
     for (let r = 0; r < m.R; r++) for (let col = 0; col < m.C; col++) {
-      const k = tileAt(m, col, r), x = col * TILE, y = r * TILE, h = hash(r * 131 + col * 17);
+      const k = moving.has(r * m.C + col) ? 0 : tileAt(m, col, r), x = col * TILE, y = r * TILE, h = hash(r * 131 + col * 17);
       if (k === ROCK) {
         c.fillStyle = h < 0.33 ? '#5b5d4c' : h < 0.66 ? '#53564a' : '#606353'; c.fillRect(x, y, TILE, TILE);
         c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x, y + TILE - 3, TILE, 3); c.fillRect(x + TILE - 2, y, 2, TILE);
@@ -443,6 +488,7 @@ class EmeraldTemple {
       ctx.fillStyle = down ? '#3f4a3a' : '#7c7a62'; ctx.fillRect(q.x - 13, q.y - (down ? 2 : 5), 26, down ? 2 : 5);
       this.glyph(ctx, q.id, q.x, q.y - 22, 8, down ? '#34d399' : next ? `rgba(253,230,138,${(0.6 + 0.4 * Math.sin(t * 5)).toFixed(3)})` : '#a8a58a');
     }
+    this.drawWorks(ctx, camY, vh);
     // the Emerald Door, with its glyphs over it (lit once pressed)
     this.drawDoor(ctx);
     // spike traps
@@ -468,6 +514,8 @@ class EmeraldTemple {
       ctx.fillStyle = '#e5e7eb'; ctx.beginPath(); ctx.moveTo(f.x + f.dir * (DART_HW + 4), f.y); ctx.lineTo(f.x + f.dir * DART_HW, f.y - 2.5); ctx.lineTo(f.x + f.dir * DART_HW, f.y + 2.5); ctx.fill();
       ctx.fillStyle = '#dc2626'; ctx.fillRect(f.x - f.dir * DART_HW - (f.dir > 0 ? 4 : 0), f.y - 3, 4, 6);
     }
+    for (const q of sim.statues) this.drawStatue(ctx, q);
+    for (const st of sim.stones) if (st.y > camY - 30 && st.y < camY + vh + 30) this.drawStone(ctx, st);
     this.drawPlayer(ctx);
     this.drawParts(ctx);
     ctx.restore();
@@ -479,6 +527,85 @@ class EmeraldTemple {
     this.drawHud(ctx, vh);
     if (this.hintT > 0 && s.state === 'playing') this.drawHint(ctx, vh);
     if (this.touchUI()) this.drawTouch(ctx);
+  }
+
+  /** The temple's moving works: stone gates, vine bridges, levers, the statue plate and the stone mouths. */
+  drawWorks(ctx, camY, vh) {
+    const sim = this.sim, m = this.m, t = this.t, live = sim.m;
+    for (const g of m.gates) {
+      const x = g.c * TILE, y = g.r * TILE;
+      if (y < camY - TILE || y > camY + vh + TILE) continue;
+      const k = tileAt(live, g.c, g.r);
+      if (g.kind === 'b') {                                                        // a vine bridge: planks on ropes, or rolled up
+        const a = g.anim = (g.anim ?? 0) + ((k === LEDGE ? 1 : 0) - (g.anim ?? 0)) * 0.25;
+        if (a > 0.05) {
+          ctx.save(); ctx.globalAlpha = a;
+          ctx.strokeStyle = '#4d7c0f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.quadraticCurveTo(x + 12, y + 5, x + TILE, y + 2); ctx.stroke();
+          ctx.fillStyle = '#8b6b3e'; ctx.fillRect(x + 2, y + 2, TILE - 4, 6); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + 2, y + 7, TILE - 4, 2);
+          ctx.fillStyle = '#65a30d'; ctx.beginPath(); ctx.ellipse(x + 6 + (g.c % 3) * 4, y + 2, 3, 1.5, 0.4, 0, TAU); ctx.fill();
+          ctx.restore();
+        } else { ctx.strokeStyle = 'rgba(101,163,13,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + TILE, y + 4); ctx.stroke(); ctx.setLineDash([]); }
+        continue;
+      }
+      // a stone gate: a carved slab that slides up into the roof
+      const shut = k === ROCK ? 1 : 0, a = g.anim = (g.anim ?? shut) + (shut - (g.anim ?? shut)) * 0.18;
+      if (a < 0.03) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 3, y, TILE - 6, 3); continue; }
+      const h = TILE * a;
+      ctx.fillStyle = g.kind === 'h' ? '#55707a' : g.kind === 'g' ? '#6a5d44' : '#5e5a48'; ctx.fillRect(x + 2, y, TILE - 4, h);
+      ctx.fillStyle = 'rgba(255,255,240,.08)'; ctx.fillRect(x + 2, y, 3, h);
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + TILE - 5, y, 3, h);
+      if (h > TILE * 0.6) {
+        ctx.strokeStyle = g.kind === 'h' ? 'rgba(186,230,253,.55)' : 'rgba(253,230,138,.4)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); if (g.kind === 'h') { ctx.moveTo(x + 12, y + 5); ctx.lineTo(x + 12, y + 19); ctx.moveTo(x + 6, y + 9); ctx.lineTo(x + 18, y + 15); ctx.moveTo(x + 18, y + 9); ctx.lineTo(x + 6, y + 15); } else { ctx.arc(x + 12, y + 12, 5, 0, TAU); } ctx.stroke();
+      }
+    }
+    for (const q of m.levers) {
+      if (q.y < camY - 40 || q.y > camY + vh + 40) continue;
+      const a = this.leverA = (this.leverA ?? 0) + ((sim.lever ? 1 : -1) * 0.7 - (this.leverA ?? 0)) * 0.3;
+      ctx.fillStyle = '#4b4f40'; roundRect(ctx, q.x - 10, q.y - 8, 20, 8, 3); ctx.fill();
+      ctx.save(); ctx.translate(q.x, q.y - 6); ctx.rotate(a);
+      ctx.strokeStyle = '#7c5a32'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -22); ctx.stroke();
+      ctx.fillStyle = sim.lever ? '#34d399' : '#fbbf24'; ctx.beginPath(); ctx.arc(0, -24, 4.5, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    for (const q of m.holds) {
+      if (q.y < camY - 40 || q.y > camY + vh + 40) continue;
+      const held = sim.statues.some((st) => onHold(q, st.x, st.y));
+      ctx.fillStyle = held ? '#7dd3fc' : '#6b8a94'; ctx.fillRect(q.x - 13, q.y - (held ? 2 : 4), 26, held ? 2 : 4);
+      if (!held && canFreeze(this.level)) {                                         // a frosty outline: stand here and freeze
+        ctx.strokeStyle = `rgba(186,230,253,${(0.35 + 0.25 * Math.sin(t * 3)).toFixed(3)})`; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        roundRect(ctx, q.x - 9, q.y - 44, 18, 40, 7); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    for (const q of m.mouths) {                                                     // a carved jaguar mouth in the wall
+      if (q.y < camY - 40 || q.y > camY + vh + 40) continue;
+      const fx = q.x - q.dir * 8;
+      ctx.fillStyle = '#4a4c3e'; ctx.beginPath(); ctx.arc(fx, q.y - 2, 15, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#14140f'; ctx.beginPath(); ctx.ellipse(fx + q.dir * 3, q.y + 2, 9, 7, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#d6d3c4'; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(fx + q.dir * 3 + i * 5 - 2, q.y - 5); ctx.lineTo(fx + q.dir * 3 + i * 5, q.y - 1); ctx.lineTo(fx + q.dir * 3 + i * 5 + 2, q.y - 5); ctx.fill(); }
+      ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(fx - q.dir * 4, q.y - 11, 2, 0, TAU); ctx.fill();
+    }
+  }
+  /** An ice statue of the Iceman: his pose, frozen clear, cracking as it melts. */
+  drawStatue(ctx, q) {
+    const life = clamp(q.t / ICE_T, 0, 1);
+    ctx.save(); ctx.globalAlpha = 0.55 + 0.35 * life;
+    const ice = { ...PAL.ice, body: '#d7f0fc', light: '#f0faff', shade: '#a5d8f3', back: '#bfe6f9', head: '#bfe6f9', headTop: '#e0f4fd', headLo: '#9ccfea', headLo2: '#a5d8f3' };
+    drawIceman(ctx, { x: q.x, y: q.y, k: q.k, stage: 3, face: q.face, mode: 'idle', phase: 0, t: 0, slash: null, hurt: 0, heat: 0, land: 0 }, ice, null);
+    ctx.restore();
+    ctx.strokeStyle = `rgba(240,249,255,${(0.6 * (1 - life)).toFixed(3)})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(q.x - 6, q.y - q.h * 0.8); ctx.lineTo(q.x + 2, q.y - q.h * 0.55); ctx.lineTo(q.x - 3, q.y - q.h * 0.3); ctx.stroke();
+    if (life < 0.3 && Math.random() < 0.15) this.drops(q.x, q.y - q.h * 0.5, 1);
+  }
+  /** A rolling stone. */
+  drawStone(ctx, st) {
+    ctx.save(); ctx.translate(st.x, st.y); ctx.rotate(st.a);
+    const g = ctx.createRadialGradient(-3, -4, 2, 0, 0, STONE_R);
+    g.addColorStop(0, '#9c9a86'); g.addColorStop(1, '#55553f');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, STONE_R, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,30,20,.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-STONE_R * 0.6, 0); ctx.lineTo(STONE_R * 0.6, 0); ctx.moveTo(0, -STONE_R * 0.6); ctx.lineTo(0, STONE_R * 0.6); ctx.stroke();
+    ctx.fillStyle = '#3f7a3a'; ctx.beginPath(); ctx.arc(STONE_R * 0.4, -STONE_R * 0.5, 3, 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
   /** A glyph: 1 the jaguar (a cat's face), 2 the serpent (a coil), 3 the macaw (a beaked head). */
@@ -595,7 +722,12 @@ class EmeraldTemple {
       : L === 2 ? ['A SUNBEAM melts you fast. Dash through it,', 'and pick a dew lily to freeze back a size.']
       : L === 3 ? ['Spike traps SHIVER before they rise.', 'Wait for them to drop, then cross.']
       : L === 4 ? ['Darts fly at knee height: jump them as they come.', 'Stand on the glyphs in the order over the door.']
-      : ['Three glyphs, in the order carved over the door.', 'A wrong glyph resets the plates (and steams you).'];
+      : L === 5 ? ['Three glyphs, in the order carved over the door.', 'A wrong glyph resets the plates (and steams you).']
+      : L === 6 ? [touch ? 'Stand on the statue plate and press FREEZE:' : 'Stand on the statue plate and press F (or L):', `your ice statue holds the gate open for ${ICE_T} s (it costs some ice).`]
+      : L === 7 ? ['SLASH a lever: gates swing, vine bridges drop.', 'What opens one way may shut another.']
+      : L === 8 ? ['Stones roll out of the jaguar mouths: jump them.', 'An ice statue in the way stops a stone dead.']
+      : L === 9 ? ['The lever drops the bridge but shuts the gallery.', 'Get what you need first, then slash.']
+      : ['Everything at once: plan your way up.', 'Cool off in the springs before you freeze.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
     ctx.fillStyle = 'rgba(5,12,8,.74)'; roundRect(ctx, 24, y, W - 48, 54, 12); ctx.fill();
@@ -633,7 +765,11 @@ class EmeraldTemple {
       ctx.beginPath(); ctx.moveTo(-26 * r, -4 * r); ctx.lineTo(30 * r, 0); ctx.lineTo(-24 * r, 6 * r); ctx.closePath();
       ctx.fillStyle = '#f2fbff'; ctx.fill(); ctx.strokeStyle = '#05050a'; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = '#e2efe6'; ctx.font = '800 11px system-ui, sans-serif'; ctx.fillText('SLASH', b.x, b.y + b.r * 0.55); }
+      ctx.fillStyle = '#e2efe6'; ctx.font = `800 ${C.freeze ? 9 : 11}px system-ui, sans-serif`; ctx.fillText('SLASH', b.x, b.y + b.r * 0.55); }
+    if (C.freeze) { const b = C.freeze, ok = this.sim.p.hp > FREEZE_COST + 1; button(b, on.freeze, ok ? 'rgba(125,211,252,.8)' : 'rgba(120,120,120,.5)');
+      ctx.strokeStyle = ok ? '#bae6fd' : '#6b7280'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(b.x - Math.cos(a) * b.r * 0.4, b.y - 5 - Math.sin(a) * b.r * 0.4); ctx.lineTo(b.x + Math.cos(a) * b.r * 0.4, b.y - 5 + Math.sin(a) * b.r * 0.4); ctx.stroke(); }
+      ctx.fillStyle = '#e2efe6'; ctx.font = '800 9px system-ui, sans-serif'; ctx.fillText('FREEZE', b.x, b.y + b.r * 0.55); }
     ctx.restore();
   }
 }

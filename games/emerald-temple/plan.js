@@ -10,7 +10,7 @@
 //  graphFor(m, k) builds the moves for a body size once; distTo(m, k, goal) is every spot's cost to touch a
 //  goal (the door, a plate, a bead, a lily, a spring), for the checker's "from anywhere" and the bots' way.
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, ROCK, isFloor, tileAt, stepPlayer, bodyH, playerBox, overlap, plateBox, SPRING } from './world.js';
+import { TILE, DT, ROCK, isFloor, tileAt, stepPlayer, bodyH, playerBox, overlap, plateBox, SPRING, stateMap, canFreeze } from './world.js';
 
 export const EXIT = -1;
 export const MACROS = (() => {
@@ -54,6 +54,8 @@ export function goalsOf(m) {
   for (const q of m.plates) out.push({ tag: `plate${q.id}`, box: plateBox(q), stand: true });
   m.beads.forEach((q, i) => out.push({ tag: `bead${i}`, box: [q.x - 10, q.y - 10, q.x + 10, q.y + 10] }));
   m.lilies.forEach((q, i) => out.push({ tag: `lily${i}`, box: [q.x - 11, q.y - 11, q.x + 11, q.y + 11] }));
+  m.levers.forEach((q, i) => out.push({ tag: `lever${i}`, box: [q.x - 48, q.y - 40, q.x + 48, q.y], stand: true }));
+  m.holds.forEach((q, i) => out.push({ tag: `hold${i}`, box: [q.x - 9, q.y - 30, q.x + 9, q.y], stand: true }));
   for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) if (tileAt(m, c, r) === SPRING && isFloor(tileAt(m, c, r + 1))) out.push({ tag: `spring${r * m.C + c}`, box: [c * TILE + 4, (r + 1) * TILE - 6, (c + 1) * TILE - 4, (r + 1) * TILE], stand: true });
   return out;
 }
@@ -152,4 +154,71 @@ export function movesToward(m, k, id, tag, slack = 3) {
   return n.edges.map((e) => ({ mac: e.mac, to: e.to, w: e.w + dist.get(e.to) }))
     .filter((e) => Number.isFinite(e.w) && e.w <= here + slack && dist.get(e.to) < here + 1.5)
     .sort((a, b) => a.w - b.w);
+}
+
+// ── Gate states (section 2): the lever and the statue plate change the temple's shape ──
+/** The actions that change the gates: each a goal tag to touch and the state it leads to. */
+function actions(m, level, lever, held) {
+  const out = [];
+  m.levers.forEach((q, i) => out.push({ tag: `lever${i}`, lever: !lever, held }));
+  if (canFreeze(level) && !held) m.holds.forEach((q, i) => out.push({ tag: `hold${i}`, lever, held: true }));
+  return out;
+}
+/** Is the standing spot `id` inside goal `tag`'s box (he can act there: throw the lever, freeze on the plate)? */
+export function atGoal(sm, k, id, tag) {
+  const g = graphFor(sm, k), q = g.goals.find((x) => x.tag === tag), n = g.nodes.get(id);
+  if (!q || !n) return false;
+  const x = n.c * TILE + TILE / 2, y = n.r * TILE;
+  return x >= q.box[0] && x <= q.box[2] && y >= q.box[1] && y <= q.box[3] + 0.5;
+}
+/** Spots standing inside a goal. */
+function touchNodes(sm, k, tag) {
+  return [...graphFor(sm, k).nodes.keys()].filter((id) => atGoal(sm, k, id, tag));
+}
+
+/** What to head for next to touch `want`, starting at node id with the gates in (lever, held): `want` itself
+ *  when it can be reached as things stand, or the lever / statue plate that opens the way (searching up to
+ *  `depth` gate changes ahead). Returns { tag, path: [tags] } or null. */
+export function routeTo(base, level, k, id, lever, held, want, depth = 3) {
+  const sm = stateMap(base, lever, held), d = distTo(sm, k, want).get(id);
+  if (Number.isFinite(d)) return { tag: want, cost: d, path: [want] };
+  if (depth <= 0) return null;
+  let best = null;
+  for (const a of actions(base, level, lever, held)) {
+    const da = distTo(sm, k, a.tag).get(id);
+    if (!Number.isFinite(da)) continue;
+    const reach = reachableFrom(sm, k, id);
+    const sm2 = stateMap(base, a.lever, a.held), g2 = graphFor(sm2, k);
+    for (const n of touchNodes(sm, k, a.tag)) {
+      if (!reach.has(n) || !g2.nodes.has(n)) continue;
+      const r = routeTo(base, level, k, n, a.lever, a.held, want, depth - 1);
+      if (r && (!best || da + 2 + r.cost < best.cost)) best = { tag: a.tag, cost: da + 2 + r.cost, path: [a.tag, ...r.path] };
+      if (r) break;
+    }
+  }
+  return best;
+}
+
+/** Every (spot, lever, held) he can get to from a start, at size k: moves, lever throws, a statue on the
+ *  plate, and (any time) the statue melting. For the checker: Map key `${id}|${lever}|${held}`. */
+export function reachStates(base, level, k, id0, lever0 = false, held0 = false) {
+  const seen = new Map(), q = [[id0, lever0, held0]];
+  const key = (id, l, h) => `${id}|${l ? 1 : 0}|${h ? 1 : 0}`;
+  seen.set(key(id0, lever0, held0), [id0, lever0, held0]);
+  const push = (id, l, h) => { const kk = key(id, l, h); if (!seen.has(kk) && graphFor(stateMap(base, l, h), k).nodes.has(id)) { seen.set(kk, [id, l, h]); q.push([id, l, h]); } };
+  while (q.length) {
+    const [id, l, h] = q.pop(), sm = stateMap(base, l, h), g = graphFor(sm, k), n = g.nodes.get(id);
+    for (const e of n.edges) push(e.to, l, h);
+    if (h) push(id, l, false);                                     // the statue melts
+    for (const a of actions(base, level, l, h)) if (atGoal(sm, k, id, a.tag)) push(id, a.lever, a.held);
+  }
+  return seen;
+}
+/** Can goal `tag` be touched from (id, lever, held), using the gates as needed? */
+export function canTouch(base, level, k, id, lever, held, tag) {
+  for (const [, [n, l, h]] of reachStates(base, level, k, id, lever, held)) {
+    const g = graphFor(stateMap(base, l, h), k), gi = g.goals.findIndex((x) => x.tag === tag);
+    if (g.nodes.get(n).touch.has(gi)) return true;
+  }
+  return false;
 }

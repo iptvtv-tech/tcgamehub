@@ -20,9 +20,18 @@
 //  carved over the door give the order: stand on the plates in that order and the door opens. A plate out
 //  of turn makes them all spring back up (a puff of hot steam that never takes his last size).
 //
+//  FROM LEVEL 6 (section 2): THE FREEZE: he can freeze himself into an ICE STATUE and step out of it (it costs
+//  ice). The statue stands where he stood: on a STATUE PLATE it holds that plate's stone gates open until it
+//  melts (faster in a sunbeam); anywhere, it stops darts and rolling stones. LEVERS (slash one) swing the
+//  temple's stone gates and lower or raise its VINE BRIDGES. ROLLING STONES roll out of carved mouths every
+//  few seconds, along the floors and down off the edges, until they smash against a wall: jump them.
+//
 //  Tiles:   # stone    = a mossy ledge (one-way, jump up through it)    : shade    ! a sunbeam    ~ a cool spring
+//           G a stone gate a lever opens   g a gate a lever shuts   b a vine bridge a lever lowers (then a ledge)
+//           h a stone gate held open by an ice statue on the statue plate
 //  Markers (air): S the way in   D the Emerald Door   o a jade bead   * a dew lily   ^ a spike trap (in the floor below)
 //                 > < a dart wall shooting right / left (from that tile)   1 2 3 a glyph plate (in the floor below)
+//                 L a lever   H the statue plate (in the floor below)   R a rolling-stone mouth (rolls away from the wall)
 // ─────────────────────────────────────────────────────────────
 import {
   TILE, COLS, DT, AIR, ROCK, LEDGE, isFloor, moveBody, stepPlayer, makePlayer, playerBox, overlap, halfW, bodyH,
@@ -34,7 +43,7 @@ export const SHADE = 4, SUN = 5, SPRING = 6;
 
 // ── Tunables ─────────────────────────────────────────────────
 /** The jungle heat: ice melted a second in the open (a size is 25). */
-export const heatOf = (level) => 1.4 + 0.2 * Math.min(level, 16);
+export const heatOf = (level) => 1.5 + 0.12 * Math.min(level, 16);
 export const SUN_K = 8;                       // a sunbeam melts this many times faster
 export const SPRING_HP = 30;                  // a cool spring freezes back this much a second
 export const LILY_HP = CRYSTAL_HP;            // a dew lily: a size
@@ -47,6 +56,14 @@ export const PLATE_HW = 13;                   // a glyph plate's half width
 export const WRONG_HEAT = 10;                 // a plate out of turn: the steam
 export const BEAD_PTS = 40, LILY_PTS = 25, PLATE_PTS = 60, DOOR_PTS = 300;
 export const GLYPHS = ['', 'jaguar', 'serpent', 'macaw'];
+// The freeze (from FREEZE_FROM): an ice statue costs ice and stands ICE_T s (a sunbeam melts it STATUE_SUN× faster).
+export const FREEZE_FROM = 6, FREEZE_COST = 14, ICE_T = 12, STATUE_SUN = 3, STATUE_HW = 11;
+export const canFreeze = (level) => level >= FREEZE_FROM;
+// Levers: slashed, they swing every gate and bridge; a moment before they can be thrown again.
+export const LEVER_CD = 0.5, LEVER_HW = 9, LEVER_H = 30;
+// Rolling stones: one out of each mouth every STONE_P s; they roll, fall, and smash at a wall.
+export const STONE_P = 4.2, STONE_V = 140, STONE_R = 11, STONE_DMG = 24, STONE_G = 1400, MAX_STONES = 8;
+export const GATE = { G: 1, g: 2, b: 3, h: 4 };
 
 // ── The map ──────────────────────────────────────────────────
 /** Parse a level's rows (top to bottom) into a tile map with its markers. */
@@ -54,7 +71,7 @@ export function parseMap(rows, name = '', opts = {}) {
   const R = rows.length, C = rows[0].length;
   if (C !== COLS) throw new Error(`${name}: rows must be ${COLS} wide (got ${C})`);
   const t = new Uint8Array(R * C);
-  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, beads: [], lilies: [], spikes: [], darts: [], plates: [], ...opts };
+  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, beads: [], lilies: [], spikes: [], darts: [], plates: [], gates: [], levers: [], holds: [], mouths: [], ...opts };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -71,6 +88,10 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === '^') m.spikes.push({ x: cx, y: foot, ph: ((c * 0.61 + r * 0.37) % 1) * SPIKE_P });
       else if (ch === '>' || ch === '<') m.darts.push({ x: ch === '>' ? c * TILE : (c + 1) * TILE, y: foot - DART_Y, dir: ch === '>' ? 1 : -1, ph: ((c * 0.43 + r * 0.29) % 1) * DART_P });
       else if (ch >= '1' && ch <= '3') m.plates.push({ id: +ch, x: cx, y: foot });
+      else if (GATE[ch]) { m.gates.push({ c, r, kind: ch }); t[i] = ch === 'G' || ch === 'h' ? ROCK : AIR; }
+      else if (ch === 'L') m.levers.push({ x: cx, y: foot, c, r });
+      else if (ch === 'H') m.holds.push({ x: cx, y: foot });
+      else if (ch === 'R') m.mouths.push({ x: cx, y: foot - STONE_R, c, r, ph: ((c * 0.53 + r * 0.31) % 1) * STONE_P });
       else if (ch !== '.') throw new Error(`${name}: unknown tile '${ch}' at row ${r}`);
     }
   });
@@ -79,7 +100,26 @@ export function parseMap(rows, name = '', opts = {}) {
   m.order ||= m.plates.map((q) => q.id);                  // the glyphs over the door
   if (opts.spikePh) m.spikes.forEach((s, i) => { if (opts.spikePh[i] != null) s.ph = opts.spikePh[i]; });
   if (opts.dartPh) m.darts.forEach((d, i) => { if (opts.dartPh[i] != null) d.ph = opts.dartPh[i]; });
+  for (const q of m.mouths) q.dir = tileAt(m, q.c - 1, q.r) === ROCK ? 1 : -1;
   return m;
+}
+
+/** The temple's tiles with the gates and bridges set: lever thrown or not, a statue on the plate or not. */
+export function setGates(m, t, lever, held) {
+  for (const g of m.gates) {
+    const i = g.r * m.C + g.c;
+    if (g.kind === 'b') t[i] = lever ? LEDGE : AIR;
+    else t[i] = (g.kind === 'G' ? lever : g.kind === 'g' ? !lever : held) ? AIR : ROCK;
+  }
+  return t;
+}
+const states = new Map();
+/** A copy of the map in one gate state (the planner and checker plan on these). Cached. */
+export function stateMap(m, lever, held) {
+  if (!m.gates.length) return m;
+  const key = `${m.name}|${lever ? 1 : 0}${held ? 1 : 0}`;
+  if (!states.has(key)) states.set(key, { ...m, name: key, t: setGates(m, m.t.slice(), lever, held), base: m });
+  return states.get(key);
 }
 
 /** Outside the map counts as stone. */
@@ -96,6 +136,10 @@ export const spikeBox = (s) => [s.x - SPIKE_HW, s.y - SPIKE_H, s.x + SPIKE_HW, s
 export const plateBox = (q) => [q.x - PLATE_HW, q.y - 30, q.x + PLATE_HW, q.y];
 export const onPlate = (p, q) => p.ground && Math.abs(p.y - q.y) < 1 && Math.abs(p.x - q.x) < PLATE_HW;
 export const dartBox = (d) => [d.x - DART_HW, d.y - DART_HH, d.x + DART_HW, d.y + DART_HH];
+export const statueBox = (q) => [q.x - STATUE_HW, q.y - q.h, q.x + STATUE_HW, q.y];
+export const leverBox = (q) => [q.x - LEVER_HW, q.y - LEVER_H, q.x + LEVER_HW, q.y];
+export const stoneBox = (q) => [q.x - STONE_R + 2, q.y - STONE_R + 2, q.x + STONE_R - 2, q.y + STONE_R];
+export const onHold = (q, x, y) => Math.abs(y - q.y) < 1 && Math.abs(x - q.x) < PLATE_HW;
 /** Where a dart wall's darts stop: the first stone in its line. */
 export function dartEnd(m, d) {
   const r = Math.floor(d.y / TILE);
@@ -107,7 +151,8 @@ export function dartEnd(m, d) {
 // ── One level ────────────────────────────────────────────────
 export class TempleSim {
   constructor(m, level) {
-    this.m = m; this.level = level; this.heat = heatOf(level);
+    this.base = m; this.level = level; this.heat = heatOf(level);
+    this.m = m.gates.length ? { ...m, t: m.t.slice() } : m;           // the gates move: its own copy of the tiles
     for (const d of m.darts) d.end ??= dartEnd(m, d);
     this.reset();
   }
@@ -122,8 +167,12 @@ export class TempleSim {
     this.lilies = m.lilies.map((q) => ({ ...q, got: false }));
     this.pressed = []; this.wrongT = 0; this.lockedT = 0; this.under = 0;
     this.flying = []; this.hits = 0;
+    this.lever = false; this.leverCD = 0; this.statues = []; this.stones = []; this.pending = false;
+    if (m.gates.length) setGates(this.base, m.t, false, false);
     this.ev = [];
   }
+  /** Is a statue holding the statue plate? */
+  get held() { return this.statues.some((q) => this.m.holds.some((h) => onHold(h, q.x, q.y))); }
   get doorOpen() { return this.pressed.length >= this.m.order.length; }
 
   /** A copy to try a move on (the bots look ahead with it). */
@@ -133,16 +182,20 @@ export class TempleSim {
     c.p = { ...this.p, atk: this.p.atk ? { ...this.p.atk, hit: [] } : null };
     c.beads = this.beads.map((q) => ({ ...q })); c.lilies = this.lilies.map((q) => ({ ...q }));
     c.pressed = this.pressed.slice(); c.flying = this.flying.map((d) => ({ ...d }));
+    c.statues = this.statues.map((q) => ({ ...q })); c.stones = this.stones.map((q) => ({ ...q }));
+    if (this.m !== this.base) c.m = { ...this.m, t: this.m.t.slice() };
     c.ev = [];
     return c;
   }
 
-  /** One 1/120 s step. inp = { dir, jumpPress, jumpHeld, up, down, slashPress }. Returns this step's events. */
+  /** One 1/120 s step. inp = { dir, jumpPress, jumpHeld, up, down, slashPress, freezePress }. Returns this step's events. */
   step(inp) {
     const ev = this.ev = [];
     const p = this.p, m = this.m;
     const t0 = this.t; this.t += DT;
     this.stepDarts(t0);
+    this.stepStones(t0);
+    this.stepStatues();
     if (p.dead || this.done) return ev;
     if (p.inv > 0) p.inv -= DT;
     if (p.atkCD > 0) p.atkCD -= DT;
@@ -157,7 +210,24 @@ export class TempleSim {
       p.atkCD = SLASH_CD; p.slashBuf = 0;
       ev.push({ type: 'slash', kind });
     }
-    if (p.atk) { p.atk.t += DT; if (p.atk.t >= SLASH_T) p.atk = null; }
+    if (p.atk) {
+      p.atk.t += DT;
+      // a lever in the blade's way swings
+      if (this.leverCD <= 0 && p.atk.t >= SLASH_ON[0] && p.atk.t <= SLASH_ON[1] && m.levers.some((q) => overlap(slashBox(p), leverBox(q)))) this.throwLever();
+      if (p.atk.t >= SLASH_T) p.atk = null;
+    }
+    if (this.leverCD > 0) this.leverCD -= DT;
+    if (this.pending) this.syncGates();
+    // the freeze: an ice statue where he stands, and he steps out of it
+    if (inp.freezePress && canFreeze(this.level) && p.ground && !p.dead) {
+      if (p.hp > FREEZE_COST + 1 && !this.statues.some((q) => Math.abs(q.x - p.x) < STATUE_HW * 2 && Math.abs(q.y - p.y) < 2)) {
+        this.statues.push({ x: p.x, y: p.y, h: bodyH(p.k), k: p.k, face: p.face, t: ICE_T });
+        if (this.statues.length > 3) this.statues.shift();
+        this.melt(FREEZE_COST);
+        ev.push({ type: 'statue', x: p.x, y: p.y, hold: m.holds.some((h) => onHold(h, p.x, p.y)) });
+        this.syncGates();
+      } else ev.push({ type: 'nofreeze' });
+    }
 
     const wasGround = p.ground;
     if (stepPlayer(p, inp, m) & EV_JUMP) ev.push({ type: 'jump', x: p.x, y: p.y });
@@ -223,9 +293,69 @@ export class TempleSim {
     }
     for (const f of this.flying) {
       f.x += f.dir * DART_V * DT;
+      if (!f.dead && this.statues.some((q) => overlap(dartBox(f), statueBox(q)))) { f.dead = true; this.ev.push({ type: 'thunk', x: f.x, y: f.y, ice: true }); continue; }
       if ((f.dir > 0 && f.x + DART_HW >= f.end) || (f.dir < 0 && f.x - DART_HW <= f.end)) { if (!f.dead) this.ev.push({ type: 'thunk', x: f.end, y: f.y }); f.dead = true; }
     }
     if (this.flying.some((f) => f.dead)) this.flying = this.flying.filter((f) => !f.dead);
+  }
+
+  /** A lever, slashed: every gate and bridge swings. */
+  throwLever() {
+    this.lever = !this.lever; this.leverCD = LEVER_CD;
+    this.ev.push({ type: 'lever', on: this.lever });
+    this.syncGates();
+  }
+  /** Set the gates to the lever and the statue plate, but never shut a gate on him (it waits until he is clear). */
+  syncGates() {
+    const m = this.m;
+    if (!m.gates.length) return;
+    const was = m.t.slice(), held = this.held, pb = playerBox(this.p);
+    setGates(this.base, m.t, this.lever, held);
+    this.pending = false;
+    for (const g of m.gates) {
+      const i = g.r * m.C + g.c;
+      if (m.t[i] === ROCK && was[i] !== ROCK && overlap(pb, [g.c * TILE, g.r * TILE, (g.c + 1) * TILE, (g.r + 1) * TILE])) { m.t[i] = was[i]; this.pending = true; }
+      else if (m.t[i] !== was[i]) this.ev.push({ type: 'gate', c: g.c, r: g.r, kind: g.kind, open: m.t[i] !== ROCK });
+    }
+  }
+  /** Statues melt (faster in a sunbeam). */
+  stepStatues() {
+    if (!this.statues.length) return;
+    const before = this.held;
+    for (const q of this.statues) q.t -= DT * (tileAtPx(this.m, q.x, q.y - q.h * 0.6) === SUN ? STATUE_SUN : 1);
+    const gone = this.statues.filter((q) => q.t <= 0);
+    if (gone.length) {
+      this.statues = this.statues.filter((q) => q.t > 0);
+      for (const q of gone) this.ev.push({ type: 'thaw', x: q.x, y: q.y });
+    }
+    if (before !== this.held) this.syncGates();
+  }
+  /** Rolling stones: out of each mouth on its beat; they roll along the floor, fall off edges, smash at walls. */
+  stepStones(t0) {
+    const m = this.m, p = this.p;
+    for (const q of m.mouths) {
+      const k0 = Math.floor((t0 + q.ph) / STONE_P), k1 = Math.floor((this.t + q.ph) / STONE_P);
+      if (k1 > k0 && this.stones.length < MAX_STONES) { this.stones.push({ x: q.x, y: q.y, vx: q.dir * STONE_V, vy: 0, a: 0, dead: false }); this.ev.push({ type: 'roll', x: q.x, y: q.y }); }
+    }
+    for (const s of this.stones) {
+      if (s.dead) continue;
+      // fall, then land on a floor (stone or ledge)
+      s.vy += STONE_G * DT;
+      let ny = s.y + s.vy * DT;
+      const below = Math.floor((ny + STONE_R) / TILE), wasBelow = Math.floor((s.y + STONE_R - 0.01) / TILE);
+      if (s.vy > 0 && below > wasBelow && isFloor(tileAt(m, Math.floor(s.x / TILE), below))) { ny = below * TILE - STONE_R; s.vy = 0; }
+      else if (s.vy >= 0 && isFloor(tileAt(m, Math.floor(s.x / TILE), Math.floor((s.y + STONE_R + 0.5) / TILE))) && Math.abs((s.y + STONE_R) % TILE) < 0.5) { ny = s.y; s.vy = 0; }
+      s.y = ny;
+      const nx = s.x + s.vx * DT, front = nx + Math.sign(s.vx) * STONE_R;
+      if (tileAt(m, Math.floor(front / TILE), Math.floor(s.y / TILE)) === ROCK) { s.dead = true; this.ev.push({ type: 'crumble', x: s.x, y: s.y }); continue; }
+      s.x = nx; s.a += s.vx * DT / STONE_R;
+      if (s.y > m.h + 40) { s.dead = true; continue; }
+      // a statue in the way: both shatter
+      const st = this.statues.find((q) => overlap(stoneBox(s), statueBox(q)));
+      if (st) { s.dead = true; st.t = 0; this.ev.push({ type: 'crumble', x: s.x, y: s.y }); continue; }
+      if (!p.dead && !this.done && p.inv <= 0 && overlap(playerBox(p), stoneBox(s))) this.damage(STONE_DMG, 'stone', Math.sign(s.vx) || 1);
+    }
+    if (this.stones.some((s) => s.dead)) this.stones = this.stones.filter((s) => !s.dead);
   }
 
   /** The heat takes ice off him (no knock-back). */
