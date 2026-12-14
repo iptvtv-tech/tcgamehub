@@ -160,6 +160,12 @@ export const COPY = {
     how: ['The current carries the raft down the river. Steer left and right with ← → (or A / D); on a phone hold ◀ or ▶.', 'Hit a rock and the raft flips: you lose a life and start again at the last flag you passed.', 'Steer into a bank and you only bump off it and slow down for a moment.', 'Pass the flags, grab the floating mangoes and slip close past the rocks for points. Reach the landing to finish the river.'],
     tip: 'Look well ahead, not at the rock in front of you: the raft takes a moment to swing across, so start steering early.',
   },
+  'rhino-run': {
+    kind: 'top-down charging game',
+    blurb: 'Charge a rhino up a jungle trail, seen from above: hold to charge through bamboo walls, let go to turn sharply round trees and mud. 20 trails to the waterhole. Free.',
+    how: ['The rhino trots up the trail on its own. Steer with ← → (or A / D); on a phone hold ◀ or ▶.', 'Hold Space, ↑ or the mouse (CHARGE on a phone) to charge: much faster, and it smashes bamboo walls, but it steers like a train.', 'Let go to trot again and turn sharply. Hit a tree and you crash: you lose a life and start again at the last salt lick.', 'Bump a bamboo wall without charging and you only bounce off. Mud slows you right down (and you cannot charge in it). Eat the melons and lick the salt for points, and reach the waterhole.'],
+    tip: 'Line up first, then charge. Start the charge on a straight bit of trail with the wall ahead, and let go as soon as it breaks.',
+  },
   'canopy-glide': {
     kind: 'gliding game',
     blurb: 'Glide through the jungle as a flying squirrel: hold to dive, let go to glide, ride the updrafts and swoop from tree to tree to the nest. Free, one button.',
