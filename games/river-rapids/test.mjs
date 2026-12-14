@@ -11,9 +11,11 @@
 //       without a flip)
 //   6 · the same seed builds the same river (Daily Challenge)
 //   7 · on a phone a finger on ◀ or ▶ steers, and the buttons keep clear of the screen's side edges
+//   8 · reading the water: a tongue speeds the raft up and scores, an eddy slows it and draws it in, a rock's
+//       pillow pushes it off, a bend pushes it to the outside; none of them from before its level
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { halfAt, lineAt, paddleFor, followSpeed, FERRY, TURN_LIM, PR, CLEAR, FINAL_LEVEL } from './world.js';
+import { halfAt, lineAt, paddleFor, followSpeed, waterAt, bendAt, FERRY, TURN_LIM, PR, CLEAR, FINAL_LEVEL, TONGUE_K, TONGUE_FROM, EDDY_FROM, EDDY_K } from './world.js';
 
 const G = await loadGame('river-rapids');
 const B = (await import('./bench.mjs')).default;
@@ -152,6 +154,70 @@ for (const bottom of [0, 220]) {
   t.check(p.x > x1 + 0.5, `a finger on ▶ did not steer right (band ${bottom})`);
   s.input.pointers.clear(); s.run(5);
   t.check(Math.abs(p.vx) < 0.3 && Math.abs(p.th) < 0.05, 'a lost finger kept paddling');
+}
+
+// ── 8 · reading the water ──
+{
+  // no tongues before their level, no eddies before theirs; both show up after
+  let tongues = 0, eddies = 0;
+  for (let level = 1; level <= FINAL_LEVEL; level++) for (let seed = 1; seed <= 3; seed++) {
+    const r = G.start({ seed, level }).game.river;
+    if (level < TONGUE_FROM) t.check(!r.tongues.length, `river ${level} has a tongue before level ${TONGUE_FROM}`);
+    if (level < EDDY_FROM) t.check(!r.eddies.length, `river ${level} has an eddy before level ${EDDY_FROM}`);
+    tongues += r.tongues.length; eddies += r.eddies.length;
+  }
+  t.check(tongues > 20 && eddies > 10, `too little water to read (${tongues} tongues, ${eddies} eddies)`);
+}
+{
+  // a tongue: faster than the river, and it scores while the raft rides it
+  const s = G.start({ seed: 4, level: 6 }), g = s.game, r = g.river, tg = r.tongues[0];
+  t.check(!!tg, 'river 6 seed 4 has no tongue');
+  let fastest = 0, onIt = 0, score0 = 0;
+  s.run(120, () => {
+    alongLine(s, g);
+    const p = g.sim.p;
+    if (p.z < tg.z0) score0 = s.score;
+    if (p.water?.tongue === tg) { onIt += 1 / 120; fastest = Math.max(fastest, p.v); }
+    return p.z > tg.z1 + 1 || s.livesLost > 0;
+  });
+  s.hold([]);
+  t.check(onIt > 0.5, `the safe line did not ride the tongue (${onIt.toFixed(2)} s on it)`);
+  t.check(fastest > r.v * 1.12 && fastest <= r.v * TONGUE_K + 1e-6, `on the tongue the raft went ${fastest.toFixed(2)} m/s on a ${r.v.toFixed(2)} m/s river`);
+  t.check(s.score > score0, 'riding the tongue did not score');
+}
+{
+  // an eddy: slower, and it draws the raft towards its middle
+  let found = null;
+  for (let level = EDDY_FROM; level <= FINAL_LEVEL && !found; level++) for (let seed = 1; seed <= 6 && !found; seed++) {
+    const r = G.start({ seed, level }).game.river; if (r.eddies.length) found = { r, e: r.eddies[0] };
+  }
+  t.check(!!found, 'no river has an eddy');
+  if (found) {
+    const { r, e } = found, z = (e.z0 + e.z1) / 2;
+    const w = waterAt(r, e.x + Math.sign(-e.x || 1) * (e.w * 0.8), z), mid = waterAt(r, e.x, z);
+    t.check(w.eddy === e && w.k <= EDDY_K + 1e-9, 'inside an eddy the water is not slower');
+    const toward = Math.sign(e.x - (e.x + Math.sign(-e.x || 1) * (e.w * 0.8)));
+    const bend = waterAt({ ...r, eddies: [] }, e.x + Math.sign(-e.x || 1) * (e.w * 0.8), z).push;
+    t.check(Math.sign(w.push - bend) === toward, 'an eddy does not draw the raft in');
+    t.check(Math.abs(mid.k - EDDY_K) < 1e-9, 'the middle of an eddy is not slow');
+  }
+}
+{
+  // a pillow: just upstream of a rock the water pushes the raft off to the side it is on
+  const r = G.start({ seed: 5, level: 5 }).game.river, o = r.rocks[3], plain = { ...r, eddies: [], tongues: [], rocks: [] };
+  const left = waterAt({ ...r, eddies: [], tongues: [] }, o.x - 0.6, o.z - o.r - 0.5).push - waterAt(plain, o.x - 0.6, o.z - o.r - 0.5).push;
+  const right = waterAt({ ...r, eddies: [], tongues: [] }, o.x + 0.6, o.z - o.r - 0.5).push - waterAt(plain, o.x + 0.6, o.z - o.r - 0.5).push;
+  t.check(left < -0.3 && right > 0.3, `a rock's pillow does not push the raft off (left ${left.toFixed(2)}, right ${right.toFixed(2)})`);
+}
+{
+  // a bend pushes to the outside: where the river curves one way the push points the other
+  const r = G.start({ seed: 6, level: 9 }).game.river, plain = { ...r, eddies: [], tongues: [], rocks: [] };
+  let agree = 0, n = 0;
+  for (let z = 20; z < r.len - 20; z += 5) {
+    const c = bendAt(r, z + 6) - 2 * bendAt(r, z) + bendAt(r, z - 6), push = waterAt(plain, 0, z).push;
+    if (Math.abs(c) > 0.05) { n++; if (Math.sign(push) === -Math.sign(c)) agree++; }
+  }
+  t.check(n > 5 && agree === n, `a bend did not push the raft to its outside (${agree}/${n})`);
 }
 
 t.done();

@@ -12,8 +12,10 @@
 //     POOL_FROM, waterfalls FALL_FROM), never in a clear stretch, and keep clear of the safe line by the
 //     margin wherever the raft could touch them (a log wherever its drift has taken it, a crocodile however
 //     far it has lunged); the safe line stays out of every whirlpool's pull, and every waterfall's chute
-//     holds the safe line.
-import { paddleFor, followSpeed, makeRiver, RiverSim, riverSpec, halfAt, lineAt, safeSlope, hits, spans, reachZ, poolPull, PR, PL, CLEAR, FINAL_LEVEL, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
+//     holds the safe line;
+//   · the water (stage 2): tongues only from TONGUE_FROM, on the safe line where it runs straight and clear;
+//     eddies only from EDDY_FROM, below a rock by a bank and off the safe line.
+import { paddleFor, followSpeed, makeRiver, RiverSim, riverSpec, halfAt, lineAt, safeSlope, hits, spans, reachZ, poolPull, PR, PL, CLEAR, FINAL_LEVEL, TONGUE_FROM, EDDY_FROM, TONGUE_W, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -75,6 +77,11 @@ for (let level = 1; level <= LEVELS; level++) {
       if (h.kind === 'fall' && !(h.a < lineAt(r, h.z) && lineAt(r, h.z) < h.b)) fail(`a waterfall's chute misses the safe line at ${h.z.toFixed(0)} m`);
     }
     if (riverSpec(level).falls !== r.hazards.filter((h) => h.kind === 'fall').length) fail('the wrong number of waterfalls');
+    // the water
+    if (r.tongues.length && level < TONGUE_FROM) fail('a tongue too early');
+    if (r.eddies.length && level < EDDY_FROM) fail('an eddy too early');
+    for (const t of r.tongues) for (const o of r.rocks) if (o.z > t.z0 - 4 && o.z < t.z1 + 4 && Math.abs(o.x - lineAt(r, o.z)) < o.r + TONGUE_W) fail(`a rock in the tongue at ${o.z.toFixed(0)} m`);
+    for (const e of r.eddies) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(lineAt(r, z) - e.x) < e.w + PR + 0.3) { fail(`an eddy on the safe line at ${z.toFixed(0)} m`); break; }
     // run it, from the put-in and from every flag
     for (const z of [0, ...r.flags.map((f) => f.z)]) { runs++; if (!runLine(r, z)) fail(`the safe line flips from ${z} m`); }
   }

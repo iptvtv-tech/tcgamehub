@@ -24,6 +24,15 @@
 //    out across the water as the raft comes near; WHIRLPOOLS (POOL_FROM) drag the raft towards their
 //    middle, and the middle sucks it under; WATERFALLS (FALL_FROM) drop across the whole river, with
 //    one chute to shoot through (the ledge beside it flips the raft).
+//  READING THE WATER (stage 2): the water itself moves the raft.
+//    BENDS: at a bend the current pushes the raft towards the outside bank (the bends were only drawn
+//      before; now they are the river's own, bendAt).
+//    TONGUES (from TONGUE_FROM): a smooth dark V of fast water down a clear lane: ride it and the raft runs
+//      faster and scores while it is in it.
+//    EDDIES (from EDDY_FROM): slack water just below a rock by a bank: drift into one and it slows the
+//      raft and draws it in behind the rock (handy for lining up the next move, slow to get out of).
+//    PILLOWS: water piles up in front of every rock and pushes a raft that comes close off to the side:
+//      a raft brushing past is nudged clear; one heading straight at it still hits.
 //    Things that move are keyed to where the RAFT is, not to the clock: a log is wherever the raft's
 //    distance down the river puts it. So a hazard always looks the same from the same spot, a slowed
 //    raft (after a bank) meets it just the same, and the checker can prove the safe line misses it.
@@ -49,6 +58,14 @@ export const BUMP_VX = 3.5;         // a bank shoves the raft back out this fast
 export const CLEAR = 40;            // metres of clear water after the put-in and after each flag
 export const STEP = 1 / 120;
 export const LOG_FROM = 3, CROC_FROM = 6, POOL_FROM = 8, FALL_FROM = 10;
+export const TONGUE_FROM = 2, EDDY_FROM = 4;
+export const TONGUE_K = 1.3;        // a tongue runs this much faster than the river …
+export const TONGUE_W = 1.1;        // … across this half-width round its middle (m)
+export const EDDY_K = 0.55;         // an eddy slows the raft to this share of the river's speed …
+export const EDDY_PULL = 1.6;       // … and draws it in behind its rock (m/s)
+export const PILLOW = 2.6;          // a pillow's push off its rock (m/s, at the rock's face)
+export const CURVE_K = 110;         // how hard a bend pushes to the outside (m/s per 1/m of bend)
+export const SPEED_K = 2.5;         // the raft takes up a change in the water's speed at this rate (1/s)
 export const LUNGE = 14;            // a crocodile starts its lunge when the raft is this far off (m) …
 export const LUNGE_L = 10;          // … and is fully out this many metres later
 export const POOL_PULL = 3.2;       // a whirlpool's pull at its rim (m/s across), growing to the middle
@@ -179,6 +196,33 @@ export function makeRiver(level, rng) {
   r.rocks.sort((a, b) => a.z - b.z);
   // mangoes on the safe line
   for (let z = 60 + rng.range(0, 30); z < len - 30; z += rng.range(35, 60)) r.fruit.push({ z, x: lineAt(r, z), got: false });
+  // the water: the river's bends (their shape), tongues down clear straight stretches of the line, and
+  // eddies below rocks near a bank (made last, so the rest of the river is as before)
+  r.bend = (r.rocks[0]?.x || 1) * 3.7 + level;
+  r.curve = Math.min(1, 0.35 + level * 0.06);
+  r.tongues = []; r.eddies = [];
+  if (level >= TONGUE_FROM) {
+    const fits = (z, l) => {
+      if (r.hazards.some((h) => h.z > z - 8 && h.z < z + l + 8)) return false;
+      for (let u = z; u <= z + l; u += 1) if (Math.abs(lineAt(r, u + 1) - lineAt(r, u)) > safeSlope(r.v * TONGUE_K) * 0.6) return false;   // straight enough to ride at speed
+      for (const o of r.rocks) if (o.z > z - 4 && o.z < z + l + 4 && Math.abs(o.x - lineAt(r, o.z)) < o.r + TONGUE_W + 0.3) return false;   // no rock in the tongue
+      return true;
+    };
+    for (let z = CLEAR + rng.range(0, 30); z < len - 60;) {
+      const l = rng.range(18, 34);
+      if (fits(z, l)) { r.tongues.push({ z0: z, z1: z + l }); z += l + rng.range(45, 90); }
+      else z += 6;                                                  // look a little further down for a clear stretch
+    }
+  }
+  if (level >= EDDY_FROM) {
+    for (const o of r.rocks) {
+      const hz = halfAt(r, o.z);
+      if (Math.abs(o.x) < hz - o.r - 2.2 || !rng.chance(0.4)) continue;          // only rocks near a bank
+      const l = o.r * 2 + rng.range(3, 6);
+      if (r.hazards.some((h) => h.z > o.z - 6 && h.z < o.z + l + 6)) continue;
+      r.eddies.push({ z0: o.z + o.r * 0.5, z1: o.z + o.r * 0.5 + l, x: o.x, w: o.r + 0.3, rock: o });
+    }
+  }
   return r;
 }
 
@@ -236,6 +280,33 @@ export function poolPull(h, x, z) {
   return Math.sign(h.x - x) * POOL_PULL * Math.sqrt(1 - d / R);
 }
 
+// ── The water ───────────────────────────────────────────────
+/** How far the river has swung across by z (m): its bends. */
+export const bendAt = (r, z) => 7 * Math.sin(z / 75 + r.bend) + 3 * Math.sin(z / 31 + r.bend * 2.3) + 1.2 * Math.sin(z / 13 + r.bend * 5.1);
+/** How the water moves a raft at (x, z): { k: its speed as a share of the river's, push: m/s across,
+ *  tongue, eddy, pillow }. */
+export function waterAt(r, x, z) {
+  const w = { k: 1, push: 0, tongue: null, eddy: null, pillow: null };
+  if (r.bend != null) {                                       // a bend pushes to the outside
+    const c = (bendAt(r, z + 6) - 2 * bendAt(r, z) + bendAt(r, z - 6)) / 36;
+    w.push -= Math.max(-1.6, Math.min(1.6, c * CURVE_K)) * r.curve;
+  }
+  for (const t of r.tongues || []) if (z >= t.z0 && z < t.z1) {
+    const d = Math.abs(x - lineAt(r, z));
+    if (d < TONGUE_W) { const e = Math.min(1, (z - t.z0) / 6, (t.z1 - z) / 6); w.k = 1 + (TONGUE_K - 1) * e; w.tongue = t; }
+  }
+  for (const e of r.eddies || []) if (z >= e.z0 && z < e.z1 && Math.abs(x - e.x) < e.w + PR) {
+    w.k = Math.min(w.k, EDDY_K); w.push += Math.sign(e.x - x) * EDDY_PULL * Math.min(1, Math.abs(e.x - x) / 0.6); w.eddy = e;
+  }
+  for (const o of r.rocks) {
+    if (o.z < z + 0.2) continue;
+    if (o.z > z + o.r + 3) break;
+    const d = Math.abs(x - o.x), reach = o.r + PR + 0.8;
+    if (d < reach && o.z - z > o.r * 0.3) { w.push += Math.sign(x - o.x || 1) * PILLOW * (1 - d / reach); w.pillow = o; }
+  }
+  return w;
+}
+
 /** The paddles turn the raft (with none, the turning dies away and the current swings it straight),
  *  and the current pushes an angled raft across (a ferry). Changes p.th, p.om and p.vx. */
 export function paddle(p, dir, dt) {
@@ -260,7 +331,7 @@ export class RiverSim {
   constructor(river) { this.r = river; this.lost = 0; this.start(0); }
   /** Start (again) at z, in the middle of the safe line's water there. */
   start(z) {
-    this.p = { z, x: lineAt(this.r, z), vx: 0, v: this.r.v, bumpT: 0, steer: 0, pool: null, th: 0, om: 0 };
+    this.p = { z, x: lineAt(this.r, z), vx: 0, v: this.r.v, k: 1, bumpT: 0, steer: 0, pool: null, th: 0, om: 0, water: null };
     for (const h of this.r.hazards || []) { h.shot = h.z < z; h.woke = h.z - LUNGE < z; }
     this.done = false; this.flipped = false; this.next = this.r.rocks.findIndex((o) => o.z > z - 3);
     if (this.next < 0) this.next = this.r.rocks.length;
@@ -280,8 +351,11 @@ export class RiverSim {
     paddle(p, dir, dt);
     // the current carries it on (slower for a moment after a bank)
     if (p.bumpT > 0) p.bumpT = Math.max(0, p.bumpT - dt);
-    p.v = r.v * (1 - (1 - BUMP_K) * (p.bumpT / BUMP_T));
-    p.z += p.v * dt; p.x += p.vx * dt; p.pool = null;
+    const w = waterAt(r, p.x, p.z);
+    p.water = w;
+    p.k += (w.k - p.k) * (1 - Math.exp(-SPEED_K * dt));
+    p.v = r.v * p.k * (1 - (1 - BUMP_K) * (p.bumpT / BUMP_T));
+    p.z += p.v * dt; p.x += (p.vx + w.push) * dt; p.pool = null;
     // the banks
     const h = halfAt(r, p.z) - PR;
     if (Math.abs(p.x) > h) {
