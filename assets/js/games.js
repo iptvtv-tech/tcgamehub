@@ -858,7 +858,7 @@ export const GAMES = [
     genres: ['action', 'arcade'],
     gold: 'Golden Rhino',           // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
     title: 'Rhino Run',
-    tagline: 'Charge a rhino up a jungle trail, seen from above. Hold to charge and smash through bamboo walls, but a charging rhino steers like a train; let go to trot and turn sharply round the trees and the mud. Reach the waterhole.',
+    tagline: 'Charge a rhino up a jungle trail, seen from above. Hold to charge and smash through bamboo walls, but a charging rhino steers like a train; let go to trot and turn sharply round the trees, the mud and the hidden pits. Beat the pace to the waterhole.',
     controls: 'Steer ← → (or A / D) · hold Space or ↑ (or the mouse) to charge · touch: ◀ ▶ and hold CHARGE',
     color: '#78716c',
     isNew: true,
@@ -866,6 +866,8 @@ export const GAMES = [
       { id: 'smash',     icon: '🎋', title: 'Bamboo Breaker',  desc: 'Smash through a bamboo wall' },
       { id: 'smash5',    icon: '💥', title: 'Wrecking Horn',   desc: 'Smash five walls on one trail without a bonk' },
       { id: 'melons',    icon: '🍈', title: 'Melon Muncher',   desc: 'Eat every melon on a trail' },
+      { id: 'rocks',     icon: '🪨', title: 'Rock Breaker',    desc: 'Charge through three boulders on one trail' },
+      { id: 'pace',      icon: '⏱️', title: 'Thundering Hooves', desc: 'Beat the pace to the waterhole, from trail 3 on' },
       { id: 'waterhole', icon: '💧', title: 'Waterhole',       desc: 'Reach the waterhole at the end of a trail' },
       { id: 'clean',     icon: '🌟', title: 'Not a Scratch',   desc: 'Finish a trail from trail 3 on without a crash' },
       { id: 'level10',   icon: '🦏', title: 'Deep in the Wilds', desc: 'Reach trail 10' },

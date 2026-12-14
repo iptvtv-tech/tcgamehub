@@ -5,12 +5,15 @@
 //  charging rhino steers stiffly and the charge runs on stamina. Let go and it trots, turning sharply.
 //  A tree is a crash (a life, back to the last salt lick); a wall met without a charge is a bonk (time
 //  lost, no life). Mud slows it down. Melons and smashed walls score; the waterhole ends the trail.
+//  From trail 4 boulders sit on the trail (charge through them for points, or steer round); from trail 6
+//  pit traps hide under leaves (a fall is a crash). Beat the trail's pace (a ghost on the progress bar)
+//  for a bonus at the waterhole: charging is how to beat it.
 //
 //  Gameplay randomness only from s.rng (Daily Challenge). Rules, trail generation and the rhino's
 //  movement live in world.js, shared with check.mjs, test.mjs and bench.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { W, H, R, WALL_D, CHARGE_K, RhinoSim, makeTrail, edgesAt, MELON_R, FINAL_LEVEL } from './world.js';
+import { W, H, R, WALL_D, CHARGE_K, RhinoSim, makeTrail, edgesAt, MELON_R, FINAL_LEVEL, PACE_PTS, paceOf } from './world.js';
 
 const TAU = Math.PI * 2;
 const RY = H - 200;                   // screen y of the rhino
@@ -32,7 +35,9 @@ const LEVEL_INFO = {
   1: 'The rhino always runs. Steer with ← →. HOLD Space (or CHARGE) to charge through the bamboo walls!',
   2: 'A charge is fast but stiff to steer, and the stamina bar runs down. Let go to trot and turn sharply.',
   3: 'Mud! It slows you right down and you can\'t charge in it. Go round.',
-  4: 'Melons and smashed walls keep the combo going. A crash or a bonk ends it.',
+  4: 'Boulders! Charge straight through one for points, or trot round it. A trot into it is a bonk.',
+  5: 'Beat the pace (the white ghost on the bar at the top) for a bonus at the waterhole. Charging gets you there first.',
+  6: 'Pit traps under the leaves! Look for the patch of dry leaves and sticks, and go round it.',
 };
 
 runGame({
@@ -66,6 +71,8 @@ const SFX = {
   tired: (S) => { for (let i = 0; i < 3; i++) S.noise({ dur: 0.12, vol: 0.05, freq: 1200, to: 600, type: 'bandpass', delay: i * 0.18 }); },
   step: (S, k = 1) => S.noise({ dur: 0.06, vol: 0.025 * k, freq: 220, type: 'lowpass' }),
   scrape: (S, pan) => S.noise({ dur: 0.2, vol: 0.06, freq: 2600, to: 1200, type: 'bandpass', pan }),
+  rock: (S) => { S.noise({ dur: 0.35, vol: 0.2, freq: 500, to: 150, type: 'lowpass' }); for (let i = 0; i < 6; i++) S.noise({ dur: 0.05, vol: 0.08, freq: 2400 - i * 200, type: 'bandpass', delay: 0.04 + i * 0.045 }); S.tone({ freq: 90, to: 45, dur: 0.3, type: 'sine', vol: 0.2 }); },
+  pit: (S) => { S.noise({ dur: 0.25, vol: 0.14, freq: 3000, to: 900, type: 'bandpass' }); S.tone({ freq: 420, to: 70, dur: 0.7, type: 'triangle', vol: 0.12, delay: 0.05 }); S.noise({ dur: 0.4, vol: 0.18, freq: 300, type: 'lowpass', delay: 0.55 }); },
   splash: (S) => { S.noise({ dur: 0.7, vol: 0.18, freq: 1800, to: 400, type: 'bandpass' }); [0, 4, 7, 12, 16].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.24, type: 'triangle', vol: 0.08, delay: 0.25 + i * 0.07 })); },
 };
 
@@ -83,7 +90,8 @@ class RhinoRun {
     this.trail = makeTrail(level, this.s.rng);
     this.sim = new RhinoSim(this.trail);
     this.camZ = this.sim.p.z;
-    this.finish = 0; this.clean = true; this.smashed = 0; this.gait = 0;
+    this.finish = 0; this.clean = true; this.smashed = 0; this.rocks = 0; this.gait = 0;
+    this.pace = paceOf(this.trail);
     this.dust = []; this.bits = []; this.lastSteer = 0;
     this.layout();
   }
@@ -129,7 +137,13 @@ class RhinoRun {
     const { steer, charge } = this.read();
     for (const e of sim.step(steer, charge, dt)) {
       if (e.type === 'charge') { this.sfx('snort'); }
-      else if (e.type === 'smash') {
+      else if (e.type === 'smash' && e.rock) {
+        const o = e.rock, y = this.sy(o.z);
+        s.award(20 * L, o.x, y - 30, { chain: true, color: '#e7e5e4', size: 20 });
+        s.fx.shake(8, 0.3); this.sfx('rock');
+        for (let k = 0; k < 18; k++) this.bits.push({ rock: true, x: o.x + (Math.random() - 0.5) * o.r, z: o.z + (Math.random() - 0.5) * o.r, vx: (Math.random() - 0.5) * 320, vz: 60 + Math.random() * 300, a: Math.random() * TAU, w: (Math.random() - 0.5) * 10, t: 0, s: 4 + Math.random() * 7 });
+        if (++this.rocks >= 3) s.unlock('rocks');
+      } else if (e.type === 'smash') {
         const w = e.wall, y = this.sy(w.z);
         this.smashed++;
         s.award(30 * L, p.x, y - 30, { chain: true, color: '#bef264', size: 22 });
@@ -139,11 +153,12 @@ class RhinoRun {
         if (this.smashed >= 5) s.unlock('smash5');
       } else if (e.type === 'bonk') {
         s.resetCombo(); this.sfx('bonk'); s.fx.shake(5, 0.2);
-        s.fx.text(p.x, RY - 70, 'BONK! Charge it!', { color: '#fde68a', size: 22, life: 1 });
+        s.fx.text(p.x, RY - 70, e.rock ? 'BONK! Charge it or go round!' : 'BONK! Charge it!', { color: '#fde68a', size: 22, life: 1 });
       } else if (e.type === 'crash') {
         this.clean = false; s.resetCombo();
-        this.sfx('crash'); s.fx.shake(10, 0.45); s.fx.flash('#fecaca');
-        s.fx.text(p.x, RY - 80, 'CRASH!', { color: '#fca5a5', size: 30, life: 1.2 });
+        if (e.pit) { this.sfx('pit'); s.fx.shake(6, 0.35); s.fx.flash('#fed7aa'); }
+        else { this.sfx('crash'); s.fx.shake(10, 0.45); s.fx.flash('#fecaca'); }
+        s.fx.text(p.x, RY - 80, e.pit ? 'IN A PIT!' : 'CRASH!', { color: '#fca5a5', size: 30, life: 1.2 });
         return s.hurt();
       } else if (e.type === 'melon') {
         const m = e.melon;
@@ -160,6 +175,13 @@ class RhinoRun {
       else if (e.type === 'finish') {
         s.award(200 * L, W / 2, RY - 220, { color: '#7dd3fc', size: 26 });
         if (this.clean) { s.award(100 * L, W / 2, RY - 190, { color: '#bae6fd', size: 20 }); if (L >= 3) s.unlock('clean'); }
+        const under = this.pace - sim.time;
+        if (under > 0) {
+          const secs = Math.ceil(under);
+          s.award(PACE_PTS * L * secs, W / 2, RY - 260, { color: '#fef08a', size: 22 });
+          s.fx.text(W / 2, RY - 290, `BEAT THE PACE by ${under.toFixed(1)} s`, { color: '#fef9c3', size: 18, life: 1.6 });
+          if (L >= 3) s.unlock('pace');
+        }
         s.unlock('waterhole'); if (L >= FINAL_LEVEL) s.unlock('alltrails');
         this.sfx('splash'); this.finish = FINISH_T;
       }
@@ -228,6 +250,22 @@ class RhinoRun {
       ctx.fillStyle = 'rgba(120,85,50,.6)'; ctx.beginPath(); ctx.ellipse(m.x - m.rx * 0.2, y - m.rz * 0.25, m.rx * 0.5, m.rz * 0.3, 0, 0, TAU); ctx.fill();
       for (let k = 0; k < 3; k++) { const u = (this.t * 0.7 + k / 3 + m.x * 0.01) % 1; ctx.strokeStyle = `rgba(200,170,120,${0.5 * (1 - u)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x + (k - 1) * m.rx * 0.4, y + (k % 2 ? 6 : -4), 2 + u * 5, 0, TAU); ctx.stroke(); }
     }
+    // pit traps: a patch of dry leaves and sticks over a dark hole (an open pit once fallen in)
+    for (const q of t.pits) {
+      const y = this.sy(q.z); if (y < -60 || y > bottom + 60) continue;
+      const open = this.sim.fell && this.sim.crashed && Math.abs(q.z - this.sim.p.z) < 80;
+      ctx.fillStyle = 'rgba(30,20,10,.35)'; ctx.beginPath(); ctx.ellipse(q.x, y, q.rx + 5, q.rz + 4, 0, 0, TAU); ctx.fill();
+      if (open) { ctx.fillStyle = '#0c0a09'; ctx.beginPath(); ctx.ellipse(q.x, y, q.rx, q.rz, 0, 0, TAU); ctx.fill(); continue; }
+      ctx.fillStyle = '#a16207'; ctx.beginPath(); ctx.ellipse(q.x, y, q.rx, q.rz, 0, 0, TAU); ctx.fill();
+      for (let k = 0; k < 14; k++) {
+        const h = hash((q.x * 31 + q.z * 7 + k * 13) | 0), h2 = hash((k * 977 + q.z) | 0);
+        const a = h * TAU, d = Math.sqrt(h2) * 0.85, lx = q.x + Math.cos(a) * q.rx * d, ly = y + Math.sin(a) * q.rz * d;
+        ctx.fillStyle = ['#ca8a04', '#92400e', '#d97706', '#78350f'][k % 4];
+        ctx.beginPath(); ctx.ellipse(lx, ly, 7, 3.5, h2 * 6, 0, TAU); ctx.fill();
+      }
+      ctx.strokeStyle = '#57534e'; ctx.lineWidth = 2.5;
+      for (let k = 0; k < 4; k++) { const h = hash((q.z * 3 + k * 71) | 0), a = h * Math.PI; ctx.beginPath(); ctx.moveTo(q.x - Math.cos(a) * q.rx * 0.9, y - Math.sin(a) * q.rz * 0.9); ctx.lineTo(q.x + Math.cos(a) * q.rx * 0.9, y + Math.sin(a) * q.rz * 0.9); ctx.stroke(); }
+    }
     // salt licks
     for (const k of t.licks) {
       const y = this.sy(k.z); if (y < -40 || y > bottom + 40) continue;
@@ -268,10 +306,29 @@ class RhinoRun {
         ctx.fillText('▲ CHARGE ▲', (w.x0 + w.x1) / 2, y - 20);
       }
     }
+    // boulders (with a cracked look; smashed ones leave gravel)
+    for (const o of t.rocks) {
+      const y = this.sy(o.z); if (y < -60 || y > bottom + 60) continue;
+      if (this.sim.broken.has(o)) {
+        ctx.fillStyle = 'rgba(120,113,108,.5)';
+        for (let k = 0; k < 9; k++) { const h = hash((o.z * 5 + k * 37) | 0); ctx.beginPath(); ctx.arc(o.x + (h - 0.5) * o.r * 2.4, y + (hash(k * 11 + o.z) - 0.5) * o.r * 2, 2 + h * 3, 0, TAU); ctx.fill(); }
+        continue;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(o.x + 6, y + 8, o.r * 1.1, o.r * 0.9, 0, 0, TAU); ctx.fill();
+      const g = ctx.createRadialGradient(o.x - o.r * 0.35, y - o.r * 0.4, 3, o.x, y, o.r * 1.1);
+      g.addColorStop(0, '#d6d3d1'); g.addColorStop(0.6, '#a8a29e'); g.addColorStop(1, '#57534e');
+      ctx.fillStyle = g; ctx.beginPath();
+      for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, rr = o.r * (0.88 + 0.12 * hash((o.z + k * 17) | 0)); ctx.lineTo(o.x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(41,37,36,.6)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(o.x - o.r * 0.2, y - o.r * 0.6); ctx.lineTo(o.x, y - o.r * 0.1); ctx.lineTo(o.x + o.r * 0.35, y + o.r * 0.2); ctx.stroke();
+      ctx.fillStyle = 'rgba(132,204,22,.5)'; ctx.beginPath(); ctx.ellipse(o.x + o.r * 0.3, y + o.r * 0.5, o.r * 0.35, o.r * 0.18, 0.4, 0, TAU); ctx.fill();   // moss
+    }
     for (const b of this.bits) {
       const y = this.sy(b.z);
       ctx.save(); ctx.translate(b.x, y); ctx.rotate(b.a); ctx.globalAlpha = Math.max(0, 1 - b.t / 1.6);
-      ctx.fillStyle = '#84cc16'; ctx.fillRect(-10, -3, 20, 6); ctx.fillStyle = '#3f6212'; ctx.fillRect(-1, -3, 2, 6);
+      if (b.rock) { ctx.fillStyle = '#a8a29e'; ctx.beginPath(); ctx.moveTo(-b.s, -b.s * 0.6); ctx.lineTo(b.s, -b.s * 0.3); ctx.lineTo(b.s * 0.4, b.s * 0.7); ctx.lineTo(-b.s * 0.8, b.s * 0.5); ctx.fill(); }
+      else { ctx.fillStyle = '#84cc16'; ctx.fillRect(-10, -3, 20, 6); ctx.fillStyle = '#3f6212'; ctx.fillRect(-1, -3, 2, 6); }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -346,6 +403,14 @@ class RhinoRun {
     ctx.fillStyle = 'rgba(0,0,0,.4)'; roundRect(ctx, 16, 12, W - 32, 14, 7); ctx.fill();
     ctx.fillStyle = '#a3e635'; roundRect(ctx, 16, 12, Math.max(14, (W - 32) * clamp(p.z / t.len, 0, 1)), 14, 7); ctx.fill();
     for (const k of t.licks) { const x = 16 + (W - 32) * k.z / t.len; ctx.fillStyle = this.sim.lick >= k.z ? '#a855f7' : '#f5f5f4'; ctx.fillRect(x - 1.5, 10, 3, 18); }
+    // the pace to beat: a ghost running up the bar at the pace's speed
+    const gz = clamp(this.sim.time / this.pace, 0, 1), gx = 16 + (W - 32) * gz, ahead = p.z / t.len >= gz;
+    ctx.fillStyle = ahead ? 'rgba(255,255,255,.75)' : 'rgba(254,202,202,.95)';
+    ctx.beginPath(); ctx.arc(gx, 19, 6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#1c1917'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🦏', gx, 19.5);
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 11px system-ui'; ctx.textAlign = 'right'; ctx.fillStyle = ahead ? '#d9f99d' : '#fecaca';
+    ctx.fillText(ahead ? 'AHEAD OF THE PACE' : 'BEHIND THE PACE', W - 18, 42);
     // the stamina bar
     const bx = 16, by = 32, bw = 170;
     ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(ctx, bx, by, bw, 14, 7); ctx.fill();

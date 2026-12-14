@@ -37,6 +37,11 @@ export const MELON_R = 14;
 export const LICK_EVERY = 760;        // px between salt licks (where a lost life starts again)
 export const CLEAR = 220;             // px with no trees after the start and each salt lick
 export const FINAL_LEVEL = 20;
+export const ROCK_FROM = 4;           // boulders on the trail from this level: charge through, or steer round
+export const PIT_FROM = 6;            // pit traps hidden under leaves from this level: a fall costs a life
+export const PIT_PAD = 0.6;           // the rhino falls in once its middle is this share of R inside a pit's rim
+export const PACE_K = 1.2;            // the pace to beat: the trail run at this many times a trot
+export const PACE_PTS = 50;           // points × level for each second under the pace
 
 // ── The trail ───────────────────────────────────────────────
 /** The level's numbers. */
@@ -50,6 +55,8 @@ export function trailSpec(level) {
     mud: level < 3 ? 0 : Math.min(0.25, 0.08 + level * 0.008), // mud patches per 100 px
     width: Math.max(300, 420 - level * 5),                     // the trail's width at its widest
     wiggle: Math.min(0.75, 0.45 + level * 0.015),              // rad: how far the safe line leans on its curves
+    rocks: level < ROCK_FROM ? 0 : Math.min(6, 1 + Math.floor((level - ROCK_FROM) * 0.4)),
+    pits: level < PIT_FROM ? 0 : Math.min(0.2, 0.05 + (level - PIT_FROM) * 0.012),   // pits per 100 px
   };
 }
 
@@ -70,6 +77,22 @@ export function nextWall(t, z, broken = null) {
   for (const w of t.walls) if (w.z + WALL_D >= z && !(broken && broken.has(w))) return w;
   return null;
 }
+/** The next thing to charge through at or past z: a standing wall or a boulder on the line (null: none).
+ *  A boulder's z is taken at its near side, so a charge times it like a wall. */
+export function nextBlock(t, z, broken = null) {
+  const w = nextWall(t, z, broken);
+  let best = w;
+  for (const o of t.rocks || []) {
+    if (broken && broken.has(o)) continue;
+    const near = o.z - o.r;
+    if (near + WALL_D < z) continue;
+    if (!best || near < best.z) best = { z: near, rock: o };
+    break;
+  }
+  return best;
+}
+/** The pace to beat on a trail (s). */
+export const paceOf = (t) => t.len / (t.trot * PACE_K);
 
 /** Build a level's trail. rng = the engine's seeded one. */
 export function makeTrail(level, rng) {
@@ -86,9 +109,17 @@ export function makeTrail(level, rng) {
     if (z > hi) break;
     walls.push({ z: Math.round(z) });
   }
-  // the safe line: straight for CH px before each wall (and through it), curving between
+  // boulders: on the line, each with a straight run-up like a wall's
+  const rocks = [];
+  for (let k = 0, tries = 0; k < sp.rocks && tries < 200; tries++) {
+    const z = Math.round(rng.range(lo, hi));
+    if (nearLick(z) || walls.some((w) => Math.abs(w.z - z) < 400) || rocks.some((o) => Math.abs(o.z - z) < 420)) continue;
+    rocks.push({ z, r: Math.round(rng.range(22, 30)) }); k++;
+  }
+  rocks.sort((a, b) => a.z - b.z);
+  // the safe line: straight for CH px before each wall and boulder (and through it), curving between
   const line = new Array(n);
-  const straight = (z) => walls.some((w) => z > w.z - 330 && z < w.z + WALL_D + 40);
+  const straight = (z) => walls.some((w) => z > w.z - 330 && z < w.z + WALL_D + 40) || rocks.some((o) => z > o.z - o.r - 330 && z < o.z + o.r + 40);
   let x = W / 2, ang = 0, target = W / 2, hold = 0;
   for (let i = 0; i < n; i++) {
     const z = i * SEG;
@@ -115,7 +146,8 @@ export function makeTrail(level, rng) {
   }
   for (let pass = 0; pass < 4; pass++) for (let i = 1; i < n - 1; i++) { edgeL[i] = (edgeL[i - 1] + edgeL[i] * 2 + edgeL[i + 1]) / 4; edgeR[i] = (edgeR[i - 1] + edgeR[i] * 2 + edgeR[i + 1]) / 4; }
   for (const w of walls) { const i = Math.round(w.z / SEG); w.x0 = edgeL[i] - 10; w.x1 = edgeR[i] + 10; }
-  const t = { level, len: sp.len, end, trot: sp.trot, margin: sp.margin, line, edgeL, edgeR, walls, trees: [], mud: [], melons: [], licks: [] };
+  const t = { level, len: sp.len, end, trot: sp.trot, margin: sp.margin, line, edgeL, edgeR, walls, rocks, trees: [], mud: [], pits: [], melons: [], licks: [] };
+  for (const o of rocks) o.x = lineAt(t, o.z);
   for (let z = LICK_EVERY; z < sp.len - 300; z += LICK_EVERY) t.licks.push({ z });
   // trees: scattered over the trail, clear of the safe line by the margin
   const clearZ = (z) => z < CLEAR || t.licks.some((l) => z > l.z - 40 && z < l.z + CLEAR) || z > sp.len - 60;
@@ -123,12 +155,23 @@ export function makeTrail(level, rng) {
   for (let k = 0, tries = 0; k < want && tries < want * 30; tries++) {
     const z = rng.range(CLEAR, sp.len - 60), r = rng.range(16, 30);
     const [l, rr] = edgesAt(t, z), x = rng.range(l + r * 0.4, rr - r * 0.4);
-    if (clearZ(z) || walls.some((w) => Math.abs(w.z - z) < 70 + r)) continue;
+    if (clearZ(z) || walls.some((w) => Math.abs(w.z - z) < 70 + r) || rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 2 * R + 10)) continue;
     if (lineRoom(t, x, z, r) < R + sp.margin) continue;
     if (t.trees.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 14)) continue;
     t.trees.push({ x, z, r }); k++;
   }
   t.trees.sort((a, b) => a.z - b.z);
+  // pit traps: hidden under leaves, off the line like the trees (a fall costs a life)
+  const pitN = Math.round(sp.len / 100 * sp.pits);
+  for (let k = 0, tries = 0; k < pitN && tries < pitN * 40; tries++) {
+    const z = rng.range(CLEAR, sp.len - 80), rx = rng.range(30, 44), rz = rng.range(24, 34), big = Math.max(rx, rz);
+    const [l, rr] = edgesAt(t, z), x = rng.range(l + rx * 0.3, rr - rx * 0.3);
+    if (clearZ(z) || walls.some((w) => Math.abs(w.z - z) < 80 + rz) || rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + big + 2 * R + 10)) continue;
+    if (lineRoom(t, x, z, big) < R + sp.margin) continue;
+    if (t.trees.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + big + 10) || t.pits.some((q) => Math.hypot(q.x - x, q.z - z) < q.rx + big + 20)) continue;
+    t.pits.push({ x, z, rx, rz }); k++;
+  }
+  t.pits.sort((a, b) => a.z - b.z);
   // mud: off the line, tempting short cuts
   const mudN = Math.round(sp.len / 100 * sp.mud);
   for (let k = 0, tries = 0; k < mudN && tries < mudN * 30; tries++) {
@@ -137,13 +180,16 @@ export function makeTrail(level, rng) {
     if (walls.some((w) => Math.abs(w.z - z) < 260)) continue;             // never in a charge's run-up
     if (lineRoom(t, x, z, Math.max(rx, rz)) < R + 12) continue;
     if (t.trees.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + Math.max(rx, rz))) continue;
+    if (t.pits.some((q) => Math.hypot(q.x - x, q.z - z) < q.rx + Math.max(rx, rz) + 10)) continue;
+    if (rocks.some((o) => Math.abs(o.z - z) < 260)) continue;
     t.mud.push({ x, z, rx, rz }); k++;
   }
   // melons: on the safe line, every so often, a few a little off it
   for (let z = 300; z < sp.len - 100; z += rng.range(240, 380)) {
-    if (walls.some((w) => Math.abs(w.z - z) < 50)) continue;
+    if (walls.some((w) => Math.abs(w.z - z) < 50) || rocks.some((o) => Math.abs(o.z - z) < o.r + 40)) continue;
     const x = lineAt(t, z) + (rng.chance(0.3) ? rng.range(-26, 26) : 0);
     if (t.trees.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + MELON_R + 6)) continue;
+    if (t.pits.some((q) => Math.hypot(q.x - x, q.z - z) < Math.max(q.rx, q.rz) + MELON_R + 6)) continue;
     t.melons.push({ x, z, got: false });
   }
   return t;
@@ -160,17 +206,18 @@ export function lineRoom(t, x, z, r) {
 // ── The rhino ───────────────────────────────────────────────
 /** A run up the trail: the rhino and what has happened to the trail so far. */
 export class RhinoSim {
-  constructor(t) { this.t = t; this.broken = new Set(); this.lost = 0; this.start(0); }
+  constructor(t) { this.t = t; this.broken = new Set(); this.lost = 0; this.time = 0; this.start(0); }
   /** Put the rhino at z (the start or a salt lick), on the safe line, trotting. */
   start(z) {
     this.p = { x: lineAt(this.t, z), z, a: 0, v: this.t.trot, stam: 1, tired: false, charging: false, stun: 0, mud: false };
-    this.done = false; this.crashed = false;
+    this.done = false; this.crashed = false; this.fell = false;
     this.lick = z;
   }
   /** One step: steer -1 | 0 | 1, charge true/false. Returns the events of the step. */
   step(steer, charge, dt = STEP) {
     const t = this.t, p = this.p, ev = [];
     if (this.done || this.crashed) return ev;
+    this.time += dt;                                         // the run's clock, for the pace (it keeps going after a crash)
     if (p.stun > 0) {                                        // dazed after a bonk: backing off, then standing
       p.stun -= dt; p.v = 0; p.charging = false;
       p.stam = Math.min(1, p.stam + dt / RECHARGE_T);
@@ -205,10 +252,21 @@ export class RhinoSim {
       if (p.x < w.x0 || p.x > w.x1) continue;
       if (p.charging && p.v >= t.trot * CHARGE_K * SMASH_K) { this.broken.add(w); ev.push({ type: 'smash', wall: w }); }
       else {
-        p.z = w.z - R - bonkBack(t); p.v = 0; p.stun = BONK_T; p.charging = false; p.a = 0;
-        const [bl, br] = edgesAt(t, p.z); p.x = Math.max(bl + R, Math.min(br - R, p.x));
-        ev.push({ type: 'bonk', wall: w }); return ev;
+        this.bonk(w.z); ev.push({ type: 'bonk', wall: w }); return ev;
       }
+    }
+    // boulders: a charge smashes one, anything slower bounces off it
+    for (const o of t.rocks) {
+      if (this.broken.has(o) || o.z - o.r > p.z + R) continue;
+      if (o.z + o.r < p.z - R) continue;
+      if (Math.hypot(o.x - p.x, o.z - p.z) >= o.r + R * 0.9) continue;
+      if (p.charging && p.v >= t.trot * CHARGE_K * SMASH_K) { this.broken.add(o); ev.push({ type: 'smash', rock: o }); }
+      else { this.bonk(o.z - o.r); ev.push({ type: 'bonk', rock: o }); return ev; }
+    }
+    // pit traps
+    for (const q of t.pits) {
+      if (q.z - q.rz > p.z + R) break;
+      if (((p.x - q.x) / (q.rx + R * PIT_PAD)) ** 2 + ((p.z - q.z) / (q.rz + R * PIT_PAD)) ** 2 < 1) { this.crashed = true; this.fell = true; this.lost++; ev.push({ type: 'crash', pit: q }); return ev; }
     }
     // trees
     for (const q of t.trees) {
@@ -222,9 +280,19 @@ export class RhinoSim {
     if (p.z >= t.len) { this.done = true; ev.push({ type: 'finish' }); }
     return ev;
   }
-  /** After a crash: back at the last salt lick (walls ahead of it stand again). */
+  /** Knocked back off something at `z` (a wall or a boulder's near side): enough of a run-up to charge it,
+   *  back on the trail, and never into a tree or a pit (then it goes back to the safe line). */
+  bonk(z) {
+    const t = this.t, p = this.p;
+    p.z = z - R - bonkBack(t); p.v = 0; p.stun = BONK_T; p.charging = false; p.a = 0;
+    const [bl, br] = edgesAt(t, p.z); p.x = Math.max(bl + R, Math.min(br - R, p.x));
+    const hit = t.trees.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + R + 4)
+      || t.pits.some((q) => ((p.x - q.x) / (q.rx + R)) ** 2 + ((p.z - q.z) / (q.rz + R)) ** 2 < 1);
+    if (hit) p.x = lineAt(t, p.z);
+  }
+  /** After a crash: back at the last salt lick (walls and boulders ahead of it stand again). */
   restart() {
-    for (const w of [...this.broken]) if (w.z > this.lick) this.broken.delete(w);
+    for (const w of [...this.broken]) if (w.z > this.lick) this.broken.delete(w);     // walls and boulders
     this.start(this.lick);
   }
 }
