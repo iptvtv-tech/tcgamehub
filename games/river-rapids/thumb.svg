@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d5e5a"/><stop offset=".6" stop-color="#6fb3a0"/><stop offset="1" stop-color="#d8eecf"/></linearGradient>
+    <linearGradient id="wa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd8d2"/><stop offset="1" stop-color="#1f8a92"/></linearGradient>
+    <radialGradient id="fur" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#b07a45"/><stop offset=".7" stop-color="#8b5a2b"/><stop offset="1" stop-color="#5c3a1a"/></radialGradient>
+  </defs>
+  <rect width="200" height="200" fill="#3c7a36"/>
+  <rect width="200" height="80" fill="url(#sky)"/>
+  <path d="M0 80 L0 58 Q30 40 60 56 Q95 36 130 54 Q165 40 200 55 L200 80 Z" fill="#2f6b55"/>
+  <path d="M92 80 L108 80 L190 200 L10 200 Z" fill="url(#wa)"/>
+  <path d="M92 80 L86 80 L4 200 L10 200 Z M108 80 L114 80 L196 200 L190 200 Z" fill="#6e5232"/>
+  <g fill="#ecfeff" opacity=".8"><rect x="70" y="120" width="16" height="2" rx="1"/><rect x="118" y="108" width="12" height="2" rx="1"/><rect x="100" y="95" width="8" height="1.5"/></g>
+  <g><ellipse cx="72" cy="112" rx="13" ry="3" fill="#f0fdfa"/><path d="M60 112 Q58 98 70 96 Q82 95 84 108 L84 112 Z" fill="#6b7280"/></g>
+  <g><ellipse cx="128" cy="98" rx="8" ry="2" fill="#f0fdfa"/><path d="M121 98 Q120 89 127 88 Q134 88 135 96 L135 98 Z" fill="#6b7280"/></g>
+  <circle cx="118" cy="128" r="5" fill="#f97316"/>
+  <g transform="translate(100 172)">
+    <ellipse cx="0" cy="10" rx="46" ry="8" fill="rgba(10,40,40,.35)"/>
+    <g fill="#d9d27a" stroke="#8a8a36"><rect x="-42" y="-14" width="13" height="26" rx="5"/><rect x="-28" y="-14" width="13" height="26" rx="5"/><rect x="-14" y="-14" width="13" height="26" rx="5"/><rect x="0" y="-14" width="13" height="26" rx="5"/><rect x="14" y="-14" width="13" height="26" rx="5"/><rect x="28" y="-14" width="13" height="26" rx="5"/></g>
+    <ellipse cx="0" cy="-30" rx="20" ry="18" fill="url(#fur)"/>
+    <ellipse cx="0" cy="-52" rx="12" ry="10" fill="url(#fur)"/>
+    <ellipse cx="-8" cy="-60" rx="3.5" ry="3" fill="#5c3a1a"/><ellipse cx="8" cy="-60" rx="3.5" ry="3" fill="#5c3a1a"/>
+    <path d="M22 -40 L34 6" stroke="#7c4a1e" stroke-width="3"/><ellipse cx="35" cy="10" rx="5" ry="9" fill="#9a5b25"/>
+  </g>
+</svg>

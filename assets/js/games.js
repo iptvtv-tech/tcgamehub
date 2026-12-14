@@ -832,6 +832,25 @@ export const GAMES = [
     ],
   },
   {
+    id: 'river-rapids',
+    genres: ['racing', 'action'],
+    gold: 'Golden Capybara',        // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
+    title: 'River Rapids 3D',
+    is3d: true,                     // 3D view from behind the raft
+    tagline: 'Ride a bamboo raft down a jungle river with a capybara at the paddle. The current carries you; steer between the boulders, bump off the banks, grab the mangoes and reach the landing. 15 rivers, each faster and rockier.',
+    controls: 'Steer ← → (or A / D) · touch: hold ◀ or ▶',
+    color: '#0d9488',
+    isNew: true,
+    achievements: [
+      { id: 'landing',   icon: '🛶', title: 'Safe Landing',     desc: 'Reach the landing at the end of a river' },
+      { id: 'clean',     icon: '🌟', title: 'Dry Fur',          desc: 'Finish a river without flipping' },
+      { id: 'shaves',    icon: '🪨', title: 'Close Shaves',     desc: 'Slip past five rocks by a whisker on one river' },
+      { id: 'level10',   icon: '🌊', title: 'White Water',      desc: 'Reach river 10' },
+      { id: 'allrivers', icon: '🏞️', title: 'River Master',     desc: 'Reach the landing of river 15' },
+      { id: 'score10k',  icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
     id: 'canopy-glide',
     genres: ['action', 'arcade'],
     gold: 'Golden Squirrel',        // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
@@ -940,7 +959,7 @@ export const ZONES = [
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
-    slots: ['vine-swing', 'lily-hop', 'canopy-glide', null, null, null] },
+    slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

@@ -193,6 +193,7 @@ const PROGRESSIONS = {
   tombsun: [[52, 56, 59], [54, 57, 61], [52, 56, 59], [57, 61, 64], [56, 59, 63], [54, 57, 61], [50, 54, 57], [52, 56, 59]], // E F#m E A G#m F#m D E — Sunken Tomb: sunlight at the bottom
   pond: [[53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [46, 50, 53], [48, 52, 55]], // F C Dm Bb F C Bb C — Lily Hop: a bouncy calypso by the pond
   hunt: [[50, 53, 57], [51, 55, 58], [50, 53, 57], [48, 52, 55], [46, 50, 53], [51, 55, 58], [45, 49, 52, 55], [50, 53, 57]], // Dm Eb Dm C Bb Eb A7 Dm — Canopy Glide: hunted through the treetops at dusk (Phrygian dread)
+  rapids: [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54]], // Em C G D Em C D B — River Rapids: white water through the jungle
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
