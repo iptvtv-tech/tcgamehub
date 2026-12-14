@@ -13,7 +13,7 @@ const STEP_T = 0.32, THINK = 1.0;
 const press = (s, d) => { s.keyDown(d); s.keyUp(d); };
 const tapBtn = (g, s, k) => { const q = g.btn[k]; s.tap(q.x, q.y); };
 const ready = (g) => !g.anim && !g.done;
-const keyOf = (st) => `${st.f}|${st.sunk}`;
+const keyOf = (st) => `${st.f}|${st.sunk}|${st.cr || 0}`;
 
 export default {
   puzzle: 'a wrong hop can be undone or the pond restarted, so lives cannot measure it',
@@ -26,7 +26,10 @@ export default {
     const B = g.B, st = g.state;
     if (st.f < 0 || st.f >= B.pads.length) return 'the frog is off the pads';
     if (Math.floor(st.sunk / 2 ** st.f) % 2 === 1) return 'the frog is sitting on a sunk pad';
-    if (popcount(st.sunk) !== g.history.length) return `${popcount(st.sunk)} pads sunk after ${g.history.length} hops`;
+    // every time the frog leaves a pad it sinks or (a double pad, the first time) cracks; a spinning pad
+    // can make one hop leave several pads
+    if (popcount(st.sunk) + popcount(st.cr || 0) !== (st.n || 0)) return `${popcount(st.sunk)} pads sunk and ${popcount(st.cr || 0)} cracked after ${st.n} pads left`;
+    if ((st.n || 0) < g.history.length) return `${st.n} pads left after ${g.history.length} hops`;
     if (g.done && !(st.f === B.lotus && popcount(st.sunk) === B.pads.length - 1)) return 'the pond counted as cleared with pads left';
     return null;
   },

@@ -2,10 +2,12 @@
 //  LILY HOP — game 38 (Zone 7 · Emerald Wilds): a frog-hop puzzle.
 //  Hop up, down, left or right to the nearest lily pad in that line. The pad you leave sinks. Use
 //  every pad once and finish on the golden lotus. UNDO and RESTART are free; nothing costs a life.
+//  Pad types (14 Dec 2026): double pads (land twice), frog-leap flowers (jump a pad), spinning pads
+//  (turn the frog clockwise and hop it on).
 //  Rules, solver and ponds: pond.js. Difficulty yardstick: measure.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { makePond, hop, target, moves, won, startState, popcount, DIR_NAMES, DIRS } from './pond.js';
+import { makePond, hop, target, moves, won, startState, popcount, cracked, DIR_NAMES, DIRS, DOUBLE_FROM, LEAP_FROM, SPIN_FROM } from './pond.js';
 
 const W = 480, H = 720;
 const ID = 'lily-hop';
@@ -34,6 +36,9 @@ const SFX = {
   sink: (S) => { S.tone({ freq: 420, to: 110, dur: 0.35, type: 'sine', vol: 0.09, delay: 0.05 }); for (let i = 0; i < 3; i++) S.tone({ freq: 700 + i * 160, to: 900 + i * 160, dur: 0.05, type: 'sine', vol: 0.04, delay: 0.15 + i * 0.08 }); },
   croak: (S) => { for (let i = 0; i < 2; i++) S.tone({ freq: 130, to: 95, dur: 0.12, type: 'square', vol: 0.05, delay: i * 0.17 }); },
   nope: (S) => S.tone({ freq: 160, to: 140, dur: 0.08, type: 'triangle', vol: 0.12 }),
+  spin: (S) => { S.tone({ freq: 500, to: 1100, dur: 0.16, type: 'triangle', vol: 0.08 }); S.noise({ dur: 0.14, vol: 0.05, freq: 1800, to: 600, type: 'bandpass' }); },
+  crack: (S) => { S.noise({ dur: 0.08, vol: 0.12, freq: 2400, type: 'highpass' }); S.tone({ freq: 240, to: 180, dur: 0.07, type: 'square', vol: 0.04, delay: 0.03 }); },
+  boing: (S) => S.tone({ freq: 300, to: 900, dur: 0.22, type: 'sine', vol: 0.1, attack: 0.004 }),
   undo: (S) => S.noise({ dur: 0.18, vol: 0.08, freq: 600, to: 2400, type: 'bandpass' }),
   tick: (S) => { for (let i = 0; i < 3; i++) S.tone({ freq: 1400, dur: 0.03, type: 'sine', vol: 0.08, delay: i * 0.25, attack: 0.001 }); },
   stuck: (S) => { S.tone({ freq: 330, dur: 0.16, type: 'triangle', vol: 0.1 }); S.tone({ freq: 247, dur: 0.24, type: 'triangle', vol: 0.1, delay: 0.17 }); },
@@ -57,10 +62,13 @@ runGame({
   levelInfo: (level) => level === 1 ? 'Hop to the nearest pad in a line. The pad you leave sinks. Use every pad, and finish on the golden lotus.'
     : level === 2 ? 'Tap a glowing pad (or use the arrow keys) to hop to it.'
     : level === 3 ? 'Plan ahead: a pad left behind is a pad you can’t reach. UNDO and RESTART are free.'
+    : level === DOUBLE_FROM ? 'A double pad! The first time you leave it, it only cracks. Land on it again: the second time, it sinks.'
     : level < UNDO_FROM ? 'A bigger pond. Leave the lotus for last.'
     : level === UNDO_FROM ? 'From now on: 3 undos a pond. Unused undos score a bonus, and RESTART gives them all back.'
     : level < CLOCK_FROM ? 'Every pad, once, and the lotus last. 3 undos a pond.'
+    : level === LEAP_FROM ? 'A frog-leap flower! Hop off it and you jump right over the nearest pad, onto the next one.'
     : level === CLOCK_FROM ? 'The lotus clock! Finish before it runs out for a time bonus. Run out and you can still finish.'
+    : level === SPIN_FROM ? 'A spinning pad! Land on it and it turns you a quarter turn clockwise and hops you on, if a pad is there.'
     : 'Every pad, once, and the lotus last. Beat the lotus clock for a bonus.',
   titleHint: 'Hop from pad to pad. Each pad sinks when you leave it, so use them all and end on the golden lotus. UNDO and RESTART are free.',
   create: (shell) => new LilyHop(shell),
@@ -89,7 +97,8 @@ class LilyHop {
     this.undoLeft = level >= UNDO_FROM ? UNDOS : Infinity;
     this.clock = level >= CLOCK_FROM ? clockFor(this.B.pads.length) : 0; this.clockMax = this.clock;
     this.done = false; this.doneT = 0; this.cleared = false; this.stuckShown = false;
-    this.sinking = [];              // pads sinking now: { i, t }
+    this.sinking = [];              // pads sinking now: { i, t } (t < 0: the frog hasn't left it yet)
+    this.cracks = [];               // double pads cracking now: { i, t }
     this.rising = null;             // a pad coming back up after UNDO: { i, t }
     this.landT = 9; this.dip = null; this.glowK = 0; this.drops = [];
     this.padLook = this.B.pads.map(() => ({ rot: Math.random() * 6.28, flower: Math.random() < 0.2 }));   // looks only
@@ -144,12 +153,20 @@ class LilyHop {
     if (this.anim) { if (this.queue.length < 1) this.queue.push(d); return; }
     const n = hop(this.B, this.state, d);
     if (!n) { this.sfx('nope'); this.nudge = { d, t: 0.15 }; return; }
-    const from = this.state.f;
+    const from = this.state.f, was = this.state;
     this.history.push(this.state);
     this.state = n; this.hops++;
-    this.anim = { from, to: n.f, d, t: 0 };
+    // a spinning pad hops the frog on at once: one leg per pad it touched
+    const legs = [from, ...(n.via || [n.f])];
+    this.anim = { legs, leg: 0, from, to: legs[1], d, t: 0 };
     this.face = d;
-    this.sinking.push({ i: from, t: 0 });
+    if (this.B.pads[from].k === 'leap') { this.anim.big = true; this.sfx('boing'); }
+    // the pads left behind sink as the frog leaves each (a double pad only cracks the first time)
+    for (let j = 0; j < legs.length - 1; j++) {
+      const i = legs[j];
+      if (this.isSunk(i)) this.sinking.push({ i, t: -j * HOP_T });
+      else if (cracked(n, i) && !cracked(was, i)) this.cracks.push({ i, t: -j * HOP_T });
+    }
     this.stuckShown = false;
     this.sfx('hop');
   }
@@ -157,14 +174,15 @@ class LilyHop {
     if (this.done || !this.history.length) return;
     if (this.undoLeft <= 0) { this.sfx('nope'); this.noUndoT = 1.2; return; }
     if (this.anim) this.finishHop();
-    const was = this.state.f;
+    const was = this.state.f, gone = this.state.sunk;
     this.undoLeft--;
     this.state = this.history.pop();
-    this.sinking = this.sinking.filter((q) => q.i !== this.state.f);
+    this.sinking = this.sinking.filter((q) => this.isSunk(q.i));
+    this.cracks = this.cracks.filter((q) => cracked(this.state, q.i));
     this.undos++; this.stuckShown = false;
     this.sfx('undo');
-    // the pad comes back up and the frog hops back onto it
-    this.rising = { i: [this.state.f], t: 0 };
+    // the pads come back up and the frog hops back onto its pad
+    this.rising = { i: this.B.pads.map((_, i) => i).filter((i) => Math.floor(gone / 2 ** i) % 2 === 1 && !this.isSunk(i)), t: 0 };
     this.ripple(this.center(this.state.f), '#a7f3d0');
     const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[this.face] || 'up';
     this.anim = { from: was, to: this.state.f, d: back, t: 0, back: true };
@@ -173,7 +191,7 @@ class LilyHop {
     if (this.done || !this.history.length) return;
     const was = this.B.pads.map((_, i) => i).filter((i) => this.isSunk(i));
     this.anim = null; this.queue = [];
-    this.state = startState(this.B); this.history = []; this.sinking = [];
+    this.state = startState(this.B); this.history = []; this.sinking = []; this.cracks = [];
     this.rising = { i: was, t: 0 };         // the sunk pads come back up
     this.landT = 0; this.dip = { i: this.state.f, t: 0 };
     this.restarts++; this.stuckShown = false;
@@ -188,6 +206,14 @@ class LilyHop {
     this.splash(c);
     this.sfx('land');
     if (a.back) return;
+    if (a.legs && a.leg < a.legs.length - 2) {               // on a spinning pad: it turns the frog and hops it on
+      const p = this.B.pads[a.to], q = this.B.pads[a.legs[a.leg + 2]];
+      const d = q.x > p.x ? 'right' : q.x < p.x ? 'left' : q.y > p.y ? 'down' : 'up';
+      this.anim = { legs: a.legs, leg: a.leg + 1, from: a.to, to: a.legs[a.leg + 2], d, t: 0, spun: true };
+      this.face = d; this.spinFx = { i: a.to, t: 0 };
+      this.sfx('spin');
+      return;
+    }
     if (this.history.length > this.reached) { this.reached = this.history.length; s.award(10 * this.level, c.x, c.y - 30, { color: '#bbf7d0' }); }   // undoing and hopping again scores nothing new
     if (won(this.B, this.state)) {
       this.done = true; this.doneT = 0;
@@ -224,6 +250,8 @@ class LilyHop {
       const before = q.t; q.t += dt;
       if (before < 0.15 && q.t >= 0.15) { this.sfx('sink'); for (let k = 0; k < 4; k++) this.bubbles.push({ ...this.center(q.i), dx: (Math.random() - 0.5) * 30, t: -k * 0.12 }); }
     }
+    for (const q of this.cracks) { const before = q.t; q.t += dt; if (before < 0.06 && q.t >= 0.06) this.sfx('crack'); }
+    if (this.spinFx && (this.spinFx.t += dt) > 0.5) this.spinFx = null;
     for (const b of this.bubbles) b.t += dt;
     this.bubbles = this.bubbles.filter((b) => b.t < 0.8);
     this.cosmetics(dt);
@@ -308,8 +336,8 @@ class LilyHop {
     }
     // the pads
     for (let i = 0; i < B.pads.length; i++) {
-      const sunk = this.isSunk(i), sk = this.sinking.find((q) => q.i === i);
-      if (sunk && (!sk || sk.t > 0.8)) { this.drawSunkMark(ctx, i); continue; }
+      const sunk = this.isSunk(i), sq = this.sinking.find((q) => q.i === i), sk = sq && sq.t >= 0 ? sq : null;
+      if (sunk && !sq || sk && sk.t > 0.8) { this.drawSunkMark(ctx, i); continue; }
       let k = sk ? Math.max(0, 1 - sk.t / 0.8) : 1;
       const rs = this.rising;
       if (rs && rs.i.includes(i)) k = Math.min(k, ease(clamp(rs.t / 0.35, 0, 1)));
@@ -351,6 +379,11 @@ class LilyHop {
     if (sinking) { ctx.rotate((1 - k) * 0.5 * (i % 2 ? 1 : -1)); ctx.scale(1, 0.45 + 0.55 * k); }   // tipping as it goes under
     if (glow) { ctx.fillStyle = `rgba(253,224,71,${(0.18 + 0.12 * Math.sin(this.t * 5)) * glow})`; ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = `rgba(0,0,0,${0.25 * k})`; ctx.beginPath(); ctx.ellipse(3, 4, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    const kind = this.B.pads[i].k;
+    if (kind === 'double') {                                           // a thick pad: a second leaf under it
+      ctx.fillStyle = '#14532d'; ctx.beginPath(); ctx.arc(1.5, 5, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(187,247,208,.35)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(1.5, 5, r, 0.2, Math.PI - 0.2); ctx.stroke();
+    }
     const pg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
     pg.addColorStop(0, lotus ? '#bef264' : '#86efac'); pg.addColorStop(1, lotus ? '#4d7c0f' : '#15803d');
     ctx.fillStyle = pg;
@@ -377,12 +410,64 @@ class LilyHop {
         ctx.fillStyle = `rgba(254,240,138,${Math.sin(u * Math.PI) * 0.9})`;
         ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.3 - u * r * 1.1, 1.8, 0, Math.PI * 2); ctx.fill();
       }
+    } else if (kind) {
+      this.drawKind(ctx, i, kind, r);
     } else if (look.flower) {
       ctx.fillStyle = '#fbcfe8'; for (let p = 0; p < 5; p++) { const a = p * 1.256; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 4 - r * 0.3, Math.sin(a) * 4 + r * 0.2, 4, 2.5, a, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(-r * 0.3, r * 0.2, 2, 0, Math.PI * 2); ctx.fill();
     }
     if (sinking) { ctx.fillStyle = `rgba(19,78,74,${(1 - k) * 0.85})`; ctx.beginPath(); ctx.arc(0, 0, r + 1, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
+  }
+
+  /** the marks of the pad types: a double pad's ring (and its crack), a frog-leap flower, a spinning whorl */
+  drawKind(ctx, i, kind, r) {
+    const t = this.t;
+    if (kind === 'double') {
+      ctx.strokeStyle = 'rgba(240,253,244,.55)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.stroke();               // a pale ring: "two of me"
+      ctx.fillStyle = 'rgba(240,253,244,.8)'; ctx.font = `800 ${Math.round(r * 0.5)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const cr = this.cracks.find((q) => q.i === i), isCr = cracked(this.state, i) && (!cr || cr.t >= 0);
+      if (!isCr) ctx.fillText('×2', 0, 1);
+      else {
+        const k = cr ? clamp(cr.t / 0.25, 0, 1) : 1, sh = cr && cr.t < 0.3 ? Math.sin(cr.t * 80) * 2 * (1 - cr.t / 0.3) : 0;
+        ctx.translate(sh, 0);
+        ctx.strokeStyle = '#052e16'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        const pts = [[-0.85, -0.2], [-0.4, 0.1], [-0.1, -0.25], [0.25, 0.15], [0.55, -0.05], [0.85, 0.25]];
+        ctx.beginPath(); pts.forEach(([x, y], n) => { if (n / (pts.length - 1) <= k + 0.01) (n ? ctx.lineTo : ctx.moveTo).call(ctx, x * r, y * r); }); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-0.1 * r, -0.25 * r); ctx.lineTo(-0.05 * r, -0.6 * r * k); ctx.moveTo(0.25 * r, 0.15 * r); ctx.lineTo(0.3 * r, 0.55 * r * k); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      ctx.textBaseline = 'alphabetic';
+    } else if (kind === 'leap') {
+      const pump = 1 + 0.08 * Math.sin(t * 4 + i);                                          // a springy frog-leap flower
+      ctx.strokeStyle = '#3f6212'; ctx.lineWidth = 2;
+      ctx.beginPath(); for (let q = 0; q <= 12; q++) { const y = r * 0.15 - q * r * 0.03 * pump, x = Math.sin(q * 1.6) * r * 0.12; q ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();   // a coiled stem
+      ctx.save(); ctx.scale(pump, pump);
+      for (let p = 0; p < 6; p++) {
+        const a = p / 6 * Math.PI * 2 + t * 0.4;
+        ctx.save(); ctx.rotate(a); ctx.fillStyle = p % 2 ? '#fb923c' : '#f97316';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(r * 0.3, -r * 0.24, r * 0.62, 0); ctx.quadraticCurveTo(r * 0.3, r * 0.24, 0, 0); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#92400e'; for (let p = 0; p < 5; p++) { const a = p * 1.26; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.09, Math.sin(a) * r * 0.09, 1.3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    } else if (kind === 'spin') {
+      const fx = this.spinFx && this.spinFx.i === i ? this.spinFx.t : 9;
+      const rot = t * 0.9 + (fx < 0.5 ? Math.sin(fx / 0.5 * Math.PI / 2) * Math.PI / 2 : 0);
+      ctx.save(); ctx.rotate(rot);
+      ctx.strokeStyle = 'rgba(165,243,252,.9)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let a = 0; a < 2; a++) {                                                           // two clockwise arrows round a whorl
+        ctx.save(); ctx.rotate(a * Math.PI);
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.58, -0.2, Math.PI * 0.75); ctx.stroke();
+        const ex = Math.cos(Math.PI * 0.75) * r * 0.58, ey = Math.sin(Math.PI * 0.75) * r * 0.58;
+        ctx.fillStyle = 'rgba(165,243,252,.9)'; ctx.beginPath(); ctx.moveTo(ex - 6, ey - 4); ctx.lineTo(ex + 3, ey + 7); ctx.lineTo(ex + 6, ey - 6); ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = 'rgba(8,145,178,.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); for (let q = 0; q <= 30; q++) { const a = q * 0.42, rr = q / 30 * r * 0.32; q ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(0, 0); } ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.restore();
+    }
   }
 
   drawFrog(ctx) {
@@ -392,7 +477,7 @@ class LilyHop {
       // crouch, leap (eased across, stretched along the way), then land
       const k = clamp(a.t / HOP_T, 0, 1), u = ease(clamp((k - 0.14) / 0.76, 0, 1)), p = this.center(a.from), q = this.center(a.to);
       c = { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u };
-      lift = k > 0.14 && k < 0.9 ? Math.sin(u * Math.PI) : 0;
+      lift = (k > 0.14 && k < 0.9 ? Math.sin(u * Math.PI) : 0) * (a.big ? 1.6 : 1);
       crouch = k < 0.14 ? Math.sin(k / 0.14 * Math.PI / 2) : 0;
     }
     if (this.done) lift = Math.abs(Math.sin(this.doneT * 9)) * 0.45 * Math.max(0, 1 - this.doneT);   // a happy bounce on the lotus
