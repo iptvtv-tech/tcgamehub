@@ -13,12 +13,20 @@
 //    5 · the glyph plates: in the door's order they stay down; out of turn they all spring back up and the
 //        steam never takes his last size (once, as he steps on: standing there does nothing more); the door is
 //        locked until every plate is down, then finishes it
-//    6 · on a phone ◀ ▶ walk and JUMP jumps, and the buttons keep 26 px clear of the side edges
+//    6 · on a phone ◀ ▶ walk and JUMP jumps, and the buttons keep 26 px clear of the side edges (FREEZE too,
+//        from level 6, and a finger on it makes a statue)
+//    7 · the freeze (from FREEZE_FROM): an ice statue costs FREEZE_COST ice and needs more than that; on the
+//        statue plate it holds the h gates open until it melts (ICE_T s), then they shut, but never on him;
+//        a statue stops darts and rolling stones
+//    8 · levers: a slash swings the G gates open, the g gates shut and the vine bridges down (a floor), and
+//        back again; a gate never shuts on him
+//    9 · rolling stones: one out of each mouth every STONE_P s, rolling away from the wall, falling off edges
+//        and smashing at the next wall; one hurts once
 // ─────────────────────────────────────────────────────────────
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { TempleSim, parseMap, heatOf, SUN_K, SPRING_HP, LILY_HP, MAX_HP, STAGES, sizeIdx, spikeState, SPIKE_P, SPIKE_DMG, DART_P, DART_DMG, TILE } from './world.js';
+import { TempleSim, parseMap, heatOf, SUN_K, SPRING_HP, LILY_HP, MAX_HP, STAGES, sizeIdx, spikeState, SPIKE_P, SPIKE_DMG, DART_P, DART_DMG, TILE, ROCK, LEDGE, AIR, tileAt, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_P, STONE_DMG, playerBox, overlap } from './world.js';
 import { LEVELS } from './levels.js';
 
 const G = await loadGame('emerald-temple');
@@ -162,6 +170,83 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   r.check(sim.done && ev.some((e) => e.type === 'door'), 'the open door should finish the level');
 }
 
+// ── 7 · the freeze ──
+{
+  const rows = ['####################', '#..................#', '#..................#', '#..................#', '#..................#', '#..................#', '#.S..H...h......D..#', '####################'];
+  const early = new TempleSim(parseMap(rows, 'freeze early'), FREEZE_FROM - 1);
+  const e0 = early.step({ ...NONE, freezePress: true });
+  r.check(!early.statues.length && !e0.some((e) => e.type === 'statue'), `no freeze before level ${FREEZE_FROM}`);
+  const m = parseMap(rows, 'freeze'), sim = new TempleSim(m, FREEZE_FROM), p = sim.p, gate = [9, 6];
+  r.check(tileAt(sim.m, ...gate) === ROCK, 'the statue gate should start shut');
+  p.x = m.holds[0].x; run(sim, 0.05);
+  const hp0 = p.hp, ev = sim.step({ ...NONE, freezePress: true });
+  r.check(ev.some((e) => e.type === 'statue' && e.hold) && sim.statues.length === 1, 'FREEZE on the statue plate should leave a statue there');
+  r.check(Math.abs(hp0 - p.hp - FREEZE_COST) < 0.2, `a statue should cost ${FREEZE_COST} ice (cost ${(hp0 - p.hp).toFixed(1)})`);
+  r.check(sim.held && tileAt(sim.m, ...gate) === AIR, 'a statue on the plate should hold its gate open');
+  // walk through the gate and stand in it as the statue melts: it waits for him
+  for (let i = 0; i < 1200 && Math.abs(p.x - (gate[0] * TILE + 12)) > 3; i++) sim.step({ ...NONE, dir: 1 });
+  run(sim, ICE_T + 0.5);
+  r.check(!sim.statues.length, `the statue should melt after ${ICE_T} s`);
+  r.check(tileAt(sim.m, ...gate) === AIR && sim.pending, 'a gate should never shut on him');
+  for (let i = 0; i < 120; i++) sim.step({ ...NONE, dir: 1 });
+  run(sim, 0.1);
+  r.check(tileAt(sim.m, ...gate) === ROCK, 'once he is clear the gate should shut');
+  // too melted: no statue
+  const low = new TempleSim(parseMap(rows, 'low'), FREEZE_FROM);
+  low.p.hp = FREEZE_COST; low.p.k = STAGES[0].k;
+  const ev2 = low.step({ ...NONE, freezePress: true });
+  r.check(!low.statues.length && ev2.some((e) => e.type === 'nofreeze'), 'too melted, he should not be able to freeze');
+  // a statue stops a dart
+  const dm = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#..................#', '#..................#', '#>.....S.........D.#', '####################'], 'dart statue', { dartPh: [DART_P - 0.3] });
+  const ds = new TempleSim(dm, FREEZE_FROM);
+  ds.step({ ...NONE, freezePress: true });
+  for (let i = 0; i < 40; i++) ds.step({ ...NONE, dir: 1 });
+  const dev = run(ds, 1.5);
+  r.check(ds.hits === 0 && dev.some((e) => e.type === 'thunk' && e.ice), `a statue should stop a dart (hits ${ds.hits})`);
+}
+
+// ── 8 · levers ──
+{
+  const m = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#.......G..........#', '#.......G..........#', '#.S.L...G...g...D..#', '#########bbb########', '#..................#', '####################'], 'lever');
+  const sim = new TempleSim(m, 7), p = sim.p, lv = m.levers[0];
+  const G = [8, 6], g = [12, 6], b = [10, 7];
+  r.check(tileAt(sim.m, ...G) === ROCK && tileAt(sim.m, ...g) === AIR && tileAt(sim.m, ...b) === AIR, 'lever up: G shut, g open, bridge up');
+  p.x = lv.x - 20; p.face = 1; run(sim, 0.05);
+  let ev = [...sim.step({ ...NONE, slashPress: true }), ...run(sim, 0.3)];
+  r.check(ev.some((e) => e.type === 'lever' && e.on) && sim.lever, 'a slash should throw the lever');
+  r.check(tileAt(sim.m, ...G) === AIR && tileAt(sim.m, ...g) === ROCK && tileAt(sim.m, ...b) === LEDGE, 'lever thrown: G open, g shut, bridge down');
+  run(sim, 0.5);
+  ev = [...sim.step({ ...NONE, slashPress: true }), ...run(sim, 0.3)];
+  r.check(!sim.lever && tileAt(sim.m, ...G) === ROCK && tileAt(sim.m, ...b) === AIR, 'a second slash should swing them back');
+  // never on him: stand in the g gate's spot and throw (from close by, via the rule directly)
+  const s2 = new TempleSim(m, 7);
+  s2.p.x = g[0] * TILE + 12; run(s2, 0.05);
+  s2.throwLever();
+  r.check(tileAt(s2.m, ...g) === AIR && s2.pending && overlap(playerBox(s2.p), [g[0] * TILE, g[1] * TILE, (g[0] + 1) * TILE, (g[1] + 1) * TILE]), 'a lever should not shut a gate on him');
+}
+
+// ── 9 · rolling stones ──
+{
+  const m = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#..................#', '#R.................#', '########....####...#', '#..................#', '#..................#', '#..................#', '#.S.............D..#', '####################'], 'stones');
+  const sim = new TempleSim(m, 8);
+  sim.p.x = 3 * TILE; sim.p.dead = false;
+  let rolls = 0, crumbles = 0, fell = false;
+  for (let i = 0; i < (STONE_P * 2 + 0.2) * 120; i++) {
+    const ev = sim.step(NONE);
+    rolls += ev.filter((e) => e.type === 'roll').length; crumbles += ev.filter((e) => e.type === 'crumble').length;
+    if (sim.stones.some((st) => st.y > 7 * TILE)) fell = true;
+    for (const st of sim.stones) r.check(st.vx > 0, 'a stone should roll away from the wall it came out of');
+  }
+  r.check(rolls === 2, `a stone mouth should roll a stone every ${STONE_P} s (rolled ${rolls})`);
+  r.check(fell, 'a stone should fall off the edge of a floor');
+  r.check(crumbles >= 1, 'a stone should smash at the next wall');
+  const hit = new TempleSim({ ...m, mouths: m.mouths.map((q) => ({ ...q, ph: STONE_P - 0.05 })) }, 8);
+  hit.p.x = 6 * TILE; hit.p.y = 6 * TILE;
+  const hev = run(hit, 1.5);
+  r.check(hev.filter((e) => e.type === 'hurt' && e.kind === 'stone').length === 1, 'a rolling stone should hurt him once');
+  r.check(MAX_HP - hit.p.hp >= STONE_DMG, `a stone should take ${STONE_DMG} ice`);
+}
+
 // ── 6 · phone buttons ──
 {
   const s = G.start({ seed: 1, level: 1 }), g = s.game, W = 480;
@@ -178,6 +263,17 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   let top = y0; for (let i = 0; i < 30; i++) { s.run(1 / 120); top = Math.min(top, g.sim.p.y); }
   r.check(top < y0 - 15, 'a finger on JUMP did not jump');
   s.pointerUp();
+  // FREEZE, from level 6
+  const s6 = G.start({ seed: 1, level: FREEZE_FROM }), g6 = s6.game;
+  s6.coarse = true; g6.layout();
+  r.check(!!g6.ctl.freeze, `there should be a FREEZE button on level ${FREEZE_FROM}`);
+  for (const k of ['left', 'right', 'jump', 'slash', 'freeze']) { const b = g6.ctl[k]; r.check(b.x - b.r >= 26 && b.x + b.r <= W - 26, `level ${FREEZE_FROM}: the ${k} button is within 26 px of a side edge`); }
+  for (const [a, b] of [['slash', 'freeze'], ['slash', 'jump'], ['freeze', 'jump'], ['right', 'freeze'], ['right', 'slash']]) r.check(Math.hypot(g6.ctl[a].x - g6.ctl[b].x, g6.ctl[a].y - g6.ctl[b].y) >= g6.ctl[a].r + g6.ctl[b].r, `the ${a} and ${b} buttons overlap`);
+  s6.run(1.5, () => s6.state === 'playing');
+  s6.pointerDown(g6.ctl.freeze.x, g6.ctl.freeze.y); s6.run(0.1); s6.pointerUp();
+  r.check(g6.sim.statues.length === 1, 'a finger on FREEZE should leave a statue');
+  const s1 = G.start({ seed: 1, level: 1 }); s1.coarse = true; s1.game.layout();
+  r.check(!s1.game.ctl.freeze, 'no FREEZE button before level 6');
 }
 
-r.done(`${LEVELS} levels finished after a mistake, the heat, the traps, the plates and the phone buttons`);
+r.done(`${LEVELS} levels finished after a mistake, the heat, the traps, the plates, the freeze, the levers, the stones and the phone buttons`);

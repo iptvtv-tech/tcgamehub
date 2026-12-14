@@ -8,8 +8,8 @@
 //  traps (notices), sets off a reaction time after it saw the way was clear (so its timing can be off), and
 //  now and then steps on the wrong glyph plate (a slip). The expert has none of these limits.
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, MAX_HP, STAGES, sizeIdx, tileAt, ROCK, playerBox } from './world.js';
-import { bestMove, movesToward, macroInput, nodeOf, graphFor, distTo } from './plan.js';
+import { TILE, DT, MAX_HP, STAGES, sizeIdx, tileAt, ROCK, playerBox, stateMap, FREEZE_COST, canFreeze } from './world.js';
+import { bestMove, movesToward, macroInput, nodeOf, graphFor, distTo, routeTo, atGoal } from './plan.js';
 import { player, ready, slips, notices } from '../../tools/lib/player.mjs';
 
 const keysOf = (inp) => [...(inp.dir < 0 ? ['left'] : inp.dir > 0 ? ['right'] : []), ...(inp.jumpHeld ? ['up'] : [])];
@@ -54,6 +54,18 @@ function flatTo(m, p, x) {
   return true;
 }
 
+/** The nearest spring or dew lily still there (within cost `within`), or null. */
+function coolest(sim, m, k, id, within) {
+  let best = null, bd = within;
+  for (const q of graphFor(m, k).goals) {
+    if (!q.tag.startsWith('spring') && !q.tag.startsWith('lily')) continue;
+    if (q.tag.startsWith('lily') && sim.lilies[+q.tag.slice(4)]?.got) continue;
+    const d = distTo(m, k, q.tag).get(id);
+    if (d < bd) { bd = d; best = q.tag; }
+  }
+  return best;
+}
+
 /** What to head for now: a tag the planner knows. */
 function goalFor(sim, b, m) {
   const p = sim.p, k = p.k, id = nodeOf(m, p), mem = b.mem;
@@ -61,14 +73,7 @@ function goalFor(sim, b, m) {
   mem.cooling = false;
   // melting low: a spring or a dew lily, if one is close
   if (p.hp < 45) {
-    const g = graphFor(m, k);
-    let best = null, bd = 6;
-    for (const q of g.goals) {
-      if (!q.tag.startsWith('spring') && !q.tag.startsWith('lily')) continue;
-      if (q.tag.startsWith('lily') && sim.lilies[+q.tag.slice(4)]?.got) continue;
-      const d = distTo(m, k, q.tag).get(id);
-      if (d < bd) { bd = d; best = q.tag; }
-    }
+    const best = coolest(sim, m, k, id, 6);
     if (best && !(best.startsWith('spring') && p.cool)) return best;
     if (p.cool && p.hp < MAX_HP - 5) return 'stay';
   }
@@ -80,7 +85,7 @@ function goalFor(sim, b, m) {
 
 /** One step of the bot: hold the controls for this frame. */
 export function botStep(s, b, mem = b.mem) {
-  const g = s.game, sim = g.sim, m = sim.m, p = sim.p, P = player(b);
+  const g = s.game, sim = g.sim, m = stateMap(sim.base, sim.lever, sim.held), p = sim.p, P = player(b);
   if (p.dead || sim.done) { s.hold([]); return; }
   const run = mem.run;
   if (mem.lives !== sim.resets) { mem.lives = sim.resets; mem.run = null; mem.wait = 0; mem.wrongPlate = null; mem.goT = null; }
@@ -92,7 +97,7 @@ export function botStep(s, b, mem = b.mem) {
     const moved = run.mac.kind === 'walk' ? run.i * DT >= run.mac.t || run.air : run.air;
     if ((moved && p.ground && Math.abs(p.vx) < 1) || run.i > 480 || (p.kbT > 0)) { mem.run = null; return; }
     // walking into a dart it can see coming: hop it (once it notices, a reaction time late)
-    if (run.mac.kind === 'walk' && p.ground && sim.flying.length && ready(b, 'dodge') && (P.notice >= 1 || notices(b))) {
+    if (run.mac.kind === 'walk' && p.ground && sim.flying.length + sim.stones.length && ready(b, 'dodge') && (P.notice >= 1 || notices(b))) {
       const c = sim.clone(), h = c.hits;
       for (let i = 0; i < (0.3 + P.react) / DT && c.hits === h; i++) c.step({ dir: run.mac.d1, jumpPress: false, jumpHeld: false });
       if (c.hits > h) { const hop = DODGES.find((d) => !risky(sim, d, 0.05)); if (hop) mem.run = { mac: hop, i: 0, air: false }; }
@@ -117,15 +122,32 @@ export function botStep(s, b, mem = b.mem) {
   }
   if (mem.wrongPlate && (sim.pressed.includes(mem.wrongPlate) || sim.wrongT > 0)) mem.wrongPlate = null;
   // standing in a dart's line (or on a spike about to rise): hop or step out of the way first
-  if (sim.flying.length + m.spikes.length && (P.notice >= 1 || notices(b)) && standingRisky(sim, 0.45 + P.react)) {
+  if (sim.flying.length + sim.stones.length + m.spikes.length && (P.notice >= 1 || notices(b)) && standingRisky(sim, 0.45 + P.react)) {
     const dodge = DODGES.find((d) => !risky(sim, d, 0.05));
     if (dodge && standingRisky(sim, 0.25 + P.react)) { mem.run = { mac: dodge, i: 0, air: false }; botStep(s, b, mem); return; }
   }
-  const tag = goalFor(sim, b, m);
-  if (tag === 'stay') return;
-  let mv = bestMove(m, p.k, nodeOf(m, p), tag);
-  // the door or a plate along the floor he stands on: just walk to it
-  const spot = tag === 'door' ? m.exit : tag.startsWith('plate') ? m.plates.find((q) => q.id === +tag.slice(5)) : null;
+  const want = goalFor(sim, b, m);
+  if (want === 'stay') return;
+  // the gates: the lever or an ice statue on the statue plate may be what opens the way
+  const id = nodeOf(m, p);
+  let tag = routeTo(sim.base, sim.level, p.k, id, sim.lever, sim.held, want)?.tag ?? want;
+  if (tag.startsWith('hold') && p.hp < FREEZE_COST + 16) {                       // too melted to freeze: cool off first
+    const cool = coolest(sim, m, p.k, id, 99);
+    if (cool) tag = cool;
+  }
+  if ((tag.startsWith('lever') || tag.startsWith('hold')) && atGoal(m, p.k, id, tag)) {
+    if (tag.startsWith('lever')) {
+      const q = m.levers[+tag.slice(5)], dx = q.x - p.x;
+      if (Math.abs(dx) > 8 && Math.sign(dx) !== p.face) { s.hold([dx < 0 ? 'left' : 'right']); return; }   // turn to face it
+      if (!p.atk && p.atkCD <= 0 && sim.leverCD <= 0) g.press.slash = true;
+      return;
+    }
+    if (!sim.held && canFreeze(sim.level)) { g.press.freeze = true; return; }
+  }
+  let mv = bestMove(m, p.k, id, tag);
+  // the door, a plate, a lever or the statue plate along the floor he stands on: just walk to it
+  const spot = tag === 'door' ? m.exit : tag.startsWith('plate') ? m.plates.find((q) => q.id === +tag.slice(5))
+    : tag.startsWith('lever') ? m.levers[+tag.slice(5)] : tag.startsWith('hold') ? m.holds[+tag.slice(4)] : null;
   if (spot && Math.abs(spot.y - p.y) < 2 && Math.abs(spot.x - p.x) > 6 && Math.abs(spot.x - p.x) < 5 * TILE && flatTo(m, p, spot.x))
     mv = { mac: { kind: 'walk', d1: Math.sign(spot.x - p.x), t: Math.min(0.45, Math.abs(spot.x - p.x) / 260) } };
   if (!mv) { mem.run = { mac: { kind: 'walk', d1: b.rand() < 0.5 ? -1 : 1, t: 0.1 }, i: 0, air: false }; return; }

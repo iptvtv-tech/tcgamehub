@@ -882,8 +882,8 @@ export const GAMES = [
     noDaily: true,                  // hand-drawn temple halls: the Daily seed changes nothing, so no Daily mode
     gold: 'Golden Iceman (jungle)', // golden character, unlocked by the Zone 7 jewel (won in this game) — never sold
     title: 'Emerald Temple',
-    tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps and the dart walls, and step on the glyph plates in the order carved on the Emerald Door to open it.',
-    controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash · touch: ◀ ▶, JUMP and SLASH',
+    tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps, the dart walls and the rolling stones, freeze into an ice statue to hold a gate open, throw the levers, and step on the glyph plates in the order carved on the Emerald Door to open it.',
+    controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash · F or L to freeze, from level 6 · touch: ◀ ▶, JUMP, SLASH and FREEZE',
     color: '#10b981',
     isNew: true,
     achievements: [
@@ -892,6 +892,9 @@ export const GAMES = [
       { id: 'beads',     icon: '🟢', title: 'Bead Collector',   desc: 'Pick up every jade bead on a level' },
       { id: 'frosty',    icon: '🧊', title: 'Cool Head',        desc: 'Reach the Emerald Door still at full size' },
       { id: 'stair',     icon: '🐍', title: 'The Serpent Stair', desc: 'Open the door of level 5' },
+      { id: 'statue',    icon: '🗿', title: 'Cold Shoulder',    desc: 'Hold a stone gate open with your own ice statue' },
+      { id: 'lever',     icon: '🎚️', title: 'The Temple Shifts', desc: 'Throw a lever and drop a vine bridge' },
+      { id: 'jaguar',    icon: '🐆', title: 'The Jaguar Stair', desc: 'Open the door of level 10' },
     ],
   },
   {
