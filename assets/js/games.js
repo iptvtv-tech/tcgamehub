@@ -854,6 +854,26 @@ export const GAMES = [
     ],
   },
   {
+    id: 'rhino-run',
+    genres: ['action', 'arcade'],
+    gold: 'Golden Rhino',           // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
+    title: 'Rhino Run',
+    tagline: 'Charge a rhino up a jungle trail, seen from above. Hold to charge and smash through bamboo walls, but a charging rhino steers like a train; let go to trot and turn sharply round the trees and the mud. Reach the waterhole.',
+    controls: 'Steer ← → (or A / D) · hold Space or ↑ (or the mouse) to charge · touch: ◀ ▶ and hold CHARGE',
+    color: '#78716c',
+    isNew: true,
+    achievements: [
+      { id: 'smash',     icon: '🎋', title: 'Bamboo Breaker',  desc: 'Smash through a bamboo wall' },
+      { id: 'smash5',    icon: '💥', title: 'Wrecking Horn',   desc: 'Smash five walls on one trail without a bonk' },
+      { id: 'melons',    icon: '🍈', title: 'Melon Muncher',   desc: 'Eat every melon on a trail' },
+      { id: 'waterhole', icon: '💧', title: 'Waterhole',       desc: 'Reach the waterhole at the end of a trail' },
+      { id: 'clean',     icon: '🌟', title: 'Not a Scratch',   desc: 'Finish a trail from trail 3 on without a crash' },
+      { id: 'level10',   icon: '🦏', title: 'Deep in the Wilds', desc: 'Reach trail 10' },
+      { id: 'alltrails', icon: '🏆', title: 'King of the Trail', desc: 'Reach the waterhole of trail 20' },
+      { id: 'score10k',  icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
+    ],
+  },
+  {
     id: 'canopy-glide',
     genres: ['action', 'arcade'],
     gold: 'Golden Squirrel',        // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
@@ -964,7 +984,7 @@ export const ZONES = [
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
-    slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', null, null] },
+    slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

@@ -36,3 +36,11 @@ on conflict (id) do update set title = excluded.title, max_points_per_second = e
 insert into public.games (id, title, max_points_per_second)
 values ('river-rapids', 'River Rapids 3D', 4000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 41 · Rhino Run joins the leaderboard.
+-- A smashed wall pays 30 × level, a melon 25 × level, a salt lick 50 × level, the waterhole 200 × level
+-- (plus 100 × level with no crash), in the x5 combo. A trail takes 25–45 s, so even trail 20 at x5
+-- pays well under 1,500 points a second over a run; 4,000 leaves room.
+insert into public.games (id, title, max_points_per_second)
+values ('rhino-run', 'Rhino Run', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
