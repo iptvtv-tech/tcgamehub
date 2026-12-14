@@ -870,6 +870,7 @@ export const GAMES = [
       { id: 'perfect5', icon: '✨', title: 'Five Perfect',     desc: 'Land mid-branch five times in a row' },
       { id: 'rings',    icon: '🪲', title: 'Firefly Dancer',   desc: 'Glide through every firefly ring on a level' },
       { id: 'lowroad',  icon: '🍂', title: 'Low Road',         desc: 'Take the low road three times in a row' },
+      { id: 'stash',    icon: '🐿️', title: 'Full Cheeks',      desc: 'Stash six acorns at once in a hollow or the nest' },
       { id: 'level10',  icon: '🍃', title: 'Deep Canopy',      desc: 'Reach level 10' },
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
     ],

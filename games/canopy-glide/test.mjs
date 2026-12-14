@@ -20,9 +20,11 @@
 //  12 · two roads (from ROUTE_FROM): the game's own flight can land on either branch of a two-branch tree;
 //       the low branch scores a bonus, three low roads in a row earn the Low Road badge, golden acorns
 //       score more; between the branches the bare trunk knocks the squirrel down; no low roads before
+//  13 · carrying acorns: an acorn goes into the cheeks (no points yet) and makes a glide sink faster; landing on a
+//       hollow tree stashes them for points (six at once: Full Cheeks); a fall drops them; full cheeks eat the rest
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel, perfectAt, SWAY_FROM, RING_FROM, BODY, ROUTE_FROM, BELOW, LOW_CATCH } from './world.js';
+import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel, perfectAt, SWAY_FROM, RING_FROM, BODY, ROUTE_FROM, BELOW, LOW_CATCH, MAX_CARRY, CARRY_SINK } from './world.js';
 
 const G = await loadGame('canopy-glide');
 const B = (await import('./bench.mjs')).default;
@@ -279,9 +281,42 @@ for (let level = 1; level <= 20; level++) {
   if (gq) {
     const h = s4.game;
     s4.run(1.5); s4.hold(['action']); s4.run(1 / 120); s4.hold([]); s4.run(1, () => !!h.fly);
+    h.pouch = Array(MAX_CARRY).fill(false); h.fly.load = MAX_CARRY;     // (full cheeks: eaten on the spot)
     const before = s4.score; Object.assign(h.fly, { x: gq.x, y: gq.y }); s4.run(1 / 60);
     t.check(gq.got && s4.score - before >= 60 * 6, `a golden acorn scored only ${s4.score - before}`);
   }
 }
 
-t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl, perfect landings, swinging boughs, firefly rings, the two roads and the seed all check out`);
+// ── 13 · carrying acorns ──
+{
+  // heavier glides sink faster
+  const open = { trees: [], obs: [], drafts: [] }, a = { x: 0, y: 200, vx: 210, vy: 75, t: 0, load: 0 }, b = { ...a, load: MAX_CARRY };
+  for (let k = 0; k < 240; k++) { stepFly(open, a, false); stepFly(open, b, false); }
+  t.check(b.vy - a.vy > CARRY_SINK * MAX_CARRY * 0.8, `full cheeks sink at ${b.vy.toFixed(0)} px/s against ${a.vy.toFixed(0)} empty`);
+  // pick up: into the cheeks, no points yet
+  const s = G.start({ seed: 4, level: 2 }), g = s.game, q = g.fruit.find((x) => x.x < g.trees[1].tx);
+  s.run(1.5); s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
+  const before = s.score; Object.assign(g.fly, { x: q.x, y: q.y }); s.run(1 / 60);
+  t.check(q.got && g.pouch.length === 1 && g.fly.load === 1 && s.score === before, `an acorn did not go into the cheeks (pouch ${g.pouch.length}, +${s.score - before})`);
+  // a fall drops them
+  Object.assign(g.fly, { y: 600, vy: 300 }); s.run(4, () => s.livesLost > 0); s.run(2);
+  t.check(s.livesLost === 1 && g.pouch.length === 0, 'a fall did not drop the carried acorns');
+  // a hollow tree stashes them: six at once is Full Cheeks
+  let s2 = null;
+  for (let seed = 1; seed <= 20 && !s2; seed++) { const x = G.start({ seed, level: 7 }); if (x.game.trees[3]?.hollow) s2 = x; }
+  t.check(!!s2, 'no hollow tree found');
+  if (s2) {
+    const h = s2.game, got = [];
+    const u = s2.unlock; s2.unlock = (id) => { got.push(id); return u?.call(s2, id); };
+    h.perch(2); h.cam = h.trees[2].tx - 100;
+    s2.run(1.5); s2.hold(['action']); s2.run(1 / 120); s2.hold([]); s2.run(1, () => !!h.fly);
+    h.pouch = Array(MAX_CARRY).fill(false); h.fly.load = MAX_CARRY;
+    const tr = h.trees[3], b0 = s2.score;
+    Object.assign(h.fly, { x: (tr.land.x0 + tr.tx) / 2, y: tr.land.y - BODY - 2, vx: 150, vy: 120 });
+    s2.run(0.2, () => !h.fly);
+    t.check(h.from === 3 && h.pouch.length === 0 && s2.score - b0 >= (40 * MAX_CARRY + 150) * 7, `the hollow did not stash six acorns (pouch ${h.pouch.length}, +${s2.score - b0})`);
+    t.check(got.includes('stash'), 'six acorns at once did not earn Full Cheeks');
+  }
+}
+
+t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl, perfect landings, swinging boughs, firefly rings, the two roads, carrying acorns and the seed all check out`);
