@@ -821,6 +821,7 @@ export const GAMES = [
       { id: 'treehouse', icon: '🛖', title: 'Home Tree',       desc: 'Land on a treehouse deck' },
       { id: 'skip',      icon: '🐒', title: 'Vine Skipper',    desc: 'Fly past a vine and catch the one after it' },
       { id: 'pumper',    icon: '💪', title: 'Pump It Up',      desc: 'Pump the swing in time 5 times in a row' },
+      { id: 'lowvine',   icon: '🥭', title: 'Under the Canopy', desc: 'Take the low road three times on one level' },
       { id: 'basket',    icon: '🍌', title: 'Full Basket',     desc: 'Grab every piece of fruit on a level' },
       { id: 'flawless',  icon: '🌟', title: 'Sure Grip',       desc: 'Finish a level from level 3 on without a splash' },
       { id: 'thorns',    icon: '🌹', title: 'Thorn Dodger',    desc: 'Finish a level with two or more thorny vines without touching one' },

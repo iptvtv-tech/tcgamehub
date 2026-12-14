@@ -9,6 +9,8 @@
 //  THE PUMP (signature, 14 Dec 2026): tap ↑ / W (or the PUMP button on a phone) as the gibbon swings
 //  through the bottom to kick the swing higher (world.js pumpKick): bigger arcs, longer flings, a
 //  pump streak bonus, and a LONG THROW bonus for catching a vine past the next one. Never needed.
+//  THE LOW ROAD (signature stage 2): from level 3 some gaps have a short vine on a low branch (world.js
+//  lows, i = k + 0.5) with a golden mango on its line on: fly low to take it, or over it to the next vine.
 //
 //  Gameplay randomness comes only from s.rng (Daily Challenge). Rules and level
 //  generation live in world.js, shared with check.mjs and bench.mjs.
@@ -16,7 +18,7 @@
 import { Scenery } from './scenery.js';
 import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
 import {
-  W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, BIRD_R,
+  W, H, CANOPY, RIVER, BODY, DECK_W, SNAP_T, ROUTE_FROM, THORN_FROM, SNAP_FROM, WIND_FROM, CROC_FROM, BIRD_FROM, SWAY_FROM, CROC_W, BIRD_R,
   stepSwing, swingPos, release, stepFlight, catchable, grab, hazard, swayOff, onDeck, hitTree, makeLevel,
   pumpKick, AMP, EXTRA_MAX, PUMP_WIN,
 } from './world.js';
@@ -42,7 +44,7 @@ runGame({
       : '👑 The Monkey King is back, and throwing faster. Reach the treehouse to chase him off.')
     : level === 1 ? 'Hold to hang on. Let go to fly, then hold again to catch the next vine.'
     : level === 2 ? 'PUMP! Tap ↑ (or the PUMP button) each time you swing through the bottom to swing higher and fling further.'
-    : level === 3 ? 'Fruit hangs on the best lines between the vines. Let go on the way up for the longest flights.'
+    : level === ROUTE_FROM ? 'Two roads! A low vine hangs in some gaps: fly low to swing on it (a golden mango waits past it), or fly over it to the next vine.'
     : level === THORN_FROM ? 'Thorny vines! Fly past them, THEN hold on to catch the next vine.'
     : level === CROC_FROM ? 'Crocodiles! They leap at low flights: let go a little higher.'
     : level === SNAP_FROM ? 'Old dry vines snap! Get off one before it breaks.'
@@ -122,7 +124,7 @@ class VineSwing {
    *  slowing to a stop, instead of jumping back to hanging straight. */
   stepRopes(dt) {
     const R = this.ropes || (this.ropes = new Map());
-    for (const v of this.vines) {
+    for (const v of [...this.vines, ...this.lows]) {
       let r = R.get(v);
       if (!r) R.set(v, r = { a: 0, w: 0 });
       if (this.swing && this.swing.vine === v) { r.a = this.swing.th; r.w = this.swing.om; continue; }
@@ -139,7 +141,7 @@ class VineSwing {
   startLevel(level, bonus) {
     this.level = level; this.bonus = bonus;
     const L = makeLevel(level, this.s.rng, bonus);
-    this.vines = L.vines; this.thorns = L.thorns; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab; this.wind = L.wind || 0;
+    this.vines = L.vines; this.thorns = L.thorns; this.lows = L.lows || []; this.lowRuns = 0; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab; this.wind = L.wind || 0;
     this.crocs = L.crocs || []; this.birds = L.birds || []; this.T0 = this.t; this.knocked = false;
     for (const c of this.crocs) c.up = 0;
     this.boss = !bonus && isBoss(level);
@@ -246,9 +248,18 @@ class VineSwing {
     this.sfx('grab');
     { const q = swingPos(this.swing); s.fx.burst(q.x - this.cam, q.y - 30, { color: '#84cc16', count: 5, speed: 60, life: 0.5 }); }   // a few leaves shaken off
     if (v.i > this.best) {
-      if (v.i > this.best + 1 && !this.bonus) {
+      const skipped = Math.ceil(v.i) - Math.floor(this.best) - 1;      // main vines flown past (a low vine is k + 0.5)
+      if (!Number.isInteger(this.best) && Number.isInteger(v.i) && v.i === this.best + 0.5 && !this.bonus) {
+        // off the low vine onto the next one: the low road taken
+        const q = swingPos(this.swing);
+        this.lowRuns++;
+        s.award(40 * this.level, q.x - this.cam, q.y - 52, { color: '#fdba74', size: 20 });
+        s.fx.text(q.x - this.cam, q.y - 78, 'LOW ROAD!', { color: '#fed7aa', size: 20, life: 0.9 });
+        if (this.lowRuns >= 3) s.unlock('lowvine');
+      }
+      if (skipped >= 1 && !this.bonus) {
         s.unlock('skip');
-        const q = swingPos(this.swing), n = v.i - this.best - 1;
+        const q = swingPos(this.swing), n = skipped;
         s.award(50 * this.level * n, q.x - this.cam, q.y - 52, { color: '#fbbf24', size: 22 });
         s.fx.text(q.x - this.cam, q.y - 80, n > 1 ? `LONG THROW ×${n}!` : 'LONG THROW!', { color: '#fde047', size: 22, life: 1 });
         this.sfx('longThrow');
@@ -305,7 +316,8 @@ class VineSwing {
       if (fr.got || fr.stolen || Math.hypot(fr.x - x, fr.y - y) >= BODY + 18) continue;
       fr.got = true;
       if (this.raid && this.fruit.filter((q) => q.got).length >= 10) s.unlock('raid');
-      s.award(25 * this.level, fr.x - this.cam, fr.y - 14, { chain: false, color: '#fde68a' });
+      s.award((fr.gold ? 75 : 25) * this.level, fr.x - this.cam, fr.y - 14, { chain: false, color: fr.gold ? '#fbbf24' : '#fde68a', size: fr.gold ? 20 : undefined });
+      if (fr.gold) s.fx.text(fr.x - this.cam, fr.y - 40, 'GOLDEN MANGO!', { color: '#fde047', size: 17, life: 0.9 });
       this.sfx('banana', this.nanas = (this.nanas || 0) + 1);
       s.fx.burst(fr.x - this.cam, fr.y, { color: '#facc15', count: 8, speed: 90, life: 0.3 });
     }
@@ -486,8 +498,21 @@ class VineSwing {
       }
     }
 
+    // the low branches the low vines hang from
+    for (const v of this.lows) {
+      // a slim tree up out of the river (looks only: the gibbon flies past its trunk)
+      const tx = v.x - 52, tg = ctx.createLinearGradient(tx - 8, 0, tx + 8, 0);
+      tg.addColorStop(0, '#2b1d0e'); tg.addColorStop(0.5, '#4a3218'); tg.addColorStop(1, '#2b1d0e');
+      ctx.fillStyle = tg;
+      ctx.beginPath(); ctx.moveTo(tx - 9, RIVER + 10); ctx.lineTo(tx - 5, v.y - 30); ctx.lineTo(tx + 5, v.y - 30); ctx.lineTo(tx + 9, RIVER + 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#365314'; ctx.beginPath(); ctx.ellipse(tx, v.y - 36, 22, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tx, v.y - 18); ctx.quadraticCurveTo(v.x - 10, v.y + 4, v.x + 34, v.y - 6); ctx.stroke();
+      ctx.fillStyle = '#4d7c0f';
+      for (const [dx, dy, a] of [[-38, -18, -0.5], [-16, -6, 0.3], [26, -12, -0.2], [36, -2, 0.6]]) { ctx.beginPath(); ctx.ellipse(v.x + dx, v.y + dy, 9, 4, a, 0, Math.PI * 2); ctx.fill(); }
+    }
     // vines
-    for (const v of this.vines) {
+    for (const v of [...this.vines, ...this.lows]) {
       if (v.broken) {                                         // a snapped vine: a frayed stub
         ctx.strokeStyle = '#a16207'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + 2, v.y + 34); ctx.stroke();
@@ -503,7 +528,7 @@ class VineSwing {
       }
       const mx = (v.x + ex) / 2 + (held ? 0 : Math.sin(this.t + v.i) * 5), my = (v.y + ey) / 2;
       const creak = held && v.snap && this.snapT < 1 ? Math.sin(this.t * 60) * 2 : 0;
-      ctx.strokeStyle = v.snap ? (held && this.snapT < 1 ? '#ea580c' : '#a16207') : v.i <= this.best ? '#65a30d' : '#4d7c0f';
+      ctx.strokeStyle = v.snap ? (held && this.snapT < 1 ? '#ea580c' : '#a16207') : v.low ? '#15803d' : v.i <= this.best ? '#65a30d' : '#4d7c0f';
       ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.quadraticCurveTo(mx + creak, my, ex, ey); ctx.stroke();
       if (v.snap) {                                           // dry vine: cracks instead of leaves
@@ -528,7 +553,7 @@ class VineSwing {
     for (const fr of this.fruit) {
       if (fr.got || fr.stolen) continue;
       const bob = Math.sin(this.t * 3 + fr.x) * 2;
-      this.drawFruit(ctx, fr.x, fr.y + bob);
+      if (fr.gold) this.drawMango(ctx, fr.x, fr.y + bob); else this.drawFruit(ctx, fr.x, fr.y + bob);
     }
     this.scenery.life(ctx, cam, this.t);
 
@@ -572,7 +597,7 @@ class VineSwing {
     const n = this.vines.length;
     const got = this.fruit.filter((x) => x.got).length;
     progressBar(ctx, 16, 14, W - 32, 16, clamp((g.x - this.vines[0].x) / (this.goal.x0 - this.vines[0].x || 1), 0, 1), '#a3e635',
-      this.bonus ? `Fruit ${got}` : `Vine ${this.best + 1}/${n}  ·  Fruit ${got}/${this.fruit.length}`);
+      this.bonus ? `Fruit ${got}` : `Vine ${Math.floor(this.best) + 1}/${n}  ·  Fruit ${got}/${this.fruit.length}`);
     if (this.wind) {
       const strong = Math.abs(this.wind) > 170;
       ctx.fillStyle = this.wind < 0 ? '#fca5a5' : '#bef264'; ctx.font = '700 14px system-ui'; ctx.textAlign = 'center';
@@ -780,6 +805,15 @@ class VineSwing {
       ctx.fillStyle = '#fdba74'; ctx.font = '700 13px system-ui'; ctx.textAlign = 'left';
       ctx.fillText(`🐒 ${Math.round((this.gibbonPos().x - r.x) / 10)} m behind`, this.cam + 12, CANOPY + 30);
     }
+  }
+
+  drawMango(ctx, x, y) {
+    ctx.fillStyle = `rgba(253,224,71,${0.25 + 0.15 * Math.sin(this.t * 4 + x)})`; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createRadialGradient(x - 4, y - 4, 1, x, y, 11);
+    g.addColorStop(0, '#fef08a'); g.addColorStop(0.6, '#f59e0b'); g.addColorStop(1, '#c2410c');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 9, 11, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#15803d'; ctx.beginPath(); ctx.ellipse(x + 5, y - 11, 6, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(x - 3, y - 4, 2, 0, Math.PI * 2); ctx.fill();
   }
 
   drawFruit(ctx, x, y) {
