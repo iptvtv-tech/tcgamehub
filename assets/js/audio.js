@@ -196,6 +196,7 @@ const PROGRESSIONS = {
   rapids: [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54]], // Em C G D Em C D B — River Rapids: white water through the jungle
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
   stampede: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 56, 59], [57, 60, 64], [55, 59, 62], [50, 53, 57], [52, 56, 59]], // Am G F E Am G Dm E — Rhino Run: a charge through the jungle
+  temple: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 48, 52], [50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]], // Dm Bb C Am Dm Bb Gm A — Emerald Temple: old stones, warm air
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
 const music = { on: false, timer: null, step: 0, nextTime: 0, bpm: 110, prog: PROGRESSIONS.minor, lead: 'square', arp: ARP, oct: OCT, bass: 'half', kit: 'chip', hook: null, melody: null };

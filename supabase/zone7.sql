@@ -44,3 +44,15 @@ on conflict (id) do update set title = excluded.title, max_points_per_second = e
 insert into public.games (id, title, max_points_per_second)
 values ('rhino-run', 'Rhino Run', 4000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 42 · Emerald Temple joins the leaderboard (Zone 7's Legends game).
+-- The door pays 300 × level (plus 150 × level untouched and up to 200 × level for ice left), a plate
+-- 60 × level, a bead 40 × level, a lily 25 × level, in the x5 combo. A level takes 40–90 s, so even
+-- level 16 at x5 pays well under 1,500 points a second over a run; 4,000 leaves room.
+-- It can make you a Legend (has_legend), like the other Legends games: a flawless run takes at least a minute.
+alter table public.games add column if not exists has_legend boolean not null default false;
+alter table public.games add column if not exists legend_min_ms integer not null default 90000;
+insert into public.games (id, title, max_points_per_second, has_legend, legend_min_ms)
+values ('emerald-temple', 'Emerald Temple', 4000, true, 60000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second,
+  has_legend = excluded.has_legend, legend_min_ms = excluded.legend_min_ms;
