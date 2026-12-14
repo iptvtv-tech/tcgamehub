@@ -15,9 +15,15 @@
 //   9 · the same seed builds the same trail (Daily Challenge)
 //  10 · on a phone a finger on ◀ / ▶ steers and one on CHARGE charges, and the buttons keep clear of the
 //       screen's side edges
+//  11 · boulders: none before ROCK_FROM; a charge smashes one (and scores, Rock Breaker after three); a trot
+//       into one is a bonk (no life, the boulder stands); steering round one is fine; a crash brings it back
+//  12 · pit traps: none before PIT_FROM; a fall is a crash (one life, back to the salt lick) even at a
+//       charge; brushing past the rim is safe
+//  13 · the pace: beating it pays PACE_PTS × level a second under (and Thundering Hooves from trail 3);
+//       finishing behind it pays nothing extra; charging can beat it on a real trail
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { W, R, A_MAX, CHARGE_K, CHARGE_T, TIRED_AT, MUD_K, WALL_D, bonkBack, FINAL_LEVEL, lineAt, edgesAt, makeTrail } from './world.js';
+import { ROCK_FROM, PIT_FROM, PIT_PAD, PACE_PTS, paceOf, nextBlock, W, R, A_MAX, CHARGE_K, CHARGE_T, TIRED_AT, MUD_K, WALL_D, bonkBack, FINAL_LEVEL, lineAt, edgesAt, makeTrail } from './world.js';
 
 const G = await loadGame('rhino-run');
 const B = (await import('./bench.mjs')).default;
@@ -36,7 +42,7 @@ for (let level = 1; level <= FINAL_LEVEL; level++) {
 /** A trail with nothing on it but its edges (to test the rhino on its own). */
 function bare(level = 1, seed = 3) {
   const s = G.start({ seed, level, unlimited: true }), g = s.game, tr = g.trail;
-  tr.trees.length = 0; tr.walls.length = 0; tr.mud.length = 0; tr.melons.length = 0;
+  tr.trees.length = 0; tr.walls.length = 0; tr.rocks.length = 0; tr.pits.length = 0; tr.mud.length = 0; tr.melons.length = 0;
   for (let i = 0; i < tr.line.length; i++) { tr.line[i] = W / 2; tr.edgeL[i] = 40; tr.edgeR[i] = W - 40; }
   g.sim.p.x = W / 2;
   return { s, g };
@@ -184,6 +190,58 @@ function bare(level = 1, seed = 3) {
   s5.pointerDown(W / 2, 300); s5.run(0.4);
   t.check(g5.sim.p.charging, 'on a computer holding the mouse button did not charge');
   s5.pointerUp();
+}
+
+// ── 11 · boulders ──
+{
+  for (let L = 1; L < ROCK_FROM; L++) t.check(G.start({ seed: 2, level: L }).game.trail.rocks.length === 0, `boulders on trail ${L} (from ${ROCK_FROM})`);
+  t.check(G.start({ seed: 2, level: ROCK_FROM + 3 }).game.trail.rocks.length > 0, `no boulders on trail ${ROCK_FROM + 3}`);
+  const { s, g } = bare(4), sim = g.sim, got = badges(s), lives = s.lives;
+  const rocks = [600, 1100, 1600].map((z) => ({ x: W / 2, z, r: 26 }));
+  g.trail.rocks.push(...rocks);
+  t.check(nextBlock(g.trail, 0).rock === rocks[0], 'nextBlock does not find the first boulder');
+  s.run(5, () => sim.p.stun > 0);
+  t.check(sim.p.stun > 0 && !sim.broken.has(rocks[0]) && s.lives === lives, 'a trot into a boulder should bonk it (no life, it stands)');
+  s.run(1); const sc = s.score;
+  s.hold(['action']); s.run(2, () => sim.broken.has(rocks[0]));
+  t.check(sim.broken.has(rocks[0]) && s.score > sc, 'a charge did not smash the boulder (or scored nothing)');
+  s.hold([]);
+  for (const o of rocks.slice(1)) { s.run(10, () => sim.p.z > o.z - o.r - 200); s.hold(['action']); s.run(2, () => sim.broken.has(o)); s.hold([]); s.run(0.4); }
+  t.check(rocks.every((o) => sim.broken.has(o)) && got.includes('rocks'), `three boulders smashed: Rock Breaker ${got.includes('rocks')}`);
+  // steering round
+  const { s: s2, g: g2 } = bare(4, 9);
+  g2.trail.rocks.push({ x: W / 2, z: 700, r: 26 });
+  s2.run(10, () => g2.sim.p.z > 450); s2.hold(['left']); s2.run(0.25); s2.hold([]);
+  s2.run(3, () => g2.sim.p.z > 800);
+  t.check(g2.sim.p.z > 800 && g2.sim.p.stun <= 0 && s2.livesLost === 0, `steering round a boulder should get past it (z ${g2.sim.p.z.toFixed(0)})`);
+}
+
+// ── 12 · pit traps ──
+{
+  for (let L = 1; L < PIT_FROM; L++) t.check(G.start({ seed: 3, level: L }).game.trail.pits.length === 0, `pits on trail ${L} (from ${PIT_FROM})`);
+  t.check(G.start({ seed: 3, level: PIT_FROM + 4 }).game.trail.pits.length > 0, `no pits on trail ${PIT_FROM + 4}`);
+  const { s, g } = bare(6, 10), lives = s.lives;
+  g.trail.pits.push({ x: W / 2, z: 500, rx: 36, rz: 28 });
+  s.hold(['action']); s.run(5, () => g.sim.lost > 0);
+  s.hold([]); s.run(3, () => s.state === 'playing' && !g.sim.crashed);
+  t.check(s.lives === lives - 1 && Math.abs(g.sim.p.z) < 5, `a charge into a pit should cost one life and start again (lives ${s.lives}/${lives}, z ${g.sim.p.z.toFixed(0)})`);
+  const { s: s2, g: g2 } = bare(6, 11);
+  g2.trail.pits.push({ x: W / 2 + 36 + R * PIT_PAD + 3, z: 500, rx: 36, rz: 28 });     // its rim just clear of the rhino's middle
+  s2.run(4, () => g2.sim.p.z > 600);
+  t.check(g2.sim.lost === 0 && g2.sim.p.z > 600, 'brushing past a pit\'s rim cost a life');
+}
+
+// ── 13 · the pace ──
+{
+  const { s, g } = bare(5, 12), got = badges(s);
+  s.hold(['action']); let sc0 = 0;
+  s.run(60, () => { if (g.sim.done && !sc0) sc0 = 1; return s.cleared; });
+  t.check(s.cleared && got.includes('pace'), `charging up a bare trail did not beat the pace (time ${g.sim.time.toFixed(1)} s, pace ${paceOf(g.trail).toFixed(1)} s)`);
+  // the same trail at a trot: behind the pace, so the bonus is missing
+  const { s: s2, g: g2 } = bare(5, 12), got2 = badges(s2);
+  s2.run(60, () => s2.cleared);
+  t.check(s2.cleared && !got2.includes('pace') && g2.sim.time > paceOf(g2.trail), 'a trot beat the pace');
+  t.check(s.score - s2.score >= PACE_PTS * 5, `beating the pace paid ${s.score - s2.score} more (want at least ${PACE_PTS * 5})`);
 }
 
 t.done();

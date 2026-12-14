@@ -7,17 +7,16 @@
 // room the trees leave); now and then it doesn't notice a tree until it is close (and dodges late, or not
 // at all); and now and then it starts a charge late (a bonk) or slips and turns the wrong way.
 // The mistake: run into a tree.
-import { lineAt, edgesAt, nextWall, steerFor, chargeFor, A_MAX, R, WALL_D, CHARGE_K } from './world.js';
+import { lineAt, edgesAt, nextWall, nextBlock, steerFor, chargeFor, A_MAX, R, WALL_D, CHARGE_K } from './world.js';
 import { player, ready, delayed, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 
-/** The nearest tree within `ahead` px that the way (the line, `off` px to one side) runs into (null: none). */
+/** The nearest tree or pit within `ahead` px that the way (the line, `off` px to one side) runs into (null: none). */
 function blocking(t, p, off, ahead, pad) {
-  for (const q of t.trees) {
-    if (q.z < p.z - 4) continue;
-    if (q.z > p.z + ahead) break;
-    if (Math.abs(q.x - (lineAt(t, q.z) + off)) < q.r + R + pad) return q;
-  }
-  return null;
+  let best = null;
+  const hit = (q, x, z, r) => { if (z < p.z - 4 || z > p.z + ahead) return; if (Math.abs(x - (lineAt(t, z) + off)) < r + R + pad && (!best || z < best.z)) best = q; };
+  for (const q of t.trees) { if (q.z > p.z + ahead) break; hit(q, q.x, q.z, q.r); }
+  for (const q of t.pits) { if (q.z > p.z + ahead) break; hit(q, q.x, q.z, Math.max(q.rx, q.rz)); }
+  return best;
 }
 
 export default {
@@ -36,7 +35,8 @@ export default {
     if (p.stam < -1e-9 || p.stam > 1 + 1e-9) return `stamina ${p.stam.toFixed(2)}`;
     if (p.charging && p.mud) return 'charging in the mud';
     const [l, r] = edgesAt(t, p.z);
-    if (p.x < l + R - 0.5 || p.x > r - R + 0.5) return `off the trail at z ${p.z.toFixed(0)}`;
+    if (!g.sim.done && p.x < l + R - 0.5 || !g.sim.done && p.x > r - R + 0.5) return `off the trail at z ${p.z.toFixed(0)}`;
+    for (const o of t.rocks) if (!g.sim.broken.has(o) && Math.hypot(o.x - p.x, o.z - p.z) < o.r + R * 0.9 - 1) return 'inside a standing boulder';
     for (const w of t.walls) if (!g.sim.broken.has(w) && p.z + R > w.z + 2 && p.z - R < w.z + WALL_D && p.x > w.x0 && p.x < w.x1) return 'inside a standing bamboo wall';
     return null;
   },
@@ -64,9 +64,9 @@ export default {
     let st = steerFor(p, x, look);
     if (m.wrong && b.t < m.wrong) st = -st || 1;
     // charge for the next wall from a run-up (it may start a little late, and now and then far too late)
-    const w = nextWall(t, p.z, sim.broken);
+    const blk = nextBlock(t, p.z, sim.broken), w = blk && (blk.rock || blk);
     if (w !== m.wall) { m.wall = w; m.lead = 190 + aimNoise(b, 60) - (slips(b) ? 170 : 0); }
-    const ch = chargeFor(p, w, m.lead ?? 190);
+    const ch = chargeFor(p, blk, m.lead ?? 190);
     s.hold([...(st < 0 ? ['left'] : st > 0 ? ['right'] : []), ...(ch ? ['action'] : [])]);
   },
 
@@ -75,7 +75,7 @@ export default {
     const sim = g.sim, p = sim.p, m = b.mem;
     if (m.crashAt != null && sim.lost > m.crashAt) return true;
     if (m.crashAt == null) m.crashAt = sim.lost;
-    const w = nextWall(sim.t, p.z, sim.broken);
+    const w = nextBlock(sim.t, p.z, sim.broken);
     const q = sim.t.trees.find((q) => q.z > p.z + 60 && q.z < p.z + 400 && !(w && w.z < q.z));
     if (!q) { this.bot(g, s, b); return false; }             // no tree in reach (or a wall first): run on
     const st = steerFor(p, q.x, Math.max(30, q.z - p.z));
