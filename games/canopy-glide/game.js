@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
-import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, branchOf, ROUTE_FROM, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
+import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, branchOf, ROUTE_FROM, MAX_CARRY, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
@@ -41,7 +41,7 @@ runGame({
   extend: { maxH: 900, topShare: 0 },
   music: MUSIC,
   levelInfo: (level) => isOwlLevel(level) ? 'The Great Owl is hunting! It flies on and on behind you: keep moving and reach the nest before it catches you.'
-    : level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Land on the next tree\'s branch.'
+    : level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Grab acorns: they ride in your cheeks (and weigh you down) until you stash them in a hollow tree or the nest.'
     : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
     : level === ROUTE_FROM ? 'Two roads! Glide high to the top branch, or dive low past the snags to the lower branch for golden acorns and a bonus.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
@@ -130,7 +130,7 @@ class CanopyGlide {
     this.nestX = this.trees[this.trees.length - 1].tx;
     this.deaths = 0; this.best = 0; this.cam = 0;
     this.owl = isOwlLevel(level) ? owlStart(lv, 0) : null; this.caught = false; this.hootT = 1;
-    this.rings = lv.rings; this.streak = 0;
+    this.rings = lv.rings; this.streak = 0; this.pouch = [];
     this.trail = []; this.leaves = []; this.landed = null;
     this.hintT = level === 1 ? 9 : 0;
     this.perch(0);
@@ -154,7 +154,7 @@ class CanopyGlide {
 
   leap() {
     this.waiting = false; this.latch = true; this.preT = 0;
-    this.fly = launch(this.lv, this.from); this.prevY = this.fly.y;
+    this.fly = launch(this.lv, this.from, this.pouch.length); this.prevY = this.fly.y;
     if (this.owl && !this.owl.go) { this.owl.go = true; this.sfx('greatHoot', 0.6); }
     this.trail = [];
     this.sfx('leap');
@@ -162,6 +162,11 @@ class CanopyGlide {
 
   onLifeLost() {
     this.deaths++; this.streak = 0;
+    if (this.pouch.length) {                                       // a fall spills the cheeks
+      const tr = this.trees[this.from];
+      this.s.fx.text(tr.tx - this.cam + 40, 200, `Dropped ${this.pouch.length} acorn${this.pouch.length > 1 ? 's' : ''}!`, { color: '#fca5a5', size: 18, life: 1.2 });
+      this.pouch = [];
+    }
     this.s.resetCombo();
     this.perch(this.from);
     if (this.owl) this.owl = owlStart(this.lv, this.from);
@@ -196,6 +201,7 @@ class CanopyGlide {
         if (this.streak >= 5) s.unlock('perfect5');
       } else this.streak = 0;
     }
+    if (tr.hollow || tr.nest) this.stash(x, y);
     if (tr.nest) return this.reachNest(x, y);
     this.climb = { x0: x, y0: y, x1: tr.tx + TW + 22, y1: tr.launch.y - BODY, t: 0 };
     this.waiting = true;
@@ -215,12 +221,28 @@ class CanopyGlide {
     s.completeLevel();
   }
 
+  /** Empty the cheeks into a hollow or the nest: every acorn scores now (golden ones more), a full load more still. */
+  stash(x, y) {
+    const s = this.s, n = this.pouch.length;
+    if (!n) return;
+    const pts = this.pouch.reduce((a, gold) => a + (gold ? 100 : 40), 0) * this.level;
+    s.award(pts, x - this.cam, y - 140, { chain: true, color: '#fbbf24', size: 22 });
+    s.fx.text(x - this.cam, y - 168, n >= MAX_CARRY ? 'FULL CHEEKS STASHED!' : `Stashed ${n}!`, { color: '#fde68a', size: n >= MAX_CARRY ? 22 : 18, life: 1.2 });
+    if (n >= MAX_CARRY) { s.award(150 * this.level, x - this.cam, y - 196, { chain: false, color: '#fef08a', size: 20 }); s.unlock('stash'); }
+    s.fx.burst(x - this.cam, y, { color: '#d97706', count: 10 + n * 4, speed: 120, life: 0.5 });
+    this.sfx('perfect', Math.min(5, n));
+    this.pouch = [];
+  }
+
   pickFruit(f) {
     const s = this.s;
     for (const q of this.fruit) {
       if (q.got || Math.hypot(q.x - f.x, q.y - f.y) > BODY + 16) continue;
       q.got = true;
-      s.award((q.gold ? 60 : 25) * this.level, q.x - this.cam, q.y - 14, { chain: false, color: q.gold ? '#facc15' : '#fde68a', size: q.gold ? 22 : 20 });
+      if (this.pouch.length < MAX_CARRY) {                          // into the cheeks: heavier, and scores once stashed
+        this.pouch.push(!!q.gold); f.load = this.pouch.length;
+        s.fx.text(q.x - this.cam, q.y - 18, this.pouch.length >= MAX_CARRY ? 'Cheeks full!' : `+1 ${q.gold ? 'golden ' : ''}acorn`, { color: q.gold ? '#facc15' : '#fde68a', size: 14, life: 0.7 });
+      } else s.award((q.gold ? 60 : 25) * this.level, q.x - this.cam, q.y - 14, { chain: false, color: q.gold ? '#facc15' : '#fde68a', size: q.gold ? 22 : 20 });   // (cheeks full: eaten on the spot)
       this.sfx('acorn', this.nuts = (this.nuts || 0) + 1);
       s.fx.burst(q.x - this.cam, q.y, { color: '#d97706', count: 8, speed: 90, life: 0.3 });
     }
@@ -427,6 +449,14 @@ class CanopyGlide {
     // HUD: how far to the nest
     const t0 = this.trees[0].tx, frac = clamp((p.x - t0) / (this.nestX - t0 || 1), 0, 1);
     progressBar(ctx, 16, 14, W - 32, 16, frac, '#fbbf24', `Tree ${this.from + 1} of ${this.trees.length}`);
+    // the cheeks: an acorn for each one carried (stash them in a hollow or the nest)
+    for (let k = 0; k < MAX_CARRY; k++) {
+      const ax = W / 2 - (MAX_CARRY - 1) * 9 + k * 18, ay = 44, has = k < this.pouch.length;
+      ctx.globalAlpha = has ? 1 : 0.28;
+      ctx.fillStyle = has && this.pouch[k] ? '#facc15' : '#b45309'; ctx.beginPath(); ctx.ellipse(ax, ay + 2, 4.5, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.ellipse(ax, ay - 2.5, 5.5, 3, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     if (this.windNow) this.drawWindArrow(ctx, this.windNow);
     if (this.owl) this.drawOwlHud(ctx, p);
     if (this.hintT > 0) {
@@ -800,6 +830,13 @@ class CanopyGlide {
     }
     if (tr.land) this.drawBranch(ctx, tr.land.x0, x + 4, tr.land.y, -1, tr.nest);
     if (tr.low) this.drawBranch(ctx, tr.low.x0, x + 4, tr.low.y, -1, false);
+    if (tr.hollow) {                                               // a hollow to stash acorns in (it glows while the cheeks are full of them)
+      const hx = x + TW / 2, hy = tr.land.y - 70, glow = this.pouch?.length ? 0.35 + 0.25 * Math.sin(this.t * 5) : 0;
+      if (glow) { ctx.fillStyle = `rgba(253,224,71,${glow})`; ctx.beginPath(); ctx.ellipse(hx, hy, 20, 26, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#5b3a1f'; ctx.beginPath(); ctx.ellipse(hx, hy, 12, 17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1c0f06'; ctx.beginPath(); ctx.ellipse(hx, hy + 1, 8, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(hx - 2, hy + 9, 3, 3.6, 0, 0, Math.PI * 2); ctx.fill();   // an acorn peeping out
+    }
     if (tr.launch) this.drawBranch(ctx, x + TW - 4, x + TW + 46, tr.launch.y, 1, false);
   }
 

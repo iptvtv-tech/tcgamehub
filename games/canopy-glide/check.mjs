@@ -15,8 +15,10 @@
 //     firefly rings (from level RING_FROM) sit on their own gap's line;
 //   · the two roads (from level ROUTE_FROM): a tree's low branch sits well below its high one, above the
 //     floor, never on the nest tree; where there is one, the search lands on EACH branch with MIN_ROOM to
-//     spare (so either road can be taken); golden acorns only on low roads.
-import { ROUTE_FROM, makeLevel, search, launch, levelSpec, hawkAt, swayAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, RING_FROM, SWAY_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
+//     spare (so either road can be taken); golden acorns only on low roads;
+//   · carrying acorns: every STASH_EVERY-th tree (not the nest) has a hollow, and a squirrel with full
+//     cheeks (MAX_CARRY acorns, the heaviest it gets) can still land on every gap.
+import { STASH_EVERY, MAX_CARRY, ROUTE_FROM, makeLevel, search, launch, levelSpec, hawkAt, swayAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, RING_FROM, SWAY_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -73,6 +75,9 @@ for (let level = 1; level <= LEVELS; level++) {
       const r = search(lv, launch(lv, i), i, { want: 'high' });
       if (!r) { fail(`no line from tree ${i} to tree ${i + 1}'s high branch`); continue; }
       if (r.room < MIN_ROOM) fail(`gap ${i}: only ${r.room.toFixed(0)} px of room`);
+      const heavy = search(lv, launch(lv, i, MAX_CARRY), i);
+      if (!heavy || heavy.room < 0) fail(`gap ${i}: full cheeks cannot land`);
+      if (!!trees[i + 1].hollow !== (!trees[i + 1].nest && (i + 1) % STASH_EVERY === 0)) fail(`tree ${i + 1}'s hollow`);
       if (trees[i + 1].low) {
         const r2 = search(lv, launch(lv, i), i, { want: 'low' });
         if (!r2 || r2.room < MIN_ROOM) fail(`gap ${i}: the low road ${r2 ? `has only ${r2.room.toFixed(0)} px of room` : 'cannot be flown'}`);
