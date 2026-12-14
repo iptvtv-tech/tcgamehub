@@ -5,7 +5,13 @@
 //  The river is measured along its flow: z runs downstream in metres from the put-in (0) to the
 //  landing (len), and x runs across it from its middle (0), in metres. The current carries the raft
 //  down the river at the river's speed, round every bend, so the bends are only for the eye (game.js
-//  draws them); what matters is where the raft is across the river. The player steers left and right.
+//  draws them); what matters is where the raft is across the river.
+//
+//  TWO PADDLES (the signature, 14 Dec 2026): ← paddles on the right to swing the raft's nose LEFT, → on the
+//  left to swing it RIGHT. The raft turns (heading th, turning speed om), keeps turning a little after you
+//  stop, and the current slowly swings it straight again. The current pushes an angled raft across the
+//  river (a ferry: sideways speed eases towards FERRY × sin th), so to cross you angle the raft, and to
+//  stop you straighten it before you get there.
 //
 //  BANKS: the river is 2 × halfAt(z) wide, narrowing and widening as it goes. Steer into a bank and
 //  the raft bumps off it and slows for a moment (never a life).
@@ -13,6 +19,14 @@
 //  the last flag you passed (or the put-in), with a clear stretch of water ahead.
 //  FLAGS: three flags along the river (a quarter, half and three quarters of the way) are checkpoints.
 //  MANGOES float on the safe line (points only).
+//  HAZARDS (section 2), each a life if the raft touches it, like a rock:
+//    LOGS (from river LOG_FROM) drift across the river; CROCODILES (CROC_FROM) lie by a bank and lunge
+//    out across the water as the raft comes near; WHIRLPOOLS (POOL_FROM) drag the raft towards their
+//    middle, and the middle sucks it under; WATERFALLS (FALL_FROM) drop across the whole river, with
+//    one chute to shoot through (the ledge beside it flips the raft).
+//    Things that move are keyed to where the RAFT is, not to the clock: a log is wherever the raft's
+//    distance down the river puts it. So a hazard always looks the same from the same spot, a slowed
+//    raft (after a bank) meets it just the same, and the checker can prove the safe line misses it.
 //
 //  Every river is generated from the seeded rng around a SAFE LINE: a smooth path down the river,
 //  never too steep to steer, that keeps clear of every rock by the level's margin. check.mjs proves it.
@@ -21,25 +35,40 @@
 export const FINAL_LEVEL = 15;
 export const PR = 0.85;             // the raft's half-width (m)
 export const PL = 1.25;             // … and its half-length
-export const STEER = 7;             // sideways speed at full steer (m/s)
-export const STEER_ACC = 30;        // how fast the raft answers the paddle (m/s²)
+export const STEER = 6.6;           // the fastest the raft can cross the river (m/s): FERRY × sin(TURN_LIM)
+export const FERRY = 7.6;           // an angled raft crosses at FERRY × sin(heading) (m/s) …
+export const FERRY_K = 6;           // … reached at this rate (1/s)
+export const TURN_ACC = 12;         // a paddle stroke swings the raft round this fast (rad/s²) …
+export const TURN_MAX = 2.6;        // … up to this turning speed (rad/s)
+export const TURN_LIM = 1.05;       // the most the raft turns across the current (rad, about 60°)
+export const SPIN_DAMP = 2.4;       // with no paddle, turning dies away at this rate (1/s) …
+export const ALIGN = 2;             // … and the current swings the raft straight (rad/s² per rad)
 export const BUMP_T = 0.8;          // seconds a bank bump slows the raft …
 export const BUMP_K = 0.7;          // … down to this share of the river's speed at first
 export const BUMP_VX = 3.5;         // a bank shoves the raft back out this fast (m/s)
 export const CLEAR = 40;            // metres of clear water after the put-in and after each flag
 export const STEP = 1 / 120;
+export const LOG_FROM = 3, CROC_FROM = 6, POOL_FROM = 8, FALL_FROM = 10;
+export const LUNGE = 14;            // a crocodile starts its lunge when the raft is this far off (m) …
+export const LUNGE_L = 10;          // … and is fully out this many metres later
+export const POOL_PULL = 3.2;       // a whirlpool's pull at its rim (m/s across), growing to the middle
+export const POOL_CORE = 0.55;      // the middle that sucks the raft under (m)
 
 /** The shape of river `level`. */
 export function riverSpec(level) {
   const L = Math.min(level, FINAL_LEVEL);
   return {
     len: 440 + L * 30,                         // put-in to landing (m)
-    v: 11.5 + 1.4 * Math.sqrt(L - 1),                 // the current (m/s)
+    v: 12.5 + 1.7 * Math.sqrt(L - 1),                 // the current (m/s)
     half: 8 - (L - 1) * 0.12,                  // the river's usual half-width (m) …
     narrow: Math.min(1.8, 0.6 + L * 0.1),       // … and how much it pinches in at its narrows
-    rocks: 5 + L * 0.28,                       // boulders per 100 m
-    margin: Math.max(1.3, 1.9 - L * 0.04),     // the safe line keeps this far clear of every rock (m)
+    rocks: 4.6 + L * 0.3,                        // boulders per 100 m
+    margin: Math.max(1.3, 1.75 - L * 0.03),     // the safe line keeps this far clear of every rock (m)
     near: Math.min(0.7, 0.5 + L * 0.015),      // the share of rocks set close beside the safe line
+    logs: L >= LOG_FROM ? Math.min(1, 0.35 + (L - LOG_FROM) * 0.05) : 0,     // per 100 m
+    crocs: L >= CROC_FROM ? Math.min(0.8, 0.3 + (L - CROC_FROM) * 0.05) : 0,
+    pools: L >= POOL_FROM ? Math.min(0.6, 0.3 + (L - POOL_FROM) * 0.04) : 0,
+    falls: L >= FALL_FROM ? (L >= 14 ? 2 : 1) : 0,                              // per river
   };
 }
 
@@ -83,12 +112,57 @@ export function makeRiver(level, rng) {
   }
   // keep the line inside the narrows (squeeze it gently towards the middle where the banks pinch)
   for (let i = 0; i < S.length; i++) { const room = halfAt(r, i) - PR - 1.2; if (Math.abs(S[i]) > room) S[i] = Math.sign(S[i]) * room; }
-  // the rocks: some close beside the line (a slalom), some anywhere; none in the clear stretches
+  // the hazards, each kept clear of the safe line by the margin wherever the raft could meet it
+  r.hazards = [];
   const clear = (z) => z < CLEAR || r.flags.some((f) => z >= f.z - 6 && z < f.z + CLEAR) || z > len - 25;
+  const busy = (z, gap) => r.hazards.some((h) => Math.abs(h.z - z) < gap);
+  const fits = (h) => { for (let zr = h.z - reachZ(h); zr <= h.z + reachZ(h); zr += 0.05) if (spans(h, zr, r).some(([a, b]) => lineAt(r, zr) + PR + sp.margin > a && lineAt(r, zr) - PR - sp.margin < b)) return false; return true; };
+  for (let k = 0; k < sp.falls; k++) {
+    for (let tries = 0; tries < 60; tries++) {
+      const z = len * (sp.falls === 1 ? rng.range(0.4, 0.65) : k === 0 ? rng.range(0.3, 0.45) : rng.range(0.6, 0.72));
+      if (clear(z - 12) || clear(z + 12) || busy(z, 30)) continue;
+      const ln = lineAt(r, z), w = PR + sp.margin + rng.range(0.4, 0.9);
+      r.hazards.push({ kind: 'fall', z, a: ln - w, b: ln + w });
+      break;
+    }
+  }
+  const place = (n, make) => {
+    const want = Math.round(n * len / 100);
+    for (let tries = 0, got = 0; got < want && tries < want * 40; tries++) {
+      const z = rng.range(CLEAR, len - 25);
+      if (clear(z) || busy(z, 16)) continue;
+      const h = make(z);
+      if (h && fits(h)) { r.hazards.push(h); got++; }
+    }
+  };
+  place(sp.crocs, (z) => {
+    const ln = lineAt(r, z), side = Math.abs(ln) > 1 ? -Math.sign(ln) : rng.chance(0.5) ? 1 : -1, h = halfAt(r, z);
+    const room = side * (h - 0.6) - ln;                   // how far the bank is from the line on that side
+    const reach = Math.min(Math.abs(room) - PR - sp.margin, rng.range(2, 3.4));
+    if (reach < 1.2) return null;
+    return { kind: 'croc', z, side, xb: side * (h - 0.6), reach };
+  });
+  place(sp.logs, (z) => {
+    const half = rng.range(1.4, 2.4), dir = rng.chance(0.5) ? 1 : -1, s = rng.range(0.1, 0.22) * (11 / r.v) * 1.3;
+    // where it is when the raft reaches it: off the line by the margin, on one side or the other
+    const ln = lineAt(r, z), off = (rng.chance(0.5) ? 1 : -1) * (half + PR + sp.margin + rng.range(0.1, 1.5));
+    const x0 = ln + off, hz = halfAt(r, z);
+    if (Math.abs(x0) > hz + half * 0.4) return null;
+    return { kind: 'log', z, x0, dir, s, half };
+  });
+  place(sp.pools, (z) => {
+    const R = rng.range(1.8, 2.8), ln = lineAt(r, z), hz = halfAt(r, z);
+    const x = ln + (rng.chance(0.5) ? 1 : -1) * (R * 1.3 + PR + sp.margin + rng.range(0, 1.2));
+    if (Math.abs(x) > hz - 0.8) return null;
+    return { kind: 'pool', z, x, R };
+  });
+  r.hazards.sort((a, b) => a.z - b.z);
+  // the rocks: some close beside the line (a slalom), some anywhere; none in the clear stretches or by a hazard
+ z < CLEAR || r.flags.some((f) => z >= f.z - 6 && z < f.z + CLEAR) || z > len - 25;
   const want = Math.round(sp.rocks * len / 100);
   for (let tries = 0; r.rocks.length < want && tries < want * 30; tries++) {
     const z = rng.range(CLEAR, len - 25), rr = rng.range(0.6, 1.5), h = halfAt(r, z), ln = lineAt(r, z);
-    if (clear(z)) continue;
+    if (clear(z) || r.hazards.some((h) => Math.abs(h.z - z) < (h.kind === 'fall' ? 14 : h.kind === 'pool' ? 6 : 10))) continue;
     let x;
     if (rng.chance(sp.near)) x = ln + (rng.chance(0.5) ? 1 : -1) * (rr + PR + sp.margin + rng.range(0, 1.6));
     else x = rng.range(-h + rr * 0.5, h - rr * 0.5);
@@ -119,11 +193,75 @@ export function roomTo(o, x, z) {
   return Math.abs(x - o.x) - (o.r + PR) * Math.sqrt(1 - (dz / along) ** 2);
 }
 
+// ── Hazards ─────────────────────────────────────────────────
+export const CROC_LEN = 2.4;          // a crocodile, nose to tail (it lunges nose first)
+const DEPTH = { log: 0.35, croc: 0.5, pool: 0.2, fall: 0.5 };   // half its size along the river (m)
+/** How far along the river (from its z) the raft can touch hazard h. */
+export const reachZ = (h) => DEPTH[h.kind] + PL * 0.7;
+const ease = (t) => 1 - (1 - t) * (1 - t);
+
+/** Where a log is across the river when the raft is at zr (its middle). */
+export function logAt(h, zr, r) {
+  const lim = halfAt(r, h.z) + h.half * 0.4;
+  return Math.max(-lim, Math.min(lim, h.x0 + h.dir * h.s * (zr - h.z)));
+}
+/** How far out a crocodile has lunged (0..1) when the raft is at zr, and where its nose is. */
+export function crocAt(h, zr) {
+  const k = ease(Math.max(0, Math.min(1, (zr - (h.z - LUNGE)) / LUNGE_L)));
+  return { k, nose: h.xb - h.side * h.reach * k };
+}
+/** The stretches across the river that hazard h blocks when the raft is at zr: [[from, to], …]. */
+export function spans(h, zr, r) {
+  if (h.kind === 'log') { const x = logAt(h, zr, r); return [[x - h.half, x + h.half]]; }
+  if (h.kind === 'croc') { const n = crocAt(h, zr).nose, t = n + h.side * CROC_LEN; return [[Math.min(n, t), Math.max(n, t)]]; }
+  if (h.kind === 'pool') return [[h.x - 0.15, h.x + 0.15]];
+  return [[-99, h.a], [h.b, 99]];                                       // a waterfall's ledge either side of its chute
+}
+/** Does the raft at (x, zr) touch hazard h? */
+export function hazardHits(h, x, zr, r) {
+  if (Math.abs(zr - h.z) >= reachZ(h)) return false;
+  return spans(h, zr, r).some(([a, b]) => x + PR > a && x - PR < b);
+}
+/** How far the raft at (x, zr) is from hazard h, across (m): negative when it touches. */
+export function hazardRoom(h, x, zr, r) {
+  if (Math.abs(zr - h.z) >= reachZ(h)) return Infinity;
+  let m = Infinity;
+  for (const [a, b] of spans(h, zr, r)) m = Math.min(m, x < a ? a - x - PR : x > b ? x - b - PR : -PR);
+  return m;
+}
+/** A whirlpool's drag on the raft at (x, z): metres per second across (0 outside its reach). */
+export function poolPull(h, x, z) {
+  const d = Math.hypot(x - h.x, (z - h.z) * 0.8), R = h.R * 1.3;
+  if (d >= R || Math.abs(x - h.x) < 1e-6) return 0;
+  return Math.sign(h.x - x) * POOL_PULL * Math.sqrt(1 - d / R);
+}
+
+/** The paddles turn the raft (with none, the turning dies away and the current swings it straight),
+ *  and the current pushes an angled raft across (a ferry). Changes p.th, p.om and p.vx. */
+export function paddle(p, dir, dt) {
+  if (dir) p.om = Math.max(-TURN_MAX, Math.min(TURN_MAX, p.om + dir * TURN_ACC * dt));
+  else p.om = p.om * Math.exp(-SPIN_DAMP * dt) - p.th * ALIGN * dt;
+  p.th += p.om * dt;
+  if (Math.abs(p.th) > TURN_LIM) { p.th = Math.sign(p.th) * TURN_LIM; if (p.om * p.th > 0) p.om = 0; }
+  p.vx += (FERRY * Math.sin(p.th) - p.vx) * (1 - Math.exp(-FERRY_K * dt));
+}
+
+/** The paddle that turns the raft towards crossing at `want` m/s (−1 left, 0, +1 right): how a good
+ *  paddler would do it (used by the checker, the tests and the bots). */
+export function paddleFor(p, want) {
+  const lim = Math.sin(TURN_LIM), th = Math.asin(Math.max(-lim, Math.min(lim, want / FERRY)));
+  const e = th - p.th - p.om * 0.3;
+  return Math.abs(e) < 0.02 ? 0 : Math.sign(e);
+}
+/** The crossing speed that keeps a raft at x on a way that is at `to` here and slopes `slope` m/m. */
+export const followSpeed = (p, to, slope) => slope * p.v + 2.2 * (to - p.x);
+
 export class RiverSim {
   constructor(river) { this.r = river; this.lost = 0; this.start(0); }
   /** Start (again) at z, in the middle of the safe line's water there. */
   start(z) {
-    this.p = { z, x: lineAt(this.r, z), vx: 0, v: this.r.v, bumpT: 0, steer: 0 };
+    this.p = { z, x: lineAt(this.r, z), vx: 0, v: this.r.v, bumpT: 0, steer: 0, pool: null, th: 0, om: 0 };
+    for (const h of this.r.hazards || []) { h.shot = h.z < z; h.woke = h.z - LUNGE < z; }
     this.done = false; this.flipped = false; this.next = this.r.rocks.findIndex((o) => o.z > z - 3);
     if (this.next < 0) this.next = this.r.rocks.length;
   }
@@ -139,20 +277,27 @@ export class RiverSim {
     const p = this.p, r = this.r, ev = [];
     if (this.done || this.flipped) return ev;
     p.steer = dir;
-    // the paddle: the raft's sideways speed eases towards where it's steered
-    const want = dir * STEER, dv = want - p.vx, a = STEER_ACC * dt;
-    p.vx += Math.abs(dv) <= a ? dv : Math.sign(dv) * a;
+    paddle(p, dir, dt);
     // the current carries it on (slower for a moment after a bank)
     if (p.bumpT > 0) p.bumpT = Math.max(0, p.bumpT - dt);
     p.v = r.v * (1 - (1 - BUMP_K) * (p.bumpT / BUMP_T));
-    p.z += p.v * dt; p.x += p.vx * dt;
+    p.z += p.v * dt; p.x += p.vx * dt; p.pool = null;
     // the banks
     const h = halfAt(r, p.z) - PR;
     if (Math.abs(p.x) > h) {
       const side = Math.sign(p.x);
-      p.x = side * h; p.vx = -side * BUMP_VX;
+      p.x = side * h; p.vx = -side * BUMP_VX; p.om = -side * 1.2; p.th *= 0.4;   // bounced off, spun away
       if (p.bumpT < BUMP_T * 0.5) ev.push({ type: 'bank', side });
       p.bumpT = BUMP_T;
+    }
+    // the hazards near the raft (a whirlpool drags it first)
+    for (const h of r.hazards || []) {
+      if (h.z > p.z + 12) break;
+      if (h.z < p.z - 12) continue;
+      if (h.kind === 'pool') { const pull = poolPull(h, p.x, p.z); if (pull) { p.x += pull * dt; p.pool = h; } }
+      if (hazardHits(h, p.x, p.z, r)) { this.flipped = true; ev.push({ type: 'flip', hazard: h }); return ev; }
+      if (h.kind === 'fall' && !h.shot && p.z >= h.z + reachZ(h)) { h.shot = true; ev.push({ type: 'fall', hazard: h }); }
+      if (h.kind === 'croc' && !h.woke && p.z >= h.z - LUNGE) { h.woke = true; ev.push({ type: 'croc', hazard: h }); }
     }
     // the rocks near the raft
     while (this.next < r.rocks.length && r.rocks[this.next].z < p.z - 3) this.next++;
