@@ -8,11 +8,11 @@
 //  15 rivers, each longer, faster and rockier, the banks closer together.
 //
 //  The rules live in world.js (shared with check.mjs, test.mjs and bench.mjs); this file draws them.
-//  The river's bends are only drawn (bendAt): the raft is carried round them by the current. Gameplay
+//  The river's bends (world.js bendAt) push the raft to the outside; the raft follows them. Gameplay
 //  randomness comes only from s.rng (Daily Challenge); Math.random is for spray and leaves only.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { RiverSim, makeRiver, halfAt, roomTo, logAt, crocAt, CROC_LEN, LUNGE, FINAL_LEVEL, PR, PL, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
+import { RiverSim, makeRiver, bendAt as riverBend, lineAt, TONGUE_W, TONGUE_FROM, EDDY_FROM, halfAt, roomTo, logAt, crocAt, CROC_LEN, LUNGE, FINAL_LEVEL, PR, PL, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
 
 const W = 480, H = 720;
 const HORIZON = 250;                 // screen y of the far water
@@ -29,7 +29,7 @@ const hash = (n) => { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4;
 const mix = (a, b, t) => `rgb(${Math.round(lerp(a[0], b[0], t))},${Math.round(lerp(a[1], b[1], t))},${Math.round(lerp(a[2], b[2], t))})`;
 
 /** The river's bends, for the eye only: how far the river has swung across by z (m). */
-const bendAt = (seed, z) => 7 * Math.sin(z / 75 + seed) + 3 * Math.sin(z / 31 + seed * 2.3) + 1.2 * Math.sin(z / 13 + seed * 5.1);
+const bendAt = (r, z) => riverBend(r, z);
 
 // Original music: racing down a jungle river (assets/js/audio.js 'jungle' kit, 'rapids' chords).
 const _ = null;
@@ -45,7 +45,8 @@ const LEVEL_INFO = {
   1: 'Steer with ← → (or ◀ ▶). Miss the rocks, pass the flags, reach the landing.',
   2: 'Close shaves score! Slip past a rock with only a hand\'s width to spare.',
   [LOG_FROM]: 'Logs drift across the river. Watch which way they roll and pass behind them.',
-  4: 'The banks pinch in at the narrows. A bank only bumps you; a rock flips you.',
+  4: 'Slack eddies behind the rocks by the banks slow you and draw you in. Bends push you to the outside.',
+  [TONGUE_FROM]: 'Ride the tongues! The smooth dark V of fast water scores while you are in it.',
   [CROC_FROM]: 'Crocodiles! Two eyes by the bank means one is about to lunge out. Keep wide of it.',
   [POOL_FROM]: 'Whirlpools drag you in. Paddle hard away from the swirl, or it sucks you under.',
   [FALL_FROM]: 'A waterfall! Shoot the chute where the water runs smooth, not over the rocks.',
@@ -86,6 +87,8 @@ const SFX = {
   thud: (S) => { S.tone({ freq: 110, to: 55, dur: 0.25, type: 'triangle', vol: 0.2 }); S.noise({ dur: 0.2, vol: 0.12, freq: 300, type: 'lowpass' }); },
   gurgle: (S, pan) => [0, 0.08, 0.17].forEach((d) => S.tone({ freq: 220 + Math.random() * 160, to: 120, dur: 0.09, type: 'sine', vol: 0.05, delay: d, pan })),
   falls: (S) => { S.noise({ dur: 1.1, vol: 0.2, freq: 1600, to: 400, type: 'bandpass' }); [0, 5, 9].forEach((d, i) => S.tone({ freq: S.note(76 + d), dur: 0.2, type: 'triangle', vol: 0.08, delay: 0.25 + i * 0.07 })); },
+  tongue: (S) => { S.noise({ dur: 0.4, vol: 0.1, freq: 2400, to: 3800, type: 'bandpass' }); S.tone({ freq: S.note(79), to: S.note(86), dur: 0.2, type: 'triangle', vol: 0.06 }); },
+  eddy: (S) => S.tone({ freq: 300, to: 200, dur: 0.35, type: 'sine', vol: 0.06 }),
   bird: (S, pan) => { const b = 1800 + Math.random() * 900; [0, 0.1, 0.18].forEach((d, i) => S.tone({ freq: b + i * 250, to: b + 500, dur: 0.07, type: 'sine', vol: 0.025, delay: d, pan })); },
 };
 
@@ -102,7 +105,6 @@ class RiverRapids {
     this.level = level;
     this.river = makeRiver(level, this.s.rng);
     this.sim = new RiverSim(this.river);
-    this.seed = (this.river.rocks[0]?.x || 1) * 3.7 + level;
     this.arrive = 0; this.flawless = true; this.shaved = new Set(); this.nuts = 0;
     this.camX = this.sim.p.x; this.lastDir = 0; this.lean = 0;
   }
@@ -181,10 +183,63 @@ class RiverRapids {
       }
     }
     this.closeShaves();
+    this.readWater(dt);
     this.follow(dt);
     this.soundscape(dt);
     // spray off the raft's sides
     if (Math.random() < 0.4 + p.v / 60) this.splash(W / 2 + (Math.random() < 0.5 ? -1 : 1) * 58, RAFT_Y - 4, 1, '#ecfeff');
+  }
+
+  /** Riding a tongue scores as it goes; an eddy's slack water is named the first time you drift into it. */
+  readWater(dt) {
+    const s = this.s, w = this.sim.p.water, L = this.level;
+    if (w?.tongue) {
+      if (this.onTongue !== w.tongue) { this.onTongue = w.tongue; this.tongueT = 0; s.fx.text(W / 2, RAFT_Y - 230, 'RIDE THE TONGUE!', { color: '#5eead4', size: 20, life: 0.9 }); this.sfx('tongue'); }
+      if ((this.tongueT += dt) >= 0.5) { this.tongueT -= 0.5; s.award(5 * L, W / 2, RAFT_Y - 190, { chain: true, color: '#5eead4', size: 14 }); }
+    } else this.onTongue = null;
+    if (w?.eddy && this.inEddy !== w.eddy) { this.inEddy = w.eddy; s.fx.text(W / 2, RAFT_Y - 200, 'EDDY', { color: '#bae6fd', size: 16, life: 0.7 }); this.sfx('eddy'); }
+    if (w?.pillow && this.pillowed !== w.pillow) { this.pillowed = w.pillow; this.splash(W / 2 + Math.sign(w.pillow.x - this.sim.p.x) * 60, RAFT_Y - 20, 10, '#f0fdff'); }
+  }
+
+  /** The water you read: tongues of smooth fast water (with chevrons running down them) and eddies' swirls. */
+  drawWater(ctx) {
+    const r = this.river, p = this.sim.p, z0 = p.z - BACK + 1, z1 = p.z + FAR * 0.6;
+    for (const t of r.tongues) {
+      if (t.z1 < z0 || t.z0 > z1) continue;
+      const a = Math.max(t.z0, z0), b = Math.min(t.z1, z1), L = [], R = [];
+      for (let z = a; z <= b; z += 1) {
+        const taper = Math.min(1, (z - t.z0) / 6, (t.z1 - z) / 4), x = lineAt(r, z), hw = TONGUE_W * (0.4 + 0.6 * taper);
+        const l = this.project(x - hw, 0, z), rr = this.project(x + hw, 0, z);
+        if (l && rr) { L.push(l); R.push(rr); }
+      }
+      if (L.length < 2) continue;
+      ctx.fillStyle = 'rgba(8,70,80,.55)'; ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+      for (const q of L) ctx.lineTo(q[0], q[1]);
+      for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(153,246,228,.55)'; ctx.lineWidth = 1.5;
+      const ph = (this.t * 14) % 4;
+      for (let z = Math.ceil((a - ph) / 4) * 4 + ph; z < b; z += 4) {   // chevrons racing down the tongue
+        const x = lineAt(r, z), c = this.project(x, 0, z), l = this.project(x - TONGUE_W * 0.6, 0, z - 1.2), rr = this.project(x + TONGUE_W * 0.6, 0, z - 1.2);
+        if (!c || !l || !rr) continue;
+        ctx.lineWidth = Math.max(1, c[2] * 0.06); ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(rr[0], rr[1]); ctx.stroke();
+      }
+    }
+    for (const e of r.eddies) {
+      if (e.z1 < z0 || e.z0 > z1) continue;
+      // an eddy is a ring on the water: drawn as projected points so it lies flat in perspective
+      const zc = (e.z0 + e.z1) / 2, hz = (e.z1 - e.z0) / 2;
+      const ring = (k, a0, a1) => { const pts = []; for (let i = 0; i <= 20; i++) { const a = a0 + (a1 - a0) * i / 20, q = this.project(e.x + Math.cos(a) * e.w * k, 0, zc + Math.sin(a) * hz * k); if (q) pts.push(q); } return pts; };
+      const rim = ring(1, 0, TAU);
+      if (rim.length < 12) continue;
+      ctx.fillStyle = 'rgba(12,74,90,.42)'; ctx.beginPath(); rim.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(224,242,254,.7)'; ctx.lineWidth = Math.max(1, rim[0][2] * 0.07); ctx.stroke();
+      for (let i = 0; i < 3; i++) {                                 // foam lines turning slowly upstream
+        const a0 = this.t * 1.6 * Math.sign(e.x || 1) + i * 2.1, arc = ring(0.3 + 0.22 * i, a0, a0 + 2.2);
+        if (arc.length < 2) continue;
+        ctx.strokeStyle = 'rgba(240,253,250,.75)'; ctx.beginPath(); arc.forEach((q, j) => (j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke();
+      }
+    }
   }
 
   /** A rock passed with less than 0.45 m to spare: a close shave. */
@@ -231,13 +286,14 @@ class RiverRapids {
     const p = this.sim.p, d = z - (p.z - BACK);
     if (d < 0.8) return null;
     const sc = F / d;
-    return [W / 2 + (x + bendAt(this.seed, z) - bendAt(this.seed, p.z) - this.camX) * sc, HORIZON + (CAM_H - y) * sc, sc, d];
+    return [W / 2 + (x + bendAt(this.river, z) - bendAt(this.river, p.z) - this.camX) * sc, HORIZON + (CAM_H - y) * sc, sc, d];
   }
 
   render(ctx) {
     const s = this.s, band = s.bands?.bottom || 0, bottom = H + band, p = this.sim.p;
     this.drawSky(ctx);
     this.drawRiver(ctx, bottom);
+    this.drawWater(ctx);
     // everything on the river, far to near
     const z0 = p.z - BACK + 1, z1 = p.z + FAR, list = [], r = this.river;
     for (const o of r.rocks) if (o.z > z0 && o.z < z1) list.push({ z: o.z, f: () => this.drawRock(ctx, o) });
@@ -261,7 +317,7 @@ class RiverRapids {
     g.addColorStop(0, '#1d5e5a'); g.addColorStop(0.55, '#6fb3a0'); g.addColorStop(1, '#d8eecf');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, HORIZON + 10);
     // far jungle hills, drifting with the bends
-    const sway = (bendAt(this.seed, this.sim.p.z + 400) - bendAt(this.seed, this.sim.p.z)) * 4;
+    const sway = (bendAt(this.river, this.sim.p.z + 400) - bendAt(this.river, this.sim.p.z)) * 4;
     for (const [col, base, amp, k] of [['#4d8b76', HORIZON - 40, 30, 0.012], ['#2f6b55', HORIZON - 14, 22, 0.02]]) {
       ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, HORIZON + 10);
       for (let x = 0; x <= W; x += 12) { const wx = x - sway * (k * 40); ctx.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin(wx * k + 1.3)) - amp * 0.4 * Math.sin(wx * k * 2.7)); }
@@ -316,6 +372,8 @@ class RiverRapids {
     if (!q || q[0] < -100 || q[0] > W + 100) return;
     const [x, y, sc] = q, w = o.r * sc, h = o.r * sc * 0.85;
     ctx.fillStyle = 'rgba(240,253,250,.8)'; ctx.beginPath(); ctx.ellipse(x, y, w * 1.3, Math.max(1.5, w * 0.22), 0, 0, TAU); ctx.fill();   // foam round it
+    const pl = this.project(o.x, 0.12, o.z - o.r * 1.1);                // its pillow: water heaped up on the upstream face
+    if (pl) { const pw = w * (1.05 + 0.06 * Math.sin(this.t * 8 + o.z)); ctx.fillStyle = 'rgba(248,255,255,.75)'; ctx.beginPath(); ctx.ellipse(pl[0], pl[1], pw, Math.max(1.5, w * 0.18), 0, Math.PI, TAU); ctx.fill(); }
     const g = ctx.createLinearGradient(x - w, y - h, x + w, y);
     g.addColorStop(0, '#9ca3af'); g.addColorStop(0.5, '#6b7280'); g.addColorStop(1, '#374151');
     ctx.fillStyle = g; ctx.beginPath();
