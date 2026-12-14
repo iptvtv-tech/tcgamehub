@@ -13,7 +13,7 @@ const STEP_T = 0.32, THINK = 1.0;
 const press = (s, d) => { s.keyDown(d); s.keyUp(d); };
 const tapBtn = (g, s, k) => { const q = g.btn[k]; s.tap(q.x, q.y); };
 const ready = (g) => !g.anim && !g.done;
-const keyOf = (st) => `${st.f}|${st.sunk}|${st.cr || 0}`;
+const keyOf = (st) => `${st.f}|${st.sunk}|${st.cr || 0}|${st.t || 0}`;
 
 export default {
   puzzle: 'a wrong hop can be undone or the pond restarted, so lives cannot measure it',
