@@ -13,9 +13,14 @@
 //   7 · on a phone a finger on ◀ or ▶ steers, and the buttons keep clear of the screen's side edges
 //   8 · reading the water: a tongue speeds the raft up and scores, an eddy slows it and draws it in, a rock's
 //       pillow pushes it off, a bend pushes it to the outside; none of them from before its level
+//   9 · river forks: one from FORK_FROM; the island only bumps (never a life); the fast channel runs faster,
+//       its golden mangoes score more, and running it without a flip gives the Fast Water badge; the safe
+//       channel gives no badge
+//  10 · boost: holding ← and → together runs the raft faster for BOOST_T s, then not again until the oars are
+//       ready; on a phone two fingers (◀ and ▶) do it
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { halfAt, lineAt, paddleFor, followSpeed, waterAt, bendAt, FERRY, TURN_LIM, PR, CLEAR, FINAL_LEVEL, TONGUE_K, TONGUE_FROM, EDDY_FROM, EDDY_K } from './world.js';
+import { halfAt, lineAt, paddleFor, followSpeed, waterAt, bendAt, FERRY, TURN_LIM, PR, CLEAR, FINAL_LEVEL, TONGUE_K, TONGUE_FROM, EDDY_FROM, EDDY_K, FORK_FROM, FORK_K, fastAt, islandW, BOOST_K, BOOST_T, BOOST_WAIT } from './world.js';
 
 const G = await loadGame('river-rapids');
 const B = (await import('./bench.mjs')).default;
@@ -218,6 +223,75 @@ for (const bottom of [0, 220]) {
     if (Math.abs(c) > 0.05) { n++; if (Math.sign(push) === -Math.sign(c)) agree++; }
   }
   t.check(n > 5 && agree === n, `a bend did not push the raft to its outside (${agree}/${n})`);
+}
+
+// ── 9 · river forks ──
+{
+  t.check(!G.start({ seed: 3, level: FORK_FROM - 1 }).game.river.forks.length, `a fork before river ${FORK_FROM}`);
+  t.check(G.start({ seed: 3, level: FORK_FROM }).game.river.forks.length === 1, `no fork on river ${FORK_FROM}`);
+  /** Paddle down the fast line. */
+  const alongFast = (s, g) => { const p = g.sim.p, r = g.river, z = p.z + p.v * 0.15, d = paddleFor(p, followSpeed(p, fastAt(r, z), fastAt(r, z + 1) - fastAt(r, z))); s.hold(d < 0 ? ['left'] : d > 0 ? ['right'] : []); };
+  for (const [way, drive] of [['fast', alongFast], ['safe', alongLine]]) {
+    const s = G.start({ seed: 11, level: 7 }), g = s.game, r = g.river, f = r.forks[0], got = badges(s);
+    let fastest = 0, gold = 0, score0 = s.score;
+    const gold0 = r.fruit.filter((q) => q.gold).length;
+    s.run(200, () => {
+      drive(s, g);
+      const p = g.sim.p;
+      if (p.z > f.z0 + 20 && p.z < f.z1 - 10) fastest = Math.max(fastest, p.v);
+      return p.z > f.z1 + 2 || s.livesLost > 0;
+    });
+    s.hold([]);
+    gold = r.fruit.filter((q) => q.gold && q.got).length;
+    t.check(s.livesLost === 0, `the ${way} line flipped in the fork`);
+    if (way === 'fast') {
+      t.check(fastest > r.v * (1 + (FORK_K - 1) * 0.8), `the fast channel is not fast (${fastest.toFixed(2)} on a ${r.v.toFixed(2)} m/s river)`);
+      t.check(gold === gold0, `the fast line missed golden mangoes (${gold}/${gold0})`);
+      t.check(got.includes('fastwater'), 'no Fast Water badge for running the fast channel');
+      t.check(s.score > score0 + gold0 * 75 * 7 * 0.99, 'golden mangoes and the fast channel did not score');
+    } else {
+      t.check(fastest <= r.v * 1.0001 + 1e-9 || fastest < r.v * 1.05, `the safe channel ran fast (${fastest.toFixed(2)})`);
+      t.check(gold === 0 && !got.includes('fastwater'), 'the safe channel gave golden mangoes or the badge');
+    }
+  }
+  // the island bumps the raft off, like a bank: never a life
+  {
+    const s = G.start({ seed: 11, level: 7, unlimited: true }), g = s.game, r = g.river, f = r.forks[0];
+    r.rocks.length = 0; g.sim.next = 0;
+    const p = g.sim.p; p.z = (f.z0 + f.z1) / 2 - 6; p.x = f.side * (islandW(f, p.z) + 1.2);
+    let bumped = false;
+    s.run(1.5, () => { s.hold([f.side > 0 ? 'left' : 'right']); if (Math.abs(p.x) < islandW(f, p.z) + 0.85 - 1e-6) bumped = 'inside'; if (g.sim.p.bumpT > 0) bumped = bumped || true; return false; });
+    s.hold([]);
+    t.check(bumped === true, `steering into the island did not bump off it (${bumped})`);
+    t.check(s.livesLost === 0, 'the island cost a life');
+  }
+}
+
+// ── 10 · boost ──
+{
+  const { s, g } = bare(4), p = g.sim.p, r = g.river;
+  r.tongues.length = 0; r.eddies.length = 0; r.forks.length = 0; r.bend = null;
+  s.run(1);
+  t.check(Math.abs(p.v - r.v) < 1e-6, 'the raft is not at the river\'s speed before a boost');
+  let fastest = 0;
+  s.hold(['left', 'right']); s.run(0.3); s.hold([]);
+  s.run(BOOST_T - 0.3, () => { fastest = Math.max(fastest, p.v); return false; });
+  t.check(fastest > r.v * (1 + (BOOST_K - 1) * 0.9) && fastest <= r.v * BOOST_K + 1e-6, `a boost ran the raft at ${fastest.toFixed(2)} on a ${r.v.toFixed(2)} m/s river`);
+  s.run(1.5);
+  t.check(p.v < r.v * 1.02, 'the boost did not wear off');
+  s.hold(['left', 'right']); s.run(1); s.hold([]);
+  t.check(p.v < r.v * 1.02, 'a second boost came before the oars were ready');
+  s.run(BOOST_WAIT);
+  s.hold(['left', 'right']); s.run(0.8); s.hold([]);
+  t.check(p.v > r.v * 1.15, 'the oars were not ready again after BOOST_WAIT');
+  // two fingers on a phone
+  const t2 = bare(4), g2 = t2.g, s2 = t2.s;
+  s2.coarse = true; s2.bands = { top: 0, bottom: 220 }; g2.onBandsChange?.();
+  s2.run(0.5);
+  s2.input.pointers.set(91, { x: g2.ctl.left.x, y: g2.ctl.left.y }); s2.input.pointers.set(92, { x: g2.ctl.right.x, y: g2.ctl.right.y });
+  s2.run(0.8);
+  t.check(g2.sim.p.v > g2.river.v * 1.15, 'two fingers on ◀ and ▶ did not boost');
+  s2.input.pointers.clear();
 }
 
 t.done();
