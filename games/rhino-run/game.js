@@ -13,7 +13,7 @@
 //  movement live in world.js, shared with check.mjs, test.mjs and bench.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { W, H, R, WALL_D, CHARGE_K, RhinoSim, makeTrail, edgesAt, MELON_R, FINAL_LEVEL, PACE_PTS, paceOf } from './world.js';
+import { W, H, R, WALL_D, CHARGE_K, RhinoSim, makeTrail, edgesAt, MELON_R, FINAL_LEVEL, PACE_PTS, paceOf, STAMP_GAP } from './world.js';
 
 const TAU = Math.PI * 2;
 const RY = H - 200;                   // screen y of the rhino
@@ -39,6 +39,7 @@ const LEVEL_INFO = {
   5: 'Beat the pace (the white ghost on the bar at the top) for a bonus at the waterhole. Charging gets you there first.',
   6: 'Pit traps under the leaves! Look for the patch of dry leaves and sticks, and go round it.',
 };
+const STAMPEDE_INFO = 'STAMPEDE! A buffalo herd is right behind you and it runs faster than you trot. Charge whenever the bar is full to stay ahead!';
 
 runGame({
   id: 'rhino-run',
@@ -55,7 +56,7 @@ runGame({
   levelTitle: (level) => `Trail ${level}`,
   winTitle: 'You ran every trail!',
   clearText: 'AT THE WATERHOLE!',
-  levelInfo: (level) => LEVEL_INFO[level] || 'Longer trails, more trees, faster legs.',
+  levelInfo: (level) => (level % 5 === 0 ? STAMPEDE_INFO : LEVEL_INFO[level]) || 'Longer trails, more trees, faster legs.',
   titleHint: 'Steer up the jungle trail. Hold to charge through bamboo walls, let go to turn round the trees.',
   create: (shell) => new RhinoRun(shell),
 });
@@ -73,12 +74,15 @@ const SFX = {
   scrape: (S, pan) => S.noise({ dur: 0.2, vol: 0.06, freq: 2600, to: 1200, type: 'bandpass', pan }),
   rock: (S) => { S.noise({ dur: 0.35, vol: 0.2, freq: 500, to: 150, type: 'lowpass' }); for (let i = 0; i < 6; i++) S.noise({ dur: 0.05, vol: 0.08, freq: 2400 - i * 200, type: 'bandpass', delay: 0.04 + i * 0.045 }); S.tone({ freq: 90, to: 45, dur: 0.3, type: 'sine', vol: 0.2 }); },
   pit: (S) => { S.noise({ dur: 0.25, vol: 0.14, freq: 3000, to: 900, type: 'bandpass' }); S.tone({ freq: 420, to: 70, dur: 0.7, type: 'triangle', vol: 0.12, delay: 0.05 }); S.noise({ dur: 0.4, vol: 0.18, freq: 300, type: 'lowpass', delay: 0.55 }); },
+  bird: (S, k = 0) => { const b = [84, 88, 91][k % 3]; for (let i = 0; i < 3; i++) S.tone({ freq: S.note(b + (i % 2) * 3), to: S.note(b + 5), dur: 0.07, type: 'sine', vol: 0.025, delay: i * 0.11, pan: (k % 2 ? 0.6 : -0.6) }); },
+  rumble: (S, k = 0.5) => { S.noise({ dur: 0.3, vol: 0.05 + 0.12 * k, freq: 140 + 80 * k, type: 'lowpass' }); S.tone({ freq: 48 + 10 * k, dur: 0.25, type: 'sine', vol: 0.06 + 0.12 * k }); },
+  trample: (S) => { for (let i = 0; i < 8; i++) S.noise({ dur: 0.12, vol: 0.16, freq: 260 + (i % 3) * 120, type: 'lowpass', delay: i * 0.07 }); S.tone({ freq: 160, to: 50, dur: 0.6, type: 'sawtooth', vol: 0.08 }); },
   splash: (S) => { S.noise({ dur: 0.7, vol: 0.18, freq: 1800, to: 400, type: 'bandpass' }); [0, 4, 7, 12, 16].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.24, type: 'triangle', vol: 0.08, delay: 0.25 + i * 0.07 })); },
 };
 
 class RhinoRun {
   constructor(s) {
-    this.s = s; this.t = 0; this.touchSeen = false;
+    this.s = s; this.t = 0; this.touchSeen = false; this.flies = null; this.bird = null;
     this.dust = []; this.bits = [];
     this.layout();
     this.startLevel(1);
@@ -156,9 +160,10 @@ class RhinoRun {
         s.fx.text(p.x, RY - 70, e.rock ? 'BONK! Charge it or go round!' : 'BONK! Charge it!', { color: '#fde68a', size: 22, life: 1 });
       } else if (e.type === 'crash') {
         this.clean = false; s.resetCombo();
-        if (e.pit) { this.sfx('pit'); s.fx.shake(6, 0.35); s.fx.flash('#fed7aa'); }
+        if (e.herd) { this.sfx('trample'); s.fx.shake(14, 0.6); s.fx.flash('#d6d3d1'); }
+        else if (e.pit) { this.sfx('pit'); s.fx.shake(6, 0.35); s.fx.flash('#fed7aa'); }
         else { this.sfx('crash'); s.fx.shake(10, 0.45); s.fx.flash('#fecaca'); }
-        s.fx.text(p.x, RY - 80, e.pit ? 'IN A PIT!' : 'CRASH!', { color: '#fca5a5', size: 30, life: 1.2 });
+        s.fx.text(p.x, RY - 80, e.herd ? 'TRAMPLED!' : e.pit ? 'IN A PIT!' : 'CRASH!', { color: '#fca5a5', size: 30, life: 1.2 });
         return s.hurt();
       } else if (e.type === 'melon') {
         const m = e.melon;
@@ -175,6 +180,11 @@ class RhinoRun {
       else if (e.type === 'finish') {
         s.award(200 * L, W / 2, RY - 220, { color: '#7dd3fc', size: 26 });
         if (this.clean) { s.award(100 * L, W / 2, RY - 190, { color: '#bae6fd', size: 20 }); if (L >= 3) s.unlock('clean'); }
+        if (this.trail.stampede && this.clean) {
+          s.award(150 * L, W / 2, RY - 320, { color: '#fdba74', size: 24 });
+          s.fx.text(W / 2, RY - 350, 'OUTRAN THE HERD!', { color: '#fed7aa', size: 22, life: 1.6 });
+          s.unlock('stampede');
+        }
         const under = this.pace - sim.time;
         if (under > 0) {
           const secs = Math.ceil(under);
@@ -199,6 +209,24 @@ class RhinoRun {
       if (Math.floor(g0 * 2) !== Math.floor(this.gait * 2)) this.sfx('step', 0.6 + fast);
       if (Math.random() < dt * (p.charging ? 40 : 8)) this.dust.push({ x: p.x + (Math.random() - 0.5) * 26, z: p.z - R * 0.9, r: 6 + Math.random() * 6, t: 0, life: 0.5 + Math.random() * 0.4, mud: p.mud });
     }
+    // the stampede: a rumble that grows as the herd closes in, and dust thrown up ahead of it
+    const sim = this.sim;
+    if (sim.herd != null && !sim.done) {
+      const gap = p.z - sim.herd, k = Math.max(0, Math.min(1, 1 - gap / (STAMP_GAP * 1.4)));
+      if ((this.rumbleT = (this.rumbleT || 0) - dt) <= 0) { this.rumbleT = 0.26 - 0.12 * k; this.sfx('rumble', k); }
+      if (k > 0.55) this.s.fx.shake(1.5 + 4 * (k - 0.55), 0.1);
+      const [l, r] = edgesAt(this.trail, Math.max(0, sim.herd));
+      if (Math.random() < dt * 30) this.dust.push({ x: l + Math.random() * (r - l), z: sim.herd + 6, r: 10 + Math.random() * 12, t: 0, life: 0.8 + Math.random() * 0.5 });
+    }
+    if ((this.birdT = (this.birdT ?? 3) - dt) <= 0) { this.birdT = 3 + Math.random() * 5; this.sfx('bird', Math.floor(Math.random() * 6)); }   // jungle birdsong
+    if (!this.flies) this.flies = Array.from({ length: 3 }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, ph: Math.random() * 9, c: ['#fde047', '#38bdf8', '#fb7185'][Math.floor(Math.random() * 3)] }));
+    for (const b of this.flies) {                            // butterflies flutter along with the scene
+      b.vx += (Math.random() - 0.5) * 300 * dt; b.vy += (Math.random() - 0.5) * 300 * dt; b.vx *= 0.96; b.vy *= 0.96;
+      b.x += b.vx * dt; b.y += (b.vy + p.v * 0.9) * dt;
+      if (b.y > H + 40 || b.x < -30 || b.x > W + 30) { b.y = -20; b.x = 40 + Math.random() * (W - 80); }
+    }
+    if (this.bird) { const bd = this.bird; bd.x += Math.cos(bd.a) * 260 * dt; bd.y += Math.sin(bd.a) * 260 * dt + p.v * 0.3 * dt; if (bd.x < -80 || bd.x > W + 80) this.bird = null; }
+    else if (Math.random() < dt * 0.06) { const fromL = Math.random() < 0.5; this.bird = { x: fromL ? -60 : W + 60, y: 80 + Math.random() * 300, a: fromL ? 0.15 : Math.PI - 0.15 }; }
     for (const d of this.dust) { d.t += dt; d.r += dt * 24; }
     this.dust = this.dust.filter((d) => d.t < d.life);
     for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt; b.vx *= 0.96; b.vz *= 0.94; b.a += b.w * dt; }
@@ -232,6 +260,22 @@ class RhinoRun {
         ctx.fillStyle = h < 0.5 ? '#1f5130' : '#276238';
         ctx.beginPath(); ctx.arc(x + side * (6 + h * 10), y, 22 + h * 14, 0, TAU); ctx.fill();
         ctx.fillStyle = 'rgba(163,230,53,.12)'; ctx.beginPath(); ctx.arc(x + side * (2 + h * 8) - 6, y - 6, 10 + h * 6, 0, TAU); ctx.fill();
+      }
+    }
+    // flowers and ferns in the thicket (fixed to the ground: hashed from z)
+    for (let zz = Math.floor(z0 / 22) * 22; zz < z1; zz += 22) {
+      const [l, r] = edgesAt(t, Math.max(0, zz)), y = this.sy(zz);
+      for (const side of [-1, 1]) {
+        const h = hash((zz | 0) * 5 + side * 3 + 11), x = (side < 0 ? l : r) + side * (4 + h * 26);
+        if (h < 0.3) {                                                  // a flower
+          ctx.fillStyle = ['#f472b6', '#fb923c', '#facc15', '#e879f9'][Math.floor(h * 13) % 4];
+          for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + h * 4; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 3.5, y + Math.sin(a) * 3.5, 2.6, 0, TAU); ctx.fill(); }
+          ctx.fillStyle = '#fef9c3'; ctx.beginPath(); ctx.arc(x, y, 1.8, 0, TAU); ctx.fill();
+        } else if (h > 0.72) {                                          // a fern, swaying a little
+          ctx.strokeStyle = 'rgba(132,204,22,.7)'; ctx.lineWidth = 2;
+          const sw = Math.sin(this.t * 1.6 + h * 20) * 0.12;
+          for (let k = -2; k <= 2; k++) { const a = -Math.PI / 2 + side * 0.6 + k * 0.35 + sw; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8 - 2, x + Math.cos(a) * 15, y + Math.sin(a) * 15); ctx.stroke(); }
+        }
       }
     }
     // the waterhole at the end of the trail
@@ -338,6 +382,7 @@ class RhinoRun {
       ctx.beginPath(); ctx.arc(d.x, this.sy(d.z), d.r, 0, TAU); ctx.fill();
     }
     this.drawRhino(ctx);
+    if (this.sim.herd != null) this.drawHerd(ctx, bottom);
     // the trees, over everything on the ground (seen from above: their crowns)
     for (const q of t.trees) {
       const y = this.sy(q.z); if (y < -60 || y > bottom + 60) continue;
@@ -348,6 +393,7 @@ class RhinoRun {
       ctx.fillStyle = 'rgba(134,239,172,.25)'; ctx.beginPath(); ctx.arc(q.x - q.r * 0.3, y - q.r * 0.35, q.r * 0.6, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(5,46,22,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, y, q.r * 1.12, 0, TAU); ctx.stroke();
     }
+    this.drawCanopy(ctx, bottom);
     this.drawHud(ctx);
     if (this.touchUI()) this.drawButtons(ctx);
   }
@@ -355,7 +401,8 @@ class RhinoRun {
   drawRhino(ctx) {
     const p = this.sim.p, gold = this.s.gold, y = RY + (p.z - this.camZ) * 0 + (this.camZ - p.z) * -1;
     const sy = this.sy(p.z), ch = p.charging ? 1 : 0, crash = this.sim.crashed;
-    ctx.save(); ctx.translate(p.x, sy); ctx.rotate(p.a);
+    const sway = p.v > 20 && !crash ? Math.sin(this.gait * TAU) * 0.045 : 0;
+    ctx.save(); ctx.translate(p.x, sy); ctx.rotate(p.a + sway);
     if (crash) ctx.rotate(Math.sin(this.t * 30) * 0.15);
     const body = gold ? '#f59e0b' : '#8b8f96', dark = gold ? '#b45309' : '#5b6068', light = gold ? '#fde68a' : '#b8bcc2';
     const g = this.gait * TAU, lunge = ch * 4;
@@ -376,9 +423,11 @@ class RhinoRun {
     ctx.strokeStyle = dark; ctx.lineWidth = 1.5;                                       // skin folds
     for (const yy of [-6, 14]) { ctx.beginPath(); ctx.arc(0, yy, R * 0.9, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
     // head, lowered and pushed forward in a charge
-    ctx.save(); ctx.translate(0, -26 - lunge);
+    const bob = p.v > 20 ? Math.sin(this.gait * TAU * 2) * (1.2 + 1.5 * ch) : Math.sin(this.t * 2) * 0.6;   // the head nods with each stride (breathes when still)
+    ctx.save(); ctx.translate(0, -26 - lunge + bob);
     ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 11, 15, 0, 0, TAU); ctx.fill();
-    for (const sd of [-1, 1]) { ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(sd * 10, 6, 4, 7, sd * 0.5, 0, TAU); ctx.fill(); }   // ears
+    const flick = (this.t % 3.1) < 0.18 ? Math.sin((this.t % 3.1) / 0.18 * Math.PI) * 0.6 : 0;
+    for (const sd of [-1, 1]) { ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(sd * 10, 6, 4, 7, sd * (0.5 + (ch ? 0.5 : 0) + (sd > 0 ? flick : 0)), 0, TAU); ctx.fill(); }   // ears: flat back in a charge, a flick now and then
     ctx.fillStyle = '#f5f0e1';                                                          // two horns
     ctx.beginPath(); ctx.moveTo(-5, -10); ctx.lineTo(0, -28 - ch * 4); ctx.lineTo(5, -10); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-3, -1); ctx.lineTo(0, -10); ctx.lineTo(3, -1); ctx.closePath(); ctx.fill();
@@ -395,6 +444,68 @@ class RhinoRun {
       for (let k = 0; k < 3; k++) { const a = this.t * 6 + k * TAU / 3; ctx.fillStyle = '#fde047'; ctx.font = '14px system-ui'; ctx.textAlign = 'center'; ctx.fillText('★', p.x + Math.cos(a) * 20, sy - 40 + Math.sin(a) * 7); }
     }
     void y;
+  }
+
+  /** Sun through the canopy: soft dappled light drifting over everything, butterflies, and now and then a bird's
+   *  shadow passing over (all cosmetic). */
+  drawCanopy(ctx, bottom) {
+    ctx.fillStyle = 'rgba(255,244,190,.07)';
+    for (let k = 0; k < 7; k++) {
+      const x = (hash(k * 41) * W + Math.sin(this.t * 0.2 + k) * 30), zz = k * 160 + hash(k * 7) * 120;
+      const y = ((zz - (this.camZ * 0.35) % 1120 + 2240) % 1120) - 200;
+      ctx.beginPath(); ctx.ellipse(x, y, 70 + hash(k) * 50, 40 + hash(k * 3) * 30, hash(k * 9) * 3, 0, TAU); ctx.fill();
+    }
+    for (const b of this.flies || []) {
+      const y = b.y, f = Math.abs(Math.sin(this.t * 18 + b.ph));
+      ctx.fillStyle = b.c;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(b.x + sd * 4 * f, y, 4 * f + 1, 3, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = '#1c1917'; ctx.fillRect(b.x - 0.8, y - 3, 1.6, 6);
+    }
+    if (this.bird) {
+      const bd = this.bird, flap = Math.sin(this.t * 10) * 0.35;
+      ctx.save(); ctx.translate(bd.x, bd.y); ctx.rotate(bd.a); ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-6, -26 - flap * 20); ctx.lineTo(-2, 0); ctx.lineTo(-6, 26 + flap * 20); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 16, 5, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    void bottom;
+  }
+
+  /** The buffalo herd, seen from above: rows of broad dark backs and horns across the trail, behind their dust. */
+  drawHerd(ctx, bottom) {
+    const sim = this.sim, t = this.trail, front = sim.herd, gap = sim.p.z - front;
+    for (let row = 0; row < 5; row++) {
+      const z = front - 18 - row * 46, y = this.sy(z);
+      if (y < -60 || y > bottom + 70) continue;
+      const [l, r] = edgesAt(t, Math.max(0, z)), n = Math.max(3, Math.round((r - l) / 62));
+      for (let k = 0; k < n; k++) {
+        const h = hash(row * 131 + k * 17), x = l + (k + 0.5) * (r - l) / n + (h - 0.5) * 18;
+        const bob = Math.sin(this.t * 14 + h * 9) * 3, yy = y + bob + (h - 0.5) * 16;
+        ctx.save(); ctx.translate(x, yy);
+        ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(4, 6, 20, 30, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = h < 0.5 ? '#3f2a1d' : '#4a3326'; ctx.beginPath(); ctx.ellipse(0, 4, 18, 27, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#2b1d14'; ctx.beginPath(); ctx.ellipse(0, -8, 15, 12, 0, 0, TAU); ctx.fill();          // the hump
+        ctx.fillStyle = '#33241a'; ctx.beginPath(); ctx.ellipse(0, -24, 10, 9, 0, 0, TAU); ctx.fill();         // head, down
+        ctx.strokeStyle = '#d6cfc4'; ctx.lineWidth = 4; ctx.lineCap = 'round';                               // the horns
+        ctx.beginPath(); ctx.moveTo(-6, -27); ctx.quadraticCurveTo(-20, -30, -18, -40); ctx.moveTo(6, -27); ctx.quadraticCurveTo(20, -30, 18, -40); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // the dust they throw up, over their front
+    const fy = this.sy(front);
+    if (fy < bottom + 60) {
+      const [l, r] = edgesAt(t, Math.max(0, front));
+      for (let k = 0; k < 9; k++) { const h = hash(k * 53 + Math.floor(this.t * 6)), x = l + (k + 0.5) * (r - l) / 9; ctx.fillStyle = 'rgba(214,190,150,.45)'; ctx.beginPath(); ctx.arc(x + (h - 0.5) * 20, fy - 6 + (h - 0.5) * 10, 22 + h * 14, 0, TAU); ctx.fill(); }
+    }
+    // off the bottom of the screen: how close it is
+    if (fy > bottom - 10 && !sim.done) {
+      const k = Math.max(0, Math.min(1, 1 - gap / (STAMP_GAP * 1.4))), pulse = 0.6 + 0.4 * Math.sin(this.t * (6 + 10 * k));
+      const by = bottom - (this.touchUI() && (this.s.bands?.bottom || 0) < 150 ? 128 : 26);
+      ctx.fillStyle = `rgba(${Math.round(120 + 135 * k)},60,30,${0.55 + 0.35 * pulse})`; roundRect(ctx, W / 2 - 92, by - 15, 184, 28, 14); ctx.fill();
+      ctx.fillStyle = '#fff7ed'; ctx.font = '800 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`▼ HERD ${Math.max(0, Math.round(gap / 10))} m BEHIND ▼`, W / 2, by);
+      ctx.textBaseline = 'alphabetic';
+    }
   }
 
   drawHud(ctx) {

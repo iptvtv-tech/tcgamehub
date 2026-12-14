@@ -15,6 +15,9 @@
 //   9 · the same seed builds the same trail (Daily Challenge)
 //  10 · on a phone a finger on ◀ / ▶ steers and one on CHARGE charges, and the buttons keep clear of the
 //       screen's side edges
+//  14 · stampede trails (5, 10, 15, 20 only): the herd runs at herdK × a trot and never stops; a rhino that only
+//       trots is trampled (one life, back to the salt lick with the herd STAMP_GAP behind); one that charges
+//       whenever its bar is full keeps ahead, and outrunning it pays a bonus and Outran the Herd
 //  11 · boulders: none before ROCK_FROM; a charge smashes one (and scores, Rock Breaker after three); a trot
 //       into one is a bonk (no life, the boulder stands); steering round one is fine; a crash brings it back
 //  12 · pit traps: none before PIT_FROM; a fall is a crash (one life, back to the salt lick) even at a
@@ -23,7 +26,7 @@
 //       finishing behind it pays nothing extra; charging can beat it on a real trail
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { ROCK_FROM, PIT_FROM, PIT_PAD, PACE_PTS, paceOf, nextBlock, W, R, A_MAX, CHARGE_K, CHARGE_T, TIRED_AT, MUD_K, WALL_D, bonkBack, FINAL_LEVEL, lineAt, edgesAt, makeTrail } from './world.js';
+import { STAMPEDE, STAMP_GAP, herdK, fleeFor, ROCK_FROM, PIT_FROM, PIT_PAD, PACE_PTS, paceOf, nextBlock, W, R, A_MAX, CHARGE_K, CHARGE_T, TIRED_AT, MUD_K, WALL_D, bonkBack, FINAL_LEVEL, lineAt, edgesAt, makeTrail } from './world.js';
 
 const G = await loadGame('rhino-run');
 const B = (await import('./bench.mjs')).default;
@@ -242,6 +245,27 @@ function bare(level = 1, seed = 3) {
   s2.run(60, () => s2.cleared);
   t.check(s2.cleared && !got2.includes('pace') && g2.sim.time > paceOf(g2.trail), 'a trot beat the pace');
   t.check(s.score - s2.score >= PACE_PTS * 5, `beating the pace paid ${s.score - s2.score} more (want at least ${PACE_PTS * 5})`);
+}
+
+// ── 14 · stampede ──
+{
+  for (let L = 1; L <= FINAL_LEVEL; L++) t.check(G.start({ seed: 4, level: L }).game.trail.stampede === STAMPEDE.includes(L), `trail ${L}: stampede ${!STAMPEDE.includes(L) ? 'where there should be none' : 'missing'}`);
+  const { s, g } = bare(10, 13), sim = g.sim, tr = g.trail, lives = s.lives;
+  tr.stampede = true; sim.start(0);
+  t.check(Math.abs(sim.herd + STAMP_GAP) < 1e-6, `the herd sets off ${-sim.herd} px behind (want ${STAMP_GAP})`);
+  const h0 = sim.herd; s.run(1);
+  t.check(Math.abs((sim.herd - h0) - tr.trot * herdK(10)) < 3, `the herd ran ${(sim.herd - h0).toFixed(0)} px in a second (want ${(tr.trot * herdK(10)).toFixed(0)})`);
+  s.run(30, () => sim.lost > 0);
+  t.check(sim.lost === 1 && sim.trampled, 'a trotting rhino was never trampled');
+  s.run(3, () => s.state === 'playing' && !sim.crashed);
+  const lick = tr.licks.filter((k) => k.z <= sim.p.z + 1).pop();
+  t.check(s.lives === lives - 1 && Math.abs(sim.herd - (sim.p.z - STAMP_GAP)) < 5, `after the trampling: lives ${s.lives}/${lives}, herd ${(sim.p.z - sim.herd).toFixed(0)} px behind (want ${STAMP_GAP})`);
+  void lick;
+  // charging whenever the bar is full keeps ahead, and pays
+  const { s: s2, g: g2 } = bare(10, 14), got = badges(s2), hold = { on: false };
+  g2.trail.stampede = true; g2.sim.start(0);
+  s2.run(90, () => { const p = g2.sim.p; s2.hold(fleeFor(p, null, hold) ? ['action'] : []); return s2.cleared || g2.sim.lost > 0; });
+  t.check(s2.cleared && g2.sim.lost === 0 && got.includes('stampede'), `charging on a full bar did not outrun the herd (cleared ${s2.cleared}, trampled ${g2.sim.lost})`);
 }
 
 t.done();

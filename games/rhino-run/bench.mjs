@@ -7,7 +7,7 @@
 // room the trees leave); now and then it doesn't notice a tree until it is close (and dodges late, or not
 // at all); and now and then it starts a charge late (a bonk) or slips and turns the wrong way.
 // The mistake: run into a tree.
-import { lineAt, edgesAt, nextWall, nextBlock, steerFor, chargeFor, A_MAX, R, WALL_D, CHARGE_K } from './world.js';
+import { fleeFor, lineAt, edgesAt, nextWall, nextBlock, steerFor, chargeFor, A_MAX, R, WALL_D, CHARGE_K } from './world.js';
 import { player, ready, delayed, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
 
 /** The nearest tree or pit within `ahead` px that the way (the line, `off` px to one side) runs into (null: none). */
@@ -21,6 +21,7 @@ function blocking(t, p, off, ahead, pad) {
 
 export default {
   levels: 20,
+  bosses: [5, 10, 15, 20],                  // the stampede trails
   curveSeeds: 12,                            // every trail is different
   limit: (level) => 80 + level * 6,
   stuck: 20,                                 // a trail is never more than a few seconds between salt licks
@@ -44,7 +45,7 @@ export default {
   bot(g, s, b) {
     const sim = g.sim, t = sim.t, P = player(b), m = b.mem;
     if (sim.crashed || sim.done) { s.hold([]); return; }
-    if (m.lost !== sim.lost) { m.lost = sim.lost; m.off = 0; m.seen = new Set(); m.missed = new Set(); m.wall = null; m.wrong = 0; if (m.__seen) m.__seen.p = []; }
+    if (m.lost !== sim.lost) { m.lost = sim.lost; m.flee = null; if (m.__seen) m.__seen.herd = []; m.off = 0; m.seen = new Set(); m.missed = new Set(); m.wall = null; m.wrong = 0; if (m.__seen) m.__seen.p = []; }
     const p = sim.p, seen = delayed(b, 'p', { z: p.z });     // it steers by feel, but sees the trail a reaction time late
     const look = p.charging ? 120 : 70;
     // its way: the trail's line, wobbling by its aim (a share of the room the trees leave)
@@ -66,7 +67,14 @@ export default {
     // charge for the next wall from a run-up (it may start a little late, and now and then far too late)
     const blk = nextBlock(t, p.z, sim.broken), w = blk && (blk.rock || blk);
     if (w !== m.wall) { m.wall = w; m.lead = 190 + aimNoise(b, 60) - (slips(b) ? 170 : 0); }
-    const ch = chargeFor(p, blk, m.lead ?? 190);
+    let ch = chargeFor(p, blk, m.lead ?? 190);
+    // a stampede: it charges to stay ahead once it sees the herd closing in (the expert from the off);
+    // a less skilled runner waits until the herd is nearer before it starts
+    if (sim.herd != null) {
+      const gap = delayed(b, 'herd', p.z - sim.herd), worry = 200 + 400 * P.look;
+      m.flee ||= { on: false };
+      if (gap < worry || P.look >= 1) ch = fleeFor(p, blk, m.flee) || ch;
+    }
     s.hold([...(st < 0 ? ['left'] : st > 0 ? ['right'] : []), ...(ch ? ['action'] : [])]);
   },
 
