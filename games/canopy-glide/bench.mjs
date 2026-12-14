@@ -6,6 +6,8 @@
 // or stop diving, the bot's thumb is late by a wobble that grows with its aim spread (and by a whole
 // reaction time when it slips); it plans afresh only once per few attention spans; and its look-ahead
 // is cut short, so a less skilled bot sees less of the way to the branch at a time.
+// Where a tree has two branches it picks a road for that glide (the bolder the player, the likelier the
+// low one) and plans for it, or for whichever branch it can still reach.
 // The mistake: a simple line that doesn't make it (into the floor, a bough or the trunk).
 import { search, fly, PLAN_DT, CEIL, BODY } from './world.js';
 import { player, ready, gauss, slips } from '../../tools/lib/player.mjs';
@@ -49,7 +51,11 @@ const contract = {
     if (g.knock || g.latch) { s.hold([]); return; }
     const f = g.fly;
     if (!m.plan || m.plan.fly !== f || (b.t >= m.plan.again && ready(b, 'plan'))) {
-      const r = search(g.lv, f, g.from, { beam: 60 + Math.round(200 * P.look), maxT: 2 + 6 * P.look });
+      // which road (where a tree has two): the bolder the player, the likelier the low one
+      const tr = g.trees[g.from + 1], key = `${g.from}|${g.deaths}`;
+      if (m.roadKey !== key) { m.roadKey = key; m.road = tr?.low && b.rand() < 0.3 + 0.5 * b.skill ? 'low' : 'high'; }
+      const opts = { beam: 60 + Math.round(200 * P.look), maxT: 2 + 6 * P.look };
+      const r = (tr?.low && search(g.lv, f, g.from, { ...opts, want: m.road })) || search(g.lv, f, g.from, opts);
       m.plan = { fly: f, t0: f.t, acts: r ? r.plan : [], again: b.t + 0.4 + P.every * 3, thumb: m.plan?.thumb ?? false, due: null };
     }
     // what the plan wants now, and a thumb that follows it a little late

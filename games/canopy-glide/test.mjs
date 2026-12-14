@@ -17,9 +17,12 @@
 //       that dawdles (one life, then it drops back behind the last tree), and outflying it earns its badge
 //  11 · a landing mid-branch is a Perfect (a bonus that grows with the streak); a swinging bough is where
 //       its swing puts it at that moment of the flight; a firefly ring scores when flown through
+//  12 · two roads (from ROUTE_FROM): the game's own flight can land on either branch of a two-branch tree;
+//       the low branch scores a bonus, three low roads in a row earn the Low Road badge, golden acorns
+//       score more; between the branches the bare trunk knocks the squirrel down; no low roads before
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
-import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel, perfectAt, SWAY_FROM, RING_FROM, BODY } from './world.js';
+import { search, launch, fly, stepFly, meets, hawkAt, windAt, SINK, DRAFT_FROM, HAWK_FROM, WIND_FROM, PLAN_DT, OWL_EVERY, OWL_BACK, isOwlLevel, perfectAt, SWAY_FROM, RING_FROM, BODY, ROUTE_FROM, BELOW, LOW_CATCH } from './world.js';
 
 const G = await loadGame('canopy-glide');
 const B = (await import('./bench.mjs')).default;
@@ -230,4 +233,55 @@ for (let level = 1; level <= 20; level++) {
   for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: RING_FROM - 1 }).game.rings.length, 'a firefly ring before level RING_FROM');
 }
 
-t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl, perfect landings, swinging boughs, firefly rings and the seed all check out`);
+// ── 12 · two roads ──
+{
+  for (let seed = 1; seed <= 10; seed++) t.check(!G.start({ seed, level: ROUTE_FROM - 1 }).game.trees.some((q) => q.low), 'a low road before level ROUTE_FROM');
+  // fly each road with the game's own flight
+  let lv = null;
+  for (let seed = 1; seed <= 20 && !lv; seed++) { const q = G.start({ seed, level: 8 }).game.lv; if (q.trees[1].low) lv = q; }
+  t.check(!!lv, 'no two-road tree found');
+  if (lv) for (const want of ['high', 'low']) {
+    const r = search(lv, launch(lv, 0), 0, { want });
+    const end = r && fly(lv, launch(lv, 0), 0, r.plan);
+    t.check(end && end.end === 'land' && end.f.on === want, `the ${want} road did not land on its branch`);
+  }
+  // in the game: three low roads in a row, each with its bonus, then the badge; the trunk between the branches knocks
+  let s = null;
+  for (let seed = 1; seed <= 40 && !s; seed++) { const q = G.start({ seed, level: 12 }); if (q.game.trees.slice(1, 4).every((tr) => tr.low)) s = q; }
+  t.check(!!s, 'no level with three low roads in a row');
+  if (s) {
+    const g = s.game, got = [];
+    const u = s.unlock; s.unlock = (id) => { got.push(id); return u?.call(s, id); };
+    for (let i = 1; i <= 3; i++) {
+      s.run(6, () => g.waiting && !g.climb && g.from === i - 1);
+      s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
+      const tr = g.trees[i], before = s.score;
+      Object.assign(g.fly, { x: tr.low.x0 + 10, y: tr.low.y - BODY - 2, vx: 150, vy: 120 });
+      s.run(0.2, () => !g.fly);
+      t.check(g.from === i && s.score - before >= (20 + 40) * 12, `landing on tree ${i}'s low branch gave no Low Road bonus (+${s.score - before})`);
+    }
+    t.check(got.includes('lowroad'), 'three low roads in a row did not earn the Low Road badge');
+    // the bare trunk between the branches
+    s.run(6, () => g.waiting && !g.climb);
+    s.hold(['action']); s.run(1 / 120); s.hold([]); s.run(1, () => !!g.fly);
+    const tr = g.trees[g.from + 1];
+    if (tr.low) {
+      const lives = s.livesLost;
+      Object.assign(g.fly, { x: tr.tx - BODY - 3, y: (tr.land.y + BELOW + tr.low.y - LOW_CATCH) / 2 - BODY, vx: 200, vy: 0 });
+      s.run(3, () => s.livesLost > lives);
+      t.check(s.livesLost === lives + 1, 'the bare trunk between the two branches did not knock the squirrel down');
+    }
+  }
+  // a golden acorn scores more than a plain one
+  let s4 = null, gq = null;
+  for (let seed = 1; seed <= 20 && !gq; seed++) { s4 = G.start({ seed, level: 6 }); gq = s4.game.fruit.find((q) => q.gold && q.x < s4.game.trees[1].tx); }
+  t.check(!!gq, 'no golden acorn found');
+  if (gq) {
+    const h = s4.game;
+    s4.run(1.5); s4.hold(['action']); s4.run(1 / 120); s4.hold([]); s4.run(1, () => !!h.fly);
+    const before = s4.score; Object.assign(h.fly, { x: gq.x, y: gq.y }); s4.run(1 / 60);
+    t.check(gq.got && s4.score - before >= 60 * 6, `a golden acorn scored only ${s4.score - before}`);
+  }
+}
+
+t.done(`${runs} levels finished after a real mistake; leaping, diving, gliding, falls, boughs, landing, the nest, updrafts, hawks, wind, the Great Owl, perfect landings, swinging boughs, firefly rings, the two roads and the seed all check out`);

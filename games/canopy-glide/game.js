@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
-import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
+import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, branchOf, ROUTE_FROM, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
 const LEAP_T = 0.14;         // s of crouch and wiggle between the press and the leap
@@ -43,7 +43,7 @@ runGame({
   levelInfo: (level) => isOwlLevel(level) ? 'The Great Owl is hunting! It flies on and on behind you: keep moving and reach the nest before it catches you.'
     : level === 1 ? 'Tap to leap. In the air, HOLD to dive and LET GO to glide. Land on the next tree\'s branch.'
     : level === SNAG_FROM ? 'Dead snags and hanging boughs! Dive under them or glide over them.'
-    : level === 3 ? 'Dive for speed, then let go: the speed swoops you back up.'
+    : level === ROUTE_FROM ? 'Two roads! Glide high to the top branch, or dive low past the snags to the lower branch for golden acorns and a bonus.'
     : level === DRAFT_FROM ? 'Warm updrafts! Glide through the shimmering air to rise.'
     : level === RING_FROM ? 'Fireflies! Glide through their glowing rings for points that build your multiplier. Land mid-branch for a Perfect!'
     : level === SWAY_FROM ? 'The hanging boughs swing in the evening breeze now. Time your glide past them.'
@@ -169,8 +169,8 @@ class CanopyGlide {
 
   /** Landed on tree i's branch: scamper up to its launch branch (or into the nest). */
   land(i) {
-    const s = this.s, f = this.fly, tr = this.trees[i];
-    const x = Math.min(f.x, tr.tx - BODY + 2), y = f.x + BODY >= tr.tx ? Math.min(f.y, tr.land.y + 24) : tr.land.y - BODY;   // on the trunk: it climbs from there
+    const s = this.s, f = this.fly, tr = this.trees[i], b = branchOf(tr, f), low = b === tr.low;
+    const x = Math.min(f.x, tr.tx - BODY + 2), y = f.x + BODY >= tr.tx ? Math.min(f.y, b.y + 24) : b.y - BODY;   // on the trunk: it climbs from there
     this.fly = null; this.from = i; this.grabT = 0.35;
     this.sfx('land'); this.sfx('chirp');
     for (let k = 0; k < 6; k++) this.leaves.push({ x, y: y + BODY, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 80, t: 0, r: Math.random() * 6 });
@@ -178,8 +178,15 @@ class CanopyGlide {
       this.best = i;
       s.unlock('first');
       if (!tr.nest) s.award(20 * this.level, x - this.cam, y - 30, { chain: true, color: '#86efac' });
+      // the low road: a bonus, and three in a row is a badge
+      if (low) {
+        this.lowRun = (this.lowRun || 0) + 1;
+        s.award(40 * this.level, x - this.cam, y - 100, { chain: true, color: '#fbbf24', size: 20 });
+        s.fx.text(x - this.cam, y - 126, 'LOW ROAD!', { color: '#fcd34d', size: 22, life: 1 });
+        if (this.lowRun >= 3) s.unlock('lowroad');
+      } else if (tr.low) this.lowRun = 0;
       // a perfect landing: on the branch itself, in its middle
-      if (f.x + BODY < tr.tx && perfectAt(tr, f.x)) {
+      if (f.x + BODY < tr.tx && perfectAt(tr, f.x, b)) {
         this.streak++;
         const k = Math.min(this.streak, 5);
         s.award(30 * this.level * k, x - this.cam, y - 56, { chain: false, color: '#fde047', size: 20 });
@@ -198,7 +205,7 @@ class CanopyGlide {
     const s = this.s;
     this.landed = { x, y };
     s.unlock('nest');
-    if (this.fruit.length && this.fruit.every((q) => q.got)) s.unlock('acorns');
+    if (this.fruit.some((q) => !q.gold) && this.fruit.every((q) => q.got || q.gold)) s.unlock('acorns');
     if (this.level >= 3 && this.deaths === 0) s.unlock('flawless');
     if (this.owl && !this.caught) { s.unlock('owl'); s.award(100 * this.level, x - this.cam, y - 92, { chain: false, color: '#fdba74' }); s.fx.text(x - this.cam, y - 120, 'Outflew the owl!', { color: '#fdba74', size: 20, life: 1.4 }); }
     s.award(150 * this.level, x - this.cam, y - 40, { chain: true, color: '#fde047', size: 22 });
@@ -213,7 +220,7 @@ class CanopyGlide {
     for (const q of this.fruit) {
       if (q.got || Math.hypot(q.x - f.x, q.y - f.y) > BODY + 16) continue;
       q.got = true;
-      s.award(25 * this.level, q.x - this.cam, q.y - 14, { chain: false, color: '#fde68a' });
+      s.award((q.gold ? 60 : 25) * this.level, q.x - this.cam, q.y - 14, { chain: false, color: q.gold ? '#facc15' : '#fde68a', size: q.gold ? 22 : 20 });
       this.sfx('acorn', this.nuts = (this.nuts || 0) + 1);
       s.fx.burst(q.x - this.cam, q.y, { color: '#d97706', count: 8, speed: 90, life: 0.3 });
     }
@@ -403,7 +410,7 @@ class CanopyGlide {
     this.drawDrafts(ctx);
     for (const o of this.obs) if (o.x1 > cam - 90 && o.x0 < cam + W + 90) (o.kind === 'bough' ? this.drawBough : this.drawSnag).call(this, ctx, o, rdt);
     for (const tr of this.trees) if (tr.tx > cam - 200 && tr.tx < cam + W + 200) this.drawTree(ctx, tr);
-    for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y);
+    for (const q of this.fruit) if (!q.got) this.drawAcorn(ctx, q.x, q.y, q.gold);
     for (const r of this.rings) if (!r.got && r.x > cam - 60 && r.x < cam + W + 60) this.drawRing(ctx, r);
     this.drawTrail(ctx);
     this.drawHawks(ctx);
@@ -792,6 +799,7 @@ class CanopyGlide {
       ctx.fillStyle = 'rgba(255,190,110,.22)'; ctx.beginPath(); ctx.arc(cx + r * 0.3, cy - r * 0.3, r * 0.5, 0, Math.PI * 2); ctx.fill();
     }
     if (tr.land) this.drawBranch(ctx, tr.land.x0, x + 4, tr.land.y, -1, tr.nest);
+    if (tr.low) this.drawBranch(ctx, tr.low.x0, x + 4, tr.low.y, -1, false);
     if (tr.launch) this.drawBranch(ctx, x + TW - 4, x + TW + 46, tr.launch.y, 1, false);
   }
 
@@ -881,11 +889,12 @@ class CanopyGlide {
     ctx.beginPath(); ctx.moveTo(o.x0 + w * 0.75, o.y0 + 16); ctx.lineTo(o.x1 - 3, FLOOR); ctx.stroke();
   }
 
-  drawAcorn(ctx, x, y) {
-    const bob = Math.sin(this.t * 3 + x) * 2, glow = 0.25 + 0.15 * Math.sin(this.t * 4 + x);
-    ctx.fillStyle = `rgba(255,214,120,${glow})`; ctx.beginPath(); ctx.arc(x, y + bob, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(x, y + 3 + bob, 6, 7.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.ellipse(x, y - 3 + bob, 7.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  drawAcorn(ctx, x, y, gold = false) {
+    const bob = Math.sin(this.t * 3 + x) * 2, glow = (gold ? 0.4 : 0.25) + 0.15 * Math.sin(this.t * 4 + x);
+    ctx.fillStyle = gold ? `rgba(253,224,71,${glow})` : `rgba(255,214,120,${glow})`; ctx.beginPath(); ctx.arc(x, y + bob, gold ? 17 : 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = gold ? '#facc15' : '#b45309'; ctx.beginPath(); ctx.ellipse(x, y + 3 + bob, 6, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+    if (gold) { const tw = (Math.sin(this.t * 7 + x) + 1) / 2; ctx.strokeStyle = `rgba(255,255,255,${0.4 + 0.6 * tw})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 9, y - 10 + bob); ctx.lineTo(x + 15, y - 10 + bob); ctx.moveTo(x + 12, y - 13 + bob); ctx.lineTo(x + 12, y - 7 + bob); ctx.stroke(); }
+    ctx.fillStyle = gold ? '#a16207' : '#78350f'; ctx.beginPath(); ctx.ellipse(x, y - 3 + bob, 7.5, 4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 6 + bob); ctx.lineTo(x + 2, y - 10 + bob); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(x - 2, y + 1 + bob, 1.5, 0, Math.PI * 2); ctx.fill();
   }

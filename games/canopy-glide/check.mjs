@@ -12,8 +12,11 @@
 //     swoops and passing clear of the gap's own line; wind never before level WIND_FROM and never past
 //     the level's strongest;
 //   · boughs swing only from level SWAY_FROM, staying inside their gap at both ends of the swing, and
-//     firefly rings (from level RING_FROM) sit on their own gap's line.
-import { makeLevel, search, launch, levelSpec, hawkAt, swayAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, RING_FROM, SWAY_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
+//     firefly rings (from level RING_FROM) sit on their own gap's line;
+//   · the two roads (from level ROUTE_FROM): a tree's low branch sits well below its high one, above the
+//     floor, never on the nest tree; where there is one, the search lands on EACH branch with MIN_ROOM to
+//     spare (so either road can be taken); golden acorns only on low roads.
+import { ROUTE_FROM, makeLevel, search, launch, levelSpec, hawkAt, swayAt, CEIL, FLOOR, BODY, SNAG_FROM, DRAFT_FROM, RING_FROM, SWAY_FROM, HAWK_FROM, WIND_FROM, HAWK_SPAN, HAWK_R, MIN_ROOM } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
@@ -59,11 +62,21 @@ for (let level = 1; level <= LEVELS; level++) {
       if (!line || !line.some((p) => Math.hypot(p.x - r.x, p.y - r.y) < 18)) fail(`a firefly ring at x ${r.x.toFixed(0)} is off its gap's line`);
     }
     for (const q of fruit) if (q.y < CEIL || q.y > FLOOR) fail(`an acorn at y ${q.y.toFixed(0)}`);
+    for (const t of trees) if (t.low) {
+      if (level < ROUTE_FROM) fail('a low road too early');
+      if (t.nest) fail('a low road to the nest');
+      if (t.low.y < t.land.y + 100 || t.low.y > FLOOR - 70) fail(`tree ${t.i}'s low branch at y ${t.low.y.toFixed(0)} (high at ${t.land.y.toFixed(0)})`);
+    }
+    if (fruit.some((q) => q.gold) && !trees.some((t) => t.low)) fail('golden acorns with no low road');
     for (let i = 0; i < trees.length - 1; i++) {
       gaps++;
-      const r = search(lv, launch(lv, i), i);
-      if (!r) { fail(`no line from tree ${i} to tree ${i + 1}`); continue; }
+      const r = search(lv, launch(lv, i), i, { want: 'high' });
+      if (!r) { fail(`no line from tree ${i} to tree ${i + 1}'s high branch`); continue; }
       if (r.room < MIN_ROOM) fail(`gap ${i}: only ${r.room.toFixed(0)} px of room`);
+      if (trees[i + 1].low) {
+        const r2 = search(lv, launch(lv, i), i, { want: 'low' });
+        if (!r2 || r2.room < MIN_ROOM) fail(`gap ${i}: the low road ${r2 ? `has only ${r2.room.toFixed(0)} px of room` : 'cannot be flown'}`);
+      }
       least = Math.min(least, r.room); sum += r.room; cnt++;
     }
   }
