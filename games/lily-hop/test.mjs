@@ -14,10 +14,12 @@
 //   8 · PAD TYPES: a double pad cracks the first time the frog leaves it and sinks the second; a
 //       frog-leap flower jumps the nearest pad; a spinning pad turns the frog clockwise and hops it on
 //       (or keeps it when nothing is that way); in the game a spin hop is one hop that UNDO takes back whole
+//   9 · DRIFTING PADS: one square along the lane after every hop, to the end and back; the frog rides one;
+//       a hop finds it where it is now; in the game the frog is drawn on it as it glides, and UNDO puts it back
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botPlay, why } from '../../tools/lib/bot-play.mjs';
 import B0 from './bench.mjs';
-import { solve, target, hop, startState, popcount, cracked, won, DIR_NAMES, DIRS, alive, moves, DOUBLE_FROM, LEAP_FROM, SPIN_FROM } from './pond.js';
+import { solve, target, hop, startState, popcount, cracked, won, posAt, DIR_NAMES, DIRS, alive, moves, DOUBLE_FROM, LEAP_FROM, DRIFT_FROM, SPIN_FROM } from './pond.js';
 
 const G = await loadGame('lily-hop');
 const t = reporter('lily-hop');
@@ -183,7 +185,7 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
     t.check(c.f === 1 && c.via.length === 1 && !(c.sunk & 2), 'a spinning pad with nothing that way did not keep the frog');
   }
   // the levels bring the types in when the tips say so
-  for (const [L, k] of [[DOUBLE_FROM, 'double'], [LEAP_FROM, 'leap'], [SPIN_FROM, 'spin']]) {
+  for (const [L, k] of [[DOUBLE_FROM, 'double'], [LEAP_FROM, 'leap'], [DRIFT_FROM, 'drift'], [SPIN_FROM, 'spin']]) {
     const g = G.start({ seed: 2, level: L }).game, before = G.start({ seed: 2, level: L - 1 }).game;
     t.check(g.B.pads.some((p) => p.k === k), `pond ${L} has no ${k} pad`);
     t.check(!before.B.pads.some((p) => p.k === k), `pond ${L - 1} already has a ${k} pad`);
@@ -209,4 +211,39 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
   t.check(spun >= 2, `only ${spun} ponds with a spin hop on the way found`);
 }
 
-t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO (3 a pond from pond 6), RESTART, the lotus clock, the lotus, taps, the seed and the pad types all check out`);
+// ── 9 · drifting pads ──
+{
+  // a pad drifting along row 0 over x = 1..3, starting at x = 1 going right
+  const D = { x: 1, y: 0, k: 'drift', lane: { ax: 'x', a: 1, b: 3, ph: 0 } };
+  const seq = [0, 1, 2, 3, 4, 5].map((t) => posAt(D, t)[0]).join();
+  t.check(seq === '1,2,3,2,1,2', `a drifting pad went ${seq} (wanted 1,2,3,2,1,2: to the end and back)`);
+  // the frog at (2,2) hops up: the drifting pad is at x = 1 then, so nothing is there … after one more hop it is
+  const B = { w: 5, h: 4, pads: [{ x: 2, y: 2 }, { ...D }, { x: 0, y: 2 }, { x: 0, y: 3 }, { x: 4, y: 3 }], start: 0, lotus: 4 };
+  t.check(target(B, startState(B), 'up') === -1, 'a hop found the drifting pad where it is not');
+  t.check(target(B, { ...startState(B), t: 1 }, 'up') === 1, 'a hop missed the drifting pad where it is');
+  // ride it: land on it at x = 2 (after 1 hop), it carries the frog to x = 3
+  let st = { ...startState(B), t: 1 };
+  st = hop(B, st, 'up');
+  t.check(st.f === 1 && st.t === 2 && posAt(B.pads[1], st.t)[0] === 3, 'the frog did not ride the drifting pad along');
+  // in the game: a pond with a drifting pad clears, the frog sits on the pad where it is, and UNDO puts the time back
+  const s = G.start({ seed: 3, level: DRIFT_FROM + 1 }), g = s.game, way = solve(g.B).moves;
+  t.check(g.B.drift.length >= 1, 'no drifting pad on the pond');
+  let rode = 0;
+  for (let k = 0; k < way.length; k++) {
+    s.keyDown(way[k]); s.keyUp(way[k]); s.run(1.2, () => false);
+    const c = g.center(g.state.f), [x, y] = posAt(g.B.pads[g.state.f], g.state.t);
+    if (Math.abs(c.x - (g.ox + (x + 0.5) * g.tile)) > 0.5 || Math.abs(c.y - (g.oy + (y + 0.5) * g.tile)) > 0.5) t.check(false, `the frog is drawn away from its pad after hop ${k + 1}`);
+    if (g.B.pads[g.state.f].lane) rode++;
+    if (k === 2) {
+      const before = JSON.stringify(g.state);
+      s.keyDown(way[k + 1]); s.keyUp(way[k + 1]); settle(s);
+      s.tap(g.btn.undo.x, g.btn.undo.y); settle(s);
+      t.check(JSON.stringify(g.state) === before && g.tTo === g.state.t, 'UNDO did not put the drifting pads back');
+    }
+  }
+  s.run(2, (sh) => sh.cleared > 0);
+  t.check(s.cleared === 1, 'the pond with a drifting pad did not clear');
+  t.check(rode >= 1, 'the way through never rode the drifting pad');
+}
+
+t.done(`${runs} ponds finished after a real mistake; hops, sinking, UNDO (3 a pond from pond 6), RESTART, the lotus clock, the lotus, taps, the seed, the pad types and the drifting pads all check out`);

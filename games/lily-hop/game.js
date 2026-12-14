@@ -3,16 +3,17 @@
 //  Hop up, down, left or right to the nearest lily pad in that line. The pad you leave sinks. Use
 //  every pad once and finish on the golden lotus. UNDO and RESTART are free; nothing costs a life.
 //  Pad types (14 Dec 2026): double pads (land twice), frog-leap flowers (jump a pad), spinning pads
-//  (turn the frog clockwise and hop it on).
+//  (turn the frog clockwise and hop it on); drifting pads (one square along their lane after every hop).
 //  Rules, solver and ponds: pond.js. Difficulty yardstick: measure.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
-import { makePond, hop, target, moves, won, startState, popcount, cracked, DIR_NAMES, DIRS, DOUBLE_FROM, LEAP_FROM, SPIN_FROM } from './pond.js';
+import { makePond, hop, target, moves, won, startState, popcount, cracked, posAt, driftDir, laneSquares, DIR_NAMES, DIRS, DOUBLE_FROM, LEAP_FROM, DRIFT_FROM, SPIN_FROM } from './pond.js';
 
 const W = 480, H = 720;
 const ID = 'lily-hop';
 const TOP = 64, PAD_H = 96, EDGE = 26;
 const HOP_T = 0.3;                    // s a hop takes to show (crouch, leap, land)
+const DRIFT_T = 0.32;                 // s the drifting pads take to glide one square after a hop
 // a bouncy calypso: steel-pan tune over F C Dm Bb F C Bb C (one MIDI note or null per eighth)
 const _ = null;
 const TUNE = [
@@ -38,6 +39,7 @@ const SFX = {
   nope: (S) => S.tone({ freq: 160, to: 140, dur: 0.08, type: 'triangle', vol: 0.12 }),
   spin: (S) => { S.tone({ freq: 500, to: 1100, dur: 0.16, type: 'triangle', vol: 0.08 }); S.noise({ dur: 0.14, vol: 0.05, freq: 1800, to: 600, type: 'bandpass' }); },
   crack: (S) => { S.noise({ dur: 0.08, vol: 0.12, freq: 2400, type: 'highpass' }); S.tone({ freq: 240, to: 180, dur: 0.07, type: 'square', vol: 0.04, delay: 0.03 }); },
+  drift: (S) => S.noise({ dur: 0.3, vol: 0.05, freq: 500, to: 900, type: 'bandpass' }),
   boing: (S) => S.tone({ freq: 300, to: 900, dur: 0.22, type: 'sine', vol: 0.1, attack: 0.004 }),
   undo: (S) => S.noise({ dur: 0.18, vol: 0.08, freq: 600, to: 2400, type: 'bandpass' }),
   tick: (S) => { for (let i = 0; i < 3; i++) S.tone({ freq: 1400, dur: 0.03, type: 'sine', vol: 0.08, delay: i * 0.25, attack: 0.001 }); },
@@ -67,6 +69,7 @@ runGame({
     : level === UNDO_FROM ? 'From now on: 3 undos a pond. Unused undos score a bonus, and RESTART gives them all back.'
     : level < CLOCK_FROM ? 'Every pad, once, and the lotus last. 3 undos a pond.'
     : level === LEAP_FROM ? 'A frog-leap flower! Hop off it and you jump right over the nearest pad, onto the next one.'
+    : level === DRIFT_FROM ? 'A drifting pad! After every hop it glides one square along its lane, and carries you if you sit on it. The arrow shows where it goes next.'
     : level === CLOCK_FROM ? 'The lotus clock! Finish before it runs out for a time bonus. Run out and you can still finish.'
     : level === SPIN_FROM ? 'A spinning pad! Land on it and it turns you a quarter turn clockwise and hops you on, if a pad is there.'
     : 'Every pad, once, and the lotus last. Beat the lotus clock for a bonus.',
@@ -101,6 +104,7 @@ class LilyHop {
     this.cracks = [];               // double pads cracking now: { i, t }
     this.rising = null;             // a pad coming back up after UNDO: { i, t }
     this.landT = 9; this.dip = null; this.glowK = 0; this.drops = [];
+    this.tFrom = 0; this.tTo = 0; this.driftT = 9;   // the drifting pads glide from where they were (tFrom) to tTo
     this.padLook = this.B.pads.map(() => ({ rot: Math.random() * 6.28, flower: Math.random() < 0.2 }));   // looks only
     this.layout();
     this.sfx('croak');
@@ -126,7 +130,17 @@ class LilyHop {
     for (const [k, b] of Object.entries(this.btn)) if (Math.abs(x - b.x) <= b.w / 2 + 4 && Math.abs(y - b.y) <= b.h / 2 + 4) return k;
     return null;
   }
-  center(i) { const p = this.B.pads[i], T = this.tile; return { x: this.ox + (p.x + 0.5) * T, y: this.oy + (p.y + 0.5) * T }; }
+  center(i) {
+    const p = this.B.pads[i], T = this.tile;
+    let x = p.x, y = p.y;
+    if (p.lane) {
+      // during a hop the pads still sit where they were; then they glide one square (the frog rides along)
+      const [x0, y0] = posAt(p, this.tFrom), [x1, y1] = posAt(p, this.tTo);
+      const k = this.anim && !this.anim.back ? 0 : ease(clamp(this.driftT / DRIFT_T, 0, 1));
+      x = x0 + (x1 - x0) * k; y = y0 + (y1 - y0) * k;
+    }
+    return { x: this.ox + (x + 0.5) * T, y: this.oy + (y + 0.5) * T };
+  }
 
   onAction(a, x, y) {
     if (DIR_NAMES.includes(a)) return this.try(a);
@@ -154,6 +168,8 @@ class LilyHop {
     const n = hop(this.B, this.state, d);
     if (!n) { this.sfx('nope'); this.nudge = { d, t: 0.15 }; return; }
     const from = this.state.f, was = this.state;
+    if (this.driftT < DRIFT_T) this.driftT = DRIFT_T;            // a quick tap: finish the last glide first
+    this.tFrom = was.t || 0; this.tTo = n.t; this.driftT = 0;
     this.history.push(this.state);
     this.state = n; this.hops++;
     // a spinning pad hops the frog on at once: one leg per pad it touched
@@ -177,6 +193,7 @@ class LilyHop {
     const was = this.state.f, gone = this.state.sunk;
     this.undoLeft--;
     this.state = this.history.pop();
+    this.tFrom = this.tTo = this.state.t || 0; this.driftT = 9;
     this.sinking = this.sinking.filter((q) => this.isSunk(q.i));
     this.cracks = this.cracks.filter((q) => cracked(this.state, q.i));
     this.undos++; this.stuckShown = false;
@@ -192,6 +209,7 @@ class LilyHop {
     const was = this.B.pads.map((_, i) => i).filter((i) => this.isSunk(i));
     this.anim = null; this.queue = [];
     this.state = startState(this.B); this.history = []; this.sinking = []; this.cracks = [];
+    this.tFrom = this.tTo = 0; this.driftT = 9;
     this.rising = { i: was, t: 0 };         // the sunk pads come back up
     this.landT = 0; this.dip = { i: this.state.f, t: 0 };
     this.restarts++; this.stuckShown = false;
@@ -207,8 +225,8 @@ class LilyHop {
     this.sfx('land');
     if (a.back) return;
     if (a.legs && a.leg < a.legs.length - 2) {               // on a spinning pad: it turns the frog and hops it on
-      const p = this.B.pads[a.to], q = this.B.pads[a.legs[a.leg + 2]];
-      const d = q.x > p.x ? 'right' : q.x < p.x ? 'left' : q.y > p.y ? 'down' : 'up';
+      const [px, py] = posAt(this.B.pads[a.to], this.tFrom), [qx, qy] = posAt(this.B.pads[a.legs[a.leg + 2]], this.tFrom);
+      const d = qx > px ? 'right' : qx < px ? 'left' : qy > py ? 'down' : 'up';
       this.anim = { legs: a.legs, leg: a.leg + 1, from: a.to, to: a.legs[a.leg + 2], d, t: 0, spun: true };
       this.face = d; this.spinFx = { i: a.to, t: 0 };
       this.sfx('spin');
@@ -255,6 +273,10 @@ class LilyHop {
     for (const b of this.bubbles) b.t += dt;
     this.bubbles = this.bubbles.filter((b) => b.t < 0.8);
     this.cosmetics(dt);
+    if (!this.anim || this.anim.back) {
+      const was = this.driftT; this.driftT += dt;
+      if (was <= 0 && this.driftT > 0 && this.tFrom !== this.tTo && this.B.drift.some((i) => !this.isSunk(i))) this.sfx('drift');
+    }
     if (this.anim) {
       this.anim.t += dt;
       if (this.anim.t >= HOP_T) { this.finishHop(); const d = this.queue.shift(); if (d) this.try(d); }
@@ -334,6 +356,8 @@ class LilyHop {
       ctx.strokeStyle = `rgba(253,224,71,${a * 0.5})`; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
       ctx.beginPath(); ctx.moveTo(fc.x, fc.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.setLineDash([]);
     }
+    // the drifting pads' lanes: a channel in the water with the way the pad goes next
+    for (const i of B.drift) if (!this.isSunk(i)) this.drawLane(ctx, i);
     // the pads
     for (let i = 0; i < B.pads.length; i++) {
       const sunk = this.isSunk(i), sq = this.sinking.find((q) => q.i === i), sk = sq && sq.t >= 0 ? sq : null;
@@ -420,6 +444,25 @@ class LilyHop {
     ctx.restore();
   }
 
+  drawLane(ctx, i) {
+    const p = this.B.pads[i], sq = laneSquares(p), T = this.tile;
+    const c0 = { x: this.ox + (sq[0][0] + 0.5) * T, y: this.oy + (sq[0][1] + 0.5) * T };
+    const c1 = { x: this.ox + (sq[sq.length - 1][0] + 0.5) * T, y: this.oy + (sq[sq.length - 1][1] + 0.5) * T };
+    const r = T * 0.46, horiz = p.lane.ax === 'x';
+    ctx.fillStyle = 'rgba(103,232,249,.07)'; ctx.strokeStyle = 'rgba(103,232,249,.28)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 6]);
+    roundRect(ctx, Math.min(c0.x, c1.x) - r, Math.min(c0.y, c1.y) - r, Math.abs(c1.x - c0.x) + 2 * r, Math.abs(c1.y - c0.y) + 2 * r, r); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
+    // little current lines flowing the way the pad is going
+    const dir = driftDir(p, this.tTo), [dx, dy] = DIRS[dir], len = Math.hypot(c1.x - c0.x, c1.y - c0.y) + 2 * r;
+    ctx.strokeStyle = 'rgba(165,243,252,.22)'; ctx.lineWidth = 2;
+    for (let q = 0; q < 4; q++) {
+      const u = ((this.t * 0.35 + q / 4) % 1) * len - r, off = (q % 2 ? 1 : -1) * r * 0.55;
+      const sx = (dx > 0 || dy > 0 ? Math.min(c0.x, c1.x) : Math.max(c0.x, c1.x)), sy = (dx > 0 || dy > 0 ? Math.min(c0.y, c1.y) : Math.max(c0.y, c1.y));
+      const x = horiz ? sx + dx * u : sx + off, y = horiz ? sy + off : sy + dy * u;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx * 10, y + dy * 10); ctx.stroke();
+    }
+  }
+
   /** the marks of the pad types: a double pad's ring (and its crack), a frog-leap flower, a spinning whorl */
   drawKind(ctx, i, kind, r) {
     const t = this.t;
@@ -451,6 +494,17 @@ class LilyHop {
       }
       ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#92400e'; for (let p = 0; p < 5; p++) { const a = p * 1.26; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.09, Math.sin(a) * r * 0.09, 1.3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    } else if (kind === 'drift') {
+      // a pad on the current: a wake and an arrow the way it goes next
+      const dir = driftDir(this.B.pads[i], this.tTo), a = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[dir];
+      ctx.save(); ctx.rotate(a);
+      ctx.strokeStyle = 'rgba(224,242,254,.5)'; ctx.lineWidth = 1.5;
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-r * 1.05, sd * r * 0.5); ctx.quadraticCurveTo(-r * 1.35, sd * r * 0.9, -r * 1.6, sd * r * 1.05); ctx.stroke(); }   // the wake
+      const bob = Math.sin(this.t * 4) * 2;
+      ctx.fillStyle = 'rgba(103,232,249,.95)'; ctx.strokeStyle = '#155e75'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(r * 0.55 + bob, 0); ctx.lineTo(r * 0.05 + bob, -r * 0.32); ctx.lineTo(r * 0.05 + bob, -r * 0.12); ctx.lineTo(-r * 0.45 + bob, -r * 0.12);
+      ctx.lineTo(-r * 0.45 + bob, r * 0.12); ctx.lineTo(r * 0.05 + bob, r * 0.12); ctx.lineTo(r * 0.05 + bob, r * 0.32); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
     } else if (kind === 'spin') {
       const fx = this.spinFx && this.spinFx.i === i ? this.spinFx.t : 9;
