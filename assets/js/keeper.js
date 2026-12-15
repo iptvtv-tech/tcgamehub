@@ -3,8 +3,8 @@
 //  the Crown Room, and always points to the next crystal to hunt. He also turns up in the celebrations
 //  (a zone completed, a crystal won). His pictures are drawn from his game art by tools/brand/render.mjs.
 // ─────────────────────────────────────────────────────────────
-import { chapters, gameById, crownTitle, CHAPTER_ZONES } from './games.js';
-import { eggName } from './eggs.js';
+import { chapters, gameById, crownTitle, chapterPrizes, CHAPTER_ZONES } from './games.js';
+import { eggName, prizesText } from './eggs.js';
 import { Legends } from './legends.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,11 +30,10 @@ export function nextCrystal() {
 export function keeperSays(where, name = '') {
   const next = nextCrystal(), held = Legends.crownsHeld();
   const go = next ? { href: GAME(next.game.id), label: `${next.game.title} ▶` } : {};
-  const total = chapters().reduce((n, ch) => n + ch.legendZones.length, 0);
   const building = chapters().find((ch) => !ch.complete);
   const waits = building ? ` The next crown waits in Zones ${building.from}–${building.to} — they're still being built.` : '';
   if (where === 'door') {
-    return next ? { line: `${total} Frost Crystals are hidden in this arcade, one in each zone's Legends game. Start with the ${eggName(next.z.n)} in ${next.game.title} — finish it from level 1 without losing a life.`, ...go } : { line: 'Every crystal is spoken for. Come in.' };
+    return next ? { line: `${prizesText(chapters().flatMap((ch) => ch.legendZones.map((z) => z.n)))} are hidden in this arcade, one in each zone's Legends game. Start with the ${eggName(next.z.n)} in ${next.game.title} — finish it from level 1 without losing a life.`, ...go } : { line: 'Every crystal is spoken for. Come in.' };
   }
   if (where === 'crown-room') {
     const missing = chapters().filter((ch) => held.includes(ch.n)).flatMap((ch) => ch.legendZones).find((z) => !Legends.hasEgg(z.n));
@@ -44,9 +43,9 @@ export function keeperSays(where, name = '') {
     }
     return next ? { line: `Every stone of your crown is in, ${name || 'Legend'}. The ${eggName(next.z.n)} waits in ${next.game.title}.`, ...go } : { line: `Every stone is in. The ice remembers your name${name ? `, ${name}` : ''}.${waits}` };
   }
-  if (!next) return { line: `That's every crystal in the arcade.${waits}` };
+  if (!next) return { line: `That's every crystal and jewel in the arcade.${waits}` };
   const have = Legends.chapterEggs(next.ch.n).length, chTotal = next.ch.complete ? CHAPTER_ZONES : next.ch.legendZones.length;
-  const lead = where === 'crystal' ? 'Not a single life lost — that is how Legends are made.' : `${have} of ${chTotal} crystals of Zones ${next.ch.from}–${next.ch.to} found.`;
+  const lead = where === 'crystal' ? 'Not a single life lost — that is how Legends are made.' : `${have} of ${chTotal} ${chapterPrizes(next.ch.n)} of Zones ${next.ch.from}–${next.ch.to} found.`;
   return { line: `${lead} Next: the ${eggName(next.z.n)}, hidden in ${next.game.title}.`, ...go };
 }
 

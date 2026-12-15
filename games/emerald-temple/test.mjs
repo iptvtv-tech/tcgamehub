@@ -27,6 +27,8 @@
 //        hurts once; a slash stops it a moment and turns it away from him; a full jump clears one
 //   11 · false floors: air to the planner, a ledge in play; under his weight they hold FALSE_T s, then drop
 //        him and stay gone (a new try puts them back); his weight on the stone beside one doesn't count
+//   13 · Legends: level 16, The Emerald Heart, is its own map with every trap and the altar; the altar stays sealed
+//        until the glyphs are stood on; the expert takes the jewel, which is the Legends ending (legendFound)
 //   12 · crumbling steps: they hold him CRUMBLE_T s, fall, and grow back after CRUMBLE_BACK s, never into him;
 //        a step once stood on falls even if he steps off
 // ─────────────────────────────────────────────────────────────
@@ -34,19 +36,19 @@ import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
 import { TempleSim, parseMap, heatOf, SUN_K, SPRING_HP, LILY_HP, MAX_HP, STAGES, sizeIdx, spikeState, SPIKE_P, SPIKE_DMG, DART_P, DART_DMG, TILE, ROCK, LEDGE, AIR, tileAt, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_P, STONE_DMG, playerBox, overlap, SPRING_CAP, GUARD_V, GUARD_DMG, GUARD_STUN, GUARD_BEAT, FALSE_T, CRUMBLE_T, CRUMBLE_BACK } from './world.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, SECRET, mapFor } from './levels.js';
 
 const G = await loadGame('emerald-temple');
 const r = reporter('emerald-temple game test');
 const STEP = 1 / 120;
 const dice = (seed) => { let a = seed * 7 + 3; return () => ((a = (a * 16807) % 2147483647) / 2147483647); };
 
-// ── 1 · finish every level after a real mistake ──
-for (let level = 1; level <= LEVELS; level++) for (const seed of [1, 2]) {
+// ── 1 · finish every level after a real mistake (the secret level 16 too) ──
+for (let level = 1; level <= SECRET; level++) for (const seed of [1, 2]) {
   const s = G.start({ seed, level, lives: 3, unlimited: true });
   const b = { skill: 1, rand: dice(seed * 31 + level), t: 0, level, mem: {} };
   let t = 0, bad = null, mistakeDone = false;
-  while (t < 240 && s.state !== 'over' && !s.cleared) {
+  while (t < 240 && s.state !== 'over' && !s.cleared && !s.legend) {
     if (s.state === 'playing') {
       b.t = t;
       if (!mistakeDone && t > 1) mistakeDone = BENCH.mistake(s.game, s, b);
@@ -58,21 +60,21 @@ for (let level = 1; level <= LEVELS; level++) for (const seed of [1, 2]) {
   const tag = `level ${level} seed ${seed}`, sim = s.game.sim;
   if (bad) { r.fail(`${tag}: ${bad}`); continue; }
   r.check(b.mem.mistake?.hits != null, `${tag}: the mistake never happened`);
-  r.check(s.cleared, `${tag}: not finished after the mistake (${t.toFixed(0)} s, x ${sim.p.x.toFixed(0)} y ${sim.p.y.toFixed(0)}, hp ${sim.p.hp.toFixed(0)}, lives lost ${s.livesLost})`);
+  r.check(s.cleared || s.legend, `${tag}: not finished after the mistake (${t.toFixed(0)} s, x ${sim.p.x.toFixed(0)} y ${sim.p.y.toFixed(0)}, hp ${sim.p.hp.toFixed(0)}, lives lost ${s.livesLost})`);
 }
 
-// ── 2 · not a scratch: the expert reaches every door untouched ──
-for (let level = 1; level <= LEVELS; level++) {
+// ── 2 · not a scratch: the expert reaches every door (and the altar) untouched ──
+for (let level = 1; level <= SECRET; level++) {
   const s = G.start({ seed: 5, level, lives: 3, unlimited: true });
   const b = { skill: 1, rand: dice(level), t: 0, level, mem: {} };
   let t = 0, hits = 0;
-  while (t < 200 && !s.cleared && s.state !== 'over') {
+  while (t < 200 && !s.cleared && !s.legend && s.state !== 'over') {
     b.t = t;
     if (s.state === 'playing') botStep(s, b, b.mem); else s.hold([]);
     s.tick(); t += STEP;
     hits = Math.max(hits, s.game.sim.hits);
   }
-  r.check(s.cleared && hits === 0 && s.livesLost === 0, `level ${level}: the expert bot did not reach the door untouched (cleared ${s.cleared}, hits ${hits}, lives lost ${s.livesLost})`);
+  r.check((s.cleared || s.legend) && hits === 0 && s.livesLost === 0, `level ${level}: the expert bot did not reach the door untouched (cleared ${s.cleared}, hits ${hits}, lives lost ${s.livesLost})`);
 }
 
 // ── the rules, on small made-up halls ──
@@ -383,4 +385,25 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   r.check(!s1.game.ctl.freeze, 'no FREEZE button before level 6');
 }
 
-r.done(`${LEVELS} levels finished after a mistake, the heat, the traps, the plates, the freeze, the levers, the stones, the guardians, the false floors, the crumbling steps and the phone buttons`);
+// ── 13 · Legends: the secret level 16 and the Emerald Jewel ──
+{
+  r.check(G.def.secretLevel === 16 && G.def.finalLevel === 15 && LEVELS === 15 && G.def.legendBadge === 'jewel', 'the secret level should be 16, after 15 levels, with the jewel badge');
+  const m = mapFor(16);
+  r.check(m.heart && !mapFor(15).heart && m !== mapFor(15), 'level 16 should be its own map, The Emerald Heart, with the altar (and no other level should have one)');
+  r.check(m.plates.length === 3 && m.holds.length >= 1 && m.guards.length && m.falses.length && m.crumbs.length && m.darts.length && m.spikes.length,
+    'The Emerald Heart should hold the temple\'s traps: three glyphs, the statue plate, a guardian, false floors, crumbling steps, darts and spikes');
+  // the altar is sealed until the glyphs are stood on, like a door
+  const s = G.start({ seed: 3, level: 16, lives: 3 }), g = s.game;
+  s.run(1.5, () => s.state === 'playing');
+  Object.assign(g.sim.p, { x: m.exit.x, y: m.exit.y, vx: 0, vy: 0, ground: true });
+  s.run(0.3);
+  r.check(!s.legend && !g.sim.done, 'standing at the sealed altar should not take the jewel');
+  // the expert climbs to it and takes it: the Legends ending, not a level cleared
+  const s2 = G.start({ seed: 3, level: 16, lives: 3 }), b = { skill: 1, rand: dice(16), t: 0, level: 16, mem: {} };
+  let t = 0;
+  while (t < 200 && !s2.legend && s2.state !== 'over') { b.t = t; if (s2.state === 'playing') botStep(s2, b, b.mem); else s2.hold([]); s2.tick(); t += STEP; }
+  r.check(s2.legend, `taking the jewel on the altar should be the Legends ending (legendFound) (${t.toFixed(0)} s)`);
+  r.check(s2.game.finale, 'the jewel finale should start');
+}
+
+r.done(`${LEVELS} levels and the secret one finished after a mistake, the heat, the traps, the plates, the freeze, the levers, the stones, the guardians, the false floors, the crumbling steps, the Emerald Heart and the phone buttons`);

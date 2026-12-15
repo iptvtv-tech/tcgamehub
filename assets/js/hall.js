@@ -1,8 +1,8 @@
 // Hall of Legends — hidden page. Locked for everyone except Legends.
-import { GAMES, ZONES, gameById, legendZones, chapters, crownTitle, crownEggsText, CHAPTER_ZONES } from './games.js';
+import { GAMES, ZONES, gameById, legendZones, chapters, crownTitle, crownEggsText, chapterPrizes, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
 import { Legends, hallPeople } from './legends.js';
-import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
+import { eggSVG, eggName, prizesText, crownSVG, ICE_CROWN } from './eggs.js';
 import { ZoneLock } from './zones.js';
 import { siteChrome, esc } from './site.js';
 import { keeperHTML } from './keeper.js';
@@ -43,7 +43,7 @@ function locked() {
     <section class="vault">
       <div class="vault-door" aria-hidden="true"><i></i><i></i><i></i></div>
       <h1>The Hall of Legends</h1>
-      <p>This door opens for anyone who wins a <b>Frost Crystal</b>. There are ${n} hidden in the arcade, one in each zone's Legends game. Few players ever find one.</p>
+      <p>This door opens for anyone who wins a <b>Frost Crystal</b>${legendZones().some((z) => z.n > CHAPTER_ZONES) ? ' or a <b>jewel</b>' : ''}. There are ${prizesText(legendZones().map((z) => z.n))} hidden in the arcade, one in each zone's Legends game. Few players ever find one.</p>
       <div class="vault-eggs" aria-hidden="true">${legendZones().map((z) => eggSVG(z.n, { size: 30, won: Legends.hasEgg(z.n) })).join('')}<span class="crown-ghost">${ICE_CROWN}</span></div>
     </section>
     ${keeperHTML('door')}
@@ -106,8 +106,8 @@ function locked() {
 function crownLine(ch) {
   const missing = ch.legendZones.filter((z) => !Legends.hasEgg(z.n));
   return missing.length
-    ? `Crowned with ${ch.legendZones.length - missing.length} crystals — the ${missing.map((z) => eggName(z.n)).join(' & ')} ${missing.length > 1 ? 'are' : 'is'} still out there.`
-    : `All ${ch.legendZones.length} crystals!`;
+    ? `Crowned with ${ch.legendZones.length - missing.length} ${chapterPrizes(ch.n)} — the ${missing.map((z) => eggName(z.n)).join(' & ')} ${missing.length > 1 ? 'are' : 'is'} still out there.`
+    : `All ${ch.legendZones.length} ${chapterPrizes(ch.n)}!`;
 }
 
 /** A chapter's crystals on their stands, then its crown's stand. */
@@ -120,7 +120,7 @@ function chapterShelf(ch, many) {
   }).join('');
   const crown = held
     ? `<a class="egg-stand crown-stand won" href="../crown-room/">${crownSVG({ size: 110, cls: 'spin', chapter: ch.n, stones: Legends.eggs() })}<b>${esc(cap(crownTitle(ch.n)))}</b><small>${crownLine(ch)} Enter the Crown Room →</small></a>`
-    : `<div class="egg-stand crown-stand"><span class="crown-ghost">${ICE_CROWN}</span><b>${esc(cap(crownTitle(ch.n)))}</b><small>${ch.complete ? `Win ${crownEggsText(ch.n)} to win it — and open the Crown Room.` : `Its crystals are still being hidden: ${ch.legendZones.length} of ${CHAPTER_ZONES} so far.`}</small></div>`;
+    : `<div class="egg-stand crown-stand"><span class="crown-ghost">${ICE_CROWN}</span><b>${esc(cap(crownTitle(ch.n)))}</b><small>${ch.complete ? `Win ${crownEggsText(ch.n)} to win it — and open the Crown Room.` : `Its ${chapterPrizes(ch.n)} are still being hidden: ${ch.legendZones.length} of ${CHAPTER_ZONES} so far.`}</small></div>`;
   return `${many ? `<h2 class="chapter-head">${esc(cap(crownTitle(ch.n)))} <small>Zones ${ch.from}–${ch.to}</small></h2>` : ''}<div class="egg-shelf">${stands}${crown}</div>`;
 }
 
@@ -130,7 +130,7 @@ async function open() {
   main.innerHTML = `
     <section class="hall-head">
       <h1>🏛️ Hall of Legends</h1>
-      <p>Only players who have won a Legends game's Frost Crystal have found their way in here. Every zone's Legends game has one, every six zones make a chapter, and a chapter's six crystals win its crown — the first is the Frost Crown. Welcome, ${esc(me.name || Store.name() || 'Legend')}.</p>
+      <p>Only players who have won a Legends game's Frost Crystal or jewel have found their way in here. Every zone's Legends game has one, every six zones make a chapter, and a chapter's six win its crown: the six Frost Crystals of Zones 1–6 the Frost Crown, the six jewels of Zones 7–12 the Jewel Crown. Welcome, ${esc(me.name || Store.name() || 'Legend')}.</p>
       ${keeperHTML('hall', { name: me.name || Store.name() || '' })}
       ${chapters().map((ch, _, all) => chapterShelf(ch, all.length > 1)).join('')}
     </section>

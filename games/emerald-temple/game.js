@@ -15,6 +15,11 @@
 //  them, or turn one with the blade), false floors (a hairline crack: they give way) and crumbling steps
 //  (they hold a moment, fall, and grow back); a cool spring's water runs out.
 //
+//  Section 4 (Legends): finish all 15 levels from level 1 without losing a life and the secret level 16
+//  opens, The Emerald Heart: every trap of the temple on the way up, and at the top, in place of a door,
+//  the altar where the Emerald Jewel lies. Stand on its glyphs in order, take the jewel (legendFound) and the
+//  temple's sunbeams soften to a green glow. It is Zone 7's jewel, the first of the Jewel Crown's six.
+//
 //  Controls (as in Magma Escape and Inferno Vault): ← → move, ↑ or Space jump (hold for higher), X / J /
 //  click slash. Phone: ◀ ▶ under the left thumb, SLASH and JUMP under the right.
 //
@@ -24,10 +29,12 @@
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
 import { TempleSim, TILE, ROCK, LEDGE, SHADE, SUN, SPRING, STAGES, sizeIdx, SLASH_T, tileAt, spikeState, SPIKE_P, GLYPHS, BEAD_PTS, LILY_PTS, PLATE_PTS, DOOR_PTS, DART_HW, canFreeze, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_R, onHold, GUARD_H, GUARD_HW, GUARD_STUN, CRUMBLE_T, CRUMBLE_BACK, SPRING_CAP } from './world.js';
-import { mapFor, nameFor, infoFor, LEVELS } from './levels.js';
+import { mapFor, nameFor, infoFor, LEVELS, SECRET } from './levels.js';
+import { preloadCrystal, drawCrystal as drawZoneJewel } from '../../assets/js/eggs.js';
 import { drawIceman, drawPuddle, drawSlashArc, PAL } from '../magma-escape/art.js';
 
 const ID = 'emerald-temple';
+const ZONE = 7;                    // the zone whose jewel the secret level holds
 const W = 480, H = 720;
 const TOP_ROOM = 92;               // the HUD's height: the camera may look this far above the temple's top
 const PANEL = 150;                 // touch strip inside the box when a phone's bottom band is too short
@@ -53,13 +60,21 @@ runGame({
   lives: 3,
   extend: { maxH: 900, topShare: 0 },
   finalLevel: LEVELS,
+  secretLevel: SECRET,
+  secretTitle: '★ THE EMERALD HEART ★',
+  legendBadge: 'jewel',
+  legendRevealDelay: 6.5,
+  legendLore: 'The emerald from the Fire King\'s crown, back in the Iceman\'s hands: the first jewel of six.',
+  legendLine: () => 'all 16 levels · not a single life lost',
+  sealedHint: 'Something green still glows at the top of the temple… perhaps for an Iceman who never melts?',
+  sealedHintCheckpoint: 'Legends say the heart of the temple only opens for an Iceman who starts from level 1…',
   winTitle: 'You reached the heart of the Emerald Temple!',
   bonusLevels: [],
   comboWindow: 2.5,
   comboStep: 3,
   maxMultiplier: 5,
   music: MUSIC,
-  levelTitle: (level) => `Level ${level} · ${nameFor(level)}`,
+  levelTitle: (level) => (level === SECRET ? '★ THE EMERALD HEART ★' : `Level ${level} · ${nameFor(level)}`),
   levelInfo: (level) => infoFor(level),
   titleHint: 'The emerald from the Fire King\'s crown fell into an overgrown jungle temple. The heat melts the Iceman as he climbs: keep to the shade.',
   create: (shell) => new EmeraldTemple(shell),
@@ -125,8 +140,10 @@ class EmeraldTemple {
     this.sim = new TempleSim(this.m, level);
     this.mapCv = null; this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0 });
-    this.hintT = level <= 15 ? 9 : 0;
+    this.hintT = 9;
     this.fellThrough = false;
+    this.finale = null;
+    if (level >= SECRET - 1) preloadCrystal(ZONE);
     this.layout();
     this.snapCamera();
   }
@@ -239,6 +256,68 @@ class EmeraldTemple {
     this.animate(dt);
     this.stepParts(dt);
     this.updateCamera(dt);
+    if (this.finale) this.stepFinale(dt);
+  }
+
+  // ── Level 16: the Emerald Jewel ──────────────────────────────
+  startFinale() {
+    const s = this.s, d = this.m.exit;
+    this.finale = { t: 0, note: 0, nextNote: 0.8, sparkT: 0, x: d.x, y: d.y };
+    s.award(5000, W / 2, this.viewH() * 0.26, { color: '#6ee7b7', size: 30 });
+    s.fx.flash('#d1fae5', 0.65); s.fx.shake(5, 0.4);
+    sfx.door(); sfx.freeze();
+    this.ring(d.x, d.y - 50, '#6ee7b7'); this.ring(d.x, d.y - 50, '#e0f2fe');
+    s.fx.text(W / 2, this.viewH() * 0.26 - 40, 'THE EMERALD JEWEL', { color: '#d1fae5', size: 18, life: 3 });
+    s.legendFound();
+  }
+  stepFinale(dt) {
+    const f = this.finale, p = this.sim.p;
+    f.t += dt;
+    // the temple's own tune, slowed and rising, rung on the ice
+    const tune = [62, 65, 69, 74, 72, 69, 70, 74, 77, 81, 79, 77, 74, 77, 81, 86];
+    f.nextNote -= dt;
+    if (f.nextNote <= 0 && f.note < 32) {
+      const n = tune[f.note % tune.length];
+      sfx.play(() => { Sound.tone({ freq: Sound.note(n), dur: 1.0, type: 'sine', vol: 0.1 }); Sound.tone({ freq: Sound.note(n - 12), dur: 0.7, type: 'triangle', vol: 0.04 }); });
+      f.note++; f.nextNote = f.note % 4 === 3 ? 0.7 : 0.34;
+    }
+    f.sparkT -= dt;
+    if (f.sparkT <= 0) {
+      f.sparkT = 0.05;
+      const a = Math.random() * TAU, r = 20 + Math.random() * 90;
+      this.parts.push({ x: p.x + Math.cos(a) * r, y: p.y - 90 + Math.sin(a) * r * 0.7, vx: 0, vy: -20, life: 0.9, max: 0.9, size: 1.5 + Math.random() * 2, color: Math.random() < 0.5 ? '#6ee7b7' : '#e0f2fe', grav: -10, drag: 1 });
+    }
+  }
+  /** Where the jewel is held up in the finale, and how far the reveal has got (0..1). */
+  finalePos() {
+    const f = this.finale, p = this.sim.p, k = Math.min(1, f.t / 1.2);
+    return { k, x: p.x, y: p.y - 50 * p.k - 34 - k * 26 };
+  }
+  /** The finale, behind the Iceman: the sunbeams turning green, outward from him, and the jewel's rays. */
+  drawFinaleBack(ctx) {
+    const f = this.finale, m = this.m, { k, x, y } = this.finalePos(), R = f.t * 170;
+    ctx.save();
+    for (let r = 0; r < m.R; r++) for (let c = 0; c < m.C; c++) {
+      if (tileAt(m, c, r) !== SUN) continue;
+      const tx = c * TILE + TILE / 2, ty = r * TILE + TILE / 2, dd = Math.hypot(tx - x, ty - y);
+      if (dd > R) continue;
+      ctx.globalAlpha = Math.min(0.55, (R - dd) / 160);
+      ctx.fillStyle = '#6ee7b7'; ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+    }
+    ctx.globalAlpha = 1;
+    ctx.translate(x, y);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(TAU / 12 + Math.sin(f.t * 0.4) * 0.01);
+      ctx.fillStyle = i % 2 ? `rgba(110,231,183,${(0.18 * k).toFixed(3)})` : `rgba(224,242,254,${(0.2 * k).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-10, -220 * k); ctx.lineTo(10, -220 * k); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  /** The finale, in front: the Emerald Jewel held up over his head. */
+  drawFinaleFront(ctx) {
+    const { k, x, y } = this.finalePos();
+    ctx.globalAlpha = 0.9; ctx.drawImage(this.s.glowSprite('rgba(110,231,183,0.9)'), x - 70, y - 70, 140, 140); ctx.globalAlpha = 1;
+    drawZoneJewel(ctx, x, y, 46 + k * 20, ZONE);
   }
 
   onEvent(e) {
@@ -306,7 +385,7 @@ class EmeraldTemple {
       case 'locked': {
         sfx.locked();
         const [sx, sy] = this.scr(this.m.exit.x, this.m.exit.y);
-        s.fx.text(clamp(sx, 110, W - 110), sy - 80, 'SEALED: STAND ON THE GLYPHS', { color: '#fde68a', size: 14, life: 1.2 });
+        s.fx.text(clamp(sx, 110, W - 110), sy - 80, this.m.heart ? 'THE ALTAR IS SEALED: THE GLYPHS' : 'SEALED: STAND ON THE GLYPHS', { color: '#fde68a', size: 14, life: 1.2 });
         break;
       }
       case 'lever': {
@@ -371,7 +450,8 @@ class EmeraldTemple {
         if (L === 12 && !this.fellThrough) s.unlock('eagle');
         if (L >= 15) s.unlock('gate');
         this.ring(p.x, p.y - 30, '#6ee7b7');
-        s.completeLevel();
+        if (this.m.heart) this.startFinale();
+        else s.completeLevel();
         break;
       }
     }
@@ -553,7 +633,9 @@ class EmeraldTemple {
     for (const q of sim.statues) this.drawStatue(ctx, q);
     for (const st of sim.stones) if (st.y > camY - 30 && st.y < camY + vh + 30) this.drawStone(ctx, st);
     for (const q of sim.guards) if (q.y > camY - 60 && q.y < camY + vh + 30) this.drawGuard(ctx, q);
+    if (this.finale) this.drawFinaleBack(ctx);
     this.drawPlayer(ctx);
+    if (this.finale) this.drawFinaleFront(ctx);
     this.drawParts(ctx);
     ctx.restore();
     // the heat haze: a warm tint that grows as he melts in the open
@@ -726,6 +808,7 @@ class EmeraldTemple {
   drawDoor(ctx) {
     const m = this.m, sim = this.sim, d = m.exit, open = sim.doorOpen, t = this.t;
     const x = d.x, y = d.y;
+    if (m.heart) { this.drawAltar(ctx, x, y, open, t); return; }
     // the frame: a carved stone arch
     ctx.fillStyle = '#4b5243'; roundRect(ctx, x - 22, y - 62, 44, 62, 6); ctx.fill();
     ctx.fillStyle = open ? '#020d07' : '#2f4a37'; roundRect(ctx, x - 15, y - 52, 30, 52, 4); ctx.fill();
@@ -744,6 +827,29 @@ class EmeraldTemple {
       ctx.fillStyle = 'rgba(10,20,14,.7)'; ctx.beginPath(); ctx.arc(gx, gy, 8, 0, TAU); ctx.fill();
       this.glyph(ctx, id, gx, gy, 5, lit ? '#34d399' : '#d6d3b4');
     });
+  }
+
+  /** The secret level's altar: a stepped stone plinth, the Emerald Jewel on it (sealed under a green glow
+   *  until the glyphs are stood on, then rising free), the glyphs carved in its face. */
+  drawAltar(ctx, x, y, open, t) {
+    const m = this.m, sim = this.sim;
+    ctx.fillStyle = '#4b5243'; ctx.strokeStyle = '#1a1f16'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 26, y); ctx.lineTo(x - 20, y - 10); ctx.lineTo(x + 20, y - 10); ctx.lineTo(x + 26, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5b6450'; ctx.fillRect(x - 14, y - 30, 28, 20); ctx.strokeRect(x - 14, y - 30, 28, 20);
+    ctx.fillStyle = '#6b7560'; ctx.fillRect(x - 20, y - 36, 40, 6); ctx.strokeRect(x - 20, y - 36, 40, 6);
+    ctx.fillStyle = 'rgba(52,211,153,.5)'; ctx.fillRect(x - 10, y - 22, 20, 2);
+    if (!this.finale) {
+      const bob = open ? Math.sin(t * 2) * 3 : 0, cy = open ? y - 66 + bob : y - 52;
+      ctx.globalAlpha = open ? 0.8 + Math.sin(t * 3) * 0.15 : 0.45;
+      ctx.drawImage(this.s.glowSprite('rgba(110,231,183,0.9)'), x - 50, cy - 50, 100, 100); ctx.globalAlpha = 1;
+      drawZoneJewel(ctx, x, cy, open ? 34 : 28, ZONE);
+      if (!open) {                                                       // sealed: a cage of green light
+        ctx.strokeStyle = `rgba(110,231,183,${(0.45 + 0.2 * Math.sin(t * 4)).toFixed(3)})`; ctx.lineWidth = 1.5;
+        for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * 10, y - 36); ctx.lineTo(x + i * 6, y - 72); ctx.stroke(); }
+      }
+    }
+    const n = m.order.length, gap = 12;
+    m.order.forEach((id, i) => this.glyph(ctx, id, x - ((n - 1) * gap) / 2 + i * gap, y - 20, 3.6, i < sim.pressed.length ? '#34d399' : '#d6d3b4'));
   }
 
   drawPlayer(ctx) {
@@ -799,7 +905,7 @@ class EmeraldTemple {
     const n = m.order.length, gw = 28, gx0 = bx + bwd - (n * gw + 58);
     ctx.fillStyle = 'rgba(5,12,8,.66)'; roundRect(ctx, gx0, y + 36, n * gw + 58, 30, 9); ctx.fill();
     ctx.font = '800 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = sim.doorOpen ? '#6ee7b7' : '#d6d3b4';
-    ctx.fillText(sim.doorOpen ? 'OPEN ✓' : 'DOOR', gx0 + 9, y + 51);
+    ctx.fillText(sim.doorOpen ? 'OPEN ✓' : m.heart ? 'ALTAR' : 'DOOR', gx0 + 9, y + 51);
     m.order.forEach((id, i) => this.glyph(ctx, id, gx0 + 56 + i * gw + gw / 2, y + 51, 7, i < sim.pressed.length ? '#34d399' : i === sim.pressed.length ? '#fde68a' : '#6b7a6f'));
     // the way up: the Iceman between the way in and the door
     const top = 80, bot = vh - 28, X = W - 13, span = Math.max(1, m.spawn.y - m.exit.y);
@@ -829,7 +935,8 @@ class EmeraldTemple {
       : L === 12 ? ['A hairline crack gives a false floor away.', 'Jump over it: it drops the moment you land.']
       : L === 13 ? ['Cracked steps hold you for a moment, then fall.', 'Keep moving: they grow back.']
       : L === 14 ? ['A spring\'s cold water runs out: use it well.', 'Guardians, darts and crumbling steps together.']
-      : ['The Emerald Gate: everything the temple knows.', 'A false floor can be a shortcut down, too.'];
+      : L === 15 ? ['The Emerald Gate: everything the temple knows.', 'A false floor can be a shortcut down, too.']
+      : ['You never lost a life. The Emerald Jewel waits at the top.', 'Freeze on the statue plate to hold the last gate.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
     ctx.fillStyle = 'rgba(5,12,8,.74)'; roundRect(ctx, 24, y, W - 48, 54, 12); ctx.fill();

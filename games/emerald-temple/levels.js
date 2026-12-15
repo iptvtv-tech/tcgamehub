@@ -9,8 +9,11 @@
 //  Section 2 (14 Dec 2026): levels 6–10, the freeze (ice statues on the statue plate hold its gates open),
 //  levers (stone gates and vine bridges) and rolling stones.
 //  Section 3 (15 Dec 2026): levels 11–15, stone guardians, false floors and crumbling steps.
+//  Section 4 (15 Dec 2026): the secret level 16, The Emerald Heart: only an Iceman who reaches it from level 1 without
+//  losing a life gets in, and the Emerald Jewel waits on its altar in place of a door (opts.heart).
 //  opts: { order: the glyphs carved over the door (plate ids, first to last; default 1, 2, 3), needLever / needStatue:
-//  the door can't be reached without them (check.mjs proves it), hk: the hall's own heat, times the slope (heatOf) }.
+//  the door can't be reached without them (check.mjs proves it), hk: the hall's own heat, times the slope (heatOf),
+//  heart: the secret level's altar, where the Emerald Jewel waits in place of the door }.
 // ─────────────────────────────────────────────────────────────
 import { parseMap } from './world.js';
 
@@ -395,13 +398,45 @@ export const MAPS = [
     '#.......S.....~~...#',
     '####################',
   ] },
+  { name: "The Emerald Heart", info: "You never lost a life. The Emerald Jewel waits on the altar at the top, past the temple's last traps.", opts: {"order": [2, 3, 1], "needStatue": true, "heart": true, "hk": 0.8}, rows: [
+    '####################',
+    '#......h...........#',
+    '#......h...........#',
+    '#......h...........#',
+    '#......h...........#',
+    '#......h...........#',
+    '#.D....h~~H......1.#',
+    '####..######....####',
+    '#................!.#',
+    '#................!.#',
+    '#................!.#',
+    '#...........cccc.!.#',
+    '#................!.#',
+    '#~~...K...3...:::..#',
+    '###############....#',
+    '#..................#',
+    '#..................#',
+    '#.....o............#',
+    '#....fff.......====#',
+    '#..................#',
+    '#..................#',
+    '#....###############',
+    '#..................#',
+    '#..................#',
+    '#..*...............#',
+    '#===...............#',
+    '#..................#',
+    '#.......S.#.^.2..o<#',
+    '####################',
+  ] },
 ];
 
-export const LEVELS = MAPS.length;
+/** The 15 levels of a run; the secret level 16 (The Emerald Heart) follows only a flawless one. */
+export const SECRET = MAPS.length, LEVELS = SECRET - 1;
 const cache = new Map();
 /** The parsed map of a level (1-based), fresh each time it is asked for (the sim keeps its own state). */
 export function mapFor(level) {
-  const d = MAPS[Math.max(0, Math.min(MAPS.length, level) - 1)];
+  const d = MAPS[Math.max(0, Math.min(MAPS.length, level) - 1)];   // 1–15, and the secret level 16
   if (!cache.has(d)) cache.set(d, parseMap(d.rows, d.name, d.opts));
   return cache.get(d);
 }

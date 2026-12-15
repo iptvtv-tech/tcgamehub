@@ -882,6 +882,9 @@ export const GAMES = [
     noDaily: true,                  // hand-drawn temple halls: the Daily seed changes nothing, so no Daily mode
     gold: 'Golden Iceman (jungle)', // golden character, unlocked by the Zone 7 jewel (won in this game) — never sold
     title: 'Emerald Temple',
+    legend: true,                   // Zone 7's Legends game: the Emerald Jewel, the first jewel of the Jewel Crown
+    legendLore: 'Legends say the emerald from the Fire King\'s crown lies on an altar at the very top of the temple, where the sun never reaches.',
+    legendHow: 'Start at level 1 and open the Emerald Door of all 15 levels without losing a life. The heart of the temple opens only for an Iceman who never melts…',
     tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps, the dart walls, the rolling stones and the stone guardians, watch for false floors and crumbling steps, freeze into an ice statue to hold a gate open, throw the levers, and step on the glyph plates in the order carved on the Emerald Door to open it.',
     controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash · F or L to freeze, from level 6 · touch: ◀ ▶, JUMP, SLASH and FREEZE',
     color: '#10b981',
@@ -897,7 +900,8 @@ export const GAMES = [
       { id: 'jaguar',    icon: '🐆', title: 'The Jaguar Stair', desc: 'Open the door of level 10' },
       { id: 'clang',     icon: '🗡️', title: 'Stone Turner',     desc: 'Turn a stone guardian round with your ice blade' },
       { id: 'eagle',     icon: '🦅', title: 'Eagle Eye',        desc: 'Clear The Hall of Lies without a false floor giving way under you' },
-      { id: 'gate',      icon: '💚', title: 'The Emerald Gate', desc: 'Open the door of level 15' },
+      { id: 'gate',      icon: '🏛️', title: 'The Emerald Gate', desc: 'Open the door of level 15' },
+      { id: 'jewel',     icon: '💎', title: 'The Emerald Heart', desc: 'Take the Emerald Jewel from the hidden 16th level', legendary: true, secret: true },
     ],
   },
   {
@@ -961,13 +965,14 @@ export const GLOBAL_ACHIEVEMENTS = [
   { id: 'retro3',  icon: '📼', title: 'Time Traveller',  desc: 'Play 3 different games in the Retro Vault (your own ROM counts as one)' },
   { id: 'retroall', icon: '🗃️', title: 'Cartridge Collector', desc: 'Play every game on the Retro Vault\'s Play now shelf' },
   { id: 'retroown', icon: '🛠️', title: 'Home Brewer',     desc: 'Play your own ROM in the Retro Vault' },
-  { id: 'legend',  icon: '❄️', title: 'Legend',          desc: 'Win a Frost Crystal in one of the Legends games', legendary: true, secret: true },
+  { id: 'legend',  icon: '❄️', title: 'Legend',          desc: 'Win a Frost Crystal or a jewel in one of the Legends games', legendary: true, secret: true },
   { id: 'crown1',  icon: '❄️', title: 'Vault Crystal', desc: 'Win Zone 1\'s Legends game perfectly — unlocks the golden characters in games 1–6', legendary: true, secret: true },
   { id: 'crown2',  icon: '❄️', title: 'Heist Crystal', desc: 'Win Zone 2\'s Legends game perfectly — unlocks the golden characters in games 7–12', legendary: true, secret: true },
   { id: 'crown3',  icon: '❄️', title: 'Crypt Crystal', desc: 'Win Zone 3\'s Legends game perfectly — unlocks the golden characters in games 13–18', legendary: true, secret: true },
   { id: 'crown4',  icon: '❄️', title: 'Throne Crystal', desc: 'Carry the crown out of all 15 floors of Crown Heist — unlocks the golden characters in games 19–24', legendary: true, secret: true },
   { id: 'crown5',  icon: '❄️', title: 'Beacon Crystal', desc: 'Reach the Golden Beacon in Vault of Stars — unlocks the golden characters in games 25–30 and is the 5th crystal of the Frost Crown', legendary: true, secret: true },
   { id: 'crown6',  icon: '❄️', title: 'Inferno Crystal', desc: 'Take the Inferno Crystal from the heart of Inferno Vault — unlocks the golden Iceman in games 31–36 and is the 6th crystal of the Frost Crown', legendary: true, secret: true },
+  { id: 'crown7',  icon: '💚', title: 'Emerald Jewel', desc: 'Take the Emerald Jewel from the heart of Emerald Temple — unlocks the golden characters in games 37–42 and is the 1st jewel of the Jewel Crown', legendary: true, secret: true },
   { id: 'grand',   icon: '💠', title: 'The Frost Crown', desc: 'Collect all 6 Frost Crystals of Zones 1–6 — opens the Crown Room', legendary: true, secret: true },
   // TC Arcade Daily · Ice Path (unlocked on /daily/, today's puzzle only)
   { id: 'icepath',    icon: '🧊', title: 'First Path',      desc: 'Solve your first Daily Ice Path' },
@@ -1010,7 +1015,8 @@ export const ZONES = [
   { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice: lava, snow and the desert. Inferno Vault is this zone\'s Legends game.',
     legendGame: 'inferno-vault',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
-  { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter.',
+  { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter. Emerald Temple is this zone\'s Legends game.',
+    legendGame: 'emerald-temple',
     slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', 'emerald-temple'] },
 ];
 
@@ -1056,7 +1062,7 @@ export const CHAPTER_ZONES = 6;
  *  close (the owner picks them); a chapter past this list gets a placeholder. */
 export const CROWNS = [
   { n: 1, name: 'Frost Crown', color: '#7dd3fc', deep: '#0c4a6e' },
-  { n: 2, name: 'Glacier Crown', color: '#5eead4', deep: '#134e4a', working: true },
+  { n: 2, name: 'Jewel Crown', color: '#fcd34d', deep: '#78350f' },   // owner's name, 12 Dec 2026: the Fire King's gold crown, its jewels won back
   { n: 3, name: 'Aurora Crown', color: '#c4b5fd', deep: '#4c1d95', working: true },
 ];
 export const crownOf = (c) => CROWNS[c - 1] || { n: c, name: `Crown ${c}`, color: '#bae6fd', deep: '#0c4a6e', working: true };
@@ -1087,7 +1093,9 @@ export const CROWN_OF_FIVE_UNTIL = Date.UTC(2026, 11, 6);   // 6 Dec 2026 00:00 
  *  "the 6 Frost Crystals of Zones 7–12". */
 export const crownEggsText = (c = 1) => c === 1
   ? `all ${CROWN_EGGS} Frost Crystals`
-  : `the ${CROWN_EGGS} Frost Crystals of Zones ${(c - 1) * CHAPTER_ZONES + 1}–${c * CHAPTER_ZONES}`;
+  : `the ${CROWN_EGGS} ${chapterPrizes(c)} of Zones ${(c - 1) * CHAPTER_ZONES + 1}–${c * CHAPTER_ZONES}`;
+/** What a chapter's prizes are called: Chapter 1's are crystals, later chapters' are jewels (owner's choice, 14 Dec 2026). */
+export const chapterPrizes = (c) => (c === 1 ? 'crystals' : 'jewels');
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 /** What players read for a crown: "the Frost Crown"; a crown whose name is still a working name is
  *  "the second crown" (so a working name never reaches a page). cap: "The …". */
