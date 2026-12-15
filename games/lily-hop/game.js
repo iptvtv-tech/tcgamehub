@@ -56,7 +56,7 @@ const SFX = {
 runGame({
   id: ID,
   width: W, height: H,
-  lives: 3,
+  lives: 1,                  // no lives to lose: a wrong hop is undone or the pond restarted, so the HUD hides the hearts
   extend: { maxH: 900, topShare: 0 },
   bonusLevels: [],
   comboWindow: 0,
