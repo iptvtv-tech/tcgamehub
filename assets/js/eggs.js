@@ -112,6 +112,14 @@ function jewelSVG(n, { size, won, title }) {
 /** A small ice crown for text (in place of the gold 👑 emoji): sized by the font, like an emoji. */
 export const ICE_CROWN = '<svg class="ice-crown" viewBox="0 0 24 18" aria-hidden="true"><path d="M2.5 14.5 L1.5 4 L7 8.5 L12 1.5 L17 8.5 L22.5 4 L21.5 14.5 Z" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="1.4" stroke-linejoin="round"/><rect x="2.3" y="13.6" width="19.4" height="3.4" rx="1" fill="#bae6fd" stroke="#0c4a6e" stroke-width="1.2"/><path d="M12 1.5 L17 8.5 L12 7 Z" fill="#0c4a6e" opacity=".25"/><path d="M1.5 4 L7 8.5 L6 13 Z" fill="#f0f9ff" opacity=".6"/><circle cx="12" cy="10.5" r="1.6" fill="#f0f9ff"/></svg>';
 
+/** The small crown for crown `chapter` (ICE_CROWN for the Frost Crown; later crowns in their own colours):
+ *  worn on a crown holder's avatar (tokens.js avatarHTML). */
+export function miniCrown(chapter = 1) {
+  if (chapter === 1) return ICE_CROWN;
+  const cr = crownOf(chapter);
+  return ICE_CROWN.replace(/#7dd3fc/g, cr.color).replace(/#bae6fd/g, cr.color).replace(/#0c4a6e/g, cr.deep).replace('class="ice-crown"', 'class="ice-crown jewel-crown"');
+}
+
 // ── The same crystal on a game's canvas (the Legends games' prize scenes) ──
 const crystalImgs = {};
 /** Start loading zone n's crystal picture for a canvas; call when a game starts so it's ready for the finale. */
@@ -143,6 +151,13 @@ const starPath = (x, y, r) => {
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; d += `${i ? 'L' : 'M'}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`; }
   return `${d}Z`;
 };
+
+/** Where zone n's stone sits on its chapter's crown, as [x, y, radius] in the crown's 240×180 box, or
+ *  null for the Frost Crown's Zones 1–4 (their stones are part of the band). The jewel cutscene flies to it. */
+export function crownSpot(n) {
+  if (n <= CHAPTER_ZONES) return FROST_SPOTS[n] || null;
+  return LATER_SPOTS[(n - 1) % CHAPTER_ZONES];
+}
 
 /** A crown. chapter: whose crown (1 = the Frost Crown). stones: zone numbers of the crystals the
  *  player holds (Legends.eggs()) — each of the chapter's crystals is set as a star stone, or shows an

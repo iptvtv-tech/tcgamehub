@@ -9,6 +9,8 @@ import { eggSVG, eggName, prizesText, crownSVG, ICE_CROWN } from './eggs.js';
 import { siteChrome, esc, whatsappLink, WA_ICON } from './site.js';
 import { CONFIG } from './config.js';
 import { keeperHTML } from './keeper.js';
+import { playJewelCutscene, playCrownCeremony, ceremoniesDue } from './cutscene.js';
+import { Tokens } from './tokens.js';
 
 siteChrome();
 Legends.syncCrowns();
@@ -73,7 +75,7 @@ function shelf(ch) {
   }).join('');
   return `<section class="crown-shelf${held ? ' held' : ''}">
     <div class="shelf-head">${held || ch.complete ? crownSVG({ size: 120, cls: held ? '' : 'ghost', chapter: ch.n, stones: Legends.eggs() }) : `<span class="crown-ghost">${ICE_CROWN}</span>`}
-      <div><h2>${esc(crownTitle(ch.n, true))} <small>${zones}</small></h2><p class="muted small">${line}</p></div></div>
+      <div><h2>${esc(crownTitle(ch.n, true))} <small>${zones}</small></h2><p class="muted small">${line}</p>${held ? `<button class="chip replay" data-ceremony="${ch.n}">▶ Watch your crowning</button>` : ''}</div></div>
     <div class="pedestals">${pedestals}</div>
   </section>`;
 }
@@ -133,6 +135,20 @@ function open() {
 
   fillWall(main.querySelector('[data-roll]'), true);
   hall().then((rows) => { main.querySelector('[data-journal]').innerHTML = journalHTML(myDates(rows)); }).catch(() => { /* the device's own dates stay */ });
+  // the crown ceremony: plays by itself once for a crown whose ceremony this player hasn't seen (Frost Crown
+  // holders from before it existed, a crown restored with a Legend code), and replays from each shelf
+  const ceremony = (n) => playCrownCeremony({ chapter: n, name: myName(), avatar: Tokens.avatarFace(Tokens.avatar()), stones: Legends.eggs() });
+  main.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ceremony]'); if (!b) return;
+    ceremony(+b.dataset.ceremony).then(() => b.focus({ preventScroll: true }));
+  });
+  ceremoniesDue(held, (c) => Legends.ceremonySeen(c)).reduce((p, n) => p.then(() => { Legends.markCeremony(n); return ceremony(n); }), Promise.resolve());
+  // the jewel cutscene again, from the Journal: the crown as it stood when this stone went in
+  main.querySelector('[data-journal]').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-replay]'); if (!b) return;
+    const n = +b.dataset.replay;
+    playJewelCutscene({ zone: n, before: Legends.eggs().filter((x) => x !== n) }).then(() => b.focus({ preventScroll: true }));
+  });
   main.querySelector('[data-journal-card]').onclick = (e) => makeJournalCard(e.currentTarget);
 }
 
@@ -150,7 +166,7 @@ function journalHTML(dates) {
     const g = gameById(z.legendGame), won = Legends.hasEgg(z.n), run = Legends.runOf(g.id), at = dates.get(g.id) || run?.at;
     return `<li class="${won ? '' : 'todo'}">${eggSVG(z.n, { size: 30, won })}<b>${esc(eggName(z.n))}</b><small>${esc(g.title)} · Zone ${z.n}${won
       ? `${at ? ` · won ${date(at)}` : ''}${run ? ` · flawless run: ${run.score.toLocaleString('en-GB')} points in ${clock(run.ms)}` : ''}`
-      : ' · still to win'}</small></li>`;
+      : ' · still to win'}</small>${won ? `<button class="chip replay" data-replay="${z.n}" title="Watch the Iceman set it in the crown again">▶ Replay</button>` : ''}</li>`;
   }).join('');
   const zones = ZONES.filter((z) => z.slots.some(Boolean) && ZoneLock.complete(z.n));
   return `<h3>Crowns</h3><ul class="journal-list">${crowns}</ul>

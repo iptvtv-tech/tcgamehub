@@ -21,6 +21,7 @@
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
 import { Legends } from './legends.js';
+import { miniCrown } from './eggs.js';
 
 export const DAILY_CAP = 150;
 export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
@@ -65,6 +66,8 @@ export const AVATARS = [
   { id: 'a-crowned-iceman', img: 'crowned-iceman', emoji: '👑', name: 'Crowned Iceman', crown: 1 },
   { id: 'a-frost-crown',    img: 'frost-crown',    emoji: '👑', name: 'Frost Crown',    crown: 1 },
   { id: 'a-golden-iceman',  img: 'golden-iceman',  emoji: '✨', name: 'Golden Iceman',  crown: 1, egg: 6 },
+  // the Jewel Crown's set (owner's choice, 15 Dec 2026: a crowned avatar in each crown's set)
+  { id: 'a-jewel-crowned-iceman', img: 'jewel-crowned-iceman', emoji: '👑', name: 'Jewel-Crowned Iceman', crown: 2 },
 ];
 
 /** Effect packs: how every game's particles look (bursts, trails, celebrations). */
@@ -181,7 +184,13 @@ export const Tokens = {
   },
 
   /** <span class="avatar">🕹️</span> for showing by a name */
-  avatarHTML(cls = '') { const a = this.avatar(); return `<span class="avatar ${cls}" title="${a.name}">${this.avatarFace(a)}</span>`; },
+  /** A crown holder's avatar wears a small crown, whatever the avatar (owner's choice, 15 Dec 2026), the
+   *  highest crown they hold; a crown-set avatar already wears one. */
+  avatarHTML(cls = '') {
+    const a = this.avatar(), held = Legends.crownsHeld(), top = held[held.length - 1];
+    const crown = top && !a.crown ? `<span class="avatar-crown" aria-hidden="true">${miniCrown(top)}</span>` : '';
+    return `<span class="avatar ${cls}${crown ? ' crowned' : ''}" title="${a.name}${crown ? `, crowned` : ''}">${this.avatarFace(a)}${crown}</span>`;
+  },
   /** An avatar's face: its picture, or its emoji. */
   avatarFace(a) { return a.img ? `<img class="avatar-img" src="${AVATAR_IMG(a.img)}" alt="" width="128" height="128">` : a.emoji; },
   fmt(n) { return `🪙 ${Math.floor(n).toLocaleString('en-GB')}`; },

@@ -245,6 +245,11 @@ export const Legends = {
     }
   },
 
+  /** Has this player seen crown `chapter`'s ceremony (cutscene.js)? Kept as a hidden mark with the badges
+   *  ('seen:crown<n>'), so it travels with the Legend code and never replays on another device. */
+  ceremonySeen(chapter) { return Store.hasAch(`seen:crown${chapter}`); },
+  markCeremony(chapter) { Store.unlockAch(`seen:crown${chapter}`); },
+
   /** The frozen site theme (crown holders, on by default; each later crown brings its own colours with its chapter). */
   goldThemeOn() { return this.crownsHeld().length > 0 && Store.setting('goldTheme') !== false; },
   setGoldTheme(on) { Store.setSetting('goldTheme', !!on); applyTheme(); },

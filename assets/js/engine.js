@@ -21,6 +21,8 @@ import { Legends, applyTheme } from './legends.js';
 import { event as statEvent } from './stats.js';
 import { Tokens } from './tokens.js';
 import { keeperHTML } from './keeper.js';
+import { playJewelCutscene, playCrownCeremony } from './cutscene.js';
+import { reactionHTML } from './reactions.js';
 import { ZoneLock } from './zones.js';
 
 /** Embed mode (?embed=1): the page that game directories put in their frame (NoAdsGames, itch.io).
@@ -628,7 +630,7 @@ class Shell {
     this.won = true;
     this.unlock('legend', true);
     this.reward('egg');
-    const crownsBefore = Legends.crownsHeld();
+    const crownsBefore = Legends.crownsHeld(), eggsBefore = Legends.eggs();
     statEvent('egg', this.id);   // a Frost Crystal won (anonymous)
     Legends.grant(this.id);
     Legends.noteRun(this.id, { score: this.score, ms: this.playTime * 1000 });   // for the Legend's Journal
@@ -640,7 +642,24 @@ class Shell {
     if (this.crownWon) applyTheme();                  // the arcade turns to ice
     if (this.def.legendBadge) this.unlock(this.def.legendBadge);
     Sound.stopMusic();
-    this.after(this.def.legendRevealDelay ?? 6, () => this.showLegendPanel());
+    this.after(this.def.legendRevealDelay ?? 6, () => this.playCutscene(eggsBefore));
+  }
+
+  /** The jewel cutscene (cutscene.js): the Iceman sets the zone's crystal or jewel in its crown, then the
+   *  finale panel. Cosmetic only; a game that isn't a zone's Legends game goes straight to the panel. */
+  playCutscene(eggsBefore) {
+    const zone = zoneOf(this.id);
+    if (!zone || zone.legendGame !== this.id) return this.showLegendPanel();
+    const play = (n) => this.sound.play(n);
+    playJewelCutscene({ zone: zone.n, before: eggsBefore, mount: this.wrap, play })
+      .then(() => {
+        // the stone that completed a crown: the crown ceremony, once per crown per player
+        const ch = this.crownWon;
+        if (!ch || Legends.ceremonySeen(ch)) return;
+        Legends.markCeremony(ch);
+        return playCrownCeremony({ chapter: ch, name: Legends.myName() || 'Legend', avatar: Tokens.avatarFace(Tokens.avatar()), stones: Legends.eggs(), mount: this.wrap, play });
+      })
+      .then(() => this.showLegendPanel());
   }
 
   gameOver() {
@@ -1129,6 +1148,13 @@ class Shell {
     if (this.won && this.def.sealedHint) {
       wonLine = `<p class="legend-hint">${esc(this.startLevel === 1 ? this.def.sealedHint : (this.def.sealedHintCheckpoint || this.def.sealedHint))}</p>`;
     }
+    // the Iceman's reaction (reactions.js): cheering a best, or a puddle, a shrug and a line
+    const zone = zoneOf(this.id), legend = zone?.legendGame && gameById(zone.legendGame);
+    const tip = !zone || !legend || Legends.hasEgg(zone.n) ? ''
+      : legend.id === this.id ? (legend.legendHow ? `Psst… ${legend.legendHow}` : '')
+        : `Psst… the ${eggName(zone.n)} is hidden in ${legend.title}.`;
+    const react = reactionHTML({ kind: isPB && score > 0 ? 'best' : this.won ? 'won' : 'over', score, level: this.level, tip,
+      golden: !!zone && Legends.hasEgg(zone.n), on: Store.setting('reactions') !== false });
     const o = this.showOverlay(`
       <h2 class="over-title">${this.won ? esc(this.def.winTitle || 'You made it!') : 'Game Over'}</h2>
       <div class="final-score">${fmt(score)}</div>
@@ -1139,6 +1165,7 @@ class Shell {
         : `<p class="challenge">🎯 <b>${fmt(this.challenge.score - score + 1)}</b> more to beat <b>${esc(this.challenge.by)}</b>'s ${fmt(this.challenge.score)} — try again!</p>`) : ''}
       ${wonLine}
       ${pbLine}
+      ${react}
       <div class="rank-box" data-rank><span class="muted">Checking the leaderboard…</span></div>
       <button class="btn primary big" data-act="again">↻ Play again</button>
       <a class="btn wa" href="${whatsappLink(shareText)}" target="_blank" rel="noopener">${WA_ICON} Challenge a friend on WhatsApp</a>

@@ -112,6 +112,12 @@ function render() {
   $('sfx-grid').innerHTML = forSale(SOUNDPACKS).map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx')).join('');
   $('flair-grid').innerHTML = forSale(FLAIR).map(flairCard).join('');
   $('outfit-grid').innerHTML = WARDROBE.map(outfitCard).join('');
+  // the Iceman's reactions on game-over and personal-best screens (reactions.js): on unless switched off
+  const react = Store.setting('reactions') !== false;
+  let sw = document.getElementById('reactions-row');
+  if (!sw) { sw = document.createElement('p'); sw.id = 'reactions-row'; sw.className = 'reactions-row'; $('outfit-grid').after(sw); }
+  sw.innerHTML = `<button class="btn small" data-reactions aria-pressed="${react}">🧊 The Iceman on game-over screens: <b>${react ? 'ON' : 'OFF'}</b></button>
+    <span class="muted small">He cheers your personal bests and picks you up after a game over.</span>`;
   $('crown-sets').innerHTML = crownSets();
 }
 render();
@@ -129,6 +135,7 @@ function previewPack(id) {
   setTimeout(() => Sound.setPack(prev), 1400);
 }
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-reactions]')) { Store.setSetting('reactions', Store.setting('reactions') === false); Sound.unlock(); Sound.play('click'); render(); return; }
   const btn = e.target.closest('[data-act]');
   if (!btn || !btn.dataset.act) return;
   const card = btn.closest('[data-id]'), id = card.dataset.id;

@@ -255,6 +255,12 @@ function classicsBar() {
     </div>
   </details>`;
 }
+/** The Iceman waving from the back of a zone's tile, dressed for the zone (ZONES `cameo`); a zone
+ *  without a cameo picture gets the plain Iceman. Cosmetic, hidden from screen readers. */
+function cameoImg(z) {
+  const file = z.cameo && existsSync(join(ROOT, `assets/img/cameos/${z.cameo}.png`)) ? `assets/img/cameos/${z.cameo}.png` : 'assets/img/iceman.png';
+  return `<img class="zone-cameo" src="${file}" alt="" aria-hidden="true" width="150" height="200" loading="lazy" style="--d:${((z.n - 1) * 0.9) % 6}s">`;
+}
 function zonesGrid() {
   // a zone with no game at all yet (a placeholder for the next zone) is left off the page
   return ZONES.filter((z) => z.slots.some(Boolean)).map((z) => {
@@ -268,6 +274,7 @@ function zonesGrid() {
       <span class="zone-num">${z.n}</span>
       <span class="zone-title"><h3>${esc(z.name.replace(/^Zone \d+ · /, ''))}</h3><span class="zone-sub muted small">${esc(range)} · ${built} game${built === 1 ? '' : 's'}</span></span>
       <span class="zone-meta"><span data-progress class="zone-count muted small"></span><span data-egg></span></span>
+      ${cameoImg(z)}
       <span class="zone-chev" aria-hidden="true">▾</span>
     </summary>
     <div class="zone-body">

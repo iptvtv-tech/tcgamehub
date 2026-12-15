@@ -62,16 +62,17 @@ const avatars = await page.evaluate(async () => {
   const { crownSVG } = await import('/assets/js/eggs.js');
   const img = (svg) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); });
   const crown = await img(crownSVG({ size: 480, stones: [1, 2, 3, 4, 5, 6] }));
+  const jewelCrown = await img(crownSVG({ size: 480, chapter: 2, stones: [7, 8, 9, 10, 11, 12] }));   // the Jewel Crown, all six set
   const KEEP = 166 / 180;                                   // the crown without its TC LEGENDS lettering
   const S = 128, out = {};
   const square = (draw) => { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; draw(g); return c.toDataURL('image/png'); };
-  for (const [name, pal, crowned] of [['crowned-iceman', PAL.ice, true], ['golden-iceman', PAL.gold, false]]) {
+  for (const [name, pal, crowned] of [['crowned-iceman', PAL.ice, crown], ['golden-iceman', PAL.gold, null], ['jewel-crowned-iceman', PAL.ice, jewelCrown]]) {
     const c = document.createElement('canvas'); c.width = 640; c.height = 860;
     const ctx = c.getContext('2d');
     const st = { x: 320, y: 760, k: 8.4, stage: 3, face: 1, mode: 'idle', phase: 0, t: 0.3, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 };
     drawIceman(ctx, st, pal, null);
     const a = (DRAW_H * st.k) / ART_H, top = st.y - 100 * a;   // the flat top of his head (local y = -100)
-    if (crowned) { const cw = 64 * a, ch = cw * 0.75; ctx.drawImage(crown, 0, 0, crown.width, crown.height * KEEP, st.x - cw / 2, top + 4 * a - ch * 0.91, cw, ch * KEEP); }
+    if (crowned) { const cw = 64 * a, ch = cw * 0.75; ctx.drawImage(crowned, 0, 0, crowned.width, crowned.height * KEEP, st.x - cw / 2, top + 4 * a - ch * 0.91, cw, ch * KEEP); }
     out[name] = square((g) => g.drawImage(c, 76, 96, 488, 488, 0, 0, S, S));   // head and shoulders
   }
   out['frost-crown'] = square((g) => g.drawImage(crown, 0, 0, crown.width, crown.height * KEEP, 6, 14 + (S - 12) * 0.75 * (1 - KEEP) / 2, S - 12, (S - 12) * 0.75 * KEEP));

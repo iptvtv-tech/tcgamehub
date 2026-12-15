@@ -996,27 +996,29 @@ export const TIERS = [
 export const tierFor = (n) => [...TIERS].reverse().find((t) => n >= t.from);
 
 // null = a game still to be built (shows as "coming soon").
+// cameo: the Iceman's outfit on the zone's home-page tile (assets/img/cameos/<cameo>.png, drawn by
+// tools/brand/cameos.mjs); a zone without one shows the plain Iceman.
 export const ZONES = [
   { n: 1, name: 'Zone 1 · Arcade Classics', blurb: 'Easy to Hard. The Vault Job is this zone\'s Legends game.',
-    legendGame: 'the-vault-job',
+    legendGame: 'the-vault-job', cameo: 'zone-1',
     slots: ['neon-snake', 'feather-dash', 'prism-breaker', 'astro-blaster', 'crazy-putt', 'the-vault-job'] },
   { n: 2, name: 'Zone 2 · Hard Mode', blurb: 'Expert to Extreme — tougher than anything in Zone 1. Heist Planner is this zone\'s Legends game.',
-    legendGame: 'heist-planner',
+    legendGame: 'heist-planner', cameo: 'zone-2',
     slots: ['snake-escape-puzzle', 'neon-beat', 'tower-topple', 'hyper-hex', 'galactic-alien-shooter', 'heist-planner'] },
   { n: 3, name: 'Zone 3 · Master Class', blurb: 'Master difficulty, all in 3D. Crypt of Crowns 3D is this zone\'s Legends game.',
-    legendGame: 'crypt-of-crowns',
+    legendGame: 'crypt-of-crowns', cameo: 'zone-3',
     slots: ['turbo-rush', 'bubble-blitz', 'pinball-blast', 'star-strike', 'eggspress', 'crypt-of-crowns'] },
   { n: 4, name: 'Zone 4 · Ultra', blurb: 'Ultra difficulty: big 3D worlds. Crown Heist 3D is this zone\'s Legends game.',
-    legendGame: 'crown-heist',
+    legendGame: 'crown-heist', cameo: 'zone-4',
     slots: ['tc-pixel-craft', 'dungeon-escape', 'neon-drift', 'crystal-cascade', 'void-breaker', 'crown-heist'] },
   { n: 5, name: 'Zone 5 · Beyond', blurb: 'Ultra difficulty, out past the Earth. Vault of Stars is this zone\'s Legends game.',
-    legendGame: 'vault-of-stars',
+    legendGame: 'vault-of-stars', cameo: 'zone-5',
     slots: ['lunar-delivery', 'orbit-hopper', 'station-defense', 'dock-master', 'astro-explorer', 'vault-of-stars'] },
   { n: 6, name: 'Zone 6 · Inferno', blurb: 'Beyond Ultra, into the fire and the ice: lava, snow and the desert. Inferno Vault is this zone\'s Legends game.',
-    legendGame: 'inferno-vault',
+    legendGame: 'inferno-vault', cameo: 'zone-6',
     slots: ['magma-escape', 'avalanche-run', 'dune-skiff', 'obsidian-bridge', 'sunken-tomb', 'inferno-vault'] },
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter. Emerald Temple is this zone\'s Legends game.',
-    legendGame: 'emerald-temple',
+    legendGame: 'emerald-temple', cameo: 'zone-7',
     slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', 'emerald-temple'] },
 ];
 
