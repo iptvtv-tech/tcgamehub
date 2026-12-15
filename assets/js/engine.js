@@ -10,7 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 import { CONFIG } from './config.js';
 import { staleFingers } from './touch.js';
-import { GAMES, GLOBAL_ACHIEVEMENTS, gameById, zoneOf, chapterOf, chapterById, crownTitle, crownBadgeId, CHAPTER_ZONES } from './games.js';
+import { GAMES, GLOBAL_ACHIEVEMENTS, gameById, zoneOf, chapterOf, chapterById, crownTitle, crownBadgeId, chapterPrizes, CHAPTER_ZONES } from './games.js';
 import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
@@ -1017,14 +1017,14 @@ class Shell {
   crownPrizeHTML(zone) {
     const ch = zone ? chapterById(chapterOf(zone.n)) : null;
     if (!ch) return '';
-    const have = Legends.chapterEggs(ch.n).length, crown = crownTitle(ch.n), zones = `Zones ${ch.from}–${ch.to}`;
+    const have = Legends.chapterEggs(ch.n).length, crown = crownTitle(ch.n), zones = `Zones ${ch.from}–${ch.to}`, word = chapterPrizes(ch.n);
     const art = () => crownSVG({ size: 150, cls: 'spin', chapter: ch.n, stones: Legends.eggs() });
-    if (this.crownWon === ch.n) return `<div class="crown-won">${art()}<b>…and that's all ${CHAPTER_ZONES} crystals of ${zones}: ${esc(crown.toUpperCase())} is yours!</b>
+    if (this.crownWon === ch.n) return `<div class="crown-won">${art()}<b>…and that's all ${CHAPTER_ZONES} ${word} of ${zones}: ${esc(crown.toUpperCase())} is yours!</b>
         <p class="muted small">${this.crownWon === 1 ? `The Crown Room is open, the whole arcade can turn to ice, and an ${ICE_CROWN} ice crown now follows your name on the leaderboards.` : `A new shelf in the Crown Room, and your ${ICE_CROWN} on the leaderboards now counts your crowns.`}</p>
         <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} Enter the Crown Room</a></div>`;
-    if (Legends.hasChapterCrown(ch.n)) return `<div class="crown-won">${art()}<b>The ${esc(eggName(zone.n))} is set in your ${esc(crown.replace(/^the /, ''))}: ${have} of ${CHAPTER_ZONES} crystals${have === CHAPTER_ZONES ? ' — every stone is in!' : ''}</b>
+    if (Legends.hasChapterCrown(ch.n)) return `<div class="crown-won">${art()}<b>The ${esc(eggName(zone.n))} is set in your ${esc(crown.replace(/^the /, ''))}: ${have} of ${CHAPTER_ZONES} ${word}${have === CHAPTER_ZONES ? ' — every stone is in!' : ''}</b>
         <a class="btn gold-btn" href="../../crown-room/">${ICE_CROWN} See it in the Crown Room</a></div>`;
-    return `<p class="muted small">Crystals of ${zones}: <b>${have} / ${ch.complete ? CHAPTER_ZONES : ch.legendZones.length}</b>${ch.complete ? ` — win all ${CHAPTER_ZONES} for ${esc(crown)}.` : ` — the rest of ${zones} is still being built, and ${esc(crown)} comes with it.`}</p>`;
+    return `<p class="muted small">${word.charAt(0).toUpperCase() + word.slice(1)} of ${zones}: <b>${have} / ${CHAPTER_ZONES}</b>${ch.complete ? ` — win all ${CHAPTER_ZONES} for ${esc(crown)}.` : ` — the rest of ${zones} is still being built, and ${esc(crown)} comes with it.`}</p>`;
   }
 
   /** The finale panel for a Legend game (shown over the reward animation). */

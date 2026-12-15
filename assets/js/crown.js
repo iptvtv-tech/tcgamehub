@@ -1,11 +1,11 @@
 // The Crown Room — hidden page for crown holders. Every six zones make a chapter, and a chapter's six
 // crystals win its crown (the first is the Frost Crown, Zones 1–6). A Frost Crown won under the older
 // four- or five-crystal rules is kept. One shelf per chapter: its crown and its six pedestals.
-import { ZONES, gameById, chapters, crownTitle, crownZones, crownEggsText, CHAPTER_ZONES } from './games.js';
+import { ZONES, gameById, chapters, crownTitle, crownZones, crownEggsText, chapterPrizes, CHAPTER_ZONES } from './games.js';
 import { ZoneLock } from './zones.js';
 import { Store } from './storage.js';
 import { Legends, crownHolders } from './legends.js';
-import { eggSVG, eggName, crownSVG, ICE_CROWN } from './eggs.js';
+import { eggSVG, eggName, prizesText, crownSVG, ICE_CROWN } from './eggs.js';
 import { siteChrome, esc, whatsappLink, WA_ICON } from './site.js';
 import { CONFIG } from './config.js';
 import { keeperHTML } from './keeper.js';
@@ -58,12 +58,12 @@ function shelf(ch) {
   const zones = `Zones ${ch.from}–${ch.to}`;
   if (!ch.legendZones.length) {
     return `<section class="crown-shelf soon"><div class="shelf-head"><span class="crown-ghost">${ICE_CROWN}</span>
-      <div><h2>${esc(crownTitle(ch.n, true))} <small>${zones}</small></h2><p class="muted small">Still being built. Its six Legends games will each hide a crystal, and all six win this crown.</p></div></div></section>`;
+      <div><h2>${esc(crownTitle(ch.n, true))} <small>${zones}</small></h2><p class="muted small">Still being built. Its six Legends games will each hide a ${ch.n === 1 ? 'crystal' : 'jewel'}, and all six win this crown.</p></div></div></section>`;
   }
   const missing = ch.legendZones.filter((z) => !Legends.hasEgg(z.n)).map((z) => `the ${eggName(z.n)}`);
   const line = held
-    ? `Crowned ${at ? date(at) : 'long ago'} · ${have.length} of ${CHAPTER_ZONES} crystals set${missing.length ? ` — ${list(missing)} ${missing.length > 1 ? 'are' : 'is'} still out there` : ''}`
-    : ch.complete ? `${have.length} of ${CHAPTER_ZONES} crystals — win all six for this crown.`
+    ? `Crowned ${at ? date(at) : 'long ago'} · ${have.length} of ${CHAPTER_ZONES} ${chapterPrizes(ch.n)} set${missing.length ? ` — ${list(missing)} ${missing.length > 1 ? 'are' : 'is'} still out there` : ''}`
+    : ch.complete ? `${have.length} of ${CHAPTER_ZONES} ${chapterPrizes(ch.n)} — win all six for this crown.`
       : `${ch.legendZones.length} of its ${CHAPTER_ZONES} Legends games are here so far; the crown comes with the rest.`;
   const pedestals = Array.from({ length: CHAPTER_ZONES }, (_, i) => ch.from + i).map((n) => {
     const z = ch.legendZones.find((x) => x.n === n);
@@ -122,7 +122,7 @@ function open() {
           <p class="muted small">A picture of ${esc(crownTitle(top))} with your name on it — save it or share it.</p>
           <img class="cert-preview" alt="Crown certificate" hidden>
           <p><button class="btn gold-btn" data-cert>🖼️ Make my certificate</button>
-          <a class="btn wa" href="${whatsappLink(`❄️ I won ${crownTitle(top)} at ${CONFIG.siteName}: ${location.origin}/?from=wa — ${Legends.chapterEggs(top).length} Frost Crystals. Can you?`)}" target="_blank" rel="noopener">${WA_ICON} Share</a></p>
+          <a class="btn wa" href="${whatsappLink(`❄️ I won ${crownTitle(top)} at ${CONFIG.siteName}: ${location.origin}/?from=wa — ${prizesText(Legends.chapterEggs(top))}. Can you?`)}" target="_blank" rel="noopener">${WA_ICON} Share</a></p>
         </section>
       </div>
     </div>`;
@@ -161,7 +161,7 @@ function journalHTML(dates) {
 function journalLine() {
   const held = Legends.crownsHeld(), top = held[held.length - 1];
   const at = Legends.crownAt(top);
-  return `${crownTitle(top, true).replace(/^The /, '')}${at ? ` · won ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} · ${Legends.eggs().length} Frost Crystal${Legends.eggs().length === 1 ? '' : 's'}`;
+  return `${crownTitle(top, true).replace(/^The /, '')}${at ? ` · won ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} · ${prizesText(Legends.eggs())}`;
 }
 /** The Journal's share card: 1200×630, the size link previews use. */
 async function makeJournalCard(btn) {
@@ -187,7 +187,7 @@ async function makeJournalCard(btn) {
   g.fillText(journalLine().split(' · ').slice(0, 2).join(' · '), 450, 280);
   g.font = '600 26px system-ui, sans-serif'; g.fillStyle = '#a8cfe3';
   const zones = ZONES.filter((z) => z.slots.some(Boolean) && ZoneLock.complete(z.n)).length;
-  g.fillText(`${Legends.eggs().length} Frost Crystal${Legends.eggs().length === 1 ? '' : 's'} · ${zones} zone${zones === 1 ? '' : 's'} completed`, 450, 335);
+  g.fillText(`${prizesText(Legends.eggs())} · ${zones} zone${zones === 1 ? '' : 's'} completed`, 450, 335);
   g.font = '600 22px system-ui, sans-serif'; g.fillText(`${CONFIG.siteName}  ·  ${location.host}`, 450, 560);
   const url = c.toDataURL('image/png');
   const pv = main.querySelector('[data-journal-preview]'); pv.src = url; pv.hidden = false;
@@ -222,7 +222,7 @@ async function makeCertificate(btn, chapter, at) {
   g.font = '700 30px Georgia, "Times New Roman", serif'; g.fillText('This certifies that', W / 2, 390);
   g.font = '900 78px Georgia, "Times New Roman", serif'; g.fillStyle = frost; g.fillText(myName(), W / 2, 470);
   g.font = '700 30px Georgia, "Times New Roman", serif'; g.fillStyle = '#e0f2fe';
-  g.fillText(`won ${mine.length} Frost Crystal${mine.length === 1 ? '' : 's'}`, W / 2, 525);
+  g.fillText(`won ${prizesText(mine)}`, W / 2, 525);
   g.fillText(`and is a Holder of ${crownTitle(chapter)}`, W / 2, 565);
   g.font = '600 22px system-ui, sans-serif'; g.fillStyle = '#a8cfe3';
   g.fillText(`${date(at)}  ·  ${CONFIG.siteName}  ·  ${location.host}`, W / 2, 760);

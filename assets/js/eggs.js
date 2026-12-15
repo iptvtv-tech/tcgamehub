@@ -3,7 +3,9 @@
 //  chapter's six crystals win its crown. The Frost Crown (Zones 1–6): the band matches Zones 1–4
 //  (diamonds, sapphires, amethysts, rubies), the Zone 5 crystal is the star emerald on top and the
 //  Zone 6 crystal the fire opal in the middle of the band. Later crowns set all six as star stones, in
-//  the crown's own colours. (Until Nov 2026 these were the Golden Eggs and the Golden Crown; the code
+//  the crown's own colours. Chapter 2's prizes are JEWELS, not crystals (owner's choice, 14 Dec 2026): the
+//  stones of the Fire King's crown that scattered when the Iceman took its heart, each a cut gem with a rim
+//  of frost (kind: 'jewel'), won back one a zone for the Jewel Crown. (Until Nov 2026 these were the Golden Eggs and the Golden Crown; the code
 //  still calls them eggs — EGGS, eggSVG, Legends.eggs() — so saved progress carries over.)
 //  Drawn as inline SVG so they stay crisp at any size.
 // ─────────────────────────────────────────────────────────────
@@ -16,8 +18,20 @@ export const EGGS = {
   4: { name: 'Throne Crystal', short: 'Throne Crystal', jewel: '#fca5a5', jewel2: '#b91c1c', band: 'rubies' },
   5: { name: 'Beacon Crystal', short: 'Beacon Crystal', jewel: '#6ee7b7', jewel2: '#047857', band: 'star emeralds' },
   6: { name: 'Inferno Crystal', short: 'Inferno Crystal', jewel: '#fdba74', jewel2: '#c2410c', band: 'fire opals' },
+  7: { name: 'Emerald Jewel', short: 'Emerald Jewel', jewel: '#6ee7b7', jewel2: '#047857', deep: '#064e3b', band: 'emeralds', kind: 'jewel' },
 };
-export const eggName = (n) => EGGS[n]?.name || `Zone ${n} Crystal`;
+/** Chapter 1's prizes are Frost Crystals; from Chapter 2 on they are jewels. */
+export const isJewel = (n) => n > CHAPTER_ZONES;
+export const eggName = (n) => EGGS[n]?.name || `Zone ${n} ${isJewel(n) ? 'Jewel' : 'Crystal'}`;
+/** The word for a zone's prize: 'crystal' or 'jewel'. */
+export const prizeWord = (n) => (isJewel(n) ? 'jewel' : 'crystal');
+/** "6 Frost Crystals", "6 Frost Crystals and 1 jewel", "1 jewel": a count of prizes by zone numbers. */
+export function prizesText(zones) {
+  const c = zones.filter((n) => !isJewel(n)).length, j = zones.length - c, out = [];
+  if (c || !j) out.push(`${c} Frost Crystal${c === 1 ? '' : 's'}`);
+  if (j) out.push(`${j} jewel${j === 1 ? '' : 's'}`);
+  return out.join(' and ');
+}
 
 let uid = 0;
 // A tall six-sided ice crystal; the zone's motif is frozen inside, over a glow in the zone's jewel colour.
@@ -25,6 +39,7 @@ const CRYSTAL_PATH = 'M50 4 L80 34 L74 98 L50 120 L26 98 L20 34 Z';
 
 /** A Frost Crystal for zone n. won=false draws an empty dashed outline. */
 export function eggSVG(n, { size = 64, won = true, title = '' } = {}) {
+  if (isJewel(n)) return jewelSVG(n, { size, won, title });
   const e = EGGS[n] || EGGS[1], id = `egg${n}_${++uid}`;
   const h = Math.round(size * 1.2);
   if (!won) {
@@ -58,6 +73,39 @@ export function eggSVG(n, { size = 64, won = true, title = '' } = {}) {
     <g opacity=".92" transform="translate(0 26)">${motif}</g>
     <path d="M20 34 L50 46 L80 34 M50 46 L50 120 M26 98 L50 88 L74 98" stroke="#f0f9ff" stroke-width="1.2" fill="none" opacity=".55" stroke-linejoin="round"/>
     <path d="M31 18 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill="#fff" opacity=".9"/>
+  </svg>`;
+}
+
+// A step-cut gem, tall like the crystals (same box, so the two sit side by side): an octagon, its table
+// (the flat top) and the steps between.
+const GEM_OUT = [[32, 10], [68, 10], [84, 28], [84, 96], [68, 114], [32, 114], [16, 96], [16, 28]];
+const GEM_IN = [[40, 30], [60, 30], [66, 38], [66, 86], [60, 94], [40, 94], [34, 86], [34, 38]];
+const pathOf = (pts) => `M${pts.map(([x, y]) => `${x} ${y}`).join(' L')} Z`;
+/** A jewel (Chapter 2's prize) for zone n, in its own colours with a rim of frost. won=false: an empty dashed outline. */
+function jewelSVG(n, { size, won, title }) {
+  const e = EGGS[n] || { jewel: '#e0f2fe', jewel2: '#64748b', deep: '#1e293b' }, id = `egg${n}_${++uid}`, h = Math.round(size * 1.2);
+  if (!won) {
+    return `<svg class="egg-svg empty jewel" viewBox="0 0 100 124" width="${size}" height="${h}" role="img" aria-label="${title || eggName(n) + ' — not won yet'}">
+      <path d="${pathOf(GEM_OUT)}" fill="rgba(186,230,253,.05)" stroke="rgba(186,230,253,.4)" stroke-width="2.5" stroke-dasharray="6 6" stroke-linejoin="round"/>
+      <text x="50" y="74" text-anchor="middle" font-size="30" fill="rgba(186,230,253,.5)" font-family="system-ui">?</text></svg>`;
+  }
+  const steps = GEM_OUT.map((p, i) => {
+    const q = GEM_OUT[(i + 1) % 8], a = GEM_IN[i], b = GEM_IN[(i + 1) % 8];
+    const shade = [0.42, 0.3, 0.12, 0, 0.18, 0.3, 0.05, 0.36][i];     // light from the top left
+    return `<path d="M${p[0]} ${p[1]} L${q[0]} ${q[1]} L${b[0]} ${b[1]} L${a[0]} ${a[1]} Z" fill="${shade > 0.25 ? '#fff' : e.deep || e.jewel2}" opacity="${shade > 0.25 ? shade : 0.18 + shade}"/>`;
+  }).join('');
+  return `<svg class="egg-svg won jewel" viewBox="0 0 100 124" width="${size}" height="${h}" role="img" aria-label="${title || eggName(n)}">
+    <defs>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0fdf4"/><stop offset=".25" stop-color="${e.jewel}"/><stop offset=".7" stop-color="${e.jewel2}"/><stop offset="1" stop-color="${e.deep || e.jewel2}"/></linearGradient>
+      <linearGradient id="${id}t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${e.jewel}"/><stop offset="1" stop-color="${e.jewel2}"/></linearGradient>
+    </defs>
+    <path d="${pathOf(GEM_OUT)}" fill="url(#${id}g)" stroke="#e0f2fe" stroke-width="3" stroke-linejoin="round"/>
+    ${steps}
+    <path d="${pathOf(GEM_IN)}" fill="url(#${id}t)" stroke="#f0fdf4" stroke-width="1" stroke-opacity=".6" stroke-linejoin="round"/>
+    <path d="M40 30 L60 30 L44 70 L34 62 L34 38 Z" fill="#fff" opacity=".22"/>
+    <path d="${pathOf(GEM_OUT)}" fill="none" stroke="#f0f9ff" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round" opacity=".85"/>
+    <path d="M28 20 l1.6 4.4 4.4 1.6 -4.4 1.6 -1.6 4.4 -1.6 -4.4 -4.4 -1.6 4.4 -1.6z" fill="#fff" opacity=".95"/>
+    <path d="M66 100 l1 3 3 1 -3 1 -1 3 -1 -3 -3 -1 3 -1z" fill="#fff" opacity=".8"/>
   </svg>`;
 }
 

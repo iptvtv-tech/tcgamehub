@@ -61,8 +61,10 @@ const genreCount = (id) => GAMES.filter((g) => genresOf(g).some((x) => x.id === 
 const genrePages = () => [
   ...GENRES.filter((ge) => genreCount(ge.id) >= 2),
   { id: '3d', label: '3D games', blurb: 'Every game built on one of the site\'s 3D engines: raycast crypts, pseudo-3D racers and full WebGL worlds. They all run in the browser with nothing to install.' },
-  { id: 'legends', label: 'Legends games', blurb: 'The sixth game of every zone hides a Frost Crystal. Finish it from level 1 without losing a life to open its secret final level — the six crystals of Zones 1–6 win the Frost Crown, and every six zones after that have a crown of their own.' },
+  { id: 'legends', label: 'Legends games', blurb: 'The sixth game of every zone hides a Frost Crystal (from Zone 7 on, a jewel). Finish it from level 1 without losing a life to open its secret final level — the six crystals of Zones 1–6 win the Frost Crown, the six jewels of Zones 7–12 the Jewel Crown.' },
 ];
+/** What a zone's Legends game hides: a Frost Crystal in Chapter 1 (Zones 1–6), a jewel after that. */
+const prizeOf = (zoneN) => (zoneN > CHAPTER_ZONES ? 'jewel' : 'Frost Crystal');
 const hasGenrePage = (id) => genrePages().some((ge) => ge.id === id);
 const genreHref = (rel, id) => `${rel}games/${hasGenrePage(id) ? id + '/' : ''}`;
 // Google shows about 60 characters of a title and names the site separately (WebSite schema),
@@ -354,13 +356,13 @@ function gamePage(g) {
           ${g.noDaily ? '' : `<li>One game a day is the <b>Daily Challenge</b>: the same layout for everyone, with its own board. <a href="./?daily=1">Play today's ${esc(g.title)} challenge</a>.</li>`}
         </ul>
         ${g.legend ? `<h2>The Legends secret</h2>
-        <p>${esc(g.title)} is ${esc(z.name)}'s <b>Legends game</b>. ${esc(g.legendHow || 'Finish it from level 1 without losing a life.')} Win the crystal to enter the <a href="${rel}hall-of-legends/">Hall of Legends</a>${((c) => ` — and the ${CHAPTER_ZONES} crystals of Zones ${(c - 1) * CHAPTER_ZONES + 1}–${c * CHAPTER_ZONES} together win the ${crownOf(c).name}`)(chapterOf(z.n))}.</p>
-        ${g.legendLore ? `<p class="lore">“${esc(g.legendLore)}”</p>` : ''}` : (legendGame ? `<p>Looking for this zone's Frost Crystal? It is hidden in <a href="${rel}games/${legendGame.id}/">${esc(legendGame.title)}</a>, the zone's Legends game.</p>` : '')}
+        <p>${esc(g.title)} is ${esc(z.name)}'s <b>Legends game</b>. ${esc(g.legendHow || 'Finish it from level 1 without losing a life.')} Win the ${prizeOf(z?.n || 0) === 'jewel' ? 'jewel' : 'crystal'} to enter the <a href="${rel}hall-of-legends/">Hall of Legends</a>${((c) => ` — and the ${CHAPTER_ZONES} ${c === 1 ? 'crystals' : 'jewels'} of Zones ${(c - 1) * CHAPTER_ZONES + 1}–${c * CHAPTER_ZONES} together win the ${crownOf(c).name}`)(chapterOf(z.n))}.</p>
+        ${g.legendLore ? `<p class="lore">“${esc(g.legendLore)}”</p>` : ''}` : (legendGame ? `<p>Looking for this zone's ${prizeOf(z?.n || 0)}? It is hidden in <a href="${rel}games/${legendGame.id}/">${esc(legendGame.title)}</a>, the zone's Legends game.</p>` : '')}
       </div>
     </div>
     ${ach.length ? `<h2>Badges in ${esc(g.title)}</h2>
     <ul class="badge-list">${ach.map((a) => `<li><span class="ico" aria-hidden="true">${a.icon}</span> <b>${esc(a.title)}</b> — ${esc(a.desc)}</li>`).join('')}${secret ? `<li><span class="ico" aria-hidden="true">🔒</span> <b>${secret} secret ${secret === 1 ? 'badge' : 'badges'}</b> — keep playing…</li>` : ''}</ul>` : ''}
-    ${g.gold ? `<p>Win the zone's Frost Crystal and ${esc(g.title)} unlocks a golden character: the <b>${esc(g.gold)}</b>.</p>` : ''}
+    ${g.gold ? `<p>Win the zone's ${prizeOf(z?.n || 0)} and ${esc(g.title)} unlocks a golden character: the <b>${esc(g.gold)}</b>.</p>` : ''}
     <h2>More games like this</h2>
     <div class="game-grid mini">${related(g).map((o) => card(slotOf(o), rel)).join('')}
     </div>
@@ -405,7 +407,7 @@ function genrePage(ge) {
     </div>
     <section class="section">
       <h2>How the arcade works</h2>
-      <p>Games are grouped into zones of six, from Easy up to Ultra — the recommended order, though every game is open from the start. Every 5th level is a bonus round, the best scores go on a public board under a nickname, and the sixth game of each zone hides a Frost Crystal for a flawless run. <a href="${rel}about/">More about the arcade →</a></p>
+      <p>Games are grouped into zones of six, from Easy up to Ultra — the recommended order, though every game is open from the start. Every 5th level is a bonus round, the best scores go on a public board under a nickname, and the sixth game of each zone hides a Frost Crystal (from Zone 7 on, a jewel) for a flawless run. <a href="${rel}about/">More about the arcade →</a></p>
     </section>
   </main>
   <footer class="site-footer">
@@ -480,7 +482,7 @@ function badgesPage() {
     ...CLASSICS.flatMap((c) => (c.achievements || []).map((a) => ({ a, key: `${c.id}:${a.id}`, group: c.title, game: c }))),
   ];
   const legendary = all.filter((x) => x.a.legendary);
-  const groups = [{ title: '❄️ Legendary', cls: 'legendary', items: legendary, blurb: 'One per Legends game: the Frost Crystal itself.' },
+  const groups = [{ title: '❄️ Legendary', cls: 'legendary', items: legendary, blurb: 'One per Legends game: the Frost Crystal (or the jewel) itself.' },
     { title: 'Arcade', items: all.filter((x) => !x.a.legendary && x.group === 'Arcade'), blurb: 'Earned across the whole arcade.' },
     ...GAMES.map((g) => ({ title: g.title, game: g, items: all.filter((x) => x.game === g && !x.a.legendary) })),
     ...CLASSICS.map((c) => ({ title: `${c.title} (Classics)`, game: c, classic: true, items: all.filter((x) => x.game === c) }))].filter((grp) => grp.items.length);
