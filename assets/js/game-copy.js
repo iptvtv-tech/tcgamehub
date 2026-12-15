@@ -180,8 +180,8 @@ export const COPY = {
   },
   'lily-hop': {
     kind: 'frog-hop puzzle game',
-    blurb: 'A free frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks. Use every pad once and finish on the golden lotus. UNDO and RESTART are free.',
-    how: ['Use the arrow keys, or tap a glowing pad, to hop up, down, left or right.', 'A hop lands on the nearest pad still floating in that line, over water and over pads that have sunk.', 'The pad you hop from sinks. Use every pad once.', 'Finish on the golden lotus: land on it last. If you run out of hops, press UNDO or RESTART (they are free).'],
+    blurb: 'A free frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks. Use every pad once and finish on the golden lotus. UNDO is free, and RESTART costs a few points.',
+    how: ['Use the arrow keys, or tap a glowing pad, to hop up, down, left or right.', 'A hop lands on the nearest pad still floating in that line, over water and over pads that have sunk.', 'The pad you hop from sinks. Use every pad once.', 'Finish on the golden lotus: land on it last. If you run out of hops, press UNDO (free) or RESTART (it costs 25 points × the pond\'s number, so a clean solve scores more).'],
     tip: 'Pads in a corner or on their own have few ways in. Plan your way to them early, and keep the lotus for last.',
   },
   'vine-swing': {

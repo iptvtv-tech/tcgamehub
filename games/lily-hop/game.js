@@ -1,12 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 //  LILY HOP — game 38 (Zone 7 · Emerald Wilds): a frog-hop puzzle.
 //  Hop up, down, left or right to the nearest lily pad in that line. The pad you leave sinks. Use
-//  every pad once and finish on the golden lotus. UNDO and RESTART are free; nothing costs a life.
+//  every pad once and finish on the golden lotus. UNDO is free (3 a pond from pond 6); RESTART costs points
+//  (RESTART_PTS × pond, never below a score of 0: owner's choice after the play-test, 15 Dec 2026); nothing costs a life.
 //  Pad types (14 Dec 2026): double pads (land twice), frog-leap flowers (jump a pad), spinning pads
 //  (turn the frog clockwise and hop it on); drifting pads (one square along their lane after every hop).
 //  Rules, solver and ponds: pond.js. Difficulty yardstick: measure.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
+import { drawIcemanCameo } from '../../assets/js/iceman-cameo.js';
 import { makePond, hop, target, moves, won, startState, popcount, cracked, posAt, driftDir, laneSquares, DIR_NAMES, DIRS, DOUBLE_FROM, LEAP_FROM, DRIFT_FROM, SPIN_FROM } from './pond.js';
 
 const W = 480, H = 720;
@@ -23,6 +25,7 @@ const TUNE = [
   77, 76, 74, _, 72, _, 70, 69,   67, _, 72, _, 72, _, _, _,
 ];
 const MUSIC = { bpm: 116, style: 'pond', kit: 'pond', arp: [0, 1, 2, 1, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 12, 12, 12], melody: TUNE };
+const RESTART_PTS = 25;              // a RESTART costs this × the pond's number in points (never taking the score below 0)
 const UNDO_FROM = 6, UNDOS = 3;       // from pond 6: 3 undos a pond (RESTART gives them back)
 const CLOCK_FROM = 11;                 // from pond 11: the lotus clock, a time bonus only (never ends a pond)
 const clockFor = (pads) => Math.round(15 + pads * 3);
@@ -63,17 +66,17 @@ runGame({
   clearText: 'LOTUS!',
   levelInfo: (level) => level === 1 ? 'Hop to the nearest pad in a line. The pad you leave sinks. Use every pad, and finish on the golden lotus.'
     : level === 2 ? 'Tap a glowing pad (or use the arrow keys) to hop to it.'
-    : level === 3 ? 'Plan ahead: a pad left behind is a pad you can’t reach. UNDO and RESTART are free.'
+    : level === 3 ? 'Plan ahead: a pad left behind is a pad you can’t reach. UNDO is free; RESTART costs a few points.'
     : level === DOUBLE_FROM ? 'A double pad! The first time you leave it, it only cracks. Land on it again: the second time, it sinks.'
     : level < UNDO_FROM ? 'A bigger pond. Leave the lotus for last.'
-    : level === UNDO_FROM ? 'From now on: 3 undos a pond. Unused undos score a bonus, and RESTART gives them all back.'
+    : level === UNDO_FROM ? 'From now on: 3 undos a pond. Unused undos score a bonus. RESTART gives them back (for a few points).'
     : level < CLOCK_FROM ? 'Every pad, once, and the lotus last. 3 undos a pond.'
     : level === LEAP_FROM ? 'A frog-leap flower! Hop off it and you jump right over the nearest pad, onto the next one.'
     : level === DRIFT_FROM ? 'A drifting pad! After every hop it glides one square along its lane, and carries you if you sit on it. The arrow shows where it goes next.'
     : level === CLOCK_FROM ? 'The lotus clock! Finish before it runs out for a time bonus. Run out and you can still finish.'
     : level === SPIN_FROM ? 'A spinning pad! Land on it and it turns you a quarter turn clockwise and hops you on, if a pad is there.'
     : 'Every pad, once, and the lotus last. Beat the lotus clock for a bonus.',
-  titleHint: 'Hop from pad to pad. Each pad sinks when you leave it, so use them all and end on the golden lotus. UNDO and RESTART are free.',
+  titleHint: 'Hop from pad to pad. Each pad sinks when you leave it, so use them all and end on the golden lotus. UNDO is free; RESTART costs a few points.',
   create: (shell) => new LilyHop(shell),
 });
 
@@ -214,6 +217,8 @@ class LilyHop {
     this.landT = 0; this.dip = { i: this.state.f, t: 0 };
     this.restarts++; this.stuckShown = false;
     if (this.level >= UNDO_FROM) this.undoLeft = UNDOS;
+    const cost = Math.min(Math.max(0, Math.floor(this.s.score)), RESTART_PTS * this.level);
+    if (cost > 0) { this.s.addScore(-cost); this.s.fx.text(W / 2, this.oy + 20, `−${cost}`, { color: '#fca5a5', size: 22 }); }
     this.sfx('undo');
   }
   finishHop() {
@@ -383,6 +388,14 @@ class LilyHop {
     }
     this.drawFrog(ctx);
     for (const f of this.dflies) this.drawDragonfly(ctx, f);
+    // the Iceman on a mossy rock at the pond's edge (he is following the emerald through the jungle):
+    // he watches the frog, and cheers when it reaches the lotus
+    {
+      const rx = 34, ry = this.padY - 8;
+      ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.ellipse(rx, ry + 2, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(132,204,22,.55)'; ctx.beginPath(); ctx.ellipse(rx - 6, ry - 3, 12, 4, -0.2, 0, Math.PI * 2); ctx.fill();
+      drawIcemanCameo(ctx, rx, ry - 2, { h: 40, t: this.t, face: 1, cheer: this.done ? 1 : 0, say: this.done ? 'NICE!' : '', heat: 0.3 });
+    }
     this.drawHud(ctx, bottom);
   }
   isSunk(i) { return Math.floor(this.state.sunk / 2 ** i) % 2 === 1; }
@@ -609,7 +622,8 @@ class LilyHop {
       ctx.fillStyle = off ? 'rgba(255,255,255,.08)' : k === 'undo' ? '#0f766e' : '#7c2d12';
       roundRect(ctx, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 16); ctx.fill();
       ctx.fillStyle = off ? 'rgba(255,255,255,.35)' : '#fff'; ctx.font = '700 18px system-ui';
-      ctx.fillText(k === 'undo' ? (this.undoLeft < Infinity ? `↶ UNDO ×${this.undoLeft}` : '↶ UNDO') : '⟲ RESTART', b.x, b.y + 6);
+      if (k === 'undo') ctx.fillText(this.undoLeft < Infinity ? `↶ UNDO ×${this.undoLeft}` : '↶ UNDO', b.x, b.y + 6);
+      else { ctx.fillText('⟲ RESTART', b.x, b.y + 1); ctx.font = '700 11px system-ui'; ctx.fillStyle = off ? 'rgba(255,255,255,.3)' : '#fecaca'; ctx.fillText(`costs ${RESTART_PTS * this.level} points`, b.x, b.y + 18); }
     }
   }
 }

@@ -13,6 +13,7 @@
 //  movement live in world.js, shared with check.mjs, test.mjs and bench.mjs.
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
+import { drawIcemanCameo } from '../../assets/js/iceman-cameo.js';
 import { W, H, R, WALL_D, CHARGE_K, RhinoSim, makeTrail, edgesAt, MELON_R, FINAL_LEVEL, PACE_PTS, paceOf, STAMP_GAP } from './world.js';
 
 const TAU = Math.PI * 2;
@@ -286,6 +287,9 @@ class RhinoRun {
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W / 2, wy, 250, 150, 0, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(224,242,254,.4)'; ctx.lineWidth = 2;
       for (let k = 0; k < 3; k++) { const rr = ((this.t * 30 + k * 40) % 120); ctx.beginPath(); ctx.ellipse(W / 2, wy, 60 + rr, 30 + rr * 0.6, 0, 0, TAU); ctx.stroke(); }
+      // the Iceman waits at the waterhole, cooling his feet
+      const done = this.finish > 0;
+      drawIcemanCameo(ctx, W / 2 + 175, wy + 118, { h: 46, t: this.t, face: -1, cheer: done ? 1 : 0, say: done ? 'NICE!' : '', heat: 0.5 });
     }
     // mud
     for (const m of t.mud) {
