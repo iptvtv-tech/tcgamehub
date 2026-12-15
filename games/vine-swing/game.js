@@ -146,7 +146,7 @@ class VineSwing {
     const L = makeLevel(level, this.s.rng, bonus);
     this.vines = L.vines; this.thorns = L.thorns; this.lows = L.lows || []; this.lowRuns = 0; this.goal = L.goal; this.fruit = L.fruit; this.grab = L.grab; this.wind = L.wind || 0;
     this.crocs = L.crocs || []; this.birds = L.birds || []; this.T0 = this.t; this.knocked = false;
-    for (const c of this.crocs) c.up = 0;
+    for (const c of this.crocs) { c.up = 0; c.upT = null; }
     this.boss = !bonus && isBoss(level);
     this.raid = this.boss ? { x: this.vines[0].x - 220, wait: 3, stolen: 0 } : null;
     this.king = this.boss ? { x: this.vines[0].x + 260, cd: 2.5, wind: 0, nuts: [], fled: false, n: 0, aim: null, ph: 0, vx: 0, throwT: 0, laughT: 0, sway: 0, swayV: 0 } : null;
@@ -600,10 +600,9 @@ class VineSwing {
 
     // wind: streaks and leaves blowing across (cosmetic)
     if (this.wind) {
-      const dir = Math.sign(this.wind), sp = Math.abs(this.wind) * 1.6, dt = 1 / 60;
-      for (const q of this.gusts) {
-        q.x += dir * sp * q.k * dt; q.y += Math.sin(this.t * 3 + q.k * 9) * 0.4;
-        if (q.x < -40) q.x = W + 40; if (q.x > W + 40) q.x = -40;
+      const dir = Math.sign(this.wind), sp = Math.abs(this.wind) * 1.6, span = W + 80;
+      for (const g0 of this.gusts) {                              // placed by the clock alone, so redrawing a frame changes nothing
+        const q = { x: ((((g0.x + 40 + dir * sp * g0.k * this.t) % span) + span) % span) - 40, y: g0.y + Math.sin(this.t * 1.3 + g0.k * 9) * 6, k: g0.k, leaf: g0.leaf };
         if (q.leaf) {
           ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(this.t * 4 * q.k * dir);
           ctx.fillStyle = 'rgba(163,230,53,.75)'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -705,7 +704,8 @@ class VineSwing {
       const near = f && Math.abs(f.x - c.x) < 260 && f.y > c.reach - 160;
       const show = Math.max(0, Math.sin(this.t * 1.6 + c.x * 0.01)) ** 8;            // a practice leap every few seconds
       const want = c.bite > 0 || near ? 1 : show;
-      c.up += (want - c.up) * 0.1;
+      const rdt = clamp(this.t - (c.upT ?? this.t), 0, 0.1); c.upT = this.t;   // eased by time, so a redraw of the same frame changes nothing
+      c.up += (want - c.up) * (1 - Math.exp(-rdt * 6.3));
       const top = ry - (ry - c.reach) * c.up;                                        // the snout tip's height
       ctx.save();
       if (c.up > 0.05) {
