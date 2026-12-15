@@ -222,3 +222,16 @@ export function canTouch(base, level, k, id, lever, held, tag) {
   }
   return false;
 }
+
+// ── Section 3: where he lands when the floor goes from under him ──
+/** Where he comes to rest, falling from standing at (c, r) with that tile gone (a false floor that gave way, a
+ *  step that crumbled), in map sm at size k: a node id, or null if he never settles. */
+export function landFrom(sm, c, r, k) {
+  const t = sm.t.slice(); t[r * sm.C + c] = 0;
+  const m2 = { ...sm, t }, p = { ...restP(c, r, k), ground: false };
+  for (let i = 0; i < 600; i++) {
+    stepPlayer(p, { dir: 0, jumpPress: false, jumpHeld: false }, m2);
+    if (p.ground && Math.abs(p.vx) < 1) return nodeOf(sm, p);
+  }
+  return null;
+}

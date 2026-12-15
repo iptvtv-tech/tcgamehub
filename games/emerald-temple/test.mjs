@@ -7,7 +7,8 @@
 //        holding after every step (inside the temple, never inside stone, plates pressed only in order)
 //    2 · the expert bot reaches every Emerald Door without a scratch (the bonus is always possible)
 //    3 · the heat: the open air melts him at the level's heat, a sunbeam SUN_K times faster, the shade not
-//        at all; a cool spring freezes him back up; a dew lily gives back a size; melted away = a lost heart
+//        at all; a cool spring freezes him back up until its water (SPRING_CAP a tile, each try) is spent; a dew
+//        lily gives back a size; melted away = a lost heart
 //    4 · spike traps shiver (warn) before they rise and hurt only while up; dart walls fire on their beat,
 //        a dart hurts once and stops at the stone
 //    5 · the glyph plates: in the door's order they stay down; out of turn they all spring back up and the
@@ -22,11 +23,17 @@
 //        back again; a gate never shuts on him
 //    9 · rolling stones: one out of each mouth every STONE_P s, rolling away from the wall, falling off edges
 //        and smashing at the next wall; one hurts once
+//   10 · stone guardians walk their beat (GUARD_BEAT either side) and turn at its ends and at ice statues; one
+//        hurts once; a slash stops it a moment and turns it away from him; a full jump clears one
+//   11 · false floors: air to the planner, a ledge in play; under his weight they hold FALSE_T s, then drop
+//        him and stay gone (a new try puts them back); his weight on the stone beside one doesn't count
+//   12 · crumbling steps: they hold him CRUMBLE_T s, fall, and grow back after CRUMBLE_BACK s, never into him;
+//        a step once stood on falls even if he steps off
 // ─────────────────────────────────────────────────────────────
 import { loadGame, reporter } from '../../tools/lib/headless.mjs';
 import { botStep, rulesBroken } from './bot.js';
 import BENCH from './bench.mjs';
-import { TempleSim, parseMap, heatOf, SUN_K, SPRING_HP, LILY_HP, MAX_HP, STAGES, sizeIdx, spikeState, SPIKE_P, SPIKE_DMG, DART_P, DART_DMG, TILE, ROCK, LEDGE, AIR, tileAt, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_P, STONE_DMG, playerBox, overlap } from './world.js';
+import { TempleSim, parseMap, heatOf, SUN_K, SPRING_HP, LILY_HP, MAX_HP, STAGES, sizeIdx, spikeState, SPIKE_P, SPIKE_DMG, DART_P, DART_DMG, TILE, ROCK, LEDGE, AIR, tileAt, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_P, STONE_DMG, playerBox, overlap, SPRING_CAP, GUARD_V, GUARD_DMG, GUARD_STUN, GUARD_BEAT, FALSE_T, CRUMBLE_T, CRUMBLE_BACK } from './world.js';
 import { LEVELS } from './levels.js';
 
 const G = await loadGame('emerald-temple');
@@ -96,8 +103,16 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   spring.p.hp = 40; spring.p.k = STAGES[sizeIdx({ k: STAGES[1].k })].k;
   run(spring, 1);
   r.check(spring.p.hp > 40 + SPRING_HP * 0.9, `a cool spring should freeze him back up (hp ${spring.p.hp.toFixed(1)})`);
-  run(spring, 4);
-  r.check(sizeIdx(spring.p) === STAGES.length - 1 && spring.p.hp > MAX_HP - 1, `a spring should bring him back to full size (hp ${spring.p.hp.toFixed(1)}, size ${sizeIdx(spring.p)})`);
+  let most = 0;
+  for (let i = 0; i < 4 * 120; i++) { spring.step(NONE); most = Math.max(most, spring.p.hp); }
+  r.check(Math.abs(most - (40 + SPRING_CAP)) < 0.5 && sizeIdx(spring.p) > 1, `a spring tile should give back SPRING_CAP (${SPRING_CAP}) and no more (most hp ${most.toFixed(1)}, size ${sizeIdx(spring.p)})`);
+  r.check(!spring.p.cool, 'a spent spring should not cool him any more');
+  const fresh = new TempleSim(hall('S................D'), L);
+  fresh.m.t[6 * 20 + 1] = 6; fresh.p.hp = 90;
+  run(fresh, 2);
+  r.check(fresh.p.hp > MAX_HP - 1 && fresh.waterAt(6 * 20 + 1) > SPRING_CAP - 11, `a spring should top him up to full and keep the rest (hp ${fresh.p.hp.toFixed(1)}, left ${fresh.waterAt(6 * 20 + 1).toFixed(1)})`);
+  fresh.reset();
+  r.check(fresh.waterAt(6 * 20 + 1) === SPRING_CAP, 'a new try should fill the springs again');
   const lily = new TempleSim(hall('S*...............D'), L);
   lily.p.hp = 30; lily.p.k = STAGES[1].k;
   run(lily, 0.6, { ...NONE, dir: 1 });
@@ -247,6 +262,98 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   r.check(MAX_HP - hit.p.hp >= STONE_DMG, `a stone should take ${STONE_DMG} ice`);
 }
 
+// ── 10 · stone guardians ──
+{
+  const m = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#..................#', '#..................#', '#..................#', '#.S.......K.....D..#', '####################'], 'guards');
+  const sim = new TempleSim(m, 11);
+  sim.p.dead = true;                                                     // (watch it walk, out of the way)
+  let lo = 1e9, hi = -1e9, turns = 0, dir = sim.guards[0].dir;
+  for (let i = 0; i < 12 * 120; i++) { sim.step(NONE); const q = sim.guards[0]; lo = Math.min(lo, q.x); hi = Math.max(hi, q.x); if (q.dir !== dir) { turns++; dir = q.dir; } }
+  const x0 = m.guards[0].x;
+  r.check(lo >= x0 - GUARD_BEAT - 1 && hi <= x0 + GUARD_BEAT + 1 && hi - lo > GUARD_BEAT * 1.8, `a stone guardian should walk its beat, ${GUARD_BEAT} px either side (walked ${(lo - x0).toFixed(0)} to ${(hi - x0).toFixed(0)})`);
+  r.check(turns >= 4, `a stone guardian should turn at the ends of its beat (${turns} turns in 12 s)`);
+  // it hurts once on touch, and knocks him away
+  const hit = new TempleSim(m, 11);
+  hit.p.x = hit.guards[0].x + hit.guards[0].dir * 30;
+  const hev = run(hit, 0.8);
+  r.check(hev.filter((e) => e.type === 'hurt' && e.kind === 'guard').length === 1, 'a stone guardian should hurt him once (then he is knocked clear)');
+  r.check(MAX_HP - hit.p.hp >= GUARD_DMG, `a stone guardian should take ${GUARD_DMG} ice`);
+  // the blade: it stops a moment and turns away from him
+  const cut = new TempleSim(m, 11), q = cut.guards[0];
+  q.dir = -1; cut.p.x = q.x - 40; cut.p.face = 1;
+  const cev = [...cut.step({ ...NONE, slashPress: true }), ...run(cut, 0.2)];
+  r.check(cev.some((e) => e.type === 'clang'), 'a slash should reach a stone guardian in front of him');
+  r.check(q.dir === 1 && q.stun > GUARD_STUN - 0.4, `a slashed guardian should turn away from him and stop a moment (dir ${q.dir}, stun ${q.stun.toFixed(2)})`);
+  const xs = q.x; run(cut, 0.3);
+  r.check(Math.abs(q.x - xs) < 0.01, 'a slashed guardian should stand still while it reels');
+  run(cut, GUARD_STUN);
+  r.check(q.x > xs + 5, 'then walk on, away from him');
+  // an ice statue in its way turns it too
+  const ice = new TempleSim(m, 11), gi = ice.guards[0];
+  ice.p.dead = true; gi.dir = 1;
+  ice.statues.push({ x: gi.x + 40, y: gi.y, h: 50, k: 1, face: 1, t: 99 });
+  run(ice, 1);
+  r.check(gi.dir === -1 && gi.x < gi.x0 + 30, 'an ice statue should turn a stone guardian round');
+  // a hop over one: the jump clears it
+  const hop = new TempleSim(m, 11), g2 = hop.guards[0];
+  g2.dir = -1; g2.x = g2.x0; hop.p.x = g2.x - 70;
+  const before = hop.hits;
+  for (let i = 0; i < 0.9 * 120; i++) hop.step({ dir: 1, jumpPress: i === 0, jumpHeld: i < 40 });
+  r.check(hop.hits === before && hop.p.x > g2.x, `a full jump should clear a stone guardian (hits ${hop.hits - before}, x ${hop.p.x.toFixed(0)} vs ${g2.x.toFixed(0)})`);
+}
+
+// ── 11 · false floors ──
+{
+  const m = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#..................#', '#.S.......D........#', '#####fff############', '#..................#', '#..................#', '#..................#', '#..................#', '####################'], 'falses');
+  r.check(tileAt(m, 6, 6) === AIR, 'to the planner a false floor is air (never to be stood on)');
+  const sim = new TempleSim(m, 12);
+  r.check(tileAt(sim.m, 6, 6) === LEDGE, 'in play a false floor holds like a floor (one-way, like a ledge)');
+  sim.p.x = 6 * TILE + 12; sim.p.y = 6 * TILE;
+  const ev = run(sim, FALSE_T - 0.03);
+  r.check(sim.p.ground && !ev.some((e) => e.type === 'trapdoor'), 'a false floor should hold him a moment');
+  const ev2 = run(sim, 0.8);
+  r.check(ev2.filter((e) => e.type === 'trapdoor').length === 1 && sim.p.y > 9 * TILE, `then give way and drop him (y ${(sim.p.y / TILE).toFixed(1)})`);
+  run(sim, 6);
+  r.check(tileAt(sim.m, 6, 6) === AIR, 'a false floor that gave way stays gone');
+  sim.reset();
+  r.check(tileAt(sim.m, 6, 6) === LEDGE && !sim.ff.some((f) => f.gone), 'a new try puts the false floors back');
+  // standing with his weight on the stone beside it, a false floor doesn't notice him
+  const edge = new TempleSim(m, 12);
+  edge.p.x = 4 * TILE + 14; edge.p.y = 6 * TILE;
+  run(edge, 1);
+  r.check(!edge.ff.some((f) => f.gone), 'a false floor should give way only with his weight over it');
+}
+
+// ── 12 · crumbling steps ──
+{
+  const m = parseMap(['####################', '#..................#', '#..................#', '#..................#', '#.........cc.......#', '#..................#', '#..................#', '#..................#', '#.S.............D..#', '####################'], 'crumbs');
+  const sim = new TempleSim(m, 13);
+  r.check(tileAt(m, 10, 4) === LEDGE && tileAt(sim.m, 10, 4) === LEDGE, 'a crumbling step is a ledge (to the planner, too: it grows back)');
+  sim.p.x = 10 * TILE + 12; sim.p.y = 4 * TILE;
+  run(sim, CRUMBLE_T - 0.1);
+  r.check(sim.p.ground && Math.abs(sim.p.y - 4 * TILE) < 1, `a crumbling step should hold him ${CRUMBLE_T} s`);
+  const ev = run(sim, 1);
+  r.check(ev.some((e) => e.type === 'stepfall') && sim.p.y > 6 * TILE, 'then fall, and drop him');
+  // it grows back, but never into him
+  const back = new TempleSim(m, 13);
+  back.p.x = 10 * TILE + 12; back.p.y = 4 * TILE;
+  run(back, CRUMBLE_T + 0.05);
+  back.p.x = 10 * TILE + 12; back.p.y = 4 * TILE + 30; back.p.vy = 0; back.p.ground = false;
+  back.cr.forEach((f) => { f.back = 0.01; });
+  let grew = false;
+  for (let i = 0; i < 4; i++) { const e = back.step(NONE); if (e.some((x) => x.type === 'regrow')) grew = true; back.p.y = 4 * TILE + 30; back.p.vy = 0; }
+  r.check(!grew, 'a crumbling step should never grow back into him');
+  const reg = new TempleSim(m, 13);
+  reg.p.x = 10 * TILE + 12; reg.p.y = 4 * TILE;
+  run(reg, CRUMBLE_T + 0.05); run(reg, CRUMBLE_BACK + 0.2);
+  r.check(tileAt(reg.m, 10, 4) === LEDGE && tileAt(reg.m, 11, 4) === LEDGE, `a crumbling step should grow back after ${CRUMBLE_BACK} s`);
+  // stepping off in time: it falls behind him anyway, and he stays up if he jumped on
+  const off = new TempleSim(m, 13);
+  off.p.x = 10 * TILE + 12; off.p.y = 4 * TILE;
+  run(off, 0.2); run(off, 0.8, { ...NONE, dir: 1 });
+  r.check(off.cr.some((f) => f.gone), 'a crumbling step that was stood on falls even after he steps off');
+}
+
 // ── 6 · phone buttons ──
 {
   const s = G.start({ seed: 1, level: 1 }), g = s.game, W = 480;
@@ -276,4 +383,4 @@ const hall = (floorRow, opts = {}, top = '..................') => parseMap([
   r.check(!s1.game.ctl.freeze, 'no FREEZE button before level 6');
 }
 
-r.done(`${LEVELS} levels finished after a mistake, the heat, the traps, the plates, the freeze, the levers, the stones and the phone buttons`);
+r.done(`${LEVELS} levels finished after a mistake, the heat, the traps, the plates, the freeze, the levers, the stones, the guardians, the false floors, the crumbling steps and the phone buttons`);

@@ -7,17 +7,23 @@
 //  (tools/lib/player.mjs): it decides only once an attention span, now and then doesn't look ahead for the
 //  traps (notices), sets off a reaction time after it saw the way was clear (so its timing can be off), and
 //  now and then steps on the wrong glyph plate (a slip). The expert has none of these limits.
+//  Section 3: a player who doesn't spot the hairline cracks (notices, once a life) takes false floors for
+//  real floor until one gives way under him; a stone guardian walking at him gets the blade; on a crumbling
+//  step it never stands about waiting, and it doesn't jump for a step that has fallen and not grown back.
 // ─────────────────────────────────────────────────────────────
-import { TILE, DT, MAX_HP, STAGES, sizeIdx, tileAt, ROCK, playerBox, stateMap, FREEZE_COST, canFreeze } from './world.js';
+import { TILE, DT, MAX_HP, STAGES, sizeIdx, tileAt, ROCK, playerBox, stateMap, FREEZE_COST, canFreeze, GUARD_HW, CRUMBLE_T } from './world.js';
 import { bestMove, movesToward, macroInput, nodeOf, graphFor, distTo, routeTo, atGoal } from './plan.js';
 import { player, ready, slips, notices } from '../../tools/lib/player.mjs';
 
 const keysOf = (inp) => [...(inp.dir < 0 ? ['left'] : inp.dir > 0 ? ['right'] : []), ...(inp.jumpHeld ? ['up'] : [])];
 
+let wary = true;                    // (a bot that has seen the cracks counts landing on a false floor as a trap)
 /** Would this move, started now, run him into a trap? (played forward on a copy) */
-export function risky(sim, mac, rest = 0.3) {
+//  want: the spot the move is meant to end on; a false floor giving way and dropping him somewhere else counts too.
+export function risky(sim, mac, rest = 0.3, want = null) {
   const c = sim.clone(), hp = c.hits;
   let airborne = false;
+  const fell = () => wary && want != null && c.ff.some((f, j) => f.gone && !sim.ff[j].gone);
   for (let i = 0; i < 420; i++) {
     const inp = macroInput(mac, i, c.p, airborne);
     c.step({ ...inp, jumpPress: inp.jumpPress });
@@ -25,11 +31,51 @@ export function risky(sim, mac, rest = 0.3) {
     if (!c.p.ground) airborne = true;
     const moved = mac.kind === 'walk' ? i * DT >= mac.t || airborne : airborne;
     if (moved && c.p.ground && Math.abs(c.p.vx) < 1) {
-      for (let j = 0; j < rest / DT; j++) { c.step({ dir: 0, jumpPress: false, jumpHeld: false }); if (c.hits > hp) return true; }   // and a moment's rest after it
+      for (let j = 0; j < Math.max(rest, 0.25) / DT; j++) {                    // and a moment's rest after it
+        c.step({ dir: 0, jumpPress: false, jumpHeld: false });
+        if (c.hits > hp) return true;
+      }
+      if (fell()) { const sm = stateMap(sim.base, sim.lever, sim.held); for (let j = 0; j < 240 && !c.p.ground; j++) c.step({ dir: 0 }); return nodeOf(sm, c.p) !== want; }
       break;
     }
   }
   return false;
+}
+/** Where a move, started now, leaves him standing (played forward on a copy): a node id, or null. */
+function landing(sim, m, mac) {
+  const c = sim.clone();
+  let airborne = false;
+  for (let i = 0; i < 420; i++) {
+    c.step(macroInput(mac, i, c.p, airborne));
+    if (!c.p.ground) airborne = true;
+    const moved = mac.kind === 'walk' ? i * DT >= mac.t || airborne : airborne;
+    if (moved && c.p.ground && Math.abs(c.p.vx) < 1) return nodeOf(m, c.p);
+  }
+  return null;
+}
+/** Hops over a stone guardian, towards d: the jump that lands him past it, unhurt (played forward), or null. */
+const HOPS = [-1, 1].map((d) => [0, 0.12].flatMap((pre) => [0.26, 0.16, 0.6].map((hold) => ({ kind: 'jump', pre, d1: d, hold, ts: 99, d2: d }))));
+function hopOver(sim, d) {
+  const p = sim.p, gq = sim.guards.filter((q) => Math.abs(q.y - p.y) < 2 && Math.sign(q.x - p.x) === d && Math.abs(q.x - p.x) < 6 * TILE)
+    .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
+  if (!gq) return null;
+  for (const mac of HOPS[d > 0 ? 1 : 0]) {
+    const c = sim.clone(), hp = c.hits;
+    let airborne = false, ok = false;
+    for (let i = 0; i < 300; i++) {
+      c.step(macroInput(mac, i, c.p, airborne));
+      if (c.hits > hp || c.p.dead) break;
+      if (!c.p.ground) airborne = true;
+      if (airborne && c.p.ground) {
+        const g2 = c.guards[sim.guards.indexOf(gq)];
+        ok = Math.abs(c.p.y - p.y) < 2 && (c.p.x - g2.x) * d > GUARD_HW + 8;
+        for (let j = 0; ok && j < 0.3 / DT; j++) { c.step({ dir: 0 }); if (c.hits > hp) ok = false; }
+        break;
+      }
+    }
+    if (ok) return mac;
+  }
+  return 'wait';
 }
 /** Hops and steps to get out of the way of a dart or a spike about to rise (tried in this order). */
 const DODGES = [
@@ -60,6 +106,7 @@ function coolest(sim, m, k, id, within) {
   for (const q of graphFor(m, k).goals) {
     if (!q.tag.startsWith('spring') && !q.tag.startsWith('lily')) continue;
     if (q.tag.startsWith('lily') && sim.lilies[+q.tag.slice(4)]?.got) continue;
+    if (q.tag.startsWith('spring') && sim.waterAt(+q.tag.slice(6)) < 8) continue;     // (spent)
     const d = distTo(m, k, q.tag).get(id);
     if (d < bd) { bd = d; best = q.tag; }
   }
@@ -85,10 +132,15 @@ function goalFor(sim, b, m) {
 
 /** One step of the bot: hold the controls for this frame. */
 export function botStep(s, b, mem = b.mem) {
-  const g = s.game, sim = g.sim, m = stateMap(sim.base, sim.lever, sim.held), p = sim.p, P = player(b);
+  const g = s.game, sim = g.sim, p = sim.p, P = player(b);
   if (p.dead || sim.done) { s.hold([]); return; }
-  const run = mem.run;
-  if (mem.lives !== sim.resets) { mem.lives = sim.resets; mem.run = null; mem.wait = 0; mem.wrongPlate = null; mem.goT = null; }
+  if (mem.lives !== sim.resets) {
+    mem.lives = sim.resets; mem.run = null; mem.wait = 0; mem.wrongPlate = null; mem.goT = null;
+    mem.fooled = sim.base.falses.length > 0 && P.notice < 1 && !notices(b);       // doesn't see the cracks this time
+  }
+  if (mem.fooled && sim.ff.some((f) => f.gone)) mem.fooled = false;               // fell through one: now it knows
+  const m = stateMap(sim.base, sim.lever, sim.held, mem.fooled), run = mem.run;
+  wary = !mem.fooled;
   if (run) {                                                       // in the middle of a move: play it out
     const inp = macroInput(run.mac, run.i, p, run.air);
     s.hold(keysOf(inp));
@@ -97,7 +149,7 @@ export function botStep(s, b, mem = b.mem) {
     const moved = run.mac.kind === 'walk' ? run.i * DT >= run.mac.t || run.air : run.air;
     if ((moved && p.ground && Math.abs(p.vx) < 1) || run.i > 480 || (p.kbT > 0)) { mem.run = null; return; }
     // walking into a dart it can see coming: hop it (once it notices, a reaction time late)
-    if (run.mac.kind === 'walk' && p.ground && sim.flying.length + sim.stones.length && ready(b, 'dodge') && (P.notice >= 1 || notices(b))) {
+    if (run.mac.kind === 'walk' && p.ground && sim.flying.length + sim.stones.length + sim.guards.length && ready(b, 'dodge') && (P.notice >= 1 || notices(b))) {
       const c = sim.clone(), h = c.hits;
       for (let i = 0; i < (0.3 + P.react) / DT && c.hits === h; i++) c.step({ dir: run.mac.d1, jumpPress: false, jumpHeld: false });
       if (c.hits > h) { const hop = DODGES.find((d) => !risky(sim, d, 0.05)); if (hop) mem.run = { mac: hop, i: 0, air: false }; }
@@ -106,6 +158,21 @@ export function botStep(s, b, mem = b.mem) {
   }
   s.hold([]);
   if (!p.ground || Math.abs(p.vx) > 1) return;
+  // a stone guardian walking at him, close: hop over it, or else face it and give it the blade (it turns away)
+  const gq = sim.guards.find((q) => Math.abs(q.y - p.y) < 2 && Math.abs(q.x - p.x) < 50 && q.stun <= 0 && Math.sign(p.x - q.x) === q.dir);
+  if (gq && p.inv <= 0 && (mem.facing || ready(b, 'guard') && (P.notice >= 1 || notices(b)))) {
+    mem.goT = null;
+    const d = Math.sign(gq.x - p.x) || 1, hop = hopOver(sim, d);
+    if (hop && hop !== 'wait') { mem.facing = false; mem.run = { mac: hop, i: 0, air: false }; botStep(s, b, mem); return; }
+    if (Math.abs(gq.x - p.x) < 44) {
+      mem.facing = true;
+      if (d !== p.face) { s.hold([d < 0 ? 'left' : 'right']); return; }
+      if (!p.atk && p.atkCD <= 0) g.press.slash = true;
+      return;
+    }
+  }
+  mem.facing = false;
+  const onCrumb = crumbUnder(sim, p);
   if (mem.goT != null) {                                          // set off a reaction time after it decided
     if (b.t < mem.goT) return;
     mem.goT = null;
@@ -122,7 +189,7 @@ export function botStep(s, b, mem = b.mem) {
   }
   if (mem.wrongPlate && (sim.pressed.includes(mem.wrongPlate) || sim.wrongT > 0)) mem.wrongPlate = null;
   // standing in a dart's line (or on a spike about to rise): hop or step out of the way first
-  if (sim.flying.length + sim.stones.length + m.spikes.length && (P.notice >= 1 || notices(b)) && standingRisky(sim, 0.45 + P.react)) {
+  if (sim.flying.length + sim.stones.length + sim.guards.length + m.spikes.length && (P.notice >= 1 || notices(b)) && standingRisky(sim, 0.45 + P.react)) {
     const dodge = DODGES.find((d) => !risky(sim, d, 0.05));
     if (dodge && standingRisky(sim, 0.25 + P.react)) { mem.run = { mac: dodge, i: 0, air: false }; botStep(s, b, mem); return; }
   }
@@ -151,22 +218,46 @@ export function botStep(s, b, mem = b.mem) {
   if (spot && Math.abs(spot.y - p.y) < 2 && Math.abs(spot.x - p.x) > 6 && Math.abs(spot.x - p.x) < 5 * TILE && flatTo(m, p, spot.x))
     mv = { mac: { kind: 'walk', d1: Math.sign(spot.x - p.x), t: Math.min(0.45, Math.abs(spot.x - p.x) / 260) } };
   if (!mv) { mem.run = { mac: { kind: 'walk', d1: b.rand() < 0.5 ? -1 : 1, t: 0.1 }, i: 0, air: false }; return; }
+  // a crumbling step it means to land on has fallen: wait for it to grow back (not while on one itself)
+  if (!onCrumb && mv.to != null && fallenStep(sim, mv.to % m.C, Math.floor(mv.to / m.C))) return;
   // look before leaping (the expert always; a less skilled player only when it notices)
   let mac = mv.mac;
-  if ((P.notice >= 1 || notices(b)) && risky(sim, mac)) {
-    const alt = movesToward(m, p.k, nodeOf(m, p), tag).slice(0, 6).find((e) => e.mac !== mac && !risky(sim, e.mac));
+  // a jump that needs him on the middle of his spot (a narrow gap overhead): shuffle there first
+  if (mac.kind === 'jump' && mv.to != null && (!onCrumb || onCrumb < CRUMBLE_T - 0.35)) {
+    const cx = (id % m.C) * TILE + TILE / 2;
+    if (Math.abs(p.x - cx) > 3 && landing(sim, m, mac) !== mv.to) { mem.run = { mac: { kind: 'walk', d1: Math.sign(cx - p.x), t: Math.abs(p.x - cx) > 8 ? 0.05 : 0.02 }, i: 0, air: false }; botStep(s, b, mem); return; }
+  }
+  if (!onCrumb && (P.notice >= 1 || notices(b)) && risky(sim, mac, 0.3, mv.to)) {
+    // a stone guardian on this floor between him and where he's going: hop over it (or wait for the moment)
+    const to = mv.to != null ? (mv.to % m.C) * TILE + TILE / 2 : spot?.x;
+    const hop = sim.guards.length && to != null ? hopOver(sim, Math.sign(to - p.x) || 1) : null;
+    if (hop === 'wait' && !standingRisky(sim, 0.4)) { mem.wait = (mem.wait || 0) + 1; return; }
+    if (hop && hop !== 'wait') { mac = hop; mem.run = { mac, i: 0, air: false }; botStep(s, b, mem); return; }
+    const alt = movesToward(m, p.k, nodeOf(m, p), tag).slice(0, 6).find((e) => e.mac !== mac && !risky(sim, e.mac, 0.3, e.to));
     if (alt) mac = alt.mac;                                                         // another way round, clear right now
-    else if (!standingRisky(sim, 0.6)) { mem.wait = (mem.wait || 0) + 1; return; }  // wait here for the way to clear
+    else if (!standingRisky(sim, 0.6) && b.t - (mem.waitT ?? b.t) < 6) { mem.waitT ??= b.t; return; }  // wait here for the way to clear (a while)
     else {
       const dodge = DODGES.find((d) => !risky(sim, d, 0.05));                      // something is coming: get out of its way
       if (!dodge && !standingRisky(sim, 0.2)) { mem.wait = (mem.wait || 0) + 1; return; }   // not yet: wait for the moment
       mac = dodge || mv.mac;
     }
   }
-  mem.wait = 0;
+  mem.wait = 0; mem.waitT = null;
   if (P.react > 0) { mem.goT = b.t + P.react * (0.3 + 0.7 * b.rand()); mem.goMac = mac; return; }
   mem.run = { mac, i: 0, air: false };
   botStep(s, b, mem);
+}
+
+/** Is he standing on a crumbling step that has started to go? (how long it has been going, or 0) */
+function crumbUnder(sim, p) {
+  const m = sim.m, r = Math.round(p.y / TILE), c = Math.floor(p.x / TILE);
+  let t = 0;
+  m.crumbs.forEach((q, i) => { if (q.r === r && Math.abs(q.c - c) <= 1 && sim.cr[i].t > 0 && !sim.cr[i].gone) t = Math.max(t, sim.cr[i].t); });
+  return t;                                                                    // (how long it has been going: 0 if not)
+}
+/** Has the crumbling step at (c, r) fallen (and not grown back yet)? */
+function fallenStep(sim, c, r) {
+  return sim.m.crumbs.some((q, i) => q.r === r && q.c === c && sim.cr[i].gone);
 }
 
 /** The rules that must always hold (bench invariants): null if all is well. */

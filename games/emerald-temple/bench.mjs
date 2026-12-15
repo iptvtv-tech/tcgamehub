@@ -9,12 +9,9 @@ import { TILE, SUN, tileAt } from './world.js';
 import { LEVELS } from './levels.js';
 
 export default {
-  levels: LEVELS,                      // section 1: the first five halls
+  levels: LEVELS,
   limit: () => 240,                    // seconds the expert may take on a level (it takes well under a minute)
   stuck: 45,                           // 45 s without climbing higher or pressing a plate = stuck
-  // TEMPORARY (owner, 14 Dec 2026): sections 1–2 have only the first ten halls, which can't land in Zone 7's band;
-  // the band is judged on the whole game once levels 11–15 are in. Take this out in section 3.
-  band: { hi: 1, why: 'owner, 14 Dec 2026: sections 1–2 of 4 (levels 1–10 only); judged on the full game from section 3' },
 
   // how high he has climbed since his last start, plus the plates pressed and the beads taken
   progress: (g) => {

@@ -10,6 +10,11 @@
 //  floor (they shiver first); dart walls fire at knee height. The Emerald Door is sealed by glyph plates:
 //  stand on them in the order carved over the door (jaguar, serpent, macaw) and it opens.
 //
+//  Section 2 (levels 6–10): the freeze (an ice statue of himself holds a statue plate's gate), levers (stone
+//  gates, vine bridges) and rolling stones. Section 3 (levels 11–15): stone guardians walking their beat (jump
+//  them, or turn one with the blade), false floors (a hairline crack: they give way) and crumbling steps
+//  (they hold a moment, fall, and grow back); a cool spring's water runs out.
+//
 //  Controls (as in Magma Escape and Inferno Vault): ← → move, ↑ or Space jump (hold for higher), X / J /
 //  click slash. Phone: ◀ ▶ under the left thumb, SLASH and JUMP under the right.
 //
@@ -18,7 +23,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { Sound } from '../../assets/js/audio.js';
-import { TempleSim, TILE, ROCK, LEDGE, SHADE, SUN, SPRING, STAGES, sizeIdx, SLASH_T, tileAt, spikeState, SPIKE_P, GLYPHS, BEAD_PTS, LILY_PTS, PLATE_PTS, DOOR_PTS, DART_HW, canFreeze, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_R, onHold } from './world.js';
+import { TempleSim, TILE, ROCK, LEDGE, SHADE, SUN, SPRING, STAGES, sizeIdx, SLASH_T, tileAt, spikeState, SPIKE_P, GLYPHS, BEAD_PTS, LILY_PTS, PLATE_PTS, DOOR_PTS, DART_HW, canFreeze, FREEZE_FROM, FREEZE_COST, ICE_T, STONE_R, onHold, GUARD_H, GUARD_HW, GUARD_STUN, CRUMBLE_T, CRUMBLE_BACK, SPRING_CAP } from './world.js';
 import { mapFor, nameFor, infoFor, LEVELS } from './levels.js';
 import { drawIceman, drawPuddle, drawSlashArc, PAL } from '../magma-escape/art.js';
 
@@ -88,6 +93,12 @@ const sfx = {
   thaw: () => sfx.play(() => { Sound.noise({ dur: 0.4, vol: 0.06, freq: 3000, to: 900 }); Sound.tone({ freq: 700, to: 300, dur: 0.3, type: 'sine', vol: 0.03 }); }),
   roll: () => sfx.play(() => { Sound.noise({ dur: 0.7, vol: 0.07, freq: 220, to: 160 }); Sound.tone({ freq: 60, to: 50, dur: 0.6, type: 'triangle', vol: 0.05 }); }),
   crumble: () => sfx.play(() => { Sound.noise({ dur: 0.35, vol: 0.12, freq: 900, to: 150 }); Sound.tone({ freq: 110, to: 60, dur: 0.25, type: 'square', vol: 0.04 }); }),
+  clang: () => sfx.play(() => { Sound.tone({ freq: 1200, to: 900, dur: 0.12, type: 'square', vol: 0.05 }); Sound.tone({ freq: 2400, to: 1700, dur: 0.18, type: 'triangle', vol: 0.04 }); Sound.noise({ dur: 0.12, vol: 0.08, freq: 3000, to: 1200, type: 'bandpass' }); }),
+  grind: () => sfx.play(() => Sound.noise({ dur: 0.25, vol: 0.035, freq: 420, to: 300, type: 'bandpass' })),
+  trapdoor: () => sfx.play(() => { Sound.noise({ dur: 0.5, vol: 0.13, freq: 700, to: 120 }); Sound.tone({ freq: 200, to: 70, dur: 0.45, type: 'sawtooth', vol: 0.05 }); }),
+  rattle: () => sfx.play(() => Sound.noise({ dur: 0.3, vol: 0.05, freq: 1600, to: 900, type: 'bandpass' })),
+  regrow: () => sfx.play(() => { Sound.noise({ dur: 0.2, vol: 0.04, freq: 500, to: 900, type: 'bandpass' }); Sound.tone({ freq: Sound.note(67), dur: 0.1, type: 'triangle', vol: 0.025 }); }),
+  dry: () => sfx.play(() => { Sound.noise({ dur: 0.3, vol: 0.05, freq: 2200, to: 600, type: 'bandpass' }); Sound.tone({ freq: Sound.note(72), to: Sound.note(60), dur: 0.3, type: 'sine', vol: 0.03 }); }),
   door: () => sfx.play(() => { Sound.tone({ freq: 80, to: 50, dur: 0.6, type: 'sawtooth', vol: 0.08 }); Sound.noise({ dur: 0.6, vol: 0.1, freq: 500, to: 120 }); [0, 3, 7, 12].forEach((n, i) => Sound.tone({ freq: Sound.note(74 + n), dur: 0.2, type: 'triangle', vol: 0.06, delay: 0.45 + i * 0.08 })); }),
 };
 
@@ -114,14 +125,15 @@ class EmeraldTemple {
     this.sim = new TempleSim(this.m, level);
     this.mapCv = null; this.parts = [];
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, land: 0, flash: 0 });
-    this.hintT = level <= 10 ? 9 : 0;
+    this.hintT = level <= 15 ? 9 : 0;
+    this.fellThrough = false;
     this.layout();
     this.snapCamera();
   }
 
   /** A heart lost: the level starts again, full size, the plates up. */
   onLifeLost() {
-    this.sim.reset(); this.parts = [];
+    this.sim.reset(); this.parts = []; this.fellThrough = false;
     Object.assign(this.anim, { k: this.sim.p.k, dead: 0, hurt: 0, flash: 0 });
     this.snapCamera();
   }
@@ -326,6 +338,26 @@ class EmeraldTemple {
       case 'thaw': this.drops(e.x, e.y - 20, 10); if (this.near(e.y)) sfx.thaw(); break;
       case 'roll': if (this.near(e.y)) sfx.roll(); break;
       case 'crumble': if (this.near(e.y)) { sfx.crumble(); this.puff(e.x, e.y, 10, ['#6b6a58', '#8b8a74', '#a3b18a'], 120, -40); } break;
+      case 'clang': {
+        sfx.clang(); this.sparks(e.x, e.y, 10, '#fde68a', 120); this.puff(e.x, e.y, 5, ['#8b8a74', '#a3b18a'], 70, -30);
+        s.unlock('clang');
+        break;
+      }
+      case 'trapdoor': {
+        sfx.trapdoor(); s.fx.shake(3, 0.25); this.fellThrough = true;
+        this.puff(e.x, e.y + 6, 16, ['#5b5d4c', '#6b6a58', '#3f7a3a'], 140, 40);
+        const [sx, sy] = this.scr(e.x, e.y);
+        if (!this.falseSeen) { this.falseSeen = true; s.fx.text(clamp(sx, 110, W - 110), sy - 50, 'A FALSE FLOOR!', { color: '#fca5a5', size: 16, life: 1.3 }); }
+        break;
+      }
+      case 'shake': if (this.near(e.r * TILE)) sfx.rattle(); break;
+      case 'stepfall': if (this.near(e.y)) { sfx.crumble(); this.puff(e.x, e.y + 6, 12, ['#a8a07a', '#8b8a74', '#6b6a58'], 110, 30); } break;
+      case 'regrow': if (this.near(e.r * TILE)) { sfx.regrow(); this.puff(e.c * TILE + 12, e.r * TILE + 4, 5, ['#86efac', '#a8a07a'], 40, -20); } break;
+      case 'dry': {
+        sfx.dry();
+        if (!this.drySeen) { this.drySeen = true; const [sx, sy] = this.scr(e.c * TILE + 12, e.r * TILE); s.fx.text(clamp(sx, 100, W - 100), sy - 40, 'THE SPRING RUNS DRY', { color: '#7dd3fc', size: 14, life: 1.3 }); }
+        break;
+      }
       case 'door': {
         sfx.door();
         s.award(DOOR_PTS * L, W / 2, vh * 0.32, { color: '#6ee7b7', size: 20 });
@@ -336,6 +368,8 @@ class EmeraldTemple {
         if (sizeIdx(p) === 3) s.unlock('frosty');
         if (L >= 5) s.unlock('stair');
         if (L >= 10) s.unlock('jaguar');
+        if (L === 12 && !this.fellThrough) s.unlock('eagle');
+        if (L >= 15) s.unlock('gate');
         this.ring(p.x, p.y - 30, '#6ee7b7');
         s.completeLevel();
         break;
@@ -390,7 +424,7 @@ class EmeraldTemple {
       const h = hash(x * 7 + y * 13);
       if (h < 0.08) { c.strokeStyle = 'rgba(110,231,183,.08)'; c.lineWidth = 2; c.beginPath(); c.arc(x + 24, y + 24, 12, 0, TAU); c.moveTo(x + 14, y + 24); c.lineTo(x + 34, y + 24); c.moveTo(x + 24, y + 14); c.lineTo(x + 24, y + 34); c.stroke(); }
     }
-    const moving = new Set(m.gates.map((g) => g.r * m.C + g.c));              // gates and bridges are drawn live
+    const moving = new Set([...m.gates, ...m.crumbs].map((g) => g.r * m.C + g.c));   // gates, bridges and crumbling steps are drawn live
     for (let r = 0; r < m.R; r++) for (let col = 0; col < m.C; col++) {
       const k = moving.has(r * m.C + col) ? 0 : tileAt(m, col, r), x = col * TILE, y = r * TILE, h = hash(r * 131 + col * 17);
       if (k === ROCK) {
@@ -462,10 +496,12 @@ class EmeraldTemple {
     }
     // cool springs: clear water in a stone basin
     for (let r = r0; r < r1; r++) for (let c = 0; c < m.C; c++) if (tileAt(m, c, r) === SPRING) {
-      const x = c * TILE, y = r * TILE;
-      ctx.fillStyle = 'rgba(56,189,248,.55)'; ctx.fillRect(x, y + 10, TILE, TILE - 10);
-      ctx.fillStyle = 'rgba(224,242,254,.7)'; ctx.fillRect(x, y + 10 + Math.sin(t * 3 + c) * 1.2, TILE, 2);
-      if (Math.random() < 0.02) this.parts.push({ x: x + Math.random() * TILE, y: y + 12, vx: 0, vy: -20, life: 0.6, max: 0.6, size: 1.2, color: '#e0f2fe', grav: 0, drag: 0 });
+      const x = c * TILE, y = r * TILE, left = sim.waterAt(r * m.C + c) / SPRING_CAP, top = y + 10 + (TILE - 12) * (1 - left);
+      ctx.fillStyle = '#3d3a2c'; ctx.fillRect(x, y + TILE - 3, TILE, 3);                       // the basin's floor
+      if (left <= 0) { ctx.strokeStyle = 'rgba(120,110,80,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 3, y + TILE - 2); ctx.lineTo(x + 9, y + TILE - 5); ctx.lineTo(x + 15, y + TILE - 2); ctx.stroke(); continue; }
+      ctx.fillStyle = 'rgba(56,189,248,.55)'; ctx.fillRect(x, top, TILE, y + TILE - top);
+      ctx.fillStyle = 'rgba(224,242,254,.7)'; ctx.fillRect(x, top + Math.sin(t * 3 + c) * 1.2, TILE, 2);
+      if (Math.random() < 0.02 * left) this.parts.push({ x: x + Math.random() * TILE, y: y + 12, vx: 0, vy: -20, life: 0.6, max: 0.6, size: 1.2, color: '#e0f2fe', grav: 0, drag: 0 });
     }
     // jade beads and dew lilies
     for (const q of sim.beads) if (!q.got && q.y > camY - 30 && q.y < camY + vh + 30) {
@@ -516,6 +552,7 @@ class EmeraldTemple {
     }
     for (const q of sim.statues) this.drawStatue(ctx, q);
     for (const st of sim.stones) if (st.y > camY - 30 && st.y < camY + vh + 30) this.drawStone(ctx, st);
+    for (const q of sim.guards) if (q.y > camY - 60 && q.y < camY + vh + 30) this.drawGuard(ctx, q);
     this.drawPlayer(ctx);
     this.drawParts(ctx);
     ctx.restore();
@@ -559,6 +596,41 @@ class EmeraldTemple {
         ctx.beginPath(); if (g.kind === 'h') { ctx.moveTo(x + 12, y + 5); ctx.lineTo(x + 12, y + 19); ctx.moveTo(x + 6, y + 9); ctx.lineTo(x + 18, y + 15); ctx.moveTo(x + 18, y + 9); ctx.lineTo(x + 6, y + 15); } else { ctx.arc(x + 12, y + 12, 5, 0, TAU); } ctx.stroke();
       }
     }
+    // false floors: the stone floor to look at, with a hairline crack (it shivers under his weight, then drops)
+    m.falses.forEach((q, i) => {
+      const f = sim.ff[i], x = q.c * TILE, y = q.r * TILE;
+      if (f.gone || y < camY - TILE || y > camY + vh + TILE) return;
+      const jig = f.on ? Math.sin(t * 90) * 1.2 : 0;
+      ctx.save(); ctx.translate(jig, 0);
+      const h = hash(q.r * 131 + q.c * 17);
+      ctx.fillStyle = h < 0.33 ? '#5b5d4c' : h < 0.66 ? '#53564a' : '#606353'; ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x, y + TILE - 3, TILE, 3); ctx.fillRect(x + TILE - 2, y, 2, TILE);
+      ctx.fillStyle = '#3f7a3a'; ctx.fillRect(x, y, TILE, 4);
+      ctx.fillStyle = '#5fa04e'; for (let k = 0; k < 4; k++) { const hh = hash(q.r * 7 + q.c * 31 + k); ctx.beginPath(); ctx.arc(x + 3 + k * 6, y + 2, 2 + hh * 2.5, 0, TAU); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(20,20,14,.55)'; ctx.lineWidth = 1;                 // the tell: a thin crack across it
+      ctx.beginPath(); ctx.moveTo(x + 2, y + 8 + h * 4); ctx.lineTo(x + 9, y + 11); ctx.lineTo(x + 14, y + 7 + h * 6); ctx.lineTo(x + 22, y + 12); ctx.stroke();
+      ctx.restore();
+    });
+    // crumbling steps: pale cracked slabs; they shake once stood on, fall, and grow back
+    m.crumbs.forEach((q, i) => {
+      const f = sim.cr[i], x = q.c * TILE, y = q.r * TILE;
+      if (y < camY - TILE || y > camY + vh + TILE) return;
+      if (f.gone) {
+        const back = 1 - clamp(f.back / CRUMBLE_BACK, 0, 1);
+        ctx.strokeStyle = `rgba(168,160,122,${(0.2 + 0.4 * back).toFixed(3)})`; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.strokeRect(x + 1.5, y + 0.5, TILE - 3, 7); ctx.setLineDash([]);
+        return;
+      }
+      const go = f.t > 0 ? f.t / CRUMBLE_T : 0, jig = go ? Math.sin(t * 70 + q.c) * (0.6 + 1.8 * go) : 0;
+      ctx.save(); ctx.translate(jig, go * 1.5);
+      ctx.fillStyle = '#a8a07a'; ctx.fillRect(x + 1, y, TILE - 2, 8);
+      ctx.fillStyle = '#c2b98f'; ctx.fillRect(x + 1, y, TILE - 2, 2);
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + 1, y + 8, TILE - 2, 2);
+      ctx.strokeStyle = `rgba(60,52,30,${(0.5 + 0.5 * go).toFixed(3)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + 10, y + 4); ctx.lineTo(x + 8, y + 8); ctx.moveTo(x + 17, y); ctx.lineTo(x + 15, y + 5); ctx.stroke();
+      if (go > 0.4 && Math.random() < 0.3) this.parts.push({ x: x + Math.random() * TILE, y: y + 9, vx: 0, vy: 20, life: 0.4, max: 0.4, size: 1.2, color: '#a8a07a', grav: 500, drag: 0 });
+      ctx.restore();
+    });
     for (const q of m.levers) {
       if (q.y < camY - 40 || q.y > camY + vh + 40) continue;
       const a = this.leverA = (this.leverA ?? 0) + ((sim.lever ? 1 : -1) * 0.7 - (this.leverA ?? 0)) * 0.3;
@@ -605,6 +677,31 @@ class EmeraldTemple {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, STONE_R, 0, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(30,30,20,.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-STONE_R * 0.6, 0); ctx.lineTo(STONE_R * 0.6, 0); ctx.moveTo(0, -STONE_R * 0.6); ctx.lineTo(0, STONE_R * 0.6); ctx.stroke();
     ctx.fillStyle = '#3f7a3a'; ctx.beginPath(); ctx.arc(STONE_R * 0.4, -STONE_R * 0.5, 3, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  /** A stone guardian: a jaguar warrior carved from the temple's stone, eyes glowing green (dim while it reels). */
+  drawGuard(ctx, q) {
+    const stun = q.stun > 0, step = stun ? 0 : Math.sin(this.t * 9 + q.x0) , d = q.dir, x = q.x, y = q.y, H = GUARD_H, hw = GUARD_HW;
+    ctx.save(); ctx.translate(x + (stun ? Math.sin(this.t * 60) * 1.2 : 0), y);
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, -1, hw + 4, 3, 0, 0, TAU); ctx.fill();
+    // legs (a stiff stone stride)
+    ctx.fillStyle = '#4f5243';
+    ctx.fillRect(-hw + 2 + step * 2, -12, 7, 12); ctx.fillRect(hw - 9 - step * 2, -12, 7, 12);
+    // body: a carved block with a jade band
+    const g = ctx.createLinearGradient(-hw, -H, hw, 0); g.addColorStop(0, '#7d806b'); g.addColorStop(1, '#55584a');
+    ctx.fillStyle = g; roundRect(ctx, -hw - 1, -H + 8, hw * 2 + 2, H - 18, 4); ctx.fill();
+    ctx.fillStyle = '#2f6b4f'; ctx.fillRect(-hw - 1, -H + 18, hw * 2 + 2, 3);
+    ctx.strokeStyle = 'rgba(30,30,22,.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-4, -H + 22); ctx.lineTo(-1, -H + 26); ctx.lineTo(-5, -14); ctx.stroke();
+    // the jaguar head: ears, a muzzle facing where it walks
+    ctx.fillStyle = '#6e715d'; roundRect(ctx, -hw + 1 + d * 2, -H, hw * 2 - 2, 12, 4); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-hw + 3, -H + 1); ctx.lineTo(-hw + 6, -H - 5); ctx.lineTo(-hw + 9, -H + 1); ctx.moveTo(hw - 9, -H + 1); ctx.lineTo(hw - 6, -H - 5); ctx.lineTo(hw - 3, -H + 1); ctx.fill();
+    ctx.fillStyle = '#5a5d4b'; roundRect(ctx, d > 0 ? hw - 4 : -hw - 3, -H + 4, 7, 7, 2); ctx.fill();
+    // eyes
+    const glow = stun ? 0.25 : 0.75 + 0.25 * Math.sin(this.t * 5 + q.x0);
+    ctx.fillStyle = `rgba(52,211,153,${glow.toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(d * 2 - 3 + d * 2, -H + 5, 1.8, 0, TAU); ctx.arc(d * 2 + 3 + d * 2, -H + 5, 1.8, 0, TAU); ctx.fill();
+    if (!stun && Math.random() < 0.04) this.parts.push({ x: x + d * 4, y: y - H + 5, vx: d * 10, vy: -8, life: 0.4, max: 0.4, size: 1, color: '#6ee7b7', grav: 0, drag: 1 });
     ctx.restore();
   }
 
@@ -727,7 +824,12 @@ class EmeraldTemple {
       : L === 7 ? ['SLASH a lever: gates swing, vine bridges drop.', 'What opens one way may shut another.']
       : L === 8 ? ['Stones roll out of the jaguar mouths: jump them.', 'An ice statue in the way stops a stone dead.']
       : L === 9 ? ['The lever drops the bridge but shuts the gallery.', 'Get what you need first, then slash.']
-      : ['Everything at once: plan your way up.', 'Cool off in the springs before you freeze.'];
+      : L === 10 ? ['Everything at once: plan your way up.', 'Cool off in the springs before you freeze.']
+      : L === 11 ? ['Stone guardians walk their beat: jump over one,', 'or SLASH it and it turns away for a moment.']
+      : L === 12 ? ['A hairline crack gives a false floor away.', 'Jump over it: it drops the moment you land.']
+      : L === 13 ? ['Cracked steps hold you for a moment, then fall.', 'Keep moving: they grow back.']
+      : L === 14 ? ['A spring\'s cold water runs out: use it well.', 'Guardians, darts and crumbling steps together.']
+      : ['The Emerald Gate: everything the temple knows.', 'A false floor can be a shortcut down, too.'];
     ctx.save(); ctx.globalAlpha = a;
     const y = vh - 78;
     ctx.fillStyle = 'rgba(5,12,8,.74)'; roundRect(ctx, 24, y, W - 48, 54, 12); ctx.fill();

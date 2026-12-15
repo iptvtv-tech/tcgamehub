@@ -882,7 +882,7 @@ export const GAMES = [
     noDaily: true,                  // hand-drawn temple halls: the Daily seed changes nothing, so no Daily mode
     gold: 'Golden Iceman (jungle)', // golden character, unlocked by the Zone 7 jewel (won in this game) — never sold
     title: 'Emerald Temple',
-    tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps, the dart walls and the rolling stones, freeze into an ice statue to hold a gate open, throw the levers, and step on the glyph plates in the order carved on the Emerald Door to open it.',
+    tagline: 'Climb an overgrown jungle temple as the Iceman, side-on. The heat melts him in the sunbeams, so hop from shade to shade and cool off in the springs. Dodge the spike traps, the dart walls, the rolling stones and the stone guardians, watch for false floors and crumbling steps, freeze into an ice statue to hold a gate open, throw the levers, and step on the glyph plates in the order carved on the Emerald Door to open it.',
     controls: '← → move · ↑ or Space jump (hold for higher) · X, J or click to slash · F or L to freeze, from level 6 · touch: ◀ ▶, JUMP, SLASH and FREEZE',
     color: '#10b981',
     isNew: true,
@@ -895,6 +895,9 @@ export const GAMES = [
       { id: 'statue',    icon: '🗿', title: 'Cold Shoulder',    desc: 'Hold a stone gate open with your own ice statue' },
       { id: 'lever',     icon: '🎚️', title: 'The Temple Shifts', desc: 'Throw a lever and drop a vine bridge' },
       { id: 'jaguar',    icon: '🐆', title: 'The Jaguar Stair', desc: 'Open the door of level 10' },
+      { id: 'clang',     icon: '🗡️', title: 'Stone Turner',     desc: 'Turn a stone guardian round with your ice blade' },
+      { id: 'eagle',     icon: '🦅', title: 'Eagle Eye',        desc: 'Clear The Hall of Lies without a false floor giving way under you' },
+      { id: 'gate',      icon: '💚', title: 'The Emerald Gate', desc: 'Open the door of level 15' },
     ],
   },
   {
