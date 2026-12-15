@@ -78,8 +78,13 @@ for (let level = 1; level <= 20; level++) for (const seed of [1, 2]) {
   tapBtn('undo'); settle(s);
   t.check(JSON.stringify(g.state) === states[3], 'UNDO did not put back the last hop');
   t.check(!sunk(g, g.state.f), 'after UNDO the frog sits on a sunk pad');
+  const before = s.score;
   tapBtn('restart'); settle(s);
   t.check(JSON.stringify(g.state) === states[0] && g.history.length === 0, 'RESTART did not put the pond back as it was');
+  // RESTART costs points (25 × the pond), never taking the score below 0 (owner's choice, 15 Dec 2026)
+  t.check(s.score === Math.max(0, before - 25 * g.level), `RESTART should cost ${25 * g.level} points (score ${before} → ${s.score})`);
+  for (let i = 0; i < 3 && g.history.length === 0; i++) { tapBtn('restart'); settle(s); }
+  t.check(s.score >= 0, 'RESTART took the score below 0');
 }
 
 // ── 4 · the lotus ──

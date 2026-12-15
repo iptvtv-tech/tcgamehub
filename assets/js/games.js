@@ -933,8 +933,8 @@ export const GAMES = [
     genres: ['puzzle'],
     gold: 'Golden Frog',            // golden character, unlocked by the Zone 7 jewel (won in Zone 7's Legends game) — never sold
     title: 'Lily Hop',
-    tagline: 'A frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks behind you. Use every pad once and finish on the golden lotus. UNDO and RESTART are free.',
-    controls: 'Arrow keys or tap a glowing pad to hop · UNDO · RESTART',
+    tagline: 'A frog-hop puzzle on a jungle pond. Hop to the nearest lily pad in a line, and the pad you leave sinks behind you. Use every pad once and finish on the golden lotus. UNDO is free; RESTART costs a few points.',
+    controls: 'Arrow keys or tap a glowing pad to hop · UNDO (free) · RESTART (costs points)',
     color: '#14b8a6',
     isNew: true,
     achievements: [

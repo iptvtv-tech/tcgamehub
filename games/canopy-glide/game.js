@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { Sky } from './sky.js';
 import { runGame, progressBar, clamp, roundRect } from '../../assets/js/engine.js';
+import { drawIcemanCameo } from '../../assets/js/iceman-cameo.js';
 import { W, H, CEIL, FLOOR, BODY, TW, DRAFT_FROM, SNAG_FROM, HAWK_FROM, WIND_FROM, RING_FROM, SWAY_FROM, RING_R, swayAt, perfectAt, branchOf, ROUTE_FROM, MAX_CARRY, HAWK_SPAN, HAWK_WARN, OWL_REACH, isOwlLevel, owlStart, stepOwl, stepFly, launch, meets, draftAt, windAt, hawkAt, makeLevel } from './world.js';
 
 const CLIMB_T = 0.75;        // s to scamper from the landing branch up to the launch branch
@@ -867,6 +868,9 @@ class CanopyGlide {
         ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(nx - 7, y - 21 + bob, 1.4, 0, Math.PI * 2); ctx.arc(nx - 1, y - 21 + bob, 1.4, 0, Math.PI * 2); ctx.fill();
       }
       ctx.fillStyle = '#f472b6'; for (let p = 0; p < 5; p++) { const a = p * 1.256; ctx.beginPath(); ctx.ellipse(nx + 24 + Math.cos(a) * 4, y - 22 + Math.sin(a) * 4, 4, 2.6, a, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (nest) {                                                          // the Iceman, waiting by the nest (he is following the emerald through the jungle)
+      drawIcemanCameo(ctx, x1 - 16, y, { h: 44, t: this.t, face: -1, cheer: this.landed ? 1 : 0, say: this.landed ? 'NICE!' : '', heat: 0.4 });
     }
   }
 

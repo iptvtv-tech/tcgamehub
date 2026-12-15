@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 import { runGame, roundRect, clamp } from '../../assets/js/engine.js';
 import { drawCapy, restingFace } from './capy.js';
+import { drawIcemanCameo } from '../../assets/js/iceman-cameo.js';
 import { islandW, forkAt, fastAt, FORK_FROM, BOOST_T, BOOST_WAIT, RiverSim, makeRiver, bendAt as riverBend, lineAt, TONGUE_W, TONGUE_FROM, EDDY_FROM, halfAt, roomTo, logAt, crocAt, CROC_LEN, LUNGE, FINAL_LEVEL, PR, PL, LOG_FROM, CROC_FROM, POOL_FROM, FALL_FROM } from './world.js';
 
 const W = 480, H = 720;
@@ -82,6 +83,7 @@ const SFX = {
   bank: (S, pan) => { S.noise({ dur: 0.25, vol: 0.14, freq: 500, type: 'lowpass', pan }); S.tone({ freq: 140, to: 80, dur: 0.18, type: 'triangle', vol: 0.12, pan }); },
   flip: (S) => { S.noise({ dur: 0.9, vol: 0.22, freq: 2400, to: 300, type: 'bandpass' }); S.tone({ freq: 300, to: 90, dur: 0.5, type: 'sawtooth', vol: 0.08 }); S.noise({ dur: 0.5, vol: 0.12, freq: 400, type: 'lowpass', delay: 0.15 }); },
   flag: (S) => [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: 0.22, type: 'triangle', vol: 0.09, delay: i * 0.06 })),
+  hoot: (S) => { [0, 0.16, 0.3].forEach((d, i) => S.tone({ freq: S.note(76 + (i % 2 ? 3 : 0)), to: S.note(84), dur: 0.12, type: 'triangle', vol: 0.05, delay: d })); },   // a monkey on the bank
   fruit: (S, k = 0) => { S.noise({ dur: 0.05, vol: 0.08, freq: 2000, type: 'bandpass' }); S.tone({ freq: S.note(79 + Math.min(k, 8)), dur: 0.2, type: 'sine', vol: 0.12, delay: 0.02 }); },
   shave: (S, pan) => { S.noise({ dur: 0.3, vol: 0.1, freq: 3000, to: 900, type: 'bandpass', pan }); S.tone({ freq: S.note(84), to: S.note(91), dur: 0.15, type: 'sine', vol: 0.06, delay: 0.05 }); },
   win: (S) => [0, 4, 7, 12, 16, 19, 24].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.3, type: 'triangle', vol: 0.1, delay: i * 0.07 })),
@@ -112,8 +114,19 @@ class RiverRapids {
     this.arrive = 0; this.flawless = true; this.shaved = new Set(); this.nuts = 0;
     this.camX = this.sim.p.x; this.lastDir = 0; this.lean = 0;
     this.mood = null; this.face = 'calm'; this.faceT = 0; this.blinkT = 3; this.strokeK = 0;
+    this.flip = null;
+    // (owner's play-test, 15 Dec 2026: "not much happening") the river's wildlife: fish leaping across the
+    // water as the raft comes near (pass under one as it comes down and the capybara snatches it: points),
+    // birds crossing the sky, and monkeys in the bank trees who cheer, hoot and throw a banana into the water
+    let seq = this.level * 7919 + Math.floor(this.river.len * 13);   // (its own dice, so the seeded river's stay as they were)
+    const rng = () => hash(seq++), len = this.river.len;
+    this.fish = [];
+    for (let z = 40 + rng() * 20; z < len - 25; z += 26 + rng() * 22) this.fish.push({ z, side: rng() < 0.5 ? -1 : 1, t: -1, got: false, k: 0.8 + rng() * 0.5 });
+    this.monkeys = [];
+    for (let z = 30 + rng() * 30; z < len - 20; z += 45 + rng() * 40) this.monkeys.push({ z, side: rng() < 0.5 ? -1 : 1, seen: false, t: 0, ph: rng() * 6 });
+    this.birds = []; this.birdT = 2;
   }
-  onLifeLost() { this.sim.reset(); this.camX = this.sim.p.x; this.flawless = false; this.spray = []; this.drop = 0; this.mood = null; this.setMood('soggy', 2.2, 4); }
+  onLifeLost() { this.sim.reset(); this.camX = this.sim.p.x; this.flawless = false; this.spray = []; this.drop = 0; this.flip = null; this.mood = null; this.setMood('soggy', 2.2, 4); for (const f of this.fish) if (f.z > this.sim.p.z) { f.t = -1; f.got = false; } }
 
   /** Show a mood on the capybara's face for t seconds (a stronger one isn't cut short by a weaker). */
   setMood(face, t, prio = 1) {
@@ -190,6 +203,8 @@ class RiverRapids {
         if (e.hazard?.kind === 'croc') this.sfx('snap', e.hazard.side * 0.5);
         if (e.hazard?.kind === 'log') this.sfx('thud');
         this.sfx('flip'); s.fx.shake(9, 0.4); s.fx.flash('#bfe9ff');
+        // the raft rolls right over, and the capybara is thrown off into the water
+        this.flip = { t: 0, dir: e.hazard?.side ? -e.hazard.side : (p.vx >= 0 ? 1 : -1), splashed: false };
         this.splash(W / 2, RAFT_Y - 20, 50, '#e0fbff');
         s.fx.text(W / 2, RAFT_Y - 150, { croc: 'SNAP!', pool: 'SUCKED UNDER!', fall: 'OVER THE ROCKS!', log: 'LOGGED!' }[e.hazard?.kind] || 'FLIPPED!', { color: '#fca5a5', size: 30, life: 1.2 });
         return s.hurt();
@@ -225,6 +240,7 @@ class RiverRapids {
       }
     }
     this.closeShaves();
+    this.wildlife(dt);
     this.readWater(dt);
     this.readFace(dt);
     this.follow(dt);
@@ -331,7 +347,41 @@ class RiverRapids {
     for (let i = 0; i < n; i++) this.spray.push({ x: x + (Math.random() - 0.5) * 30, y, vx: (Math.random() - 0.5) * 200, vy: -60 - Math.random() * 200, r: 1.5 + Math.random() * 3, life: 0.6 + Math.random() * 0.3, col });
   }
   idle(dt) { this.t += dt; this.drift(dt); }
+  /** Fish, monkeys and birds: they come alive as the raft nears. A leaping fish can be snatched. */
+  wildlife(dt) {
+    const p = this.sim.p, s = this.s, L = this.level;
+    for (const f of this.fish) {
+      if (f.t < 0 && f.z - p.z < 11 && f.z > p.z) { f.t = 0; f.x0 = f.side * (halfAt(this.river, f.z) - 0.6); f.x1 = -f.x0 * 0.4; }
+      if (f.t >= 0 && f.t < 1.6) {
+        f.t += dt;
+        const k = f.t / 1.1, h = 4 * 2.2 * k * (1 - k);              // a 2.2 m arc over 1.1 s
+        f.x = lerp(f.x0, f.x1, Math.min(1, k)); f.h = Math.max(0, h);
+        if (!f.got && k > 0.15 && k < 1 && Math.abs(f.z - p.z) < 1.4 && Math.abs(f.x - p.x) < 1.3 && f.h < 2) {
+          f.got = true; f.t = 2;
+          s.award(30 * L, W / 2, RAFT_Y - 140, { chain: true, color: '#7dd3fc', size: 20 });
+          s.fx.text(W / 2, RAFT_Y - 175, 'CAUGHT A FISH!', { color: '#bae6fd', size: 18, life: 0.9 });
+          this.setMood('happy', 0.9, 2); this.sfx('fruit', this.nuts++);
+        }
+        if (f.t >= 1.1 && !f.splash) { f.splash = true; const q = this.project(f.x1, 0, f.z); if (q) this.splash(q[0], q[1], 6, '#e0fbff'); }
+      }
+    }
+    for (const m of this.monkeys) {
+      if (!m.seen && m.z - p.z < 30 && m.z > p.z) { m.seen = true; m.t = 0; if (Math.random() < 0.6) this.sfx('hoot'); }
+      if (m.seen) m.t += dt;
+    }
+    if ((this.birdT -= dt) <= 0) {
+      this.birdT = 5 + Math.random() * 7;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      this.birds.push({ x: dir > 0 ? -40 : W + 40, y: 60 + Math.random() * (HORIZON - 120), dir, v: 70 + Math.random() * 60, ph: Math.random() * 6, kind: Math.random() < 0.5 ? 'toucan' : 'egret' });
+    }
+    for (const b of this.birds) { b.x += b.dir * b.v * dt; b.ph += dt * 9; }
+    this.birds = this.birds.filter((b) => b.x > -60 && b.x < W + 60);
+  }
   drift(dt) {
+    if (this.flip) {
+      this.flip.t += dt;
+      if (!this.flip.splashed && this.flip.t > 0.55) { this.flip.splashed = true; this.splash(W / 2 + this.flip.dir * 110, RAFT_Y - 30, 30, '#e0fbff'); }
+    }
     if (this.drop > 0) this.drop = Math.max(0, this.drop - dt);
     for (const c of this.spray) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 500 * dt; c.life -= dt; }
     if (this.spray.length) this.spray = this.spray.filter((c) => c.life > 0);
@@ -349,6 +399,7 @@ class RiverRapids {
   render(ctx) {
     const s = this.s, band = s.bands?.bottom || 0, bottom = H + band, p = this.sim.p;
     this.drawSky(ctx);
+    for (const b of this.birds || []) this.drawBird(ctx, b);
     this.drawRiver(ctx, bottom);
     this.drawWater(ctx);
     // everything on the river, far to near
@@ -357,6 +408,8 @@ class RiverRapids {
     for (const h of r.hazards) if (h.z > z0 && h.z < z1) list.push({ z: h.z + (h.kind === 'pool' ? 3 : 0), f: () => this['draw_' + h.kind](ctx, h) });
     for (const q of r.fruit) if (!q.got && q.z > z0 && q.z < z1) list.push({ z: q.z, f: () => this.drawMango(ctx, q) });
     for (const f of r.flags) if (f.z > z0 && f.z < z1) list.push({ z: f.z, f: () => this.drawFlag(ctx, f) });
+    for (const q of this.fish || []) if (q.t >= 0 && q.t < 1.1 && !q.got && q.z > z0 && q.z < z1) list.push({ z: q.z - 0.1, f: () => this.drawFish(ctx, q) });
+    for (const m of this.monkeys || []) if (m.z > z0 && m.z < z1) list.push({ z: m.z - 0.2, f: () => this.drawMonkey(ctx, m) });
     for (const f of r.forks) {
       if (f.z0 + 3 > z0 && f.z0 < z1) list.push({ z: f.z0 + 3, f: () => this.drawForkSign(ctx, f) });
       for (let z = Math.ceil(Math.max(f.z0, z0) / 5) * 5; z < Math.min(f.z1, z1); z += 5) list.push({ z: z + 0.5, f: () => this.drawIslandTree(ctx, f, z) });
@@ -529,6 +582,9 @@ class RiverRapids {
       ctx.fillStyle = '#78350f'; roundRect(ctx, s[0] - 2.6 * s[2], s[1] - 0.6 * s[2], 5.2 * s[2], 1.3 * s[2], 0.2 * s[2]); ctx.fill();
       ctx.fillStyle = '#fef3c7'; ctx.font = `800 ${Math.max(6, 0.8 * s[2])}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('LANDING', s[0], s[1] + 0.05 * s[2]);
     }
+    // the Iceman, waiting on the landing (he is following the emerald through the jungle): he waves you in
+    const ice = this.project(h * 0.45, 0.4, z + 2.5);
+    if (ice && ice[2] > 4) drawIcemanCameo(ctx, ice[0], ice[1], { h: 1.7 * ice[2], t: this.t, face: -1, cheer: this.arrive > 0 ? 1 : 0, say: this.arrive > 0 ? 'NICE!' : ice[2] > 14 ? 'THIS WAY!' : '', heat: 0.4 });
   }
 
   /** A jungle tree on the bank: a leaning trunk and a crown of leaves (a palm now and then). */
@@ -649,7 +705,10 @@ class RiverRapids {
     const s = this.s, p = this.sim.p, gold = s.gold, bob = Math.sin(this.t * 7) * 2 + Math.sin(this.t * 3.1) * 1.5;
     const dr = this.drop > 0 ? Math.sin((1 - this.drop / 0.7) * Math.PI) : 0;          // shooting a waterfall: up, over and down
     const th = p.th + (this.drop > 0 ? 0.12 * Math.sin(this.drop * 9) : 0), ns = Math.sin(th), nc = Math.cos(th);
-    const lift = -dr * 46 + bob, roll = clamp(p.om / 1.6, -1, 1) * 0.06;
+    const F0 = this.flip, fk = F0 ? clamp(F0.t / 0.7, 0, 1) : 0, ease = fk * fk * (3 - 2 * fk);
+    // a crash: the raft is thrown up and rolls right over (seen from behind, a roll is a turn of the picture)
+    const lift = -dr * 46 + bob - (F0 ? Math.sin(Math.PI * Math.min(1, fk * 1.15)) * 44 - fk * 10 : 0);
+    const roll = clamp(p.om / 1.6, -1, 1) * 0.06 + (F0 ? F0.dir * Math.PI * ease : 0);
     // a point on the raft: u across it, w along it (to the nose), y up
     const at = (u, w, y = 0.18) => { const q = this.project(p.x + u * nc + w * ns, y, p.z + w * nc - u * ns); return q ? [q[0], q[1] + lift, q[2]] : null; };
     const c = at(0, 0);
@@ -674,7 +733,9 @@ class RiverRapids {
     for (const w of [-PL * 0.6, PL * 0.55]) { const l = at(-PR, w, 0.3), r = at(PR, w, 0.3); if (l && r) { ctx.strokeStyle = '#7c5a2e'; ctx.lineWidth = Math.max(2, 0.08 * l[2]); ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(r[0], r[1]); ctx.stroke(); } }   // lashings
     // the capybara, sitting in the middle facing back at us (as a rower does), her mood on her face
     const body = at(0, -0.1, 0.2 + 0.3 * CAPY);
-    if (body) {
+    if (F0) {                                                          // upside down: the raft's underside, dripping
+      if (fk > 0.5) { ctx.fillStyle = 'rgba(30,60,40,.35)'; const a0 = at(-PR, -PL, 0.25), a1 = at(PR, PL, 0.25); if (a0 && a1) { ctx.fillRect(Math.min(a0[0], a1[0]), Math.min(a0[1], a1[1]), Math.abs(a1[0] - a0[0]), Math.abs(a1[1] - a0[1])); } }
+    } else if (body) {
       const side = p.steer ? -p.steer : 0;
       drawCapy(ctx, {
         x: body[0], y: body[1], sc: body[2] * CAPY, t: this.t, face: this.face, faceT: this.faceT, gold,
@@ -683,6 +744,75 @@ class RiverRapids {
       });
       if (side && this.strokeK < 0.72 && Math.random() < 0.5) { const bl = at(side * (PR + 0.2), -0.2, 0); if (bl) this.splash(bl[0], bl[1], 1, '#e0fbff'); }
     }
+    ctx.restore();
+    if (F0 && body) {                                                  // the capybara, tumbling off into the river
+      const k = clamp(F0.t / 0.6, 0, 1), x = body[0] + F0.dir * 120 * k, y = body[1] - Math.sin(Math.PI * k) * 80 + k * k * 40;
+      if (k < 1) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(F0.dir * k * 5); ctx.translate(-x, -y);
+        drawCapy(ctx, { x, y, sc: body[2] * CAPY * (1 - 0.15 * k), t: this.t, face: 'scared', faceT: 0, gold: s.gold, lean: 0, look: 0, stroke: { side: 0, k: 0 }, blink: 0 });
+        ctx.restore();
+      } else {                                                         // her head bobbing up in the water
+        const hy = RAFT_Y - 20 + Math.sin(this.t * 6) * 3, hx = W / 2 + F0.dir * 115, sc = body[2] * CAPY;
+        ctx.fillStyle = s.gold ? '#f59e0b' : '#8a5a3b'; ctx.beginPath(); ctx.ellipse(hx, hy, 0.42 * sc, 0.3 * sc, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(hx - 0.14 * sc, hy - 0.08 * sc, 0.05 * sc, 0, TAU); ctx.arc(hx + 0.14 * sc, hy - 0.08 * sc, 0.05 * sc, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(236,254,255,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(hx, hy + 0.2 * sc, 0.6 * sc + Math.sin(this.t * 8) * 3, 0.12 * sc, 0, 0, TAU); ctx.stroke();
+      }
+    }
+  }
+
+  /** A fish leaping across the river in a silver arc. */
+  drawFish(ctx, q) {
+    const pr = this.project(q.x, q.h, q.z);
+    if (!pr) return;
+    const [x, y, sc] = pr, k = q.t / 1.1, ang = (1 - 2 * k) * -0.9 * Math.sign(q.x1 - q.x0);
+    if (sc < 3) return;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(Math.sign(q.x1 - q.x0) || 1, 1);
+    const L = 0.55 * sc * q.k, Hh = 0.2 * sc * q.k;
+    const g = ctx.createLinearGradient(0, -Hh, 0, Hh); g.addColorStop(0, '#94a3b8'); g.addColorStop(0.5, '#e2e8f0'); g.addColorStop(1, '#f8fafc');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, L / 2, Hh, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.moveTo(-L * 0.45, 0); ctx.lineTo(-L * 0.75, -Hh * 0.9 + Math.sin(this.t * 30) * Hh * 0.3); ctx.lineTo(-L * 0.75, Hh * 0.9); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(L * 0.3, -Hh * 0.2, Math.max(1, Hh * 0.18), 0, TAU); ctx.fill();
+    ctx.restore();
+    if (Math.random() < 0.3) this.splash(x, y + 4, 1, '#e0fbff');
+  }
+
+  /** A monkey in a bank tree: it hoots and bounces as the raft comes, waves, and sometimes throws a banana in. */
+  drawMonkey(ctx, m) {
+    const h = halfAt(this.river, m.z), pr = this.project(m.side * (h + 1.6), 3.2, m.z);
+    if (!pr) return;
+    const [x, y, sc] = pr, r = 0.3 * sc;
+    if (r < 1.5) return;
+    const t = this.t + m.ph, excited = m.seen && m.t < 4, bounce = excited ? Math.abs(Math.sin(t * 10)) * r * 0.8 : Math.sin(t * 2) * r * 0.1;
+    // the branch it sits on
+    ctx.strokeStyle = '#5b3b1f'; ctx.lineWidth = Math.max(2, r * 0.5); ctx.beginPath(); ctx.moveTo(x + m.side * r * 3, y + r * 1.6); ctx.lineTo(x - m.side * r * 2.5, y + r * 1.3); ctx.stroke();
+    const by = y - bounce;
+    ctx.fillStyle = '#7c4a24';
+    ctx.beginPath(); ctx.ellipse(x, by + r * 0.5, r * 0.8, r, 0, 0, TAU); ctx.fill();               // body
+    ctx.strokeStyle = '#7c4a24'; ctx.lineWidth = Math.max(1.5, r * 0.25);
+    ctx.beginPath(); ctx.moveTo(x + m.side * r * 0.6, by + r); ctx.quadraticCurveTo(x + m.side * r * 2, by + r * 2.6, x + m.side * r * 1.4, by + r * 3.2); ctx.stroke();   // tail
+    const wave = excited ? Math.sin(t * 14) * 0.6 : 0;                                                // an arm up, waving
+    ctx.beginPath(); ctx.moveTo(x - m.side * r * 0.5, by); ctx.lineTo(x - m.side * r * (1.1 + wave * 0.3), by - r * (excited ? 1.3 : 0.2)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, by - r * 0.7, r * 0.62, 0, TAU); ctx.fill();                          // head
+    ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.ellipse(x, by - r * 0.6, r * 0.42, r * 0.36, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x - r * 0.16, by - r * 0.72, Math.max(0.8, r * 0.07), 0, TAU); ctx.arc(x + r * 0.16, by - r * 0.72, Math.max(0.8, r * 0.07), 0, TAU); ctx.fill();
+    if (excited) { ctx.fillStyle = '#3b0d0d'; ctx.beginPath(); ctx.ellipse(x, by - r * 0.45, r * 0.12, r * 0.14, 0, 0, TAU); ctx.fill(); }
+    // a thrown banana, arcing into the river
+    if (m.seen && m.t > 0.6 && m.t < 1.6 && hash(m.z * 13) < 0.5) {
+      const k = (m.t - 0.6), bx = x - m.side * k * r * 9, byy = by - r + (-3 + 9 * k) * k * r * 3;
+      ctx.save(); ctx.translate(bx, byy); ctx.rotate(this.t * 10); ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, r * 0.3); ctx.beginPath(); ctx.arc(0, 0, r * 0.5, 0.2, 2.6); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  /** A bird crossing the sky: a toucan (black, a big orange bill) or a white egret. */
+  drawBird(ctx, b) {
+    const flap = Math.sin(b.ph), x = b.x, y = b.y + Math.sin(b.ph * 0.3) * 4;
+    ctx.save(); ctx.translate(x, y); ctx.scale(b.dir, 1);
+    const body = b.kind === 'toucan' ? '#111827' : '#f8fafc';
+    ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(0, 0, 9, 4.5, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = body; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-2, -1); ctx.quadraticCurveTo(-6, -10 * flap, -14, -4 - 12 * flap); ctx.stroke();
+    if (b.kind === 'toucan') { ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.moveTo(7, -3); ctx.quadraticCurveTo(17, -3, 18, 1); ctx.lineTo(7, 1); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.fillRect(4, -2, 3, 3); }
+    else { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(7, -1); ctx.lineTo(10, -6); ctx.stroke(); ctx.strokeStyle = '#facc15'; ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(16, -5); ctx.stroke(); }
     ctx.restore();
   }
 
