@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-15', icon: '🧊', title: 'The Iceman sets your crystals and jewels in their crown', href: 'hall-of-legends/',
+    text: 'Win a Legends game and the Iceman sets its crystal or jewel in the crown. Complete a crown and he thaws it and puts it on your avatar. He also waves from every zone on the home page, dressed for each, and cheers your personal bests.' },
   { date: '2026-12-15', icon: '🛕', title: 'New in Zone 7: Emerald Temple', href: 'games/emerald-temple/',
     text: 'Zone 7\'s Legends game. Climb an overgrown jungle temple as the Iceman: keep to the shade, dodge the spike traps and dart walls, and step on the glyph plates in order to open the Emerald Door.' },
   { date: '2026-12-15', icon: '🦏', title: 'New in Zone 7: Rhino Run', href: 'games/rhino-run/',
