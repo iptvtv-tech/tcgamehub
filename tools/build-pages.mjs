@@ -202,6 +202,8 @@ function head({ rel, title, description, canonical, ogTitle, ogImage, extraCss =
   <meta name="twitter:description" content="${attr(description)}">
   <meta name="twitter:image" content="${ogImage}">
   <meta name="theme-color" content="${themeColor}">
+  <link rel="icon" href="${rel}favicon.ico" sizes="48x48">
+  <link rel="icon" href="${rel}assets/img/favicon-96.png" sizes="96x96" type="image/png">
   <link rel="icon" href="${rel}favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="${rel}manifest.webmanifest">
   <link rel="apple-touch-icon" href="${rel}assets/img/icon-192.png">
