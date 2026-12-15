@@ -16,11 +16,15 @@
 //      ice statue on the statue plate (from FREEZE_FROM), and the statue may melt at any moment, so no
 //      lever throw and no melted statue can shut him away from the door. Levers and statue plates stand on
 //      floors; a level marked needLever / needStatue has no way to the door without it; rolling stones roll a lane with four tiles of air over it and never through the way in or the door
+//    • section 3: a stone guardian walks a beat at least 3 tiles long (no plate or lever on it) with six tiles of air over it (room to
+//      jump it), never through the way in or the door, never onto a false floor or a crumbling step; wherever
+//      a false floor gives way or a crumbling step falls, he lands somewhere the door and every plate can still
+//      be reached from (the planner never counts on a false floor: to it they are air)
 //  Exit code 1 if any level fails.
 // ─────────────────────────────────────────────────────────────
-import { TILE, STAGES, tileAt, isFloor, SUN, SHADE, SPRING, ROCK, bodyH, TempleSim, STONE_P, STONE_R, stateMap, FREEZE_FROM } from './world.js';
+import { TILE, STAGES, tileAt, isFloor, SUN, SHADE, SPRING, ROCK, bodyH, TempleSim, STONE_P, STONE_R, stateMap, FREEZE_FROM, GUARD_BEAT } from './world.js';
 import { ALL_MAPS } from './levels.js';
-import { graphFor, distTo, reachableFrom, nodeId, standable, reachStates, canTouch } from './plan.js';
+import { graphFor, distTo, reachableFrom, nodeId, standable, reachStates, canTouch, landFrom } from './plan.js';
 
 let bad = 0;
 const setGatesFor = (sim, m, l, h) => { sim.m.t.set(stateMap(m, l, h).t); };
@@ -84,6 +88,27 @@ ALL_MAPS().forEach((m, li) => {
         for (const o of [m.spawn, m.exit]) if (Math.abs(st.x - o.x) < TILE * 1.5 && Math.abs(st.y + STONE_R - o.y) < 4) { fail(m, `a rolling stone rolls through ${o === m.spawn ? 'the way in' : 'the door'}`); i = 1e9; break; }
       }
     }
+  }
+  // section 3 pieces
+  for (const q of m.guards) {
+    const r = q.r, open = (c) => isFloor(tileAt(m, c, r)) && !m.crumbs.some((o) => o.c === c && o.r === r) && tileAt(m, c, r - 1) !== ROCK && tileAt(m, c, r - 2) !== ROCK;
+    if (!open(q.c)) { fail(m, `a stone guardian at column ${q.c} is not on a floor`); continue; }
+    let a = q.c, b = q.c;
+    while (open(a - 1) && q.c - a < GUARD_BEAT / TILE + 0.5) a--;
+    while (open(b + 1) && b - q.c < GUARD_BEAT / TILE + 0.5) b++;
+    if (b - a + 1 < 3) fail(m, `a stone guardian at column ${q.c} has under 3 tiles to walk`);
+    for (let c = a; c <= b; c++) for (let rr = r - 6; rr < r; rr++) if (tileAt(m, c, rr) === ROCK) { fail(m, `a stone guardian's floor (row ${r}) has under six tiles of air at column ${c}`); c = b + 1; break; }
+    for (const o of [m.spawn, m.exit]) if (Math.round(o.y / TILE) === r && Math.floor(o.x / TILE) >= a - 1 && Math.floor(o.x / TILE) <= b + 1) fail(m, `a stone guardian walks through ${o === m.spawn ? 'the way in' : 'the door'}`);
+    for (const o of [...m.plates, ...m.levers, ...m.holds]) if (Math.round(o.y / TILE) === r && Math.floor(o.x / TILE) >= a && Math.floor(o.x / TILE) <= b) fail(m, `a stone guardian walks over a plate or lever at column ${Math.floor(o.x / TILE)}`);
+    for (const f of [...m.falses, ...m.crumbs]) if (f.r === r && f.c >= a - 1 && f.c <= b + 1) fail(m, `a stone guardian walks next to a false floor or crumbling step at column ${f.c}`);
+  }
+  for (const [what, list] of [['false floor', m.falses], ['crumbling step', m.crumbs]]) for (const f of list) {
+    for (const k of STAGES.map((s) => s.k)) for (const [l, h] of m.gates.length ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]) {
+      const sm = stateMap(m, l, h), id = landFrom(sm, f.c, f.r, k);
+      if (id == null || !graphFor(sm, k).nodes.has(id)) { fail(m, `falling through the ${what} at column ${f.c}, row ${f.r} (size ${k}) he lands nowhere he can stand`); continue; }
+      for (const tag of tags) if (!canTouch(m, level, k, id, !!l, !!h, tag)) { fail(m, `after the ${what} at column ${f.c}, row ${f.r} gives way (size ${k}) the ${tag} can't be reached`); break; }
+    }
+    for (const o of [m.spawn, m.exit]) if (Math.round(o.y / TILE) === f.r && Math.abs(Math.floor(o.x / TILE) - f.c) <= 1) fail(m, `a ${what} at the ${o === m.spawn ? 'way in' : 'door'}`);
   }
   // the extras at full size
   const full = STAGES[STAGES.length - 1].k, g = graphFor(m, full), start = nodeId(m, sc, sr);

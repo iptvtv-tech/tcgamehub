@@ -26,12 +26,18 @@
 //  temple's stone gates and lower or raise its VINE BRIDGES. ROLLING STONES roll out of carved mouths every
 //  few seconds, along the floors and down off the edges, until they smash against a wall: jump them.
 //
+//  FROM LEVEL 11 (section 3): STONE GUARDIANS walk their beat back and forth, turning at walls, edges and ice
+//  statues: jump over one, or turn it round with the blade (it stops a moment, then walks away from him).
+//  FALSE FLOORS look like the stone floor but give way a moment after he lands on one (a hairline crack is the
+//  tell), and stay gone. CRUMBLING STEPS hold him for a moment, then fall, and grow back a few seconds later.
+//
 //  Tiles:   # stone    = a mossy ledge (one-way, jump up through it)    : shade    ! a sunbeam    ~ a cool spring
 //           G a stone gate a lever opens   g a gate a lever shuts   b a vine bridge a lever lowers (then a ledge)
 //           h a stone gate held open by an ice statue on the statue plate
 //  Markers (air): S the way in   D the Emerald Door   o a jade bead   * a dew lily   ^ a spike trap (in the floor below)
 //                 > < a dart wall shooting right / left (from that tile)   1 2 3 a glyph plate (in the floor below)
 //                 L a lever   H the statue plate (in the floor below)   R a rolling-stone mouth (rolls away from the wall)
+//                 K a stone guardian (walks the floor below)   f a false floor   c a crumbling step (both one-way, like a ledge)
 // ─────────────────────────────────────────────────────────────
 import {
   TILE, COLS, DT, AIR, ROCK, LEDGE, isFloor, moveBody, stepPlayer, makePlayer, playerBox, overlap, halfW, bodyH,
@@ -43,15 +49,18 @@ export const SHADE = 4, SUN = 5, SPRING = 6;
 
 // ── Tunables ─────────────────────────────────────────────────
 /** The jungle heat: ice melted a second in the open (a size is 25). */
-export const heatOf = (level) => 1.5 + 0.12 * Math.min(level, 16);
+export const heatOf = (level) => 2.2 + 0.16 * Math.min(level, 16);
+/** A level's own heat: the level's opts may make its hall hotter or cooler than the slope (hk). */
+export const heatFor = (m, level) => heatOf(level) * (m.hk ?? 1);
 export const SUN_K = 8;                       // a sunbeam melts this many times faster
 export const SPRING_HP = 30;                  // a cool spring freezes back this much a second
+export const SPRING_CAP = 50;                 // ... until its cold water is spent (each spring tile, once a try)
 export const LILY_HP = CRYSTAL_HP;            // a dew lily: a size
 // Spike traps: down, then a shiver (the warning), then up. Each trap runs on its own phase.
-export const SPIKE_P = 2.8, SPIKE_WARN = 0.5, SPIKE_UP = 0.95, SPIKE_DMG = 20, SPIKE_HW = 11, SPIKE_H = 18;
+export const SPIKE_P = 2.8, SPIKE_WARN = 0.5, SPIKE_UP = 0.95, SPIKE_DMG = 35, SPIKE_HW = 11, SPIKE_H = 18;
 export const spikeState = (s, t) => { const u = ((t + s.ph) % SPIKE_P + SPIKE_P) % SPIKE_P, down = SPIKE_P - SPIKE_UP - SPIKE_WARN; return u < down ? 'down' : u < down + SPIKE_WARN ? 'warn' : 'up'; };
 // Dart walls: a dart every DART_P s, at knee height, flying until it hits stone.
-export const DART_P = 3.4, DART_V = 300, DART_DMG = 14, DART_Y = 14, DART_HW = 9, DART_HH = 3, MAX_DARTS = 12;
+export const DART_P = 3.4, DART_V = 300, DART_DMG = 28, DART_Y = 14, DART_HW = 9, DART_HH = 3, MAX_DARTS = 12;
 export const PLATE_HW = 13;                   // a glyph plate's half width
 export const WRONG_HEAT = 10;                 // a plate out of turn: the steam
 export const BEAD_PTS = 40, LILY_PTS = 25, PLATE_PTS = 60, DOOR_PTS = 300;
@@ -62,8 +71,12 @@ export const canFreeze = (level) => level >= FREEZE_FROM;
 // Levers: slashed, they swing every gate and bridge; a moment before they can be thrown again.
 export const LEVER_CD = 0.5, LEVER_HW = 9, LEVER_H = 30;
 // Rolling stones: one out of each mouth every STONE_P s; they roll, fall, and smash at a wall.
-export const STONE_P = 4.2, STONE_V = 140, STONE_R = 11, STONE_DMG = 24, STONE_G = 1400, MAX_STONES = 8;
+export const STONE_P = 4.2, STONE_V = 140, STONE_R = 11, STONE_DMG = 35, STONE_G = 1400, MAX_STONES = 8;
 export const GATE = { G: 1, g: 2, b: 3, h: 4 };
+// section 3: stone guardians, false floors, crumbling steps
+export const GUARD_V = 62, GUARD_HW = 11, GUARD_H = 34, GUARD_DMG = 35, GUARD_STUN = 1.1, GUARD_BEAT = 2.5 * 24;   // (it walks its beat: this far either side of where it stands)
+export const FALSE_T = 0.14;                         // a false floor holds him this long
+export const CRUMBLE_T = 0.75, CRUMBLE_BACK = 3.5;   // a crumbling step: how long it holds him, how soon it grows back
 
 // ── The map ──────────────────────────────────────────────────
 /** Parse a level's rows (top to bottom) into a tile map with its markers. */
@@ -71,7 +84,7 @@ export function parseMap(rows, name = '', opts = {}) {
   const R = rows.length, C = rows[0].length;
   if (C !== COLS) throw new Error(`${name}: rows must be ${COLS} wide (got ${C})`);
   const t = new Uint8Array(R * C);
-  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, beads: [], lilies: [], spikes: [], darts: [], plates: [], gates: [], levers: [], holds: [], mouths: [], ...opts };
+  const m = { name, R, C, w: C * TILE, h: R * TILE, t, spawn: null, exit: null, beads: [], lilies: [], spikes: [], darts: [], plates: [], gates: [], levers: [], holds: [], mouths: [], guards: [], falses: [], crumbs: [], ...opts };
   rows.forEach((row, r) => {
     if (row.length !== C) throw new Error(`${name}: row ${r} is ${row.length} wide`);
     for (let c = 0; c < C; c++) {
@@ -92,6 +105,9 @@ export function parseMap(rows, name = '', opts = {}) {
       else if (ch === 'L') m.levers.push({ x: cx, y: foot, c, r });
       else if (ch === 'H') m.holds.push({ x: cx, y: foot });
       else if (ch === 'R') m.mouths.push({ x: cx, y: foot - STONE_R, c, r, ph: ((c * 0.53 + r * 0.31) % 1) * STONE_P });
+      else if (ch === 'K') m.guards.push({ x: cx, y: foot, c, r: r + 1 });
+      else if (ch === 'f') m.falses.push({ c, r });                  // (air to the planner: never stand on one)
+      else if (ch === 'c') { m.crumbs.push({ c, r }); t[i] = LEDGE; } // (a ledge to the planner: it grows back)
       else if (ch !== '.') throw new Error(`${name}: unknown tile '${ch}' at row ${r}`);
     }
   });
@@ -101,6 +117,8 @@ export function parseMap(rows, name = '', opts = {}) {
   if (opts.spikePh) m.spikes.forEach((s, i) => { if (opts.spikePh[i] != null) s.ph = opts.spikePh[i]; });
   if (opts.dartPh) m.darts.forEach((d, i) => { if (opts.dartPh[i] != null) d.ph = opts.dartPh[i]; });
   for (const q of m.mouths) q.dir = tileAt(m, q.c - 1, q.r) === ROCK ? 1 : -1;
+  for (const q of m.guards) q.dir = tileAt(m, q.c + 1, q.r - 1) === ROCK || !isFloor(tileAt(m, q.c + 1, q.r)) ? -1 : 1;
+  m.moving = m.gates.length + m.falses.length + m.crumbs.length > 0;   // tiles that change while he plays
   return m;
 }
 
@@ -115,10 +133,15 @@ export function setGates(m, t, lever, held) {
 }
 const states = new Map();
 /** A copy of the map in one gate state (the planner and checker plan on these). Cached. */
-export function stateMap(m, lever, held) {
-  if (!m.gates.length) return m;
-  const key = `${m.name}|${lever ? 1 : 0}${held ? 1 : 0}`;
-  if (!states.has(key)) states.set(key, { ...m, name: key, t: setGates(m, m.t.slice(), lever, held), base: m });
+export function stateMap(m, lever, held, fooled = false) {
+  fooled = fooled && m.falses.length > 0;
+  if (!m.gates.length && !fooled) return m;
+  const key = `${m.name}|${lever ? 1 : 0}${held ? 1 : 0}${fooled ? 'f' : ''}`;
+  if (!states.has(key)) {
+    const t = setGates(m, m.t.slice(), lever, held);
+    if (fooled) for (const q of m.falses) t[q.r * m.C + q.c] = LEDGE;   // the floor as a player taken in by it sees it
+    states.set(key, { ...m, name: key, t, base: m });
+  }
   return states.get(key);
 }
 
@@ -139,6 +162,7 @@ export const dartBox = (d) => [d.x - DART_HW, d.y - DART_HH, d.x + DART_HW, d.y 
 export const statueBox = (q) => [q.x - STATUE_HW, q.y - q.h, q.x + STATUE_HW, q.y];
 export const leverBox = (q) => [q.x - LEVER_HW, q.y - LEVER_H, q.x + LEVER_HW, q.y];
 export const stoneBox = (q) => [q.x - STONE_R + 2, q.y - STONE_R + 2, q.x + STONE_R - 2, q.y + STONE_R];
+export const guardBox = (q) => [q.x - GUARD_HW, q.y - GUARD_H, q.x + GUARD_HW, q.y];
 export const onHold = (q, x, y) => Math.abs(y - q.y) < 1 && Math.abs(x - q.x) < PLATE_HW;
 /** Where a dart wall's darts stop: the first stone in its line. */
 export function dartEnd(m, d) {
@@ -151,8 +175,8 @@ export function dartEnd(m, d) {
 // ── One level ────────────────────────────────────────────────
 export class TempleSim {
   constructor(m, level) {
-    this.base = m; this.level = level; this.heat = heatOf(level);
-    this.m = m.gates.length ? { ...m, t: m.t.slice() } : m;           // the gates move: its own copy of the tiles
+    this.base = m; this.level = level; this.heat = heatFor(m, level);
+    this.m = m.moving ? { ...m, t: m.t.slice() } : m;                 // gates, false floors, steps: its own copy of the tiles
     for (const d of m.darts) d.end ??= dartEnd(m, d);
     this.reset();
   }
@@ -166,11 +190,18 @@ export class TempleSim {
     this.beads = m.beads.map((q) => ({ ...q, got: false }));
     this.lilies = m.lilies.map((q) => ({ ...q, got: false }));
     this.pressed = []; this.wrongT = 0; this.lockedT = 0; this.under = 0;
-    this.flying = []; this.hits = 0;
+    this.flying = []; this.hits = 0; this.water = new Map();
     this.lever = false; this.leverCD = 0; this.statues = []; this.stones = []; this.pending = false;
     if (m.gates.length) setGates(this.base, m.t, false, false);
+    for (const q of m.falses) m.t[q.r * m.C + q.c] = LEDGE;
+    for (const q of m.crumbs) m.t[q.r * m.C + q.c] = LEDGE;
+    this.ff = m.falses.map(() => ({ t: 0, gone: false }));
+    this.cr = m.crumbs.map(() => ({ t: 0, gone: false, back: 0 }));
+    this.guards = m.guards.map((q) => ({ x: q.x, y: q.y, x0: q.x, dir: q.dir, stun: 0 }));
     this.ev = [];
   }
+  /** The cold water left in the spring tile at index i. */
+  waterAt(i) { return this.water.get(i) ?? SPRING_CAP; }
   /** Is a statue holding the statue plate? */
   get held() { return this.statues.some((q) => this.m.holds.some((h) => onHold(h, q.x, q.y))); }
   get doorOpen() { return this.pressed.length >= this.m.order.length; }
@@ -183,6 +214,8 @@ export class TempleSim {
     c.beads = this.beads.map((q) => ({ ...q })); c.lilies = this.lilies.map((q) => ({ ...q }));
     c.pressed = this.pressed.slice(); c.flying = this.flying.map((d) => ({ ...d }));
     c.statues = this.statues.map((q) => ({ ...q })); c.stones = this.stones.map((q) => ({ ...q }));
+    c.water = new Map(this.water);
+    c.ff = this.ff.map((q) => ({ ...q })); c.cr = this.cr.map((q) => ({ ...q })); c.guards = this.guards.map((q) => ({ ...q }));
     if (this.m !== this.base) c.m = { ...this.m, t: this.m.t.slice() };
     c.ev = [];
     return c;
@@ -196,6 +229,8 @@ export class TempleSim {
     this.stepDarts(t0);
     this.stepStones(t0);
     this.stepStatues();
+    this.stepFloors();
+    this.stepGuards();
     if (p.dead || this.done) return ev;
     if (p.inv > 0) p.inv -= DT;
     if (p.atkCD > 0) p.atkCD -= DT;
@@ -214,6 +249,12 @@ export class TempleSim {
       p.atk.t += DT;
       // a lever in the blade's way swings
       if (this.leverCD <= 0 && p.atk.t >= SLASH_ON[0] && p.atk.t <= SLASH_ON[1] && m.levers.some((q) => overlap(slashBox(p), leverBox(q)))) this.throwLever();
+      // a stone guardian in the blade's way: chipped, it stops a moment and turns away from him
+      if (p.atk.t >= SLASH_ON[0] && p.atk.t <= SLASH_ON[1]) for (const q of this.guards) {
+        if (p.atk.hit.includes(q) || !overlap(slashBox(p), guardBox(q))) continue;
+        p.atk.hit.push(q); q.dir = q.x < p.x ? -1 : 1; q.stun = GUARD_STUN;
+        ev.push({ type: 'clang', x: q.x, y: q.y - GUARD_H * 0.6 });
+      }
       if (p.atk.t >= SLASH_T) p.atk = null;
     }
     if (this.leverCD > 0) this.leverCD -= DT;
@@ -231,14 +272,21 @@ export class TempleSim {
 
     const wasGround = p.ground;
     if (stepPlayer(p, inp, m) & EV_JUMP) ev.push({ type: 'jump', x: p.x, y: p.y });
+    if (p.ground) this.standOn();
     if (p.ground && !wasGround) ev.push({ type: 'land', x: p.x, y: p.y, hard: p.fallV > 520 });
     if (p.y < p.best) p.best = p.y;
     if (p.grow) this.tryGrow();
 
     // the heat: shade stops it, a sunbeam multiplies it, a spring freezes him back up
-    const air = airOf(m, p), cool = inSpring(m, p);
+    const air = airOf(m, p), wi = inSpring(m, p) ? Math.floor((p.y - 4) / TILE) * m.C + Math.floor(p.x / TILE) : -1;
+    const cool = wi >= 0 && this.waterAt(wi) > 0;
     p.air_ = air; p.cool = cool;
-    if (cool) this.heal(SPRING_HP * DT, true);
+    if (cool) {
+      const n = Math.min(SPRING_HP * DT, this.waterAt(wi), Math.max(0, MAX_HP - p.hp));
+      this.water.set(wi, this.waterAt(wi) - n);
+      this.heal(n, true);
+      if (this.waterAt(wi) <= 0) ev.push({ type: 'dry', c: wi % m.C, r: Math.floor(wi / m.C) });
+    }
     else if (air !== SHADE) this.melt(this.heat * (air === SUN ? SUN_K : 1) * DT);
     if (p.dead) return ev;
 
@@ -248,6 +296,8 @@ export class TempleSim {
       if (spikeState(s, this.t) !== 'up' || p.inv > 0) continue;
       if (overlap(pb, spikeBox(s))) { this.damage(SPIKE_DMG, 'spike', p.x < s.x ? -1 : 1); if (p.dead) return ev; break; }
     }
+    // stone guardians
+    if (p.inv <= 0) for (const q of this.guards) if (overlap(playerBox(p), guardBox(q))) { this.damage(GUARD_DMG, 'guard', p.x < q.x ? -1 : 1); if (p.dead) return ev; break; }
     // darts
     for (const d of this.flying) {
       if (d.dead || p.inv > 0) continue;
@@ -356,6 +406,49 @@ export class TempleSim {
       if (!p.dead && !this.done && p.inv <= 0 && overlap(playerBox(p), stoneBox(s))) this.damage(STONE_DMG, 'stone', Math.sign(s.vx) || 1);
     }
     if (this.stones.some((s) => s.dead)) this.stones = this.stones.filter((s) => !s.dead);
+  }
+
+  /** His weight on a false floor or a crumbling step. */
+  standOn() {
+    const p = this.p, m = this.m, r = Math.round(p.y / TILE), hw = halfW(p.k);
+    const c0 = Math.floor((p.x - hw + 1) / TILE), c1 = Math.floor((p.x + hw - 1) / TILE);
+    const cm = Math.floor(p.x / TILE);                                           // (a false floor: his weight is over it)
+    m.falses.forEach((q, i) => { if (q.r === r && q.c === cm && !this.ff[i].gone) this.ff[i].on = true; });
+    m.crumbs.forEach((q, i) => { if (q.r === r && q.c >= c0 && q.c <= c1 && !this.cr[i].gone && !this.cr[i].t) { this.cr[i].t = DT; this.ev.push({ type: 'shake', c: q.c, r: q.r }); } });
+  }
+  /** False floors give way under him; crumbling steps, once stood on, fall and grow back. */
+  stepFloors() {
+    const m = this.m;
+    m.falses.forEach((q, i) => {
+      const f = this.ff[i];
+      if (f.gone || !f.on) return;
+      f.t += DT;
+      if (f.t >= FALSE_T) { f.gone = true; m.t[q.r * m.C + q.c] = AIR; this.ev.push({ type: 'trapdoor', c: q.c, r: q.r, x: q.c * TILE + TILE / 2, y: q.r * TILE }); }
+    });
+    m.crumbs.forEach((q, i) => {
+      const f = this.cr[i];
+      if (f.gone) {
+        f.back -= DT;
+        if (f.back <= 0 && !overlap(playerBox(this.p), [q.c * TILE, q.r * TILE - 1, (q.c + 1) * TILE, (q.r + 1) * TILE])) { f.gone = false; f.t = 0; m.t[q.r * m.C + q.c] = LEDGE; this.ev.push({ type: 'regrow', c: q.c, r: q.r }); }
+        return;
+      }
+      if (!f.t) return;
+      f.t += DT;
+      if (f.t >= CRUMBLE_T) { f.gone = true; f.back = CRUMBLE_BACK; m.t[q.r * m.C + q.c] = AIR; this.ev.push({ type: 'stepfall', c: q.c, r: q.r, x: q.c * TILE + TILE / 2, y: q.r * TILE }); }
+    });
+  }
+  /** Stone guardians walk their floor, turning at walls, edges, ice statues and each other. */
+  stepGuards() {
+    const m = this.m;
+    for (const q of this.guards) {
+      if (q.stun > 0) { q.stun -= DT; continue; }
+      const nx = q.x + q.dir * GUARD_V * DT, front = nx + q.dir * GUARD_HW, c = Math.floor(front / TILE), r = Math.round(q.y / TILE);
+      const blocked = Math.abs(nx - q.x0) > GUARD_BEAT || tileAt(m, c, r - 1) === ROCK || tileAt(m, c, r - 2) === ROCK || !isFloor(tileAt(this.base, c, r)) || m.crumbs.some((o) => o.c === c && o.r === r)
+        || this.statues.some((s) => Math.abs(s.y - q.y) < 2 && overlap(guardBox({ x: nx, y: q.y }), statueBox(s)))
+        || this.guards.some((o) => o !== q && Math.abs(o.y - q.y) < 2 && Math.abs(o.x - nx) < GUARD_HW * 2 && Math.sign(o.x - q.x) === q.dir);
+      if (blocked) { q.dir = -q.dir; continue; }
+      q.x = nx;
+    }
   }
 
   /** The heat takes ice off him (no knock-back). */
