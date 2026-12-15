@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-15', icon: '⏱', title: 'Ice Path goes against the clock', href: 'daily/',
+    text: 'The daily Ice Path is now timed, like the Mini Crossword. Press Start, slide the Iceman to the hut, and put your first solve on today\'s leaderboard. Each move over par adds 10 seconds, so a clean route beats a rushed one.' },
   { date: '2026-12-15', icon: '🧊', title: 'The Iceman sets your crystals and jewels in their crown', href: 'hall-of-legends/',
     text: 'Win a Legends game and the Iceman sets its crystal or jewel in the crown. Complete a crown and he thaws it and puts it on your avatar. He also waves from every zone on the home page, dressed for each, and cheers your personal bests.' },
   { date: '2026-12-15', icon: '🛕', title: 'New in Zone 7: Emerald Temple', href: 'games/emerald-temple/',

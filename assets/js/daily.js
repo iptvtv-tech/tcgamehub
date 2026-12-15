@@ -2,8 +2,14 @@
 //  TC ARCADE DAILY — Ice Path, the page (/daily/). The rules and the daily puzzle maker are in
 //  icepath.js; this draws the lake, takes the moves, keeps the streak and makes the share text.
 //
-//  Results live in localStorage under "arcade:icepath" ({ v: 1, days: { 'YYYY-MM-DD': { moves, at } } }),
-//  an arcade: key, so they travel to tcarcade.com with the rest of the progress. Solving today's puzzle
+//  Results live in localStorage under "arcade:icepath" ({ v: 1, days: { 'YYYY-MM-DD': { moves, at, route, ms } },
+//  run: { key, t0 } }), an arcade: key, so they travel to tcarcade.com with the rest of the progress.
+//
+//  The clock: today's puzzle, until it is first solved, is the timed run. The lake stays under a cover
+//  until the player presses Start, which starts the clock (run.t0, kept so a reload doesn't reset it) and
+//  asks the server for a board ticket. The first solve can go on the public board (BOARD in icepath.js,
+//  mode daily): its time plus OVER_PAR_S for each move over par, as a time score. Replays, older days and
+//  the preview show a clock for fun (from the first move) and post nothing. Solving today's puzzle
 //  for the first time pays +5 tokens (EARN.icepath). ?day=YYYY-MM-DD plays an older puzzle (never a
 //  future one); it doesn't count for the streak.
 // ─────────────────────────────────────────────────────────────
@@ -12,10 +18,11 @@ import { CONFIG } from './config.js';
 import { Sound } from './audio.js';
 import { Tokens } from './tokens.js';
 import { Store } from './storage.js';
+import { Scores } from './scores.js';
 import { GLOBAL_ACHIEVEMENTS, builtClassics } from './games.js';
 import { todayKey } from './rng.js';
 import { event as statEvent } from './stats.js';
-import { T, DIRS, FIRST_DAY, puzzleFor, move, startState, shareText, starsFor, addDays } from './icepath.js';
+import { T, DIRS, FIRST_DAY, puzzleFor, move, startState, shareText, starsFor, addDays, BOARD, OVER_PAR_S, boardMs, iceScore, clockText } from './icepath.js';
 import { drawIceman, PAL } from '../../games/magma-escape/art.js';
 
 siteChrome();
@@ -41,11 +48,36 @@ const canvas = $('[data-board]'), ctx = canvas.getContext('2d');
 $('[data-title]').innerHTML = `<b>Ice Path #${pz.number}</b> · ${pz.day}${!live ? ' <span class="pill">preview</span>' : isToday ? '' : ' <span class="pill">an older puzzle</span>'}`;
 $('[data-par]').textContent = pz.par;
 if (pz.crystals.length) { $('[data-crystals]').hidden = false; $('[data-need]').textContent = pz.crystals.length; }
-const hud = () => { $('[data-moves]').textContent = st.moves; $('[data-got]').textContent = bitCount(st.got); };
+const hud = () => { $('[data-moves]').textContent = st.moves; $('[data-got]').textContent = bitCount(st.got); tick(); };
+
+// ── the clock ──
+// ranked: this is today's timed run (live, today, not solved yet). t0: when the clock started (Date.now),
+// null until it has. solvedMs: the clock stopped at the solve.
+let ranked = live && isToday && !load().days[pz.key], t0 = null, solvedMs = null, session = null;
+const elapsed = () => (solvedMs != null ? solvedMs : t0 == null ? 0 : Date.now() - t0);
+function tick() { const el = $('[data-time]'); if (el) el.textContent = clockText(elapsed()); }
+setInterval(tick, 250);
+const cover = $('[data-cover]');
+function startClock(at = Date.now()) {
+  t0 = at;
+  if (ranked) {
+    session = Scores.startSession(BOARD.id, 'daily');
+    const rec = load(); rec.run = { key: pz.key, t0 }; save(rec);
+  }
+  cover.hidden = true; canvas.style.visibility = '';
+  tick();
+}
+if (ranked) {
+  const run = load().run;
+  if (run && run.key === pz.key && run.t0 <= Date.now()) startClock(run.t0);   // a reload: the clock keeps going
+  else { cover.hidden = false; canvas.style.visibility = 'hidden'; }
+}
+$('[data-start]').onclick = () => { Sound.unlock(); startClock(); canvas.focus?.(); };
 const bitCount = (n) => { let c = 0; for (; n; n &= n - 1) c++; return c; };
 
 function go(d) {
-  if (st.won) return;
+  if (st.won || !cover.hidden) return;
+  if (t0 == null) startClock();   // a replay or an older puzzle: the clock starts with the first move
   if (anim) { queued = d; return; }
   const r = move(pz, st, d);
   if (!r) { bump = 0.18; face = DIRS[d][0] || face; Sound.play('bounce', 0); return; }
@@ -58,12 +90,13 @@ function go(d) {
   hud();
 }
 function undo() { if (anim || !history.length || st.won) return; st = history.pop(); route.pop(); hud(); Sound.play('click'); }
-function restart() { if (anim) return; st = startState(pz); history = []; route = []; face = 1; wonShown = false; $('[data-result]').hidden = !load().days[pz.key] || !isToday; hud(); if (!$('[data-result]').hidden) showResult(false); Sound.play('click'); }
+function restart() { if (anim) return; if (!ranked) { t0 = null; solvedMs = null; } st = startState(pz); history = []; route = []; face = 1; wonShown = false; $('[data-result]').hidden = !load().days[pz.key] || !isToday; hud(); if (!$('[data-result]').hidden) showResult(false); Sound.play('click'); }
 
 // ── input: keys, buttons, swipes and taps ──
 const KEYS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!cover.hidden) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); $('[data-start]').click(); } return; }
   if (e.code in KEYS) { e.preventDefault(); go(KEYS[e.code]); }
   else if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); undo(); }
   else if (e.code === 'KeyR') restart();
@@ -178,15 +211,20 @@ function frame(now) {
 function win() {
   if (wonShown) return;
   wonShown = true;
+  solvedMs = elapsed(); tick();
   Sound.play('powerup');
   let earned = 0;
   if (isToday && live) {
     const rec = load(), had = rec.days[pz.key];
-    if (!had || st.moves < had.moves) { rec.days[pz.key] = { moves: st.moves, at: had?.at || Date.now(), route: route.join('') }; save(rec); }
+    // the day keeps its fewest-moves solve, with that solve's route and time (a replay's clock runs from its first move)
+    if (!had || st.moves < had.moves) rec.days[pz.key] = { moves: st.moves, at: had?.at || Date.now(), route: route.join(''), ms: solvedMs };
+    if (rec.run?.key === pz.key) delete rec.run;
+    save(rec);
     if (!had) { earned = Tokens.earn('icepath'); statEvent('solved', 'ice-path'); }   // the event is anonymous: just that someone solved today's
     badges = newBadges(rec);
   }
-  showResult(true, earned);
+  showResult(true, earned, ranked);
+  ranked = false;   // from here on, today's puzzle is a replay
 }
 /** Ice Path badges (GLOBAL_ACHIEVEMENTS in games.js): each pays the usual +10 tokens once. */
 let badges = [];
@@ -200,20 +238,28 @@ function newBadges(rec) {
 }
 const until = () => { const now = new Date(), next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1); const s = Math.max(0, Math.floor((next - now) / 1000)); return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`; };
 let timer = null;
-function showResult(justNow, earned = 0) {
+function showResult(justNow, earned = 0, toBoard = false) {
   const rec = load(), mine = rec.days[pz.key];
   const moves = justNow ? st.moves : mine.moves, myRoute = justNow ? route : String(mine.route || '').split('').map(Number);
-  const stars = starsFor(moves, pz.par), text = shareText(pz, myRoute.length === moves ? myRoute : [], { site: CONFIG.siteName, host: location.host });
+  const ms = justNow ? solvedMs : mine.ms ?? null;
+  const stars = starsFor(moves, pz.par), text = shareText(pz, myRoute.length === moves ? myRoute : [], { site: CONFIG.siteName, host: location.host, ms });
+  const over = Math.max(0, moves - pz.par), score = toBoard ? iceScore(ms, moves, pz.par) : 0;
   const el = $('[data-result]');
   el.hidden = false;
   el.innerHTML = `<div class="hall-card ice-win">
       <p class="ice-stars" aria-label="${stars} of 3 stars">${'★'.repeat(stars)}<span>${'★'.repeat(3 - stars)}</span></p>
-      <h2>${justNow ? 'Solved!' : 'Today\'s puzzle: solved'} ${moves} move${moves === 1 ? '' : 's'} <small>· par ${pz.par}</small></h2>
+      <h2>${justNow ? 'Solved!' : 'Today\'s puzzle: solved'} ${moves} move${moves === 1 ? '' : 's'}${ms != null ? ` in ${clockText(ms)}` : ''} <small>· par ${pz.par}</small></h2>
       <p>${moves <= pz.par ? (moves < pz.par ? 'Under par — that should be impossible. Tell us how!' : 'Par! Nobody can do it in fewer.') : `${moves - pz.par} over par — par is ${pz.par}. Try again for three stars?`}</p>
       ${!live ? '<p class="muted small">A preview: Ice Path #1 goes live on 1 December, and results count from then.</p>' : isToday ? `<p class="ice-streak">🔥 Streak <b>${streak(rec.days)}</b> day${streak(rec.days) === 1 ? '' : 's'} · best ${bestStreak(rec.days)}${earned ? ` · <b>+${earned} 🪙</b>` : ''}</p>` : '<p class="muted small">An older puzzle: it doesn\'t count for your streak.</p>'}
+      ${toBoard ? `<form class="name-form ice-board" autocomplete="off">
+        <p class="ice-board-time">Board time <b>${clockText(boardMs(ms, moves, pz.par))}</b>${over ? ` <small class="muted">(${clockText(ms)} + ${over * OVER_PAR_S} s for ${over} move${over === 1 ? '' : 's'} over par)</small>` : ''}</p>
+        <input name="n" maxlength="12" placeholder="Your name" value="${esc(Store.name() || '')}" aria-label="Your name" enterkeyhint="done">
+        <button class="btn primary" type="submit">Save to today's board</button>
+        <p class="small muted" data-board-msg></p>
+      </form>` : ''}
       ${justNow && badges.length ? `<p class="ice-badges">${badges.map((a) => `<span class="pill">${a.icon} New badge: <b>${esc(a.title)}</b>${a.tokens ? ` +${a.tokens} 🪙` : ''}</span>`).join(' ')}</p>` : ''}
       <pre class="ice-share" aria-label="Your share text">${esc(text)}</pre>
-      <p class="ice-share-btns"><button class="btn primary" data-share>📤 Share</button> <button class="btn" data-copy>📋 Copy</button> <a class="btn wa" href="${whatsappLink(text)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <button class="btn" data-picture>🖼️ Picture</button></p>
+      <p class="ice-share-btns"><button class="btn primary" data-share>📤 Share</button> <button class="btn" data-copy>📋 Copy</button> <a class="btn wa" href="${whatsappLink(text)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <button class="btn" data-picture>🖼️ Picture</button>${live && isToday ? ` <a class="btn" href="../leaderboard/?game=${BOARD.id}&period=daily">🏆 Board</a>` : ''}</p>
       <img class="ice-picture" data-picture-img alt="Your Ice Path result" hidden>
       ${yesterdayLink()}
       ${isToday ? `<p class="muted small">Next puzzle in <b data-until>${until()}</b> (midnight UTC).${justNow ? '' : ' You can play it again for fun — your result is kept.'}</p>` : `<p class="muted small"><a href="./">Play today's puzzle →</a></p>`}
@@ -224,7 +270,19 @@ function showResult(justNow, earned = 0) {
     if (navigator.share) { try { await navigator.share({ text }); } catch { /* closed */ } return; }
     try { await navigator.clipboard.writeText(text); msg(e.currentTarget, '✅ Copied to share'); } catch { prompt('Copy this:', text); }
   };
-  el.querySelector('[data-picture]').onclick = (e) => makePicture(e.currentTarget, moves, myRoute, stars);
+  el.querySelector('[data-picture]').onclick = (e) => makePicture(e.currentTarget, moves, myRoute, stars, ms);
+  const form = el.querySelector('.ice-board');
+  if (form) form.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = form.querySelector('[data-board-msg]'), btn = form.querySelector('button');
+    btn.disabled = true; msg.textContent = 'Saving…';
+    try {
+      const name = form.n.value.trim();
+      const res = await Scores.submit({ game: BOARD.id, name, score, level: moves, mode: 'daily', session, flair: Tokens.flair() });
+      Store.setName(name);
+      msg.innerHTML = `Saved — <b>#${res.rank}</b> on today's board. <a href="../leaderboard/?game=${BOARD.id}&period=daily">See the board →</a>`;
+    } catch (err) { msg.textContent = err.message || 'Could not save — try again.'; btn.disabled = false; }
+  };
   clearInterval(timer);
   if (isToday) timer = setInterval(() => { const u = el.querySelector('[data-until]'); if (u) u.textContent = until(); }, 30000);
   if (justNow) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
@@ -239,7 +297,7 @@ function yesterdayLink() {
 }
 
 /** A 1200×630 picture of the result: stars, moves and par, the route in arrows, the Iceman (never the lake). */
-function makePicture(btn, moves, myRoute, stars) {
+function makePicture(btn, moves, myRoute, stars, ms = null) {
   const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0b2a40'); bg.addColorStop(1, '#030b12');
@@ -250,7 +308,7 @@ function makePicture(btn, moves, myRoute, stars) {
   g.textAlign = 'left'; g.fillStyle = '#a8cfe3'; g.font = '700 30px Georgia, "Times New Roman", serif';
   g.fillText(`${CONFIG.siteName} Daily`, 430, 110);
   g.fillStyle = frost; g.font = '900 68px Georgia, "Times New Roman", serif'; g.fillText(`Ice Path #${pz.number}`, 430, 185);
-  g.fillStyle = '#e0f2fe'; g.font = '700 34px system-ui, sans-serif'; g.fillText(`${pz.day} · ${moves} moves · par ${pz.par}`, 430, 240);
+  g.fillStyle = '#e0f2fe'; g.font = '700 34px system-ui, sans-serif'; g.fillText(`${pz.day} · ${moves} moves${ms != null ? ` · ${clockText(ms)}` : ''} · par ${pz.par}`, 430, 240);
   g.font = '60px system-ui, sans-serif'; g.fillStyle = '#fde047'; g.fillText('★'.repeat(stars), 430, 315); g.fillStyle = '#ffffff33'; g.fillText('★'.repeat(3 - stars), 430 + g.measureText('★'.repeat(stars)).width, 315);
   // the route: arrows, ten a row
   const ARROW = ['↑', '→', '↓', '←'];
@@ -277,4 +335,4 @@ function makePicture(btn, moves, myRoute, stars) {
 size(); hud();
 if (isToday && load().days[pz.key]) showResult(false);
 requestAnimationFrame(frame);
-window.icePath = { pz, get state() { return st; }, go, undo, restart };   // for tests
+window.icePath = { pz, get state() { return st; }, get ranked() { return ranked; }, elapsed, go, undo, restart };   // for tests

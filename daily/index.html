@@ -6,7 +6,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ice Path – a free daily ice-sliding puzzle · TC Arcade Daily</title>
-  <meta name="description" content="A new ice-sliding puzzle every day, the same for everyone: slide the Iceman to the hut in as few moves as you can, then share your route. Free, no sign-up.">
+  <meta name="description" content="A new ice-sliding puzzle every day, the same for everyone: slide the Iceman to the hut in as few moves and as fast as you can, then share your route. Daily leaderboard. Free, no sign-up.">
   <link rel="canonical" href="https://tcarcade.com/daily/">
   <meta property="og:title" content="Ice Path · TC Arcade Daily">
   <meta property="og:description" content="One ice-sliding puzzle a day, the same for everyone. Can you make par?">
@@ -39,9 +39,15 @@
     <section class="ice-game" aria-label="Today's Ice Path puzzle">
       <div class="ice-bar">
         <span data-title>Loading…</span>
-        <span class="ice-stats"><span>Moves <b data-moves>0</b></span><span>Par <b data-par>–</b></span><span data-crystals hidden>❄️ <b data-got>0</b>/<b data-need>0</b></span></span>
+        <span class="ice-stats"><span>⏱ <b data-time>0:00</b></span><span>Moves <b data-moves>0</b></span><span>Par <b data-par>–</b></span><span data-crystals hidden>❄️ <b data-got>0</b>/<b data-need>0</b></span></span>
       </div>
-      <div class="ice-stage"><canvas data-board width="480" height="480" aria-label="The frozen lake" role="img"></canvas></div>
+      <div class="ice-stage"><canvas data-board width="480" height="480" aria-label="The frozen lake" role="img"></canvas>
+        <div class="ice-cover" data-cover hidden>
+          <p class="ice-cover-ico" aria-hidden="true">⏱</p>
+          <p><b>Today's puzzle is timed.</b><br>The lake appears and the clock starts when you press Start. Each move over par adds 10 seconds on the board.</p>
+          <button class="btn primary" data-start>▶ Start</button>
+        </div>
+      </div>
       <div class="ice-controls">
         <button class="btn" data-act="undo" title="Undo (Z)">↶ Undo</button>
         <div class="ice-pad" aria-label="Slide">
@@ -60,6 +66,7 @@
       <ul>
         <li><b>One puzzle a day</b>, the same for everyone, new at midnight (UTC). Each has a <b>par</b>: the fewest moves that solve it.</li>
         <li><b>Easy Monday, hard Sunday:</b> small lakes early in the week; snow drifts from Wednesday; Frost Crystals to collect from Friday.</li>
+        <li><b>Against the clock:</b> today's puzzle is timed from Start to the hut. Your first solve can go on <a href="../leaderboard/?game=ice-path&period=daily">today's board</a>: your time plus 10 seconds for each move over par, so a clean route beats a rushed one.</li>
         <li><b>Stars:</b> ★★★ at par, ★★ up to two over, ★ for any solve. Solve it to keep your streak and win <b>+5 🪙</b> tokens for the <a href="../shop/">Token Shop</a>.</li>
         <li><b>Share</b> your result: it shows your route in arrows, never the puzzle, so it won't spoil it for anyone.</li>
       </ul>

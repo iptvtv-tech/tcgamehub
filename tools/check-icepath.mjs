@@ -14,7 +14,7 @@
 //      repeat, and every puzzle is made in well under a second
 //  Exit code 1 on any failure.
 // ─────────────────────────────────────────────────────────────
-import { T, DIRS, WEEK, FIRST_DAY, puzzleFor, solve, slide, move, startState, numberFor, addDays, weekdayOf, shareText, starsFor } from '../assets/js/icepath.js';
+import { T, DIRS, WEEK, FIRST_DAY, puzzleFor, solve, slide, move, startState, numberFor, addDays, weekdayOf, shareText, starsFor, BOARD, OVER_PAR_S, boardMs, iceScore, clockText } from '../assets/js/icepath.js';
 
 const DAYS = Number(process.argv.find((a) => a.startsWith('--days='))?.slice(7)) || 3 * 365 + 1;
 const fails = [];
@@ -44,6 +44,24 @@ const lake = { w: 5, h: 3, grid: [0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], 
   let st = startState(lake);
   for (const d of s2.route) st = move(lake, st, d);
   check(st.won && st.moves === 2 && move(lake, st, 0) === null, 'a won state should take no more moves');
+}
+
+// ── 1b. the board score (the timed run): the time plus OVER_PAR_S a move over par, as a time score ──
+{
+  check(BOARD.id === 'ice-path' && OVER_PAR_S === 10, 'the board should be ice-path, with 10 s a move over par');
+  check(boardMs(65000, 7, 7) === 65000 && boardMs(65000, 6, 7) === 65000 && boardMs(65000, 9, 7) === 85000, 'board time: par or under adds nothing, each move over adds 10 s');
+  check(iceScore(65000, 7, 7) === 30000 - 65 * 10, 'the score should be the Classics time score: 30,000 less 10 a second');
+  check(iceScore(10 * 3600 * 1000, 7, 7) === 1000, 'a very slow solve should still score 1,000');
+  check(iceScore(30000, 9, 7) < iceScore(45000, 7, 7), 'a rushed route 2 over par (30 s + 20 s) should lose to a clean one at 45 s');
+  check(iceScore(30000, 8, 7) > iceScore(45000, 7, 7), 'one move over par at 30 s (40 s) should still beat a clean 45 s');
+  // the leaderboard turns the score back into the board time (leaderboard.js secondsOf)
+  check((30000 - iceScore(83500, 9, 7)) / 10 === 103, 'the leaderboard should read the board time back from the score');
+  check(clockText(0) === '0:00' && clockText(83999) === '1:23' && clockText(3723000) === '1:02:03', 'clockText formats m:ss and h:mm:ss');
+  const pz = { number: 3, day: 'Monday', par: 2 };
+  const t = shareText(pz, [2, 1], { host: 'tcarcade.com', ms: 83000 });
+  check(t.includes('2 moves · ⏱ 1:23 · par 2 ★★★') && !shareText(pz, [2, 1]).includes('⏱'), `the share text should carry the time only when given: ${t}`);
+  // the server check (supabase/daily.sql): score ≤ 10,000 a second + 5,000, and a save needs 3 s or more
+  for (let s = 3; s <= 600; s++) check(iceScore(s * 1000, 3, 3) <= 10000 * s + 5000, `a ${s} s solve would be rejected by the server`);
 }
 
 // ── 2. every day's puzzle ──

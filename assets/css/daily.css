@@ -5,7 +5,7 @@
 .ice-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ice-stats { display: flex; gap: 14px; color: var(--muted); }
 .ice-stats b { color: var(--text); font-size: 1.15em; }
-.ice-stage { display: grid; place-items: center; }
+.ice-stage { display: grid; place-items: center; position: relative; min-height: 220px; }
 .ice-stage canvas { border-radius: 12px; border: 3px solid #cfe8f5; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 6px #0c4a6e55; touch-action: none; cursor: pointer; max-width: 100%; }
 .ice-controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
 .ice-pad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 46px); gap: 6px; }
@@ -29,3 +29,14 @@
 @media (max-width: 600px) { .ice-pad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 44px); } .ice-controls { gap: 10px; } }
 .ice-badges { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .ice-picture { width: 100%; max-width: 520px; border-radius: 10px; border: 1px solid #0369a1; margin: 8px auto 0; display: block; }
+
+/* the timed run: the lake stays covered until Start */
+.ice-cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; padding: 18px; border-radius: 12px; background: linear-gradient(160deg, #0b2a40, #030b12); border: 3px solid #cfe8f5; }
+.ice-cover[hidden] { display: none; }
+.ice-cover p { margin: 0; max-width: 34ch; }
+.ice-cover-ico { font-size: 2.4em; }
+.ice-cover .btn { margin-top: 10px; font-size: 1.15em; padding: 10px 26px; }
+.ice-board { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px auto; max-width: 420px; }
+.ice-board p { flex-basis: 100%; margin: 0; }
+.ice-board input { flex: 1; max-width: 12em; min-width: 0; padding: .55em .9em; border-radius: 999px; border: 2px solid #7dd3fc; background: #0b0b1a; color: var(--text); font: 700 1.05em var(--font-body, inherit); text-align: center; }
+.ice-board input:focus { outline: none; box-shadow: 0 0 0 4px #7dd3fc55; }

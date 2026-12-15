@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { puzzleFor, starsFor, FIRST_DAY } from './icepath.js';
+import { puzzleFor, starsFor, FIRST_DAY, BOARD as ICE_BOARD } from './icepath.js';
 import { icemanImg } from './keeper.js';
 import { GAMES, GLOBAL_ACHIEVEMENTS, ZONES, SLOTS, gameById, dailyGame, legendZones, chapters, crownTitle, crownEggsText, chapterPrizes, CHAPTER_ZONES } from './games.js';
 import { Store } from './storage.js';
@@ -155,7 +155,7 @@ async function loadTicker() {
     const rows = await Scores.recent(15);
     await crowns;
     if (!rows.length) { ticker.innerHTML = '<span>No scores yet — be the first name on the board!</span>'; return; }
-    ticker.innerHTML = rows.map((r) => `<span>🏆 <b>${esc(r.name)}</b>${Tokens.flairHTML(r.flair, r.name)}${Legends.crownMark(r.name)} scored <b>${fmt(r.score)}</b> on ${esc(gameById(r.game)?.title || r.game)} · ${ago(r.at)}</span>`).join('');
+    ticker.innerHTML = rows.map((r) => `<span>🏆 <b>${esc(r.name)}</b>${Tokens.flairHTML(r.flair, r.name)}${Legends.crownMark(r.name)} scored <b>${fmt(r.score)}</b> on ${esc(gameById(r.game)?.title || (r.game === ICE_BOARD.id ? ICE_BOARD.title : r.game))} · ${ago(r.at)}</span>`).join('');
   } catch { ticker.innerHTML = '<span>Leaderboard is offline right now.</span>'; }
 }
 loadTicker(); setInterval(loadTicker, 60000);

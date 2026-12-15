@@ -141,11 +141,23 @@ export function puzzleFor(key) {
 /** Stars for a solve: ★★★ at par, ★★ up to 2 over, ★ after that. */
 export const starsFor = (moves, par) => (moves <= par ? 3 : moves <= par + 2 ? 2 : 1);
 
-/** The share text: "TC Arcade Daily · Ice Path #12 (Sunday)" / "❄️ 11 moves · par 10 ★★" / the route in arrows. */
-export function shareText(pz, route, { site = 'TC Arcade', host = '' } = {}) {
+/** The public board (supabase/daily.sql): today's puzzle only, the first solve of the day, mode 'daily'. */
+export const BOARD = { id: 'ice-path', title: 'Ice Path', color: '#7dd3fc', icon: '🧊' };
+/** Seconds added to the board time for each move over par, so a rushed route can't beat a clean one. */
+export const OVER_PAR_S = 10;
+/** The board time in ms: the solve time plus OVER_PAR_S for each move over par. */
+export const boardMs = (ms, moves, par) => ms + Math.max(0, moves - par) * OVER_PAR_S * 1000;
+/** The board score for a solve: the Classics' time score (30,000 less 10 a second, never under 1,000;
+ *  classic.js timeScore) of the board time, so the leaderboard shows it as a time. */
+export const iceScore = (ms, moves, par) => Math.max(1000, 30000 - Math.floor(boardMs(ms, moves, par) / 1000) * 10);
+/** A time as m:ss (or h:mm:ss). */
+export const clockText = (ms) => { const s = Math.floor(Math.max(0, ms) / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+
+/** The share text: "TC Arcade Daily · Ice Path #12 (Sunday)" / "❄️ 11 moves · ⏱ 1:23 · par 10 ★★" / the route in arrows. */
+export function shareText(pz, route, { site = 'TC Arcade', host = '', ms = null } = {}) {
   const stars = '★'.repeat(starsFor(route.length, pz.par)) + '☆'.repeat(3 - starsFor(route.length, pz.par));
   const arrows = route.map((d) => DIRS[d][3]);
   const lines = [];
   for (let i = 0; i < arrows.length; i += 8) lines.push(arrows.slice(i, i + 8).join(''));
-  return [`${site} Daily · Ice Path #${pz.number} (${pz.day})`, `❄️ ${route.length} moves · par ${pz.par} ${stars}`, ...lines, host ? `${host}/daily/` : ''].filter(Boolean).join('\n');
+  return [`${site} Daily · Ice Path #${pz.number} (${pz.day})`, `❄️ ${route.length} moves${ms != null ? ` · ⏱ ${clockText(ms)}` : ''} · par ${pz.par} ${stars}`, ...lines, host ? `${host}/daily/` : ''].filter(Boolean).join('\n');
 }

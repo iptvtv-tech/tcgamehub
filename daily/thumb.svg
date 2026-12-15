@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2f4fc"/><stop offset="1" stop-color="#a9d6ee"/></linearGradient>
+    <radialGradient id="rock" cx=".4" cy=".35" r=".6"><stop offset="0" stop-color="#9aa7b4"/><stop offset="1" stop-color="#46505c"/></radialGradient>
+  </defs>
+  <rect width="120" height="120" rx="18" fill="url(#bg)"/>
+  <rect x="16" y="16" width="88" height="88" rx="6" fill="url(#ice)" stroke="#cfe8f5" stroke-width="2"/>
+  <g stroke="rgba(74,140,200,.25)" stroke-width="1"><path d="M38 16v88M60 16v88M82 16v88M16 38h88M16 60h88M16 82h88"/></g>
+  <path d="M41 23l6-4 9 2 3 10-3 5H40l-3-6z" fill="url(#rock)" stroke="#05050a" stroke-width="1.5"/>
+  <path d="M85 65l7-5 8 3 2 9-3 6h-13l-3-6z" fill="url(#rock)" stroke="#05050a" stroke-width="1.5"/>
+  <path d="M27 49 V93 H71" fill="none" stroke="#1e3a5f" stroke-opacity=".45" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 5"/>
+  <rect x="64" y="86" width="15" height="12" fill="#7c4a2a" stroke="#05050a" stroke-width="1.2"/>
+  <path d="M61 87l10.5-9 10.5 9z" fill="#f8fcff" stroke="#05050a" stroke-width="1.2"/>
+  <rect x="69" y="90" width="5" height="8" fill="#fbbf24"/>
+  <circle cx="27" cy="45" r="8" fill="#e0f2fe" stroke="#05050a" stroke-width="1.5"/>
+  <circle cx="24.5" cy="44" r="1.3" fill="#05050a"/><circle cx="29.5" cy="44" r="1.3" fill="#05050a"/>
+  <circle cx="92" cy="28" r="11" fill="#0b2438" stroke="#fde047" stroke-width="2.5"/>
+  <path d="M92 21v7l5 3" fill="none" stroke="#fde047" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
