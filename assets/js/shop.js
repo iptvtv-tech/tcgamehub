@@ -153,7 +153,7 @@ async function playTrack(id) {
   render();
 }
 function jukebox() {
-  return [3, 4, 5, 6, 7].map((z) => {
+  return [...new Set(TRACKS.map((t) => t.zone))].sort((a, b) => a - b).map((z) => {
     const list = TRACKS.filter((t) => t.zone === z);
     if (!list.length) return '';
     return `<h3 class="week-h">Zone ${z}</h3><div class="tracks">${list.map((t) => {

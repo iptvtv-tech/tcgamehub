@@ -1,22 +1,43 @@
 // ─────────────────────────────────────────────────────────────
 //  THE JUKEBOX — each game's own music, bought in the Token Shop with tokens and played there.
-//  Tracks are the original music of Zones 3–7. The music itself (bpm, chords, kit, tune) is read from each
+//  Tracks are the original music of Zones 1–7. The music itself (bpm, chords, kit, tune) is read from each
 //  game's own file into jukebox-music.js by `node tools/check-jukebox.mjs --write`; the check (in test-all)
 //  fails if a game's music changes and the Jukebox copy doesn't. Cosmetic only, like everything in the Shop.
 // ─────────────────────────────────────────────────────────────
 export const TRACKS = [
+  // Zone 1
+  { id: 't-neon-snake',   game: 'neon-snake',     name: 'Neon Snake: Grid Runner', zone: 1, price: 30, src: ['game.js', 'music'] },
+  { id: 't-feather-dash', game: 'feather-dash',   name: 'Feather Dash: Sunny Flap', zone: 1, price: 30, src: ['game.js', 'music'] },
+  { id: 't-prism-breaker', game: 'prism-breaker',  name: 'Prism Breaker: Glass Dreams', zone: 1, price: 30, src: ['game.js', 'music'] },
+  { id: 't-astro-blaster', game: 'astro-blaster',  name: 'Astro Blaster: Red Alert', zone: 1, price: 30, src: ['game.js', 'music'] },
+  { id: 't-crazy-putt',   game: 'crazy-putt',     name: 'Crazy Putt: Mini Golf Swing', zone: 1, price: 30, src: ['game.js', 'music'] },
+  { id: 't-the-vault-job', game: 'the-vault-job',  name: 'The Vault Job: Music Box', zone: 1, price: 30, src: ['game.js', 'music'] },
+  // Zone 2
+  { id: 't-snake-escape-puzzle', game: 'snake-escape-puzzle', name: 'Snake Escape: Thinking Cap', zone: 2, price: 40, src: ['game.js', 'music'] },
+  { id: 't-tower-topple', game: 'tower-topple',   name: 'Tower Topple: Block Party', zone: 2, price: 40, src: ['game.js', 'music'] },
+  { id: 't-hyper-hex',    game: 'hyper-hex',      name: 'Hyper Hex: Spin Cycle', zone: 2, price: 40, src: ['game.js', 'music'] },
+  { id: 't-galactic-alien-shooter', game: 'galactic-alien-shooter', name: 'Galactic Alien Shooter: Invasion', zone: 2, price: 40, src: ['game.js', 'music'] },
+  { id: 't-heist-planner', game: 'heist-planner',  name: 'Heist Planner: The Blueprint', zone: 2, price: 40, src: ['game.js', 'music'] },
   // Zone 3
   { id: 't-turbo-rush',      game: 'turbo-rush',      name: 'Turbo Rush 3D: Night Drive',       zone: 3, price: 60, src: ['game.js', 'music'] },
   { id: 't-bubble-blitz',    game: 'bubble-blitz',    name: 'Bubble Blitz 3D: Fizz',            zone: 3, price: 60, src: ['game.js', 'music'] },
   { id: 't-star-strike',     game: 'star-strike',     name: 'Star Strike 3D: Hero Run',         zone: 3, price: 60, src: ['game.js', 'music'] },
   { id: 't-crypt-of-crowns', game: 'crypt-of-crowns', name: 'Crypt of Crowns 3D: The Crypt',    zone: 3, price: 60, src: ['game.js', 'music'] },
+  { id: 't-pinball-blast', game: 'pinball-blast',  name: 'Pinball Blast 3D: Tilt', zone: 3, price: 60, src: ['game.js', 'music'] },
+  { id: 't-eggspress',    game: 'eggspress',      name: 'Eggspress 3D: Special Delivery', zone: 3, price: 60, src: ['game.js', 'music'] },
   // Zone 4
   { id: 't-neon-drift',      game: 'neon-drift',      name: 'Neon Drift 3D: Outrun',            zone: 4, price: 60, src: ['game.js', 'music'] },
   { id: 't-crown-heist',     game: 'crown-heist',     name: 'Crown Heist 3D: The Chase',        zone: 4, price: 60, src: ['game.js', 'CHASE'] },
+  { id: 't-tc-pixel-craft', game: 'tc-pixel-craft', name: 'TC Pixel Craft 3D: Building Day', zone: 4, price: 60, src: ['game.js', 'music'] },
+  { id: 't-dungeon-escape', game: 'dungeon-escape', name: 'Dungeon Escape 3D: Torch Run', zone: 4, price: 60, src: ['game.js', 'music'] },
+  { id: 't-crystal-cascade', game: 'crystal-cascade', name: 'Crystal Cascade 3D: Shimmer', zone: 4, price: 60, src: ['game.js', 'music'] },
   // Zone 5
   { id: 't-station-defense', game: 'station-defense', name: 'Station Defense: A Long Way Home', zone: 5, price: 80, src: ['game.js', 'music'] },
   { id: 't-astro-explorer',  game: 'astro-explorer',  name: 'Astro Explorer: Strange Planet',   zone: 5, price: 80, src: ['game.js', 'explore'] },
   { id: 't-astro-guardian',  game: 'astro-explorer',  name: 'Astro Explorer: The Guardian',     zone: 5, price: 80, src: ['game.js', 'guardian'] },
+  { id: 't-lunar-delivery', game: 'lunar-delivery', name: 'Lunar Delivery 3D: Low Gravity', zone: 5, price: 80, src: ['game.js', 'music'] },
+  { id: 't-orbit-hopper', game: 'orbit-hopper',   name: 'Orbit Hopper: Moon to Moon', zone: 5, price: 80, src: ['game.js', 'music'] },
+  { id: 't-dock-master',  game: 'dock-master',    name: 'Dock Master: Docking Bay', zone: 5, price: 80, src: ['game.js', 'music'] },
   // Zone 6
   { id: 't-magma-escape',    game: 'magma-escape',    name: 'Magma Escape: Inside the Volcano', zone: 6, price: 80, src: ['game.js', 'MUSIC'] },
   { id: 't-avalanche-run',   game: 'avalanche-run',   name: 'Avalanche Run: Downhill',          zone: 6, price: 80, src: ['sfx.js', 'slope'] },
