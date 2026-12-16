@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-16', icon: '🌐', title: 'Play Chess and Checkers with a friend online', href: 'classics/chess/',
+    text: 'Pick Online friend, type your name and send the game link. Your friend opens it on their own phone or computer and every move shows on both screens. Offer a draw, send a quick GG, and play a rematch with the sides swapped. Works for Checkers too.' },
   { date: '2026-12-16', icon: '✨', title: 'Token Shop: prestige items and a collection book', href: 'shop/',
     text: 'Save up for the Aurora theme, the Hologram avatar glow and Diamond Dust effects. Fill a set in the new collection book to win a bonus that can\'t be bought, and climb the collector ranks as you earn.' },
   { date: '2026-12-15', icon: '⏱', title: 'Ice Path goes against the clock', href: 'daily/',
