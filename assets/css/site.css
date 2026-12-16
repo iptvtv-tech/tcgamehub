@@ -429,6 +429,18 @@ a.legend-banner.hall-door:hover { border-color: #7dd3fc; transform: translateY(-
 @keyframes aurora-drift { 0% { transform: translateX(-6%) skewX(-6deg) scaleY(1); opacity: .8; } 50% { transform: translateX(4%) skewX(5deg) scaleY(1.15); opacity: 1; } 100% { transform: translateX(8%) skewX(-3deg) scaleY(.92); opacity: .75; } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="aurora"] body::before { animation: none; } }
 /* the themes set's bonus: every colour of the arcade at once */
+:root[data-theme="snowfall"] { --bg: #0b1220; --bg2: #111a2e; --card: #16213a; --card2: #1d2a48; --line: #334468; --text: #f8fafc; --muted: #b6c3da; --cyan: #e2e8f0; --pink: #93c5fd; --purple: #c7d2fe; }
+:root[data-theme="snowfall"] body { background: radial-gradient(1200px 600px at 50% -20%, #1e3a5f 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+/* the Winter Festival theme: two layers of soft snow drifting down (still for reduced motion) */
+:root[data-theme="snowfall"] body::before { content: ''; position: fixed; inset: -200px 0 0 0; z-index: -1; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(3px 3px at 120px 80px, #fff, transparent), radial-gradient(2px 2px at 200px 150px, #e2e8f0, transparent), radial-gradient(1.5px 1.5px at 60px 170px, #fff, transparent), radial-gradient(2.5px 2.5px at 170px 20px, #f1f5f9, transparent);
+  background-size: 240px 200px; animation: snow-fall 18s linear infinite; }
+:root[data-theme="snowfall"] body::after { content: ''; position: fixed; inset: -300px 0 0 0; z-index: -1; pointer-events: none; opacity: .35;
+  background-image: radial-gradient(4px 4px at 50px 60px, #fff, transparent), radial-gradient(3px 3px at 260px 200px, #fff, transparent), radial-gradient(5px 5px at 160px 280px, #e0f2fe, transparent);
+  background-size: 340px 300px; filter: blur(1px); animation: snow-fall2 28s linear infinite; }
+@keyframes snow-fall { to { transform: translateY(200px); } }
+@keyframes snow-fall2 { to { transform: translate(40px, 300px); } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="snowfall"] body::before, :root[data-theme="snowfall"] body::after { animation: none; } }
 :root[data-theme="prism"] { --bg: #0b0b1a; --bg2: #12122a; --card: #17172f; --card2: #1f1f3d; --line: #3b3b6b; --text: #fdfcff; --muted: #b9b4dc; --cyan: #67e8f9; --pink: #f472b6; --purple: #c084fc; }
 :root[data-theme="prism"] body { background: radial-gradient(900px 500px at 0% -10%, #f472b633 0%, transparent 60%), radial-gradient(900px 500px at 50% -20%, #facc1522 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #22d3ee33 0%, transparent 60%), radial-gradient(900px 600px at 50% 120%, #a3e63522 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 :root[data-theme] .site-header, :root[data-theme] .hud { background: color-mix(in srgb, var(--bg) 90%, transparent); }
@@ -442,8 +454,20 @@ a.legend-banner.hall-door:hover { border-color: #7dd3fc; transform: translateY(-
 .token-pill:hover { background: #4d3608; }
 .avatar { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--card2); border: 1px solid var(--line); font-size: 1em; vertical-align: middle; }
 .avatar.big { width: 2.4em; height: 2.4em; font-size: 1.3em; }
+/* avatar frames (Token Shop): rings drawn with borders and outer shadows, so a glow (::before/::after) can go with them */
+.avatar.frame-neon { border: 2px solid #22d3ee; box-shadow: 0 0 6px #22d3ee, 0 0 12px #22d3ee88, inset 0 0 4px #22d3ee88; }
+.avatar.frame-pixel { border: 3px solid #c084fc; border-radius: 22%; box-shadow: 3px 0 0 #7c3aed, -3px 0 0 #7c3aed, 0 3px 0 #7c3aed, 0 -3px 0 #7c3aed; }
+.avatar.frame-vine { border: 3px solid #16a34a; box-shadow: 0 0 0 2px #14532d, 4px -4px 0 -1px #4ade80, -4px 4px 0 -1px #22c55e, 4px 4px 0 -1px #15803d, -4px -4px 0 -1px #86efac; }
+.avatar.frame-flame { border: 2px solid #f97316; animation: frame-flicker 1.4s ease-in-out infinite alternate; }
+@keyframes frame-flicker { 0% { box-shadow: 0 -3px 6px #f59e0b, 0 0 10px #ef4444aa; } 100% { box-shadow: 0 -6px 10px #fbbf24, 0 0 14px #f97316cc; } }
+.avatar.frame-rainbow { border: 3px solid transparent; background: linear-gradient(var(--card2), var(--card2)) padding-box, conic-gradient(from var(--fa, 0deg), #f472b6, #facc15, #4ade80, #22d3ee, #a78bfa, #f472b6) border-box; animation: frame-turn 6s linear infinite; }
+@property --fa { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes frame-turn { to { --fa: 360deg; } }
+.avatar.frame-jewel { border: 3px solid #10b981; box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #60a5fa, 0 0 10px #f43f5e88; }
+@media (prefers-reduced-motion: reduce) { .avatar.frame-flame, .avatar.frame-rainbow { animation: none; } }
 /* the Hologram glow (a prestige item): a rainbow halo turning round the avatar circle */
-.avatar.glow-hologram { position: relative; isolation: isolate; border-color: transparent; }
+.avatar.glow-hologram { position: relative; isolation: isolate; }
+.avatar.glow-hologram:not([class*="frame-"]) { border-color: transparent; }
 .avatar.glow-hologram::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; z-index: -1; background: radial-gradient(closest-side, var(--card2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(#f472b6, #facc15, #4ade80, #22d3ee, #a78bfa, #f472b6); animation: holo-spin 3s linear infinite; }
 .avatar.glow-hologram::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; z-index: -2; background: conic-gradient(#f472b6aa, #22d3eeaa, #a78bfaaa, #f472b6aa); filter: blur(7px); opacity: .7; animation: holo-spin 5s linear infinite reverse; }
 @keyframes holo-spin { to { transform: rotate(1turn); } }
@@ -525,6 +549,29 @@ body.unearned-only .badge.got { display: none; }
 .book-set.done { border-color: var(--cyan); }
 .book-set .top { display: flex; justify-content: space-between; gap: 8px; }
 .book-set .top span { color: var(--muted); font-variant-numeric: tabular-nums; }
+s.was { opacity: .6; font-weight: 400; }
+.sale-card { border-color: #f472b688; }
+.festival .shop-card { border-color: #93c5fd88; background: linear-gradient(170deg, #12213a, var(--card) 60%); }
+.sale-card .swatch { height: 70px; }
+.sale-card .outfit-pic { display: flex; align-items: flex-end; justify-content: center; height: 70px; border-radius: 12px; background: radial-gradient(circle at 50% 60%, #0e4a6b, #041019 78%); }
+.sale-card .outfit-pic img { width: 44px; height: auto; margin-bottom: 4px; }
+.week-h { margin: 18px 0 8px; font-size: 1.05em; }
+.shop-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.shop-jump a { padding: 5px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .88em; }
+.shop-jump a:hover { border-color: var(--cyan); }
+.card-wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 16px; align-items: start; }
+.card-wrap canvas { width: 100%; height: auto; border-radius: 16px; box-shadow: 0 10px 30px #0008; }
+.card-side .avatar-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
+.card-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+@media (max-width: 760px) { .shop-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.shop-jump a { padding: 5px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .88em; }
+.shop-jump a:hover { border-color: var(--cyan); }
+.card-wrap { grid-template-columns: 1fr; } }
+.tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.track { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.track.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; }
+.track .tname { flex: 1; min-width: 0; }
+.track .play { width: 2.4em; padding-left: 0; padding-right: 0; }
 .bonus-won { padding: 10px 14px; border-radius: var(--radius); background: linear-gradient(90deg, #f472b633, #22d3ee33); border: 1px solid var(--cyan); font-weight: 600; }
 .book-total { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .book-total .meter { flex: 1; height: 12px; }

@@ -93,6 +93,7 @@ export const Store = {
   last() { return load().last || null; },
 
   hasAch(key) { return !!load().ach[key]; },
+  achCount() { return Object.keys(load().ach).length; },
   /** returns true if newly unlocked */
   unlockAch(key) {
     const d = load();

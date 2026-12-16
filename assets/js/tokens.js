@@ -22,6 +22,9 @@ import { Store } from './storage.js';
 import { Sound } from './audio.js';
 import { Legends } from './legends.js';
 import { miniCrown } from './eggs.js';
+import { mulberry32 } from './rng.js';
+import { TRACKS } from './jukebox.js';
+export { TRACKS };
 
 export const DAILY_CAP = 150;
 export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
@@ -37,6 +40,7 @@ export const THEMES = [
   { id: 'midnight',name: 'Midnight',     price: 250, swatch: ['#05060f', '#a78bfa', '#c4b5fd'], desc: 'Deep violet, very dark.' },
   { id: 'retro',   name: 'Retro CRT',    price: 300, swatch: ['#0a0d08', '#d9f99d', '#fde68a'], desc: 'Amber-green phosphor and scanlines.' },
   { id: 'aurora',  name: 'Aurora',       price: 1500, prestige: 1, swatch: ['#030b14', '#34d399', '#a78bfa'], desc: 'Northern lights that slowly ripple across every page.' },
+  { id: 'snowfall', name: 'Snowfall',    price: 250, season: 'winter', swatch: ['#0b1220', '#e2e8f0', '#93c5fd'], desc: 'Soft snow drifting down every page. Winter Festival: December only.' },
   { id: 'prism',   name: 'Prism',        bonus: 'themes', swatch: ['#0b0b1a', '#f472b6', '#67e8f9'], desc: 'Every colour of the arcade at once. Won by owning every theme.' },
 ];
 
@@ -81,6 +85,7 @@ export const EFFECTS = [
   { id: 'fx-rainbow',  name: 'Rainbow',        price: 160, desc: 'Every burst cycles through the spectrum.',  emoji: '🌈' },
   { id: 'fx-embers',   name: 'Embers',         price: 160, desc: 'Glowing sparks that drift up like a fire.', emoji: '🔥' },
   { id: 'fx-bubbles',  name: 'Bubbles',        price: 200, desc: 'Round bubbles that float away and pop.',    emoji: '🫧' },
+  { id: 'fx-snow',     name: 'Snowflakes',     price: 200, season: 'winter', desc: 'Big soft flakes that float down. Winter Festival: December only.', emoji: '🌨️' },
   { id: 'fx-diamond',  name: 'Diamond Dust',   price: 1200, prestige: 1, desc: 'Twinkling four-point stars of ice that hang in the air.', emoji: '💎' },
   { id: 'fx-frost',    name: 'Frost Shards',   crown: 1,   desc: 'Ice shards and snowflakes that drift down slowly.', emoji: '❄️' },
 ];
@@ -124,6 +129,25 @@ export const WARDROBE = [
   { id: 'o-wizard',     name: 'Wizard Hat',     price: 250, emoji: '🧙', h: 450, desc: 'Tall, violet and starry.' },
 ];
 
+/** Avatar frames: a ring round your avatar circle (worn together with a glow if you like). */
+export const FRAMES = [
+  { id: 'f-neon',    name: 'Neon',    price: 80,  emoji: '⭕', desc: 'A bright cyan neon tube.' },
+  { id: 'f-pixel',   name: 'Pixel',   price: 100, emoji: '🟪', desc: 'A chunky stepped 8-bit ring.' },
+  { id: 'f-vine',    name: 'Vine',    price: 120, emoji: '🌿', desc: 'Jungle leaves from the Emerald Wilds.' },
+  { id: 'f-flame',   name: 'Flame',   price: 150, emoji: '🔥', desc: 'A ring of flickering fire.' },
+  { id: 'f-rainbow', name: 'Rainbow', price: 200, emoji: '🌈', desc: 'Every colour, slowly turning.' },
+  { id: 'f-jewel',   name: 'Jewel',   crown: 2,   emoji: '💎', desc: 'Set with the six jewels of the Fire King\'s crown.' },
+];
+
+/** Player card backgrounds: the look of the shareable card in the Shop (Classic is free). */
+export const CARDS = [
+  { id: 'c-classic',   name: 'Classic',   price: 0,   swatch: ['#0b0b1a', '#22d3ee', '#f472b6'], desc: 'Neon on midnight.' },
+  { id: 'c-starfield', name: 'Starfield', price: 100, swatch: ['#020617', '#e2e8f0', '#818cf8'], desc: 'Deep space and a thousand stars.' },
+  { id: 'c-jungle',    name: 'Jungle',    price: 150, swatch: ['#052e16', '#4ade80', '#fde047'], desc: 'Leaves and fireflies of the Emerald Wilds.' },
+  { id: 'c-lava',      name: 'Lava',      price: 150, swatch: ['#1c0505', '#f97316', '#fde68a'], desc: 'The Fire King\'s glowing rock.' },
+  { id: 'c-ice',       name: 'Ice Palace', price: 200, swatch: ['#06121f', '#7dd3fc', '#f0f9ff'], desc: 'Frost and crystal, the Iceman\'s home.' },
+];
+
 /** Avatar glows: a light around your avatar circle, wherever it's shown. */
 export const GLOWS = [
   { id: 'g-hologram', name: 'Hologram', price: 1000, prestige: 1, emoji: '💠', desc: 'A shifting rainbow halo that circles your avatar.' },
@@ -131,16 +155,57 @@ export const GLOWS = [
 
 /** The collection book's sets: own everything for sale in a set and its bonus item is yours (never sold,
  *  never gold). A won bonus is written into `owned`, so it stays yours even when the set grows later. */
-const forSaleIn = (list) => list.filter((i) => i.price > 0 && !i.crown && !i.bonus && !i.prestige);
+const forSaleIn = (list) => list.filter((i) => i.price > 0 && !i.crown && !i.bonus && !i.prestige && !i.season);
 export const SETS = [
   { id: 'themes',   name: 'Arcade themes',          items: () => forSaleIn(THEMES),     bonus: 'prism' },
   { id: 'avatars',  name: 'Avatars',                items: () => forSaleIn(AVATARS),    bonus: 'a-shooting-star' },
   { id: 'fx',       name: 'Effect packs',           items: () => forSaleIn(EFFECTS) },
   { id: 'sfx',      name: 'Sound packs',            items: () => forSaleIn(SOUNDPACKS) },
   { id: 'flair',    name: 'Name flair',             items: () => forSaleIn(FLAIR) },
+  { id: 'cards',    name: 'Player cards',           items: () => forSaleIn(CARDS) },
+  { id: 'frames',   name: 'Avatar frames',          items: () => forSaleIn(FRAMES) },
+  { id: 'jukebox',  name: 'Jukebox',                items: () => forSaleIn(TRACKS) },
   { id: 'wardrobe', name: 'The Iceman\'s wardrobe', items: () => forSaleIn(WARDROBE),   bonus: 'o-tophat' },
   { id: 'prestige', name: 'Prestige',               items: () => [...THEMES, ...EFFECTS, ...GLOWS].filter((i) => i.prestige) },
 ];
+
+// ── The week (UTC, Monday to Sunday, like the Daily Challenge's UTC days) ──
+const DAY = 86400000;
+/** Weeks since 1970 (1 Jan 1970 was a Thursday, so +3 days puts the change on Monday 00:00 UTC). */
+export const weekOf = (t = Date.now()) => Math.floor((Math.floor(t / DAY) + 3) / 7);
+/** When week w ends (next Monday 00:00 UTC). */
+export const weekEnds = (w = weekOf()) => (w * 7 - 3 + 7) * DAY;
+const pickN = (list, n, seed) => {   // the same n picks for everyone in a given week
+  const r = mulberry32(seed), a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.slice(0, n);
+};
+
+/** Seasonal items are on sale only in their season (once bought they're yours for good). Winter = December (UTC). */
+export const SEASONS = { winter: { name: 'Winter Festival', on: (t) => new Date(t).getUTCMonth() === 11 } };
+export const inSeason = (i, t = Date.now()) => !i.season || SEASONS[i.season].on(t);
+
+/** The featured shelf: three items, 25% off for the week. The price paid is worked out from when it was bought
+ *  (owned keeps that time), so the balance stays exact on every device. Nothing ever leaves the Shop. */
+export const FEATURED_N = 3, FEATURED_OFF = 0.25;
+/** The first sale week starts here: anything bought before it paid full price (so no old balance changes). */
+export const FEATURED_FROM = Date.UTC(2026, 11, 21);   // Monday 21 Dec 2026
+export const salePrice = (price) => Math.round(price * (1 - FEATURED_OFF) / 5) * 5;
+
+/** Weekly challenges: three goals a week from this pool, counted from the events that pay tokens. The reward is
+ *  claimed in the Shop and counts towards the day's cap like any other token (a full day can claim it tomorrow). */
+export const CHALLENGES = [
+  { id: 'levels40',  what: 'level',   n: 40, reward: 40, text: 'Clear 40 levels' },
+  { id: 'levels25',  what: 'level',   n: 25, reward: 25, text: 'Clear 25 levels' },
+  { id: 'best3',     what: 'best',    n: 3,  reward: 30, text: 'Beat 3 of your personal bests' },
+  { id: 'best5',     what: 'best',    n: 5,  reward: 40, text: 'Beat 5 of your personal bests' },
+  { id: 'bonus3',    what: 'bonus',   n: 3,  reward: 25, text: 'Clear 3 bonus rounds' },
+  { id: 'icepath3',  what: 'icepath', n: 3,  reward: 30, text: 'Solve the Daily Ice Path 3 times' },
+  { id: 'daily3',    what: 'daily',   n: 3,  reward: 30, text: 'Play the Daily Challenge on 3 days' },
+  { id: 'classic2',  what: 'classic', n: 2,  reward: 20, text: 'Win 2 games on the Classics shelf' },
+  { id: 'badge2',    what: 'badge',   n: 2,  reward: 30, text: 'Unlock 2 badges' },
+];
+export const CHALLENGES_N = 3;
 
 /** Collector ranks: titles by lifetime tokens EARNED (never lowered by spending). */
 export const RANKS = [
@@ -154,25 +219,59 @@ export const RANKS = [
 
 /** Everything a crown wins, in shop order (crown: the chapter whose crown unlocks it; egg: a crystal
  *  it also needs — the Golden Iceman, like every golden character, needs the Inferno Crystal). */
-export const CROWN_SET = [...AVATARS, ...EFFECTS, ...SOUNDPACKS, ...FLAIR].filter((i) => i.crown);
+export const CROWN_SET = [...AVATARS, ...EFFECTS, ...SOUNDPACKS, ...FLAIR, ...FRAMES].filter((i) => i.crown);
 /** Picture avatars live in assets/img/avatars/, the Iceman's outfits in assets/img/wardrobe/. */
 const AVATAR_IMG = (name) => new URL(`../img/avatars/${name}.png`, import.meta.url).href;
 export const OUTFIT_IMG = (id) => new URL(`../img/wardrobe/${id}.png`, import.meta.url).href;
 
 const CATALOG = [...THEMES.map((t) => ({ ...t, kind: 'theme' })), ...AVATARS.map((a) => ({ ...a, kind: 'avatar' })),
   ...EFFECTS.map((e) => ({ ...e, kind: 'fx' })), ...SOUNDPACKS.map((e) => ({ ...e, kind: 'sfx' })), ...FLAIR.map((e) => ({ ...e, kind: 'flair' })),
-  ...WARDROBE.map((e) => ({ ...e, kind: 'outfit' })), ...GLOWS.map((e) => ({ ...e, kind: 'glow' }))];
+  ...WARDROBE.map((e) => ({ ...e, kind: 'outfit' })), ...GLOWS.map((e) => ({ ...e, kind: 'glow' })),
+  ...FRAMES.map((e) => ({ ...e, kind: 'frame' })), ...TRACKS.map((e) => ({ ...e, emoji: '🎵', kind: 'track' })),
+  ...CARDS.map((e) => ({ ...e, kind: 'card' }))];
 const byId = (id) => CATALOG.find((i) => i.id === id);
+const featuredMemo = new Map();
 const THEME_KEY = 'arcade:theme';   // mirrored here so theme-boot.js can apply it before the page paints
 
 export const Tokens = {
-  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, RANKS, CATALOG,
+  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, FRAMES, TRACKS, CARDS, SETS, RANKS, CATALOG,
   earned() { return Store.tokensEarned(); },
-  spent() { return Object.keys(Store.owned()).reduce((sum, id) => sum + (byId(id)?.price || 0), 0); },
+  spent() { return Object.entries(Store.owned()).reduce((sum, [id, t]) => sum + this.pricePaid(id, t), 0); },
+  /** What an item cost when it was bought at time t (the sale price if it was on the featured shelf that week). */
+  pricePaid(id, t) { const i = byId(id); if (!i?.price) return 0; return this.onSale(id, t) ? salePrice(i.price) : i.price; },
+  onSale(id, t = Date.now()) { return t >= FEATURED_FROM && this.featured(weekOf(t)).some((f) => f.id === id); },
+  /** The price today. */
+  priceNow(id) { return this.pricePaid(id, Date.now()); },
+  /** The week's featured items (for sale on the usual shelves, not prestige, free or crown/bonus items). */
+  featured(w = weekOf()) { return featuredMemo.get(w) || featuredMemo.set(w, this._featured(w)).get(w); },
+  _featured(w) { return pickN(CATALOG.filter((i) => i.price > 0 && !i.prestige && !i.crown && !i.bonus && !i.season).sort((a, b) => (a.id < b.id ? -1 : 1)), FEATURED_N, 0x5ee7 + w * 7919); },
+  // ── weekly challenges (counted in this browser) ──
+  challenges(w = weekOf()) {   // three goals, never two of the same kind
+    const seen = new Set();
+    return pickN(CHALLENGES, CHALLENGES.length, 0xc4a1 + w * 104729).filter((c) => !seen.has(c.what) && seen.add(c.what)).slice(0, CHALLENGES_N);
+  },
+  weekState() { const s = Store.setting('week'), w = weekOf(); return s && s.w === w && typeof s.n === 'object' ? s : { w, n: {}, claimed: [] }; },
+  countForWeek(what) { const s = this.weekState(); s.n[what] = (s.n[what] || 0) + 1; Store.setSetting('week', s); },
+  /** Each of this week's challenges with its progress: { ...challenge, have, done, claimed }. */
+  challengeProgress() {
+    const s = this.weekState();
+    return this.challenges().map((c) => { const have = Math.min(c.n, s.n[c.what] || 0); return { ...c, have, done: have >= c.n, claimed: s.claimed.includes(c.id) }; });
+  },
+  /** Claim a finished challenge's tokens (as many as today's cap allows: nothing if the day is full, try tomorrow). */
+  claim(id) {
+    const c = this.challengeProgress().find((x) => x.id === id);
+    if (!c || !c.done || c.claimed) return 0;
+    const n = Math.min(c.reward, this.leftToday());
+    if (n < c.reward) return 0;           // a reward is paid whole; with too little room left today it waits
+    Store.addTokens(n); Store.addTokensToday(n);
+    const s = this.weekState(); s.claimed = [...s.claimed, id]; Store.setSetting('week', s);
+    return n;
+  },
   balance() { return Math.max(0, this.earned() - this.spent()); },
   leftToday() { return Math.max(0, DAILY_CAP - Store.tokensToday()); },
   /** Give tokens for an event; returns how many were actually added (0 once the day's cap is hit). */
   earn(what) {
+    this.countForWeek(what);
     const n = Math.min(EARN[what] || 0, this.leftToday());
     if (n <= 0) return 0;
     Store.addTokens(n); Store.addTokensToday(n);
@@ -181,7 +280,7 @@ export const Tokens = {
   owns(id) { const i = byId(id); return !!i && (i.crown ? this.crownHas(i) : i.price === 0 || !!Store.owned()[id]); },   // a set bonus is in owned once won
   /** A crown-set item is yours while you hold its crown (and any crystal it also needs). Never for sale. */
   crownHas(i) { return Legends.hasChapterCrown(i.crown) && (!i.egg || Legends.hasEgg(i.egg)); },
-  canBuy(id) { const i = byId(id); return !!i && !i.crown && !i.bonus && !this.owns(id) && this.balance() >= i.price; },
+  canBuy(id) { const i = byId(id); return !!i && !i.crown && !i.bonus && inSeason(i) && !this.owns(id) && this.balance() >= this.priceNow(id); },
   buy(id) { if (!this.canBuy(id)) return false; Store.own(id); this.grantBonuses(); return true; },
   /** A set's progress: { set, items, have, done, bonus (the bonus item or null), won }. */
   setProgress(set) {
@@ -229,6 +328,12 @@ export const Tokens = {
   /** The avatar glow (an item of GLOWS), or null. Optional — setGlow(null) takes it off. */
   glow() { const v = Store.setting('glow'); return GLOWS.find((x) => x.id === v && this.owns(v)) || null; },
   setGlow(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('glow', id); return true; },
+  /** The avatar frame (an item of FRAMES), or null. Optional — setFrame(null) takes it off. */
+  frame() { const v = Store.setting('frame'); return FRAMES.find((x) => x.id === v && this.owns(v)) || null; },
+  setFrame(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('frame', id); return true; },
+  /** The player card background (always one: Classic is free). */
+  card() { const v = Store.setting('card'); return CARDS.find((x) => x.id === v && this.owns(v)) || CARDS[0]; },
+  setCard(id) { if (!this.owns(id)) return false; Store.setSetting('card', id); return true; },
   /** The flair mark for a leaderboard row (safe for unknown/absent ids). */
   /** The flair after a name on a board. A crown flair shows only if the Hall shows that name holding a crown
    *  (call Legends.crownNames() first, as for crownMark). */

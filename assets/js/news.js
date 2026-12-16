@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-16', icon: '🎵', title: 'Token Shop: Jukebox, weekly challenges and player cards', href: 'shop/',
+    text: 'Buy your favourite game music for the new Jukebox, take on three challenges every week, and catch a new sale shelf each Monday. Add an avatar frame and save a player card to share your arcade.' },
+  { date: '2026-12-16', icon: '❄️', title: 'Winter Festival in the Token Shop', href: 'shop/',
+    text: 'For December only: a Snowfall theme and Snowflake effects. Buy them before the month ends and they stay yours all year.' },
   { date: '2026-12-16', icon: '🌐', title: 'Play Chess and Checkers with a friend online', href: 'classics/chess/',
     text: 'Pick Online friend, type your name and send the game link. Your friend opens it on their own phone or computer and every move shows on both screens. Offer a draw, send a quick GG, and play a rematch with the sides swapped. Works for Checkers too.' },
   { date: '2026-12-16', icon: '✨', title: 'Token Shop: prestige items and a collection book', href: 'shop/',
