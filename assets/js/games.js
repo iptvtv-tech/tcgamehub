@@ -947,6 +947,24 @@ export const GAMES = [
       { id: 'score10k', icon: '🏅', title: 'Ten Grand',       desc: 'Score 10,000 in one game' },
     ],
   },
+  {
+    id: 'ember-siege',
+    genres: ['shooter', 'adventure'],
+    gold: 'Golden Iceman (blaster)', // golden character, unlocked by the Zone 8 jewel (won in Zone 8's Legends game) — never sold
+    title: 'Ember Siege 3D',
+    tagline: 'The Fire King\'s ember imps have taken over an ice fortress. Raid it in first person as the Iceman with a frost blaster: snowballs to freeze the imps, a charged frost bolt for a crowd. Freeze every imp to open the lift out.',
+    controls: '↑ ↓ walk · ← → turn · Space or the mouse to fire (hold to charge) · touch: roll the stick, FIRE, drag to look',
+    color: '#38bdf8',
+    isNew: true,
+    achievements: [
+      { id: 'firstfreeze', icon: '🧊', title: 'Cool It',          desc: 'Freeze an ember imp' },
+      { id: 'double',      icon: '❄️', title: 'Two in One',       desc: 'Freeze two imps with one frost bolt' },
+      { id: 'untouched',   icon: '🛡️', title: 'Not a Scorch',     desc: 'Clear a level from level 3 on without being burnt' },
+      { id: 'level10',     icon: '🏰', title: 'Deep in the Fortress', desc: 'Reach level 10' },
+      { id: 'alllevels',   icon: '🏆', title: 'Siege Lifted',     desc: 'Ride the lift out of level 20' },
+      { id: 'score10k',    icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
+    ],
+  },
 ];
 
 // Badges that any game can earn (unlocked automatically by the engine).
@@ -1020,6 +1038,9 @@ export const ZONES = [
   { n: 7, name: 'Zone 7 · Emerald Wilds', blurb: 'Into the jungle: vines, rivers and an overgrown temple. The first zone of the second chapter. Emerald Temple is this zone\'s Legends game.',
     legendGame: 'emerald-temple', cameo: 'zone-7',
     slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', 'emerald-temple'] },
+  { n: 8, name: 'Zone 8 · Ember Keep', blurb: 'The Fire King strikes back: his imps have taken the ice fortresses. Zone 8\'s Legends game is still to come.',
+    cameo: 'zone-8',
+    slots: ['ember-siege', null, null, null, null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

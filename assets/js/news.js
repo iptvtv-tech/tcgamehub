@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-16', icon: '🧊', title: 'Zone 8 opens: Ember Siege 3D', href: 'games/ember-siege/',
+    text: 'The Fire King\'s ember imps have taken over an ice fortress. Raid it in first person as the Iceman with a frost blaster: freeze every imp with snowballs and charged frost bolts, then ride the lift out.' },
   { date: '2026-12-16', icon: '🎵', title: 'Token Shop: Jukebox, weekly challenges and player cards', href: 'shop/',
     text: 'Buy your favourite game music for the new Jukebox, take on three challenges every week, and catch a new sale shelf each Monday. Add an avatar frame and save a player card to share your arcade.' },
   { date: '2026-12-16', icon: '❄️', title: 'Winter Festival in the Token Shop', href: 'shop/',

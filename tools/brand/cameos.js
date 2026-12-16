@@ -103,6 +103,18 @@ const CAMEOS = {
     ctx.beginPath(); ctx.moveTo(-22, -46); ctx.bezierCurveTo(-28, -34, -38, -26, -44, -16); ctx.strokeStyle = '#15803d'; ctx.lineWidth = 5; ctx.stroke();   // the trailing end
     leaf(ctx, -26, -42, 16, 2.2); leaf(ctx, -36, -28, 16, 2.6, '#4ade80'); leaf(ctx, -44, -16, 14, 2.0); leaf(ctx, 22, -48, 14, -0.5, '#4ade80');
   },
+  // Zone 8 Ember Keep (Ember Siege 3D): a heat-proof visor pushed up on his head and his chunky frost blaster
+  'zone-8'(ctx) {
+    ctx.beginPath(); ctx.roundRect(-30, -104, 60, 13, 6); ctx.fillStyle = '#38bdf8'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-24, -102, 48, 8, 4); ctx.fillStyle = '#e0f2fe'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(-52, -40); ctx.rotate(-0.35);                                  // the blaster, pointing up and out
+    poly(ctx, [-8, 10, -11, -18, 11, -18, 8, 10], '#2563eb');
+    ctx.fillStyle = '#bae6fd'; ctx.fillRect(-10, -8, 20, 3);
+    ellipse(ctx, 0, -19, 12, 5, '#e0f2fe', 2);
+    ellipse(ctx, 0, -19, 7, 3, '#67e8f9', 0);
+    ctx.restore();
+    for (const [x, y, r] of [[-70, -78, 3], [-62, -90, 2.2], [-76, -92, 1.8]]) ellipse(ctx, x, y, r, r, '#f0f9ff', 1);   // a puff of snow from the muzzle
+  },
 };
 
 export const CAMEO_IDS = Object.keys(CAMEOS);
