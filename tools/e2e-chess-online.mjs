@@ -12,6 +12,7 @@
 // ─────────────────────────────────────────────────────────────
 import { createRequire } from 'module';
 import { fakeOnlineServer } from './lib/fake-online.mjs';
+import { device as deviceIn, phoenix } from './lib/online-browser.mjs';
 const require = createRequire(process.env.NODE_PATH ? `${process.env.NODE_PATH}/x.js` : import.meta.url);
 const { chromium } = require('playwright');
 const shots = (process.argv.find((a) => a.startsWith('--shots=')) || '').slice(8);   // a folder for screenshots
@@ -20,51 +21,8 @@ const url = (process.argv.find((a) => a.startsWith('--url=')) || '--url=http://1
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); };
 const browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {}) });
+const device = (...a) => deviceIn(browser, ...a);
 
-/** A browser (context) wired to the fake Supabase; `ws: false` refuses WebSockets. */
-async function device(S, hub, { phone = false, ws = true, sqlRun = true } = {}) {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 900 } });
-  await ctx.route(/\/rest\/v1\/rpc\//, async (route) => {
-    const fn = new URL(route.request().url()).pathname.split('/').pop();
-    if (!fn.startsWith('online_') || !sqlRun) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: `Could not find the function public.${fn}` }) });
-    try { route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await S.rpc(fn, route.request().postDataJSON() || {})) }); }
-    catch (e) { route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: e.message }) }); }
-  });
-  await ctx.route(/goatcounter|gc\.zgo\.at/, (r) => r.abort());
-  await ctx.routeWebSocket(/\/realtime\/v1\/websocket/, (sock) => { if (!ws) { sock.close(); return; } hub.add(sock); });
-  const page = await ctx.newPage();
-  page.errors = [];
-  page.on('pageerror', (e) => page.errors.push(e.message));
-  return page;
-}
-/** A tiny Realtime (Phoenix v1) server: joins, presence, broadcast to the others on the topic, heartbeats. */
-function phoenix() {
-  const socks = new Set();
-  const send = (s, m) => { try { s.send(JSON.stringify(m)); } catch { /* closed */ } };
-  const others = (s) => [...socks].filter((o) => o !== s && o.topic === s.topic && o.key);
-  return {
-    add(sock) {
-      const s = { sock, send: (m) => sock.send(m) };
-      socks.add(s);
-      sock.onMessage((raw) => {
-        const m = JSON.parse(raw);
-        if (m.topic === 'phoenix') { send(s, { topic: 'phoenix', event: 'phx_reply', ref: m.ref, payload: { status: 'ok', response: {} } }); return; }
-        if (m.event === 'phx_join') {
-          s.topic = m.topic; s.key = m.payload.config.presence.key;
-          send(s, { topic: m.topic, event: 'phx_reply', ref: m.ref, join_ref: m.ref, payload: { status: 'ok', response: {} } });
-          send(s, { topic: m.topic, event: 'presence_state', payload: Object.fromEntries([s, ...others(s)].map((o) => [o.key, { metas: [{}] }])) });
-          for (const o of others(s)) send(o, { topic: m.topic, event: 'presence_diff', payload: { joins: { [s.key]: { metas: [{}] } }, leaves: {} } });
-        } else if (m.event === 'broadcast') {
-          for (const o of others(s)) send(o, { topic: m.topic, event: 'broadcast', payload: m.payload });
-        }
-      });
-      sock.onClose(() => {
-        socks.delete(s);
-        for (const o of others(s)) send(o, { topic: s.topic, event: 'presence_diff', payload: { joins: {}, leaves: { [s.key]: { metas: [{}] } } } });
-      });
-    },
-  };
-}
 const ready = (p) => p.waitForFunction(() => window.chess?.online, null, { timeout: 15000 });
 const moveOn = (p, from, to) => p.evaluate(([f, t]) => { window.chess.choose(f); window.chess.choose(t); }, [from, to]);
 const plies = (p, n, ms = 3000) => p.waitForFunction((k) => window.chess.history.length === k, n, { timeout: ms }).then(() => true, () => false);

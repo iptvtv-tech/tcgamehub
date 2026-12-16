@@ -96,15 +96,16 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Checkers</span></nav>
     <div class="classic-bar">
       <h1>Checkers</h1>
-      <span class="muted">Vs the computer · or two players</span>
+      <span class="muted">Vs the computer · or a friend</span>
       <span class="classic-stats"><span><i class="dr-dot s0" data-dot0></i> <b data-count0>12</b></span><span><i class="dr-dot s1" data-dot1></i> <b data-count1>12</b></span></span>
     </div>
     <details class="vs-panel" data-vs-panel data-mode="ai">
       <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
       <div class="vs-body">
-        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button></span>
-        <span class="chips vs-ai" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button><button class="chip" data-pref="mode" data-v="online" data-online-chip hidden>🌐 Online friend</button></span>
+        <span class="chips vs-ai vs-level" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
         <span class="chips vs-ai" role="group" aria-label="Your side"><button class="chip" data-pref="side" data-v="0">⬆️ Go first</button><button class="chip" data-pref="side" data-v="1">⬇️ Go second</button><button class="chip" data-pref="side" data-v="r">🎲 Random</button></span>
+        <div class="vs-online" data-online></div>
       </div>
     </details>
     <div class="classic-tools">
@@ -112,16 +113,19 @@
       <button class="btn small" data-act="undo" title="Take back a move">↶ Undo</button>
       <button class="btn small" data-act="hint" title="Show a good move" hidden>💡 Hint</button>
       <button class="btn small" data-act="flip" title="Turn the board for the player opposite">↻ Turn board</button>
+      <button class="btn small" data-act="draw" hidden>🤝 Offer a draw</button>
+      <button class="btn small" data-act="resign" hidden>🏳️ Resign</button>
       <span data-look-slot></span>
     </div>
     <p class="dr-status" data-status aria-live="polite"></p>
+    <div class="ol-bar" data-online-bar hidden></div>
     <div class="dr-wrap">
       <div class="dr-board" data-board role="grid" aria-label="The checkers board"></div>
     </div>
     <section class="classic-result" data-result hidden aria-live="polite"></section>
     <section class="classic-info">
       <h2>How to play Checkers</h2>
-      <ul><li>Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random; your pieces are always at the bottom. The side at the bottom at the start moves first, up the board.</li><li>Tap a piece, then tap where it goes — the dots show the squares it can reach. Pieces move one square diagonally forward, on the dark squares.</li><li>Jump over an opposing piece to take it. Taking is compulsory: when a jump is there the pieces that can take glow, and a jump carries on square by square while there is still something to take.</li><li>Reach the far side and your piece is crowned king (♛): kings move and jump backwards too. Being crowned ends that move.</li><li>Win by taking every piece or leaving your opponent with no move. Forty moves each without a capture or a crowning is a draw.</li><li>Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move and ↻ Turn board flips it for the player sitting opposite.</li></ul>
+      <ul><li>Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random; your pieces are always at the bottom. The side at the bottom at the start moves first, up the board.</li><li>Tap a piece, then tap where it goes — the dots show the squares it can reach. Pieces move one square diagonally forward, on the dark squares.</li><li>Jump over an opposing piece to take it. Taking is compulsory: when a jump is there the pieces that can take glow, and a jump carries on square by square while there is still something to take.</li><li>Reach the far side and your piece is crowned king (♛): kings move and jump backwards too. Being crowned ends that move.</li><li>Win by taking every piece or leaving your opponent with no move. Forty moves each without a capture or a crowning is a draw.</li><li>Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move and ↻ Turn board flips it for the player sitting opposite.</li><li>Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.</li></ul>
       <p>The computer is our own checkers engine: it looks many moves ahead, follows every forced capture to the end, and weighs men, kings, the back row and the centre. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser.</p>
       <p>These are the standard checkers rules — the game called draughts in Ireland and Britain. Our rules engine is checked against the published move counts for checkers: every legal line from the start to seven moves deep, 179,740 of them, exactly.</p>
       <p>No sign-up and no ads. Your wins, draws and losses against each level are kept on this device, and there are badges to win. Two looks: TC Arcade Frost against Ember, or classic Black against Red on a wooden board.</p>

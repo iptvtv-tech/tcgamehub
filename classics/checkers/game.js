@@ -10,6 +10,12 @@
 //  Tap a piece, then where it goes (dots show the squares). When a jump is there it must be taken — the
 //  pieces that can take glow — and a jump goes on square by square until there's nothing left to take.
 //  Undo takes back a whole move. ↻ Turn the board for the player sitting opposite.
+//
+//  Online, against a friend in another browser (assets/js/online.js + online-ui.js, once
+//  supabase/online.sql is run): the same as Chess online. A move is sent as its squares (0–63, row × 8
+//  + column): "45-36" for a step, "45x27x9" for a jump. Both browsers replay the moves with
+//  checkers.js; the mover's browser sends the end (no move left, or the 40-move draw) with the move.
+//  Offer a draw and Resign appear online only. No undo, hint, records or tokens online.
 // ─────────────────────────────────────────────────────────────
 import { start, clone, moves, play, result, count, sideOf, dark, QUIET_LIMIT } from './checkers.js';
 import { think, hash } from './engine.js';
@@ -17,6 +23,7 @@ import { classicPage, lookSwitch, look, records, saveRecords, classicBadge } fro
 import { Tokens } from '../../assets/js/tokens.js';
 import { CLASSICS } from '../../assets/js/games.js';
 import { Sound } from '../../assets/js/audio.js';
+import { onlineUI, endWords } from '../../assets/js/online-ui.js';
 
 classicPage();
 const $ = (s) => document.querySelector(s);
@@ -34,22 +41,31 @@ try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREF) || '{}') }; }
 let game = { mode: 'ai', level: 'easy', me: 0 };       // this game's settings (prefs apply from the next game)
 let thinking = false, reqId = 0, usedHelp = false, hint = null, hintTimer = 0, worker = null, past = [];
 const vsAI = () => game.mode === 'ai';
-const myTurn = () => !vsAI() || st.turn === game.me;
+const online = () => game.mode === 'online';
+const myTurn = () => (online() ? !!ol.room && ol.room.seat !== null && ol.room.view.status === 'playing' && st.turn === game.me : !vsAI() || st.turn === game.me);
+/** A move as text for online play: "45-36", "45x27x9". */
+const enc = (m) => [m.from, ...m.path].join(m.captures.length ? 'x' : '-');
 const squares = [];
 for (let i = 0; i < 64; i++) {
   const e = document.createElement('div');
   e.className = `dr-sq ${dark(i) ? 'dark' : 'light'}`; e.dataset.i = i;
   boardEl.appendChild(e); squares.push(e);
 }
-function newGame() {
-  reqId++; thinking = false; hint = null; usedHelp = false; past = [];
-  game = { mode: prefs.mode === 'two' ? 'two' : 'ai', level: LEVEL_NAME[prefs.level] ? prefs.level : 'easy', me: prefs.side === '1' ? 1 : prefs.side === 'r' ? (Math.random() < 0.5 ? 0 : 1) : 0 };
-  if (vsAI()) { flipped = game.me === 1; boardEl.classList.toggle('flipped', flipped); }
-  st = start(); legal = moves(st); sel = null; undoStack = []; over = null; last = null; resultEl.hidden = true;
+function resetBoard() {
+  past = [];
+  st = start(); legal = moves(st); sel = null; undoStack = []; over = null; last = null;
   for (const e of pieceEls.values()) e.remove();
   pieceEls = new Map(); ids = new Int16Array(64).fill(-1);
   let n = 0;
   for (let i = 0; i < 64; i++) if (st.board[i]) { ids[i] = n; makePiece(n, st.board[i]); n++; }
+}
+function newGame() {
+  reqId++; thinking = false; hint = null; usedHelp = false;
+  if (prefs.mode === 'online' && ol.active) { paint(); return; }   // an online game carries on; ✖ Leave ends it
+  game = { mode: ['two', 'online'].includes(prefs.mode) ? prefs.mode : 'ai', level: LEVEL_NAME[prefs.level] ? prefs.level : 'easy', me: prefs.side === '1' ? 1 : prefs.side === 'r' ? (Math.random() < 0.5 ? 0 : 1) : 0 };
+  if (vsAI()) { flipped = game.me === 1; boardEl.classList.toggle('flipped', flipped); }
+  if (online()) { game.me = 0; flipped = false; boardEl.classList.remove('flipped'); panel.open = true; }   // no seat until a game link is made
+  resetBoard(); resultEl.hidden = true;
   paint(true);
   if (vsAI() && st.turn !== game.me) computerMove();
 }
@@ -87,7 +103,9 @@ function paint(instant = false) {
   $('[data-count1]').textContent = `${N[1]} ${count(st, 1)}`;
   $('[data-dot0]').className = 'dr-dot s0'; $('[data-dot1]').className = 'dr-dot s1';
   const drawSoon = st.quiet >= QUIET_LIMIT - 10 ? ` (a draw in ${Math.ceil((QUIET_LIMIT - st.quiet) / 2)} moves without a capture)` : '';
-  if (over) statusEl.textContent = over === 'draw' ? 'A draw.' : vsAI() ? (over === `win${game.me}` ? 'You win!' : 'The computer wins.') : `${N[over === 'win0' ? 0 : 1]} wins!`;
+  if (online() && !over) statusEl.textContent = onlineStatus(mustTake, drawSoon);
+  else if (online()) statusEl.textContent = onlineOver || 'Game over.';
+  else if (over) statusEl.textContent = over === 'draw' ? 'A draw.' : vsAI() ? (over === `win${game.me}` ? 'You win!' : 'The computer wins.') : `${N[over === 'win0' ? 0 : 1]} wins!`;
   else if (vsAI() && thinking) statusEl.textContent = `The computer (${LEVEL_NAME[game.level]}) is thinking`;
   else if (sel && sel.prefix.length) statusEl.textContent = vsAI() ? 'Keep jumping.' : `${turnName}: keep jumping.`;
   else if (vsAI()) statusEl.textContent = `Your move${mustTake ? ' — you must take' : ''}${hint ? ' — try the green squares' : ''}${drawSoon}`;
@@ -100,15 +118,20 @@ function paint(instant = false) {
 function paintPanel() {
   for (const b of panel.querySelectorAll('[data-pref]')) b.classList.toggle('on', prefs[b.dataset.pref] === b.dataset.v);
   panel.dataset.mode = prefs.mode;
-  summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ 0: 'you go first', 1: 'you go second', r: 'random side' }[prefs.side] || 'you go first'}`;
+  summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : prefs.mode === 'online' ? `🌐 Online friend${ol.room ? ` · game ${ol.room.code}` : ''}` : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ 0: 'you go first', 1: 'you go second', r: 'random side' }[prefs.side] || 'you go first'}`;
   undoBtn.textContent = vsAI() ? '↶ Take back' : '↶ Undo';
   undoBtn.title = vsAI() ? 'Take back your last move and the computer\'s reply' : 'Take back a move';
   undoBtn.disabled = !undoStack.length || (vsAI() && !undoStack.some((u) => u.st.turn === game.me));
   hintBtn.hidden = !vsAI();
+  undoBtn.hidden = online();
+  newBtn.textContent = online() && ol.active ? '✖ Leave game' : '♻️ New game';
+  const player = online() && ol.room?.seat != null && ol.room.view.status === 'playing' && !over;
+  drawBtn.hidden = resignBtn.hidden = !player;
+  drawBtn.disabled = player && ol.room.view.draw_offer !== null;
   hintBtn.disabled = !vsAI() || thinking || !!over || !myTurn();
   const rec = (records('checkers').vs || {})[prefs.level];
   const changed = !over && undoStack.length && (prefs.mode !== game.mode || (vsAI() && prefs.level !== game.level));
-  recordEl.textContent = changed ? 'Your choice starts with ♻️ New game.' : prefs.mode === 'two' ? '' : rec ? `${rec.w} won · ${rec.d} drawn · ${rec.l} lost` : 'No games at this level yet';
+  recordEl.textContent = changed ? (online() ? 'Your choice starts when you leave this game.' : 'Your choice starts with ♻️ New game.') : prefs.mode !== 'ai' ? '' : rec ? `${rec.w} won · ${rec.d} drawn · ${rec.l} lost` : 'No games at this level yet';
 }
 
 // ── moving ──
@@ -140,9 +163,9 @@ function advance(next, i) {
   pieceEls.get(sel.idsBefore[m.captures[k - 1]])?.classList.add('gone');
   Sound.play('coin'); paint();
 }
-function commit(m) {
+function commit(m, { remote = false, quiet = false } = {}) {
   if (sel?.idsBefore) ids = sel.idsBefore;           // back to before the part-made steps, then the whole move
-  undoStack.push({ st: clone(st), ids: ids.slice(), last });
+  undoStack.push({ st: clone(st), ids: ids.slice(), last, text: enc(m) });
   const id = ids[m.from], to = m.path[m.path.length - 1];
   ids[m.from] = -1;
   for (const x of m.captures) { const cid = ids[x]; if (cid >= 0) { pieceEls.get(cid)?.remove(); pieceEls.delete(cid); } ids[x] = -1; }
@@ -152,9 +175,15 @@ function commit(m) {
   const crowned = play(st, m);
   last = { from: m.from, to };
   sel = null; legal = moves(st); hint = null; clearTimeout(hintTimer);
-  Sound.play(crowned >= 0 ? 'powerup' : m.captures.length ? 'coin' : 'click');
+  if (!quiet) Sound.play(crowned >= 0 ? 'powerup' : m.captures.length ? 'coin' : 'click');
   if (vsAI() && mover === game.me && m.captures.length >= 3) classicBadge('checkers', 'triple', BADGES);
   over = result(st);
+  if (online()) {
+    if (!remote) sendMove(enc(m), over, mover);
+    paint(quiet);
+    if (over) { onlineOver = rulesWords(over); showOnlineEnd(); }
+    return;
+  }
   paint();
   if (over) finish();
   else if (vsAI() && st.turn !== game.me) computerMove();
@@ -240,6 +269,7 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (c < 0 || c > 7 || row < 0 || row > 7) return;
   tap(view(row * 8 + c));
 });
+const drawBtn = $('[data-act="draw"]'), resignBtn = $('[data-act="resign"]'), newBtn = $('[data-act="new"]');
 const undoBtn = $('[data-act="undo"]'), hintBtn = $('[data-act="hint"]'), panel = $('[data-vs-panel]'), recordEl = $('[data-record]'), summaryEl = $('[data-vs-summary]');
 panel.open = innerWidth > 700;                          // on a phone the picker folds away (tap to change)
 hintBtn.onclick = showHint;
@@ -249,9 +279,32 @@ panel.addEventListener('click', (e) => {
   prefs[b.dataset.pref] = b.dataset.v;
   try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch { /* private mode */ }
   Sound.play('click');
-  if (!undoStack.length || over) newGame(); else paint();
+  if (b.dataset.pref === 'mode' && ol.active && b.dataset.v !== 'online') { prefs.mode = 'online'; paint(); statusEl.textContent = 'Leave this online game first (✖ Leave game).'; return; }
+  if (!undoStack.length || over || online()) newGame(); else paint();
 });
-$('[data-act="new"]').onclick = () => newGame();
+newBtn.onclick = () => {
+  if (online() && ol.active) {
+    // leaving a game under way takes a second tap; the link still brings it back
+    if (!over && ol.room.seat !== null && ol.room.view.status === 'playing' && !newBtn.dataset.armed) {
+      newBtn.dataset.armed = '1'; newBtn.textContent = '✖ Tap again to leave';
+      setTimeout(() => { delete newBtn.dataset.armed; paint(); }, 3000);
+      return;
+    }
+    delete newBtn.dataset.armed; ol.leave(); return;
+  }
+  newGame();
+};
+/** Two taps to confirm (no pop-up box): the first arms the button for three seconds. */
+function twoStep(btn, label, armed, act) {
+  let t = 0;
+  btn.onclick = () => {
+    if (btn.dataset.armed) { clearTimeout(t); delete btn.dataset.armed; btn.textContent = label; act(); return; }
+    btn.dataset.armed = '1'; btn.textContent = armed;
+    t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; }, 3000);
+  };
+}
+twoStep(resignBtn, '🏳️ Resign', '🏳️ Tap again to resign', () => ol.resign());
+twoStep(drawBtn, '🤝 Offer a draw', '🤝 Tap again to offer', () => ol.offerDraw());
 undoBtn.onclick = () => {
   if (sel) { letGo(); return; }
   let u = null;
@@ -272,8 +325,89 @@ $('[data-act="flip"]').onclick = () => { flipped = !flipped; boardEl.classList.t
 $('[data-look-slot]').appendChild(lookSwitch(() => paint()));
 addEventListener('resize', () => paint(true));
 
+// ── online: against a friend in another browser ──
+let onlineOver = '';
+const ol = onlineUI({
+  game: 'checkers', title: 'checkers', get sides() { return names(); },
+  setupEl: $('[data-online]'), barEl: $('[data-online-bar]'),
+  seatPref: () => (prefs.side === '1' ? 1 : prefs.side === 'r' ? 'r' : 0),
+  onView: onlineView,
+  onLeave: () => { prefs.mode = 'online'; newGame(); },
+  onStatus: (t) => { statusEl.textContent = t; },
+});
+function onlineStatus(mustTake, drawSoon) {
+  const r = ol.room, v = r?.view, N = names();
+  if (!v) return 'Make a game link and send it to a friend.';
+  if (v.status === 'waiting') return r.seat === null ? 'Join to play.' : 'Waiting for your friend to join…';
+  const take = mustTake ? ' You must take.' : '';
+  if (r.seat === null) return `${N[st.turn]} (${v.names[st.turn]}) to move.${drawSoon}`;
+  if (sel && sel.prefix.length) return 'Keep jumping.';
+  return st.turn === game.me ? `Your move.${take}${drawSoon}` : `${v.names[1 - r.seat]} is thinking.${drawSoon}`;
+}
+/** What the rules say about a finished position. */
+function rulesWords(res) {
+  const N = names();
+  if (res === 'draw') return '40 moves each without a capture or a crowning: a draw.';
+  const loser = res === 'win0' ? 1 : 0;
+  return `${N[loser]} has ${count(st, loser) ? 'no move left' : 'no pieces left'}: ${N[1 - loser]} wins!`;
+}
+const rulesEnd = (res, winnerSeat) => (res === 'draw' ? { result: 'draw', reason: 'rules' } : { result: String(winnerSeat), reason: 'mate' });
+async function sendMove(text, res, mover) {
+  const err = await ol.send(text, res ? rulesEnd(res, mover) : undefined);
+  if (err) statusEl.textContent = `${err} The board shows the game as it stands.`;
+}
+/** A new state of the room: seat the board, catch up on moves, show the end. */
+function onlineView(v, r) {
+  game = { mode: 'online', level: game.level, me: r.seat === 1 ? 1 : 0 };
+  prefs.mode = 'online';
+  flipped = r.seat === 1 || (r.seat === null && v?.status === 'waiting' && !v.names[1]);   // the visitor will take side 1
+  boardEl.classList.toggle('flipped', flipped);
+  if (!v || v.status === 'waiting') { resetBoard(); onlineOver = ''; resultEl.hidden = true; paint(true); return; }
+  if (sel) letGo();
+  const have = undoStack.map((u) => u.text);
+  if (have.length > v.moves.length || have.some((t, i) => t !== v.moves[i])) { resetBoard(); onlineOver = ''; resultEl.hidden = true; }
+  for (let i = undoStack.length; i < v.moves.length; i++) {
+    const m = legal.find((x) => enc(x) === v.moves[i]);
+    if (!m || over) {
+      // a move the rules don't allow: the player to move records it (it loses for whoever sent it)
+      if (!m && r.seat !== null && v.status === 'playing' && i === v.moves.length - 1 && v.ply % 2 === r.seat) ol.claim(String(r.seat), 'illegal');
+      if (!m) statusEl.textContent = 'A move in this game breaks the rules.';
+      break;
+    }
+    commit(m, { remote: true, quiet: i < v.moves.length - 1 });
+  }
+  if (v.status === 'playing' && over && r.seat !== null && v.ply % 2 === r.seat) ol.claim(...Object.values(rulesEnd(over, over === 'draw' ? 0 : over === 'win0' ? 0 : 1)));
+  if (v.status === 'over') {
+    const why = v.reason === 'mate' || v.reason === 'rules' ? rulesWords(over || 'draw').replace(/: [^:]*$/, '') : '';
+    onlineOver = endWords(v, r.seat, names(), v.reason === 'rules' ? `${why}: a draw.` : why);
+    over ||= v.result === '0' ? 'win0' : v.result === '1' ? 'win1' : 'draw';
+    showOnlineEnd();
+  }
+  paint(true);
+}
+function showOnlineEnd() {
+  const r = ol.room, v = r?.view;
+  resultEl.hidden = false;
+  const player = r && r.seat !== null;
+  const done = v?.status === 'over';
+  const won = over === `win${game.me}`;
+  const again = !player ? '' : v.next_code ? '<button class="btn primary" data-follow>▶ Play the rematch</button>' : `<button class="btn primary" data-rematch ${done ? '' : 'disabled'}>🔁 Rematch (swap sides)</button>`;
+  const n = Math.ceil(st.plies / 2);
+  resultEl.innerHTML = `<div class="hall-card classic-win">
+      <h2>${over === 'draw' ? '🤝' : player && won ? '🏆' : '⛀'} ${onlineOver}</h2>
+      <p class="muted">${n} move${n === 1 ? '' : 's'}.${v?.next_code ? ` ${v.names[1 - r.seat] ? 'Your friend' : ''} wants a rematch.` : ''}</p>
+      <p class="ice-share-btns">${again} <button class="btn" data-leave>✖ Leave</button></p>
+    </div>`;
+  resultEl.querySelector('[data-rematch]')?.addEventListener('click', (e) => { e.target.disabled = true; resultEl.hidden = true; ol.rematch(); });
+  resultEl.querySelector('[data-follow]')?.addEventListener('click', () => { resultEl.hidden = true; ol.follow(); });
+  resultEl.querySelector('[data-leave]').onclick = () => ol.leave();
+  paint();
+}
+
 newGame();
+ol.ready().then((on) => { $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame(); } });
+ol.start().then((opened) => { if (opened) { prefs.mode = 'online'; panel.open = innerWidth > 700; paint(); } });
 window.checkers = { get state() { return st; }, get legal() { return legal; }, tap, newGame, get over() { return over; },   // for tests
-  get game() { return game; }, get thinking() { return thinking; }, get hint() { return hint; }, get undoCount() { return undoStack.length; },
+  get game() { return game; }, get online() { return ol; }, get thinking() { return thinking; }, get hint() { return hint; }, get undoCount() { return undoStack.length; },
   setPrefs(p) { prefs = { ...prefs, ...p }; newGame(); },
   load(pieces, turn = 0) { reqId++; thinking = false; newGame(); reqId++; thinking = false; st.board.fill(0); for (const [i, v] of pieces) st.board[i] = v; st.turn = turn; st.plies = 20; for (const e of pieceEls.values()) e.remove(); pieceEls = new Map(); ids = new Int16Array(64).fill(-1); let n = 0; for (let i = 0; i < 64; i++) if (st.board[i]) { ids[i] = n; makePiece(n, st.board[i]); n++; } legal = moves(st); paint(true); } };

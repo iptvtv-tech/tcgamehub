@@ -192,7 +192,10 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   same for `assets/js/online.js` against a fake Supabase, Realtime hub and clock (`tools/lib/fake-online.mjs`).
   `node tools/e2e-chess-online.mjs` (by hand, Playwright, nothing leaves the machine: the fake Supabase on
   network routes, a small Realtime server on the WebSocket route): link, join, live moves, reload, draw,
-  mate, rematch, resign, a watcher, polling without WebSockets, hidden until online.sql is run. The shared
+  mate, rematch, resign, a watcher, polling without WebSockets, hidden until online.sql is run;
+  `node tools/e2e-checkers-online.mjs` plays a whole Checkers game the same way (both boards and the server
+  compared after every move), plus rematch, an accepted draw, resign, a watcher and polling. Both share
+  `tools/lib/online-browser.mjs`. The shared
   page parts (setup, invite, bar, reactions) are `assets/js/online-ui.js`.
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from

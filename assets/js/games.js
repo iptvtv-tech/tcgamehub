@@ -1256,6 +1256,7 @@ export const CLASSICS = [
       'Reach the far side and your piece is crowned king (♛): kings move and jump backwards too. Being crowned ends that move.',
       'Win by taking every piece or leaving your opponent with no move. Forty moves each without a capture or a crowning is a draw.',
       'Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move and ↻ Turn board flips it for the player sitting opposite.',
+      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.',
     ],
     about: [
       'The computer is our own checkers engine: it looks many moves ahead, follows every forced capture to the end, and weighs men, kings, the back row and the centre. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser.',
