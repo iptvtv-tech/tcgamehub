@@ -1279,6 +1279,7 @@ export const CLASSICS = [
       'Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.',
       'The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.',
       'Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move (Z on a keyboard) and ↻ Turn board flips it for the player opposite. Resign with a double tap; two players can also agree a draw. The moves are listed as you play, and you can copy them.',
+      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.',
     ],
     about: [
       'The computer is our own chess engine: it searches the moves ahead and weighs material, where the pieces stand, pawns and open files. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser, so it works offline once the page has loaded.',

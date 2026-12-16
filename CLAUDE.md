@@ -189,7 +189,11 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
 - `node tools/e2e-online-sql.mjs` (by hand, needs PostgreSQL installed): loads `supabase/online.sql` into a
   throw-away database and plays rooms through its functions as the visitor role (turns, repeats, wrong seats,
   results, draws, rematch, secrets never shown, rate limit). `tools/check-online.mjs` (in test-all) does the
-  same for `assets/js/online.js` against a fake Supabase, Realtime hub and clock.
+  same for `assets/js/online.js` against a fake Supabase, Realtime hub and clock (`tools/lib/fake-online.mjs`).
+  `node tools/e2e-chess-online.mjs` (by hand, Playwright, nothing leaves the machine: the fake Supabase on
+  network routes, a small Realtime server on the WebSocket route): link, join, live moves, reload, draw,
+  mate, rematch, resign, a watcher, polling without WebSockets, hidden until online.sql is run. The shared
+  page parts (setup, invite, bar, reactions) are `assets/js/online-ui.js`.
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from
   `games.js`). "all tests passed" is the check `main` requires.

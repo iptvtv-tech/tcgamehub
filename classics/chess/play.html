@@ -1,13 +1,14 @@
     <div class="classic-bar">
       <h1>Chess</h1>
-      <span class="muted" data-sub>Vs the computer · or two players</span>
+      <span class="muted" data-sub>Vs the computer · or a friend</span>
     </div>
     <details class="vs-panel" data-vs-panel data-mode="ai">
       <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
       <div class="vs-body">
-        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button></span>
-        <span class="chips vs-ai" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button><button class="chip" data-pref="mode" data-v="online" data-online-chip hidden>🌐 Online friend</button></span>
+        <span class="chips vs-ai vs-level" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
         <span class="chips vs-ai" role="group" aria-label="Your side"><button class="chip" data-pref="side" data-v="w">♔ White</button><button class="chip" data-pref="side" data-v="b">♚ Black</button><button class="chip" data-pref="side" data-v="r">🎲 Random</button></span>
+        <div class="vs-online" data-online></div>
       </div>
     </details>
     <div class="classic-tools">
@@ -18,6 +19,7 @@
       <span data-look-slot></span>
     </div>
     <p class="ch-status" data-status aria-live="polite"></p>
+    <div class="ol-bar" data-online-bar hidden></div>
     <div class="ch-layout">
       <div class="ch-boardwrap">
         <div class="ch-took top"><span data-took="-1"></span><b data-adv="-1"></b></div>

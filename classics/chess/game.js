@@ -10,14 +10,21 @@
 //  Tap a piece, then a square (dots for moves, rings for captures) — or drag it. Promotion asks which
 //  piece. Check, checkmate, stalemate, threefold repetition, the fifty-move rule and dead positions are
 //  all recognised. Undo takes back a move; ↻ turns the board; Resign / Draw end the game by agreement.
+//
+//  Online, against a friend in another browser (assets/js/online.js + online-ui.js, once
+//  supabase/online.sql is run): make a link, they open it and join, and each move is sent as
+//  "e2e4" / "e7e8q". Both browsers replay the moves with chess.js; the mover's browser sends
+//  checkmate or a draw with the move. No undo, no hint, no records or tokens. The address keeps
+//  ?room=CODE, so a reload carries on.
 // ─────────────────────────────────────────────────────────────
-import { fromFEN, toFEN, START, clone, moves, make, san, status, key, inCheck, P, N, B, R, Q, K } from './chess.js';
+import { fromFEN, toFEN, START, clone, moves, make, san, status, key, inCheck, name, P, N, B, R, Q, K } from './chess.js';
 import { think, hash } from './engine.js';
 import { pieceSVG } from './pieces.js';
 import { classicPage, lookSwitch, esc, records, saveRecords, classicBadge } from '../../assets/js/classic.js';
 import { Tokens } from '../../assets/js/tokens.js';
 import { CLASSICS } from '../../assets/js/games.js';
 import { Sound } from '../../assets/js/audio.js';
+import { onlineUI, endWords } from '../../assets/js/online-ui.js';
 
 classicPage();
 const $ = (s) => document.querySelector(s);
@@ -37,7 +44,11 @@ try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREF) || '{}') }; }
 let game = { mode: 'ai', level: 'easy', me: 1 };       // this game's settings (prefs apply from the next game)
 let thinking = false, reqId = 0, usedHelp = false, hint = null, hintTimer = 0, worker = null;
 const vsAI = () => game.mode === 'ai';
-const myTurn = () => !vsAI() || st.turn === game.me;
+const online = () => game.mode === 'online';
+const myTurn = () => (online() ? !!ol.room && ol.room.seat !== null && ol.room.view.status === 'playing' && st.turn === game.me : !vsAI() || st.turn === game.me);
+const PROMO = { [Q]: 'q', [R]: 'r', [B]: 'b', [N]: 'n' };
+/** A move as text for online play: "e2e4", "e7e8q". */
+const uci = (m) => name(m.from) + name(m.to) + (m.promo ? PROMO[Math.abs(m.promo)] : '');
 // 64 squares (0x88 index on each), labelled a–h / 1–8 on the edges
 const squares = new Map();
 for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
@@ -45,11 +56,14 @@ for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
   e.className = `ch-sq ${(r + f) % 2 ? 'dark' : 'light'}`; e.dataset.s = s;
   boardEl.appendChild(e); squares.set(s, e);
 }
+function resetBoard() { st = fromFEN(START); legal = moves(st); history = []; seen = new Map([[key(st), 1]]); sel = -1; ended = null; last = null; }
 function newGame() {
   reqId++; thinking = false; hint = null; usedHelp = false;
-  game = { mode: prefs.mode === 'two' ? 'two' : 'ai', level: LEVEL_NAME[prefs.level] ? prefs.level : 'easy', me: prefs.side === 'b' ? -1 : prefs.side === 'r' ? (Math.random() < 0.5 ? 1 : -1) : 1 };
-  st = fromFEN(START); legal = moves(st); history = []; seen = new Map([[key(st), 1]]); sel = -1; ended = null; last = null;
-  if (vsAI()) flipped = game.me < 0;
+  if (prefs.mode === 'online' && ol.active) { paint(); return; }   // an online game carries on; ✖ Leave ends it
+  game = { mode: ['two', 'online'].includes(prefs.mode) ? prefs.mode : 'ai', level: LEVEL_NAME[prefs.level] ? prefs.level : 'easy', me: prefs.side === 'b' ? -1 : prefs.side === 'r' ? (Math.random() < 0.5 ? 1 : -1) : 1 };
+  resetBoard();
+  if (vsAI() || online()) flipped = game.me < 0;
+  if (online()) { game.me = 0; flipped = false; panel.open = true; }   // no seat until a game link is made
   resultEl.hidden = true; promoEl.hidden = true;
   paint();
   if (vsAI() && st.turn !== game.me) computerMove();
@@ -77,6 +91,7 @@ function paint() {
   // status, captured pieces, the move list
   const st0 = status(st, seen);
   if (ended) statusEl.textContent = ended.text;
+  else if (online()) statusEl.textContent = onlineStatus(st0);
   else if (vsAI()) statusEl.textContent = thinking ? `The computer (${LEVEL_NAME[game.level]}) is thinking` : `Your move${st0.why === 'check' ? ' — check!' : ''}${hint ? ' — try the green squares' : ''}`;
   else statusEl.textContent = `${NAME[st.turn]} to move${st0.why === 'check' ? ' — check!' : ''}`;
   statusEl.dataset.side = ended ? '' : st.turn;
@@ -97,20 +112,25 @@ function paint() {
   listEl.innerHTML = rows || '<li class="muted">No moves yet.</li>';
   listEl.scrollTop = listEl.scrollHeight;
   undoBtn.disabled = !history.length || (vsAI() && !history.some((h) => h.side === game.me));
+  const player = online() && ol.room?.seat != null && ol.room.view.status === 'playing';
+  drawBtn.disabled = resignBtn.disabled = online() && (!player || !!ended);
+  drawBtn.hidden = vsAI() || (online() && !player);
+  resignBtn.hidden = online() && !player;
   hintBtn.disabled = !vsAI() || thinking || !!ended || !myTurn();
 }
 /** The picker (opponent, level, side), the buttons that change with it, and the record line. */
 function paintPanel() {
   for (const b of panel.querySelectorAll('[data-pref]')) b.classList.toggle('on', prefs[b.dataset.pref] === b.dataset.v);
   panel.dataset.mode = prefs.mode;
-  summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ w: '♔ White', b: '♚ Black', r: '🎲 Random' }[prefs.side] || '♔ White'}`;
+  summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : prefs.mode === 'online' ? `🌐 Online friend${ol.room ? ` · game ${ol.room.code}` : ''}` : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ w: '♔ White', b: '♚ Black', r: '🎲 Random' }[prefs.side] || '♔ White'}`;
   undoBtn.textContent = vsAI() ? '↶ Take back' : '↶ Undo';
   undoBtn.title = vsAI() ? 'Take back your last move and the computer\'s reply (Z)' : 'Take back a move (Z)';
   hintBtn.hidden = !vsAI();
-  drawBtn.hidden = vsAI();
+  undoBtn.hidden = online();
+  newBtn.textContent = online() && ol.active ? '✖ Leave game' : '♻️ New game';
   const rec = (records('chess').vs || {})[prefs.level];
   const changed = !ended && history.length && (prefs.mode !== game.mode || (vsAI() && prefs.level !== game.level));
-  recordEl.textContent = changed ? 'Your choice starts with ♻️ New game.' : prefs.mode === 'two' ? '' : rec ? `${rec.w} won · ${rec.d} drawn · ${rec.l} lost` : 'No games at this level yet';
+  recordEl.textContent = changed ? (online() ? 'Your choice starts when you leave this game.' : 'Your choice starts with ♻️ New game.') : prefs.mode !== 'ai' ? '' : rec ? `${rec.w} won · ${rec.d} drawn · ${rec.l} lost` : 'No games at this level yet';
 }
 
 // ── moving ──
@@ -126,16 +146,22 @@ function choose(s) {
   else sel = -1;
   paint();
 }
-function play(m) {
+function play(m, { remote = false, quiet = false } = {}) {
   const notation = san(st, m, legal), before = clone(st);
   make(st, m);
-  history.push({ san: notation, before, last, side: before.turn, cap: m.cap });
+  history.push({ san: notation, before, last, side: before.turn, cap: m.cap, uci: uci(m) });
   seen.set(key(st), (seen.get(key(st)) || 0) + 1);
   last = { from: m.from, to: m.to };
   sel = -1; legal = moves(st);
   hint = null; clearTimeout(hintTimer);
   const s0 = status(st, seen);
-  Sound.play(s0.why === 'checkmate' ? 'levelup' : s0.why === 'check' ? 'metal' : m.cap ? 'coin' : m.flag === 'castle' ? 'flap' : 'click');
+  if (!quiet) Sound.play(s0.why === 'checkmate' ? 'levelup' : s0.why === 'check' ? 'metal' : m.cap ? 'coin' : m.flag === 'castle' ? 'flap' : 'click');
+  if (online()) {
+    if (!remote) sendMove(history.at(-1).uci, s0);
+    if (s0.over) end(s0.winner, onlineRulesText(s0), s0.why);
+    paint();
+    return;
+  }
   if (s0.over) {
     const mine = vsAI() && s0.winner === game.me;
     end(s0.winner, s0.why === 'checkmate' ? (vsAI() ? (mine ? `Checkmate — you beat the computer on ${LEVEL_NAME[game.level]}!` : 'Checkmate — the computer wins.') : `Checkmate — ${NAME[s0.winner]} wins!`)
@@ -202,6 +228,7 @@ function askPromotion(options) {
 function end(winner, text, why = '') {
   ended = { winner, text, why };
   reqId++; thinking = false; hint = null;
+  if (online()) { showOnlineEnd(); return; }
   let extra = '';
   if (vsAI()) {
     // the record for this level, tokens for a win, and the badges
@@ -288,10 +315,21 @@ undoBtn.onclick = () => {
   legal = moves(st); sel = -1; ended = null; resultEl.hidden = true;
   Sound.play('click'); paint();
 };
-const hintBtn = $('[data-act="hint"]'), drawBtn = $('[data-act="draw"]'), panel = $('[data-vs-panel]'), recordEl = $('[data-record]'), summaryEl = $('[data-vs-summary]');
+const hintBtn = $('[data-act="hint"]'), drawBtn = $('[data-act="draw"]'), resignBtn = $('[data-act="resign"]'), newBtn = $('[data-act="new"]'), panel = $('[data-vs-panel]'), recordEl = $('[data-record]'), summaryEl = $('[data-vs-summary]');
 panel.open = innerWidth > 700;                          // on a phone the picker folds away (tap to change)
 hintBtn.onclick = showHint;
-$('[data-act="new"]').onclick = () => newGame();
+newBtn.onclick = () => {
+  if (online() && ol.active) {
+    // leaving a game under way takes a second tap; the link still brings it back
+    if (!ended && ol.room.seat !== null && ol.room.view.status === 'playing' && !newBtn.dataset.armed) {
+      newBtn.dataset.armed = '1'; newBtn.textContent = '✖ Tap again to leave';
+      setTimeout(() => { delete newBtn.dataset.armed; paint(); }, 3000);
+      return;
+    }
+    delete newBtn.dataset.armed; ol.leave(); return;
+  }
+  newGame();
+};
 panel.addEventListener('click', (e) => {
   const b = e.target.closest('[data-pref]');
   if (!b) return;
@@ -299,7 +337,8 @@ panel.addEventListener('click', (e) => {
   try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch { /* private mode */ }
   Sound.play('click');
   // nothing played yet (or the game is over): start straight away with the new choice
-  if (!history.length || ended) newGame(); else paint();
+  if (b.dataset.pref === 'mode' && ol.active && b.dataset.v !== 'online') { prefs.mode = 'online'; paint(); statusEl.textContent = 'Leave this online game first (✖ Leave game).'; return; }
+  if (!history.length || ended || online()) newGame(); else paint();
 });
 $('[data-act="flip"]').onclick = () => { flipped = !flipped; paint(); };
 /** Two taps to confirm (no pop-up box): the first arms the button for three seconds. */
@@ -312,17 +351,94 @@ function twoStep(btn, label, armed, act) {
     t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; }, 3000);
   };
 }
-twoStep($('[data-act="resign"]'), '🏳️ Resign', '🏳️ Tap again to resign', () => {
+twoStep(resignBtn, '🏳️ Resign', '🏳️ Tap again to resign', () => {
+  if (online()) { ol.resign(); return; }
   if (vsAI()) end(-game.me, 'You resign — the computer wins.', 'resign');
   else end(-st.turn, `${NAME[st.turn]} resigns — ${NAME[-st.turn]} wins!`, 'resign');
   paint();
 });
-twoStep($('[data-act="draw"]'), '🤝 Draw', '🤝 Tap again: agreed?', () => { end(0, 'A draw by agreement.'); paint(); });
+twoStep(drawBtn, '🤝 Draw', '🤝 Tap again: agreed?', () => { if (online()) { ol.offerDraw(); return; } end(0, 'A draw by agreement.'); paint(); });
 $('[data-act="copy"]').onclick = copyMoves;
 $('[data-look-slot]').appendChild(lookSwitch());
 addEventListener('keydown', (e) => { if (!e.target.closest('input, textarea') && (e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey) undoBtn.click(); });
 
+// ── online: against a friend in another browser ──
+const ol = onlineUI({
+  game: 'chess', title: 'chess', sides: ['White', 'Black'],
+  setupEl: $('[data-online]'), barEl: $('[data-online-bar]'),
+  seatPref: () => (prefs.side === 'b' ? 1 : prefs.side === 'r' ? 'r' : 0),
+  onView: onlineView,
+  onLeave: () => { prefs.mode = 'online'; newGame(); },
+  onStatus: (t) => { statusEl.textContent = t; },
+});
+function onlineStatus(s0) {
+  const r = ol.room, v = r?.view;
+  if (!v) return 'Make a game link and send it to a friend.';
+  if (v.status === 'waiting') return r.seat === null ? 'Join to play.' : 'Waiting for your friend to join…';
+  const check = s0.why === 'check' ? ' Check!' : '';
+  if (r.seat === null) return `${NAME[st.turn]} (${v.names[st.turn > 0 ? 0 : 1]}) to move.${check}`;
+  return st.turn === game.me ? `Your move.${check}` : `${v.names[1 - r.seat]} is thinking.${check}`;
+}
+function onlineRulesText(s0) {
+  return s0.why === 'checkmate' ? `Checkmate: ${NAME[s0.winner]} wins!`
+    : { stalemate: 'Stalemate: a draw.', repetition: 'A draw: the same position three times.', 'fifty moves': 'A draw: fifty moves each without a capture or a pawn move.', material: 'A draw: neither side has enough left to mate.' }[s0.why];
+}
+const rulesEnd = (s0, moverSeat) => (s0.why === 'checkmate' ? { result: String(moverSeat), reason: 'mate' } : { result: 'draw', reason: s0.why === 'stalemate' ? 'stalemate' : 'rules' });
+async function sendMove(text, s0) {
+  const err = await ol.send(text, s0.over ? rulesEnd(s0, ol.room.seat) : undefined);
+  if (err) statusEl.textContent = `${err} The board shows the game as it stands.`;
+}
+/** A new state of the room: seat the board, catch up on moves, show the end. */
+function onlineView(v, r) {
+  game = { mode: 'online', level: game.level, me: r.seat === 1 ? -1 : 1 };
+  prefs.mode = 'online';
+  flipped = r.seat === 1;
+  if (!v || v.status === 'waiting') {
+    resetBoard(); resultEl.hidden = true;
+    if (r.seat === null && v) flipped = !v.names[1];   // the visitor will take Black: show it from there
+    paint(); return;
+  }
+  const have = history.map((h) => h.uci);
+  if (have.length > v.moves.length || have.some((u, i) => u !== v.moves[i])) resetBoard();
+  for (let i = history.length; i < v.moves.length; i++) {
+    const m = legal.find((x) => uci(x) === v.moves[i]);
+    if (!m || ended) {
+      // a move the rules don't allow: the player to move records it (it loses for whoever sent it)
+      if (!m && r.seat !== null && v.status === 'playing' && i === v.moves.length - 1 && v.ply % 2 === r.seat) ol.claim(String(r.seat), 'illegal');
+      if (!m) statusEl.textContent = 'A move in this game breaks the rules.';
+      break;
+    }
+    play(m, { remote: true, quiet: i < v.moves.length - 1 });
+  }
+  const s0 = status(st, seen);
+  if (v.status === 'playing' && s0.over && r.seat !== null && v.ply % 2 === r.seat) ol.claim(...Object.values(rulesEnd(s0, 1 - r.seat)));
+  if (v.status === 'over') {
+    const winner = v.result === '0' ? 1 : v.result === '1' ? -1 : 0;
+    ended = null;
+    end(winner, endWords(v, r.seat, ['White', 'Black'], v.reason === 'mate' ? 'Checkmate' : onlineRulesText(s0)), v.reason);
+  }
+  paint();
+}
+function showOnlineEnd() {
+  const r = ol.room, v = r?.view;
+  resultEl.hidden = false;
+  const player = r && r.seat !== null;
+  const over = v?.status === 'over';
+  const again = !player ? '' : v.next_code ? '<button class="btn primary" data-follow>▶ Play the rematch</button>' : `<button class="btn primary" data-rematch ${over ? '' : 'disabled'}>🔁 Rematch (swap sides)</button>`;
+  resultEl.innerHTML = `<div class="hall-card classic-win">
+      <h2>${ended.winner === 0 ? '🤝' : player && ended.winner === game.me ? '🏆' : '♟️'} ${esc(ended.text)}</h2>
+      <p class="muted">${Math.ceil(history.length / 2)} move${Math.ceil(history.length / 2) === 1 ? '' : 's'}.${v?.next_code ? ` ${esc(v.names[1 - r.seat] || 'Your friend')} wants a rematch.` : ''}</p>
+      <p class="ice-share-btns">${again} <button class="btn" data-copy>📋 Copy the moves</button> <button class="btn" data-leave>✖ Leave</button></p>
+    </div>`;
+  resultEl.querySelector('[data-rematch]')?.addEventListener('click', (e) => { e.target.disabled = true; resultEl.hidden = true; ended = null; ol.rematch(); });
+  resultEl.querySelector('[data-follow]')?.addEventListener('click', () => { resultEl.hidden = true; ended = null; ol.follow(); });
+  resultEl.querySelector('[data-copy]').onclick = copyMoves;
+  resultEl.querySelector('[data-leave]').onclick = () => ol.leave();
+}
+
 newGame();
+ol.ready().then((on) => { $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame(); } });
+ol.start().then((opened) => { if (opened) { prefs.mode = 'online'; panel.open = innerWidth > 700; paint(); } });
 window.chess = { get state() { return st; }, get legal() { return legal; }, choose, get ended() { return ended; }, get history() { return history; }, newGame,   // for tests
-  get game() { return game; }, get thinking() { return thinking; }, get hint() { return hint; }, setPrefs(p) { prefs = { ...prefs, ...p }; newGame(); },
+  get game() { return game; }, get online() { return ol; }, get thinking() { return thinking; }, get hint() { return hint; }, setPrefs(p) { prefs = { ...prefs, ...p }; newGame(); },
   load(fen) { reqId++; thinking = false; st = fromFEN(fen); legal = moves(st); history = []; seen = new Map([[key(st), 1]]); sel = -1; ended = null; last = null; resultEl.hidden = true; paint(); } };
