@@ -567,6 +567,7 @@ s.was { opacity: .6; font-weight: 400; }
 .shop-jump a { padding: 5px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .88em; }
 .shop-jump a:hover { border-color: var(--cyan); }
 .card-wrap { grid-template-columns: 1fr; } }
+.jukebox-machine { display: block; width: 100%; max-width: 360px; aspect-ratio: 360 / 440; margin: 0 auto 14px; }
 .tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
 .track { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .track.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; }

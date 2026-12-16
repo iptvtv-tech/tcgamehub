@@ -1,5 +1,6 @@
 import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP, FEATURED_FROM, weekEnds, FRAMES, SEASONS, inSeason, TRACKS, CARDS } from './tokens.js';
 import { drawPlayerCard, shareCard } from './player-card.js';
+import { jukeboxMachine } from './jukebox-machine.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -141,7 +142,8 @@ function seasonal() {
 }
 const CATALOG_SEASON = () => Tokens.CATALOG.filter((i) => i.season);
 /** The Jukebox: buy a game's music, then play it here. A track you don't own plays a 15-second preview. */
-let playing = null, previewTimer = null, MUSIC = null;
+let playing = null, previewTimer = null, MUSIC = null, machine = null;
+const showPlaying = () => { const c = $('jukebox-machine'); if (!c) return; machine ||= jukeboxMachine(c); machine.set(TRACKS.find((t) => t.id === playing) || null); };
 async function playTrack(id) {
   MUSIC ||= (await import('./jukebox-music.js')).MUSIC;
   Sound.unlock(); Sound.stopMusic(); clearTimeout(previewTimer);
@@ -230,6 +232,7 @@ function render() {
   $('week').innerHTML = thisWeek();
   $('frame-grid').innerHTML = forSale(FRAMES).map(frameCard).join('');
   $('jukebox-list').innerHTML = jukebox();
+  showPlaying();
   $('card-grid').innerHTML = CARDS.map(cardCard).join('');
   redrawCard();
   $('festival-grid').innerHTML = seasonal();

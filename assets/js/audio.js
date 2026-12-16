@@ -415,4 +415,19 @@ export const Sound = {
   },
   setTempo(bpm) { music.bpm = bpm; if (echo && ctx) echo.delayTime.setTargetAtTime(60 / bpm * 0.75, ctx.currentTime, 0.05); },
   stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; },
+  /** The music's loudness in n frequency bands (0–1 each), for something to dance to (the Shop's jukebox).
+   *  Taps the music bus with an analyser the first time it's asked; empty until audio is running. */
+  levels(n = 8) {
+    if (!ctx || !musicBus) return new Array(n).fill(0);
+    if (!analyser) { analyser = ctx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.75; musicBus.connect(analyser); bins = new Uint8Array(analyser.frequencyBinCount); }
+    analyser.getByteFrequencyData(bins);
+    const out = [], top = 64;                  // the lower half of the spectrum is where the tunes live
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(Math.pow(i / n, 1.6) * top) + 1, b = Math.max(a + 1, Math.floor(Math.pow((i + 1) / n, 1.6) * top) + 1);
+      let m = 0; for (let j = a; j < b; j++) m = Math.max(m, bins[j]);
+      out.push(Math.min(1, (m / 255) * (1 + i * 0.15)));   // the high bands are quieter: lift them a little
+    }
+    return out;
+  },
 };
+let analyser = null, bins = null;
