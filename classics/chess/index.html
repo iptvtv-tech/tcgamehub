@@ -96,14 +96,15 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../../">TC Arcade</a> › <a href="../../classics/">Classic games</a> › <span>Chess</span></nav>
     <div class="classic-bar">
       <h1>Chess</h1>
-      <span class="muted" data-sub>Vs the computer · or two players</span>
+      <span class="muted" data-sub>Vs the computer · or a friend</span>
     </div>
     <details class="vs-panel" data-vs-panel data-mode="ai">
       <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
       <div class="vs-body">
-        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button></span>
-        <span class="chips vs-ai" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button><button class="chip" data-pref="mode" data-v="online" data-online-chip hidden>🌐 Online friend</button></span>
+        <span class="chips vs-ai vs-level" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
         <span class="chips vs-ai" role="group" aria-label="Your side"><button class="chip" data-pref="side" data-v="w">♔ White</button><button class="chip" data-pref="side" data-v="b">♚ Black</button><button class="chip" data-pref="side" data-v="r">🎲 Random</button></span>
+        <div class="vs-online" data-online></div>
       </div>
     </details>
     <div class="classic-tools">
@@ -114,6 +115,7 @@
       <span data-look-slot></span>
     </div>
     <p class="ch-status" data-status aria-live="polite"></p>
+    <div class="ol-bar" data-online-bar hidden></div>
     <div class="ch-layout">
       <div class="ch-boardwrap">
         <div class="ch-took top"><span data-took="-1"></span><b data-adv="-1"></b></div>
@@ -130,7 +132,7 @@
     <section class="classic-result" data-result hidden aria-live="polite"></section>
     <section class="classic-info">
       <h2>How to play Chess</h2>
-      <ul><li>Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and White, Black or a random side; the board turns so your pieces are at the bottom. White moves first.</li><li>Tap a piece, then the square to move to — dots show its moves and rings its captures. Or drag the piece there.</li><li>Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.</li><li>The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.</li><li>Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move (Z on a keyboard) and ↻ Turn board flips it for the player opposite. Resign with a double tap; two players can also agree a draw. The moves are listed as you play, and you can copy them.</li></ul>
+      <ul><li>Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and White, Black or a random side; the board turns so your pieces are at the bottom. White moves first.</li><li>Tap a piece, then the square to move to — dots show its moves and rings its captures. Or drag the piece there.</li><li>Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.</li><li>The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.</li><li>Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move (Z on a keyboard) and ↻ Turn board flips it for the player opposite. Resign with a double tap; two players can also agree a draw. The moves are listed as you play, and you can copy them.</li><li>Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.</li></ul>
       <p>The computer is our own chess engine: it searches the moves ahead and weighs material, where the pieces stand, pawns and open files. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser, so it works offline once the page has loaded.</p>
       <p>Our rules engine is proven the way chess programmers prove theirs: by counting every legal line from six standard test positions — over ten million of them — and matching the published numbers exactly. Any slip in castling, en passant, promotion, pins or checks would change them.</p>
       <p>No sign-up and no ads, with pieces drawn for TC Arcade. Your wins, draws and losses against each level are kept on this device, and there are badges to win. Two looks: the TC Arcade ice board or a classic wooden one.</p>

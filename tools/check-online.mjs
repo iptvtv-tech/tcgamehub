@@ -9,6 +9,7 @@
 //  reconnecting).
 // ─────────────────────────────────────────────────────────────
 import { Room, LiveChannel, cleanCode, myRooms, onlineReady, REACTIONS } from '../assets/js/online.js';
+import { fakeOnlineServer as server } from './lib/fake-online.mjs';
 
 let failed = 0, passed = 0;
 const ok = (cond, msg) => { if (cond) passed++; else { failed++; console.log(`✗ ${msg}`); } };
@@ -37,66 +38,6 @@ function clock() {
   };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
-
-// ── a fake Supabase with online.sql's rules ──
-function server() {
-  const rooms = new Map(); let n = 0, t = 0;
-  const err = (m) => { throw new Error(m); };
-  const seatOf = (g, s) => (!s ? null : s === g.s[0] ? 0 : s === g.s[1] ? 1 : null);
-  const view = (g, s) => ({ code: g.code, game: g.game, names: [...g.names], moves: [...g.moves], ply: g.moves.length, status: g.status,
-    result: g.result, reason: g.reason, draw_offer: g.draw_offer, next_code: g.next_code, you: seatOf(g, s), updated_at: g.updated_at });
-  const code = () => { const a = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; let c = ''; let x = ++n * 7919; for (let i = 0; i < 8; i++) { c += a[x % 31]; x = Math.floor(x / 31) + i * 13; } return c; };
-  const secret = () => `secret-${++n}-${'x'.repeat(50)}`;
-  const touch = (g) => { g.updated_at = `t${++t}`; };
-  const get = (c) => rooms.get(String(c).toUpperCase()) || err('That game has ended or the link is wrong.');
-  const fns = {
-    online_get: ({ p_code, p_secret }) => { const g = rooms.get(String(p_code).toUpperCase()); return g ? view(g, p_secret) : null; },
-    online_create: ({ p_game, p_name, p_seat }) => {
-      const g = { code: code(), game: p_game, names: [null, null], s: [null, null], moves: [], status: 'waiting', result: null, reason: null, draw_offer: null, next_code: null };
-      const sec = secret(); g.names[p_seat] = p_name; g.s[p_seat] = sec; touch(g); rooms.set(g.code, g);
-      return { code: g.code, secret: sec, seat: p_seat };
-    },
-    online_join: ({ p_code, p_name }) => {
-      const g = get(p_code); if (g.status !== 'waiting') err('Both seats are taken.');
-      const seat = g.s[0] ? 1 : 0, sec = secret(); g.names[seat] = p_name; g.s[seat] = sec; g.status = 'playing'; touch(g);
-      return { code: g.code, secret: sec, seat };
-    },
-    online_move: ({ p_code, p_secret, p_ply, p_move, p_result, p_reason }) => {
-      const g = get(p_code), seat = seatOf(g, p_secret);
-      if (seat === null) err('You are not playing in this game.');
-      if (g.status !== 'playing') err('This game is over.');
-      if (p_ply !== g.moves.length) err('Out of step: reload the game.');
-      if (g.moves.length % 2 !== seat) err('It is not your turn.');
-      g.moves.push(p_move); g.draw_offer = null;
-      if (p_result) { g.status = 'over'; g.result = p_result; g.reason = p_reason; }
-      touch(g); return view(g, p_secret);
-    },
-    online_act: ({ p_code, p_secret, p_action }) => {
-      const g = get(p_code), seat = seatOf(g, p_secret);
-      if (seat === null) err('You are not playing in this game.');
-      if (g.status !== 'playing') err('This game is over.');
-      if (p_action === 'resign') Object.assign(g, { status: 'over', result: String(1 - seat), reason: 'resign', draw_offer: null });
-      else if (p_action === 'offer') g.draw_offer = seat;
-      else if (p_action === 'accept') { if (g.draw_offer !== 1 - seat) err('No draw is offered.'); Object.assign(g, { status: 'over', result: 'draw', reason: 'agreed', draw_offer: null }); }
-      else if (p_action === 'decline') { if (g.draw_offer !== 1 - seat) err('No draw is offered.'); g.draw_offer = null; }
-      else err('Invalid action');
-      touch(g); return view(g, p_secret);
-    },
-    online_rematch: ({ p_code, p_secret }) => {
-      const g = get(p_code), seat = seatOf(g, p_secret);
-      if (seat === null) err('You are not playing in this game.');
-      if (g.status !== 'over') err('Finish this game first.');
-      if (g.next_code) return fns.online_get({ p_code: g.next_code, p_secret });
-      const r = { code: code(), game: g.game, names: [g.names[1], g.names[0]], s: [g.s[1], g.s[0]], moves: [], status: 'playing', result: null, reason: null, draw_offer: null, next_code: null };
-      touch(r); rooms.set(r.code, r); g.next_code = r.code; touch(g);
-      return view(r, p_secret);
-    },
-  };
-  const calls = [];
-  // Answers come back on a later tick, like the network, as copies.
-  const rpc = async (fn, args) => { calls.push(fn); await Promise.resolve(); return JSON.parse(JSON.stringify(fns[fn](args) ?? null)); };
-  return { rooms, rpc, calls };
-}
 
 // ── a fake Realtime hub (what LiveChannel does over the WebSocket) ──
 function hub({ works = true } = {}) {
