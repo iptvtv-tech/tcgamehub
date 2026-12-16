@@ -7,12 +7,40 @@
 //      (and theirs, popping up), a draw offer to answer;
 //    • the address keeps ?room=CODE, so a reload (or tomorrow) carries on.
 //  The game page keeps the board and the rules: it gets every new view of the room through onView and
-//  sends its moves with send(). No scores and no tokens; nothing here touches the board.
+//  sends its moves with send(). No scores; tokens and badges once a room ends (onlineReward); nothing
+//  here touches the board.
 // ─────────────────────────────────────────────────────────────
 import { Room, onlineReady, cleanCode, REACTIONS } from './online.js';
 import { cleanName, nameProblem } from './scores.js';
 import { Store } from './storage.js';
-import { esc } from './classic.js';
+import { esc, classicBadge } from './classic.js';
+import { Tokens } from './tokens.js';
+import { CLASSICS } from './games.js';
+
+/** Moves each player must have made for a game to pay tokens or badges (a quick resign pays nothing). */
+export const REWARD_MOVES = 10;
+
+/**
+ * Tokens and badges for a finished online game, once per room on this device. Every game played to the
+ * end with at least REWARD_MOVES moves each pays the online tokens, and a win the Classics' win tokens too
+ * (inside the daily cap, like everything). Badges: online-first (a game finished), online-win, online-rematch
+ * (three games in a row with the same friend). Returns { tokens, badges } or null.
+ */
+export function onlineReward(game, room) {
+  const v = room?.view;
+  if (!v || v.status !== 'over' || room.seat === null || room.rewarded) return null;
+  room.markRewarded();
+  if (v.ply < REWARD_MOVES * 2) return { tokens: 0, badges: [], short: true };
+  const list = CLASSICS.find((c) => c.id === game)?.achievements || [];
+  const won = v.result === String(room.seat);
+  const tokens = Tokens.earn('online') + (won ? Tokens.earn('classic') : 0);
+  const badges = [];
+  const give = (id) => { if (classicBadge(game, id, list)) badges.push(id); };   // the badge's own toast shows its tokens
+  give('online-first');
+  if (won) give('online-win');
+  if (room.chain >= 3) give('online-rematch');
+  return { tokens, badges };
+}
 
 const sideWord = (sides, seat) => sides[seat];
 
@@ -87,10 +115,11 @@ export function onlineUI(o) {
     room?.close();
     room = r;
     setUrl(r.code);
-    r.on('change', (v, old) => { paintSetup(); paintBar(); o.onView(v, r, old); });
+    r.on('change', (v, old) => { r.reward ??= onlineReward(o.game, r); paintSetup(); paintBar(); o.onView(v, r, old); });
     r.on('presence', () => paintBar());
     r.on('reaction', ({ r: text }) => showReaction(text));
     r.on('gone', () => { o.onStatus('This game has ended and was cleared away.'); });
+    r.reward ??= onlineReward(o.game, r);
     paintSetup(); paintBar();
     o.onView(r.view, r, null);
   }

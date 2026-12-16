@@ -118,6 +118,8 @@ const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? 
   ok(B.view.next_code === A2.code, 'the other device hears of the rematch');
   const B2 = await B.follow();
   ok(B2.seat === 0 && B2.myTurn && myRooms(db.storage).some((r) => r.code === A2.code && r.seat === 0), 'following the rematch keeps the seat on the device');
+  ok(A.chain === 1 && A2.chain === 2 && B2.chain === 2, `a rematch counts the games in a row (${A.chain}, ${A2.chain}, ${B2.chain})`);
+  ok(!A.rewarded && (A.markRewarded(), A.rewarded) && new Room(A.code, { ...da, channel: H.make }).rewarded, 'a room\'s rewards are marked given on the device');
   await B2.move('d2d4'); await T.advance(10);
   ok(A2.view.moves[0] === 'd2d4', 'the rematch plays live');
   // a watcher

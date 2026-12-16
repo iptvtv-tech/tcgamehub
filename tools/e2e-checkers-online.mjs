@@ -79,6 +79,16 @@ async function join(p, link, name) {
   check(g.status === 'over' && (g.result === (oa === 'draw' ? 'draw' : oa === 'win0' ? '0' : '1')), `the server's result (${g.status} ${g.result} ${g.reason}) does not match ${oa}`);
   const ta = await A.evaluate(() => document.querySelector('[data-result] h2')?.textContent || ''), tb = await B.evaluate(() => document.querySelector('[data-result] h2')?.textContent || '');
   check(oa === 'draw' ? /draw/.test(ta) && /draw/.test(tb) : (/you win/.test(ta) !== /you win/.test(tb)), `end texts: "${ta}" / "${tb}"`);
+  // rewards: both finished a long game (a badge and tokens each), the winner also the win badge, once only
+  const rewards = (p) => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('arcade:v1') || '{}'); return { ach: Object.keys(d.ach || {}).filter((k) => k.startsWith('checkers:online')).sort().join(','), earned: d.tokens?.earned || 0 }; });
+  const [ra, rb] = [await rewards(A), await rewards(B)];
+  const winA = oa === 'win0', draw = oa === 'draw';
+  check(ra.ach === (winA ? 'checkers:online-first,checkers:online-win' : 'checkers:online-first'), `desktop badges: ${ra.ach}`);
+  check(rb.ach === (!winA && !draw ? 'checkers:online-first,checkers:online-win' : 'checkers:online-first'), `phone badges: ${rb.ach}`);
+  check(ra.earned === 5 + (winA ? 5 : 0) + 10 * ra.ach.split(',').length && rb.earned === 5 + (!winA && !draw ? 5 : 0) + 10 * rb.ach.split(',').length, `tokens: desktop ${ra.earned}, phone ${rb.earned}`);
+  check(/\+\d+ 🪙/.test(await A.evaluate(() => document.querySelector('[data-result]').textContent)), 'the end card does not show the tokens');
+  await B.reload({ waitUntil: 'load' }); await ready(B); await B.waitForFunction(() => window.checkers.over, null, { timeout: 5000 }).catch(() => {});
+  check((await rewards(B)).earned === rb.earned, 'a reload after the end paid the tokens again');
   console.log(`  a whole game: ${n} moves, ${jumps} jumps (${multi} double or more), ended ${oa}: "${ta.trim()}" / "${tb.trim()}"`);
   await A.evaluate(() => document.querySelector('[data-result]').scrollIntoView({ block: 'center' })); await shot(A, 'checkers-online-end-desktop');
   // rematch from the desktop; the phone follows and now goes first
