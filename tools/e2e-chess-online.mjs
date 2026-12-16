@@ -131,6 +131,8 @@ async function join(p, link, name) {
   check(await B.evaluate(() => window.chess.online.room?.seat === 0), 'the joiner is not White when the maker chose Black');
   await moveOn(B, sq.e2, sq.e4);
   check(await plies(A, 1, 6000), 'with WebSockets blocked the move did not arrive within 6 s');
+  await B.click('[data-ol-react="👍"]');
+  check(/Not connected live/.test(await B.textContent('[data-ol-bubble]')), 'with no live connection a reaction says it could not be sent');
   for (const p of [A, B]) check(p.errors.length === 0, `polling: page errors: ${p.errors.join('; ')}`);
 }
 

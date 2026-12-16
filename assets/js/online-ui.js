@@ -74,10 +74,10 @@ export function onlineUI(o) {
     const reacts = me !== null ? `<span class="ol-reacts" role="group" aria-label="Send a reaction">${REACTIONS.map((r) => `<button class="chip" data-ol-react="${esc(r)}">${esc(r)}</button>`).join('')}</span>` : '';
     o.barEl.innerHTML = `<span class="ol-who">${who}</span>${offer}${reacts}<span class="ol-bubble" data-ol-bubble hidden></span>`;
   }
-  function showReaction(text, mine) {
+  function showReaction(text, mine, note) {
     const b = o.barEl.querySelector('[data-ol-bubble]');
     if (!b) return;
-    b.textContent = mine ? `You: ${text}` : `${room.view.names[1 - room.seat] || 'They'}: ${text}`;
+    b.textContent = note || (mine ? `You: ${text}` : `${room.view.names[1 - room.seat] || 'They'}: ${text}`);
     b.hidden = false; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
     clearTimeout(reactTimer); reactTimer = setTimeout(() => { b.hidden = true; }, 3500);
   }
@@ -151,7 +151,7 @@ export function onlineUI(o) {
       navigator.share({ title: `TC Arcade · ${o.title}`, text: `Play ${o.title} with me on TC Arcade`, url: room.link() }).catch(() => {});
     } else if (t.dataset.olLeave !== undefined) leave();
     else if (t.dataset.olDraw) act(t.dataset.olDraw);
-    else if (t.dataset.olReact) { if (room.react(t.dataset.olReact)) showReaction(t.dataset.olReact, true); }
+    else if (t.dataset.olReact) { if (room.react(t.dataset.olReact)) showReaction(t.dataset.olReact, true); else showReaction('', true, 'Not connected live yet, so reactions can’t be sent. Moves still arrive.'); }
   };
   o.setupEl.addEventListener('click', onClick);
   o.barEl.addEventListener('click', onClick);

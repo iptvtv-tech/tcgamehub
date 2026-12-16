@@ -246,5 +246,15 @@ ok(await onlineReady({ server: false }) === false, 'no Supabase: online play off
   refused.close();
 }
 
+// The live channel is a wss:// address: Safari and some phone browsers don't let an https:// source in the
+// page's Content-Security-Policy stand for it, so the online pages must name wss:// themselves.
+{
+  const { readFileSync } = await import('node:fs');
+  for (const page of ['classics/chess/index.html', 'classics/checkers/index.html']) {
+    const csp = /connect-src ([^;"]*)/.exec(readFileSync(new URL(`../${page}`, import.meta.url), 'utf8'))?.[1] || '';
+    ok(csp.split(/\s+/).includes('wss://*.supabase.co'), `${page}: connect-src allows wss://*.supabase.co for the live channel`);
+  }
+}
+
 console.log(`${failed ? '✗' : '✓'} online play: ${passed} passed${failed ? `, ${failed} failed` : ''}`);
 process.exit(failed ? 1 : 0);
