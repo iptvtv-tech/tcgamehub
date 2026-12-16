@@ -1281,7 +1281,7 @@ export const CLASSICS = [
       'Reach the far side and your piece is crowned king (♛): kings move and jump backwards too. Being crowned ends that move.',
       'Win by taking every piece or leaving your opponent with no move. Forty moves each without a capture or a crowning is a draw.',
       'Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move and ↻ Turn board flips it for the player sitting opposite.',
-      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.',
+      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload. A game played to the end, with 10 moves or more each, earns tokens (more for a win), and there are badges for online play.',
     ],
     about: [
       'The computer is our own checkers engine: it looks many moves ahead, follows every forced capture to the end, and weighs men, kings, the back row and the centre. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser.',
@@ -1296,6 +1296,9 @@ export const CLASSICS = [
       { id: 'clean',       icon: '🧠', title: 'No Help Needed', desc: 'Beat the computer on Medium or Hard with no take-backs and no hints' },
       { id: 'sweep',       icon: '🧹', title: 'Clean Sweep',   desc: 'Beat the computer on Medium or Hard by taking every piece' },
       { id: 'triple',      icon: '⚡', title: 'Triple Jump',   desc: 'Take three pieces in one move against the computer' },
+      { id: 'online-first',   icon: '🌐', title: 'Across the Board', desc: 'Finish an online game with a friend (10 moves or more each)' },
+      { id: 'online-win',     icon: '🏅', title: 'Long-Distance Win', desc: 'Beat a friend online (10 moves or more each)' },
+      { id: 'online-rematch', icon: '🔁', title: 'Rematch Streak',  desc: 'Play three online games in a row with the same friend' },
     ] },
   { id: 'chess',            title: 'Chess',             kind: 'chess game vs the computer',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.',
@@ -1305,7 +1308,7 @@ export const CLASSICS = [
       'Every rule is here: castling (move the king two squares), en passant, and promotion — a pawn reaching the far side asks which piece it becomes.',
       'The game spots check, checkmate and stalemate, and calls a draw for the same position three times, fifty moves each without a capture or pawn move, or when neither side has enough pieces left to mate.',
       'Against the computer, Take back undoes your last move and its reply, and Hint shows a good move. With two players, Undo takes back a move (Z on a keyboard) and ↻ Turn board flips it for the player opposite. Resign with a double tap; two players can also agree a draw. The moves are listed as you play, and you can copy them.',
-      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload.',
+      'Online friend: type your name and make a game link, then send it. Your friend opens it on their own phone or computer, types a name and joins, and each move shows on both screens straight away. Offer a draw, resign, send a quick 👍 or GG, and play a rematch with the sides swapped. The link brings the game back after a reload. A game played to the end, with 10 moves or more each, earns tokens (more for a win), and there are badges for online play.',
     ],
     about: [
       'The computer is our own chess engine: it searches the moves ahead and weighs material, where the pieces stand, pawns and open files. Easy makes real mistakes, Medium plays sensibly, and Hard thinks for about a second a move. It runs in your browser, so it works offline once the page has loaded.',
@@ -1319,6 +1322,9 @@ export const CLASSICS = [
       { id: 'draw-hard',   icon: '🤝', title: 'Hold the Line', desc: 'Draw with the computer on Hard' },
       { id: 'clean',       icon: '🧠', title: 'On Your Own',   desc: 'Beat the computer on Medium or Hard with no take-backs and no hints' },
       { id: 'quick',       icon: '⚡', title: 'Quick Mate',    desc: 'Checkmate the computer on Medium or Hard in 25 moves or fewer' },
+      { id: 'online-first',   icon: '🌐', title: 'Good Game',      desc: 'Finish an online game with a friend (10 moves or more each)' },
+      { id: 'online-win',     icon: '🏅', title: 'Friendly Rival', desc: 'Beat a friend online (10 moves or more each)' },
+      { id: 'online-rematch', icon: '🔁', title: 'Best of Three',  desc: 'Play three online games in a row with the same friend' },
     ] },
   { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
     tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.',

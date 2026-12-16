@@ -152,6 +152,8 @@ export class Room {
     Object.assign(this, { rpc, storage, timers, doc });
     const mine = loadSeats(storage)[this.code];
     this.secret = mine?.secret || null;
+    this.chain = mine?.chain || 1;          // games in a row with the same friend (rematches)
+    this.rewarded = !!mine?.rewarded;       // this device's tokens and badges for the room are given
     this.view = null; this.pending = null; this.handlers = {}; this.online = false; this.live = false;
     this.makeChannel = channel || ((topic, key) => new LiveChannel(topic, { presenceKey: key, timers, WebSocketImpl }));
   }
@@ -219,7 +221,7 @@ export class Room {
   /** A new game with the same two players, sides swapped. Returns the new Room. */
   async rematch() {
     const v = await this.rpc('online_rematch', { p_code: this.code, p_secret: this.secret });
-    saveSeat(this.storage, v.code, { secret: this.secret, seat: v.you, game: v.game });
+    saveSeat(this.storage, v.code, { secret: this.secret, seat: v.you, game: v.game, chain: this.chain + 1 });
     this.tell({ next: v.code });
     this.close();
     return new Room(v.code, { rpc: this.rpc, storage: this.storage, channel: this.makeChannel, timers: this.timers, doc: this.doc }).load();
@@ -228,12 +230,15 @@ export class Room {
   /** Follow the opponent into the rematch they started (view.next_code). */
   async follow() {
     if (!this.view?.next_code) return null;
-    saveSeat(this.storage, this.view.next_code, { secret: this.secret, game: this.game });   // the same secret sits there
+    saveSeat(this.storage, this.view.next_code, { secret: this.secret, game: this.game, chain: this.chain + 1 });   // the same secret sits there
     const next = await Room.open(this.view.next_code, { rpc: this.rpc, storage: this.storage, channel: this.makeChannel, timers: this.timers, doc: this.doc });
     if (next.seat !== null) saveSeat(this.storage, next.code, { secret: this.secret, seat: next.seat, game: next.game });
     this.close();
     return next;
   }
+
+  /** Mark this room's rewards as given on this device (once per room). */
+  markRewarded() { this.rewarded = true; saveSeat(this.storage, this.code, { rewarded: true }); }
 
   react(r) {
     if (!REACTIONS.includes(r) || this.seat === null) return false;

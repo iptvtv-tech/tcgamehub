@@ -94,6 +94,8 @@ async function join(p, link, name) {
   check(/you win/i.test(await A.evaluate(() => window.chess.ended?.text || '')), `desktop end text: ${await A.evaluate(() => window.chess.ended?.text)}`);
   check(/Alice wins/.test(await B.evaluate(() => window.chess.ended?.text || '')), `phone end text: ${await B.evaluate(() => window.chess.ended?.text)}`);
   await A.evaluate(() => document.querySelector('[data-status]').scrollIntoView({ block: 'start' })); await shot(A, 'chess-online-mate-desktop');
+  check(/earn no tokens/.test(await text(A, '[data-result]')), 'a 4-move mate should say short games earn no tokens');
+  check(await A.evaluate(() => !JSON.parse(localStorage.getItem('arcade:v1') || '{}').ach?.['chess:online-first']), 'a 4-move game gave a badge');
   const room = new URL(link).searchParams.get('room');
   check(S.rooms.get(room).status === 'over' && S.rooms.get(room).result === '0' && S.rooms.get(room).reason === 'mate', 'the server did not record the mate');
   // rematch from the phone; the desktop follows

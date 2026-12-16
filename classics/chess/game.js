@@ -14,7 +14,7 @@
 //  Online, against a friend in another browser (assets/js/online.js + online-ui.js, once
 //  supabase/online.sql is run): make a link, they open it and join, and each move is sent as
 //  "e2e4" / "e7e8q". Both browsers replay the moves with chess.js; the mover's browser sends
-//  checkmate or a draw with the move. No undo, no hint, no records or tokens. The address keeps
+//  checkmate or a draw with the move. No undo or hint; tokens and badges by onlineReward(). The address keeps
 //  ?room=CODE, so a reload carries on.
 // ─────────────────────────────────────────────────────────────
 import { fromFEN, toFEN, START, clone, moves, make, san, status, key, inCheck, name, P, N, B, R, Q, K } from './chess.js';
@@ -427,7 +427,7 @@ function showOnlineEnd() {
   const again = !player ? '' : v.next_code ? '<button class="btn primary" data-follow>▶ Play the rematch</button>' : `<button class="btn primary" data-rematch ${over ? '' : 'disabled'}>🔁 Rematch (swap sides)</button>`;
   resultEl.innerHTML = `<div class="hall-card classic-win">
       <h2>${ended.winner === 0 ? '🤝' : player && ended.winner === game.me ? '🏆' : '♟️'} ${esc(ended.text)}</h2>
-      <p class="muted">${Math.ceil(history.length / 2)} move${Math.ceil(history.length / 2) === 1 ? '' : 's'}.${v?.next_code ? ` ${esc(v.names[1 - r.seat] || 'Your friend')} wants a rematch.` : ''}</p>
+      <p class="muted">${Math.ceil(history.length / 2)} move${Math.ceil(history.length / 2) === 1 ? '' : 's'}.${(() => { const w = ol.room?.reward; return w?.tokens ? ` <b>+${w.tokens} 🪙</b>` : w?.short ? ' Games of under 10 moves each earn no tokens.' : ''; })()}${v?.next_code ? ` ${esc(v.names[1 - r.seat] || 'Your friend')} wants a rematch.` : ''}</p>
       <p class="ice-share-btns">${again} <button class="btn" data-copy>📋 Copy the moves</button> <button class="btn" data-leave>✖ Leave</button></p>
     </div>`;
   resultEl.querySelector('[data-rematch]')?.addEventListener('click', (e) => { e.target.disabled = true; resultEl.hidden = true; ended = null; ol.rematch(); });

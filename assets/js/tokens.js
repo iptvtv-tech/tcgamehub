@@ -27,7 +27,7 @@ import { TRACKS } from './jukebox.js';
 export { TRACKS };
 
 export const DAILY_CAP = 150;
-export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
+export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5, online: 5 };   // online: an online game with a friend played to the end (Chess, Checkers)   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
 
 /** Site themes: CSS variable sets in site.css under :root[data-theme="<id>"]. */
 export const THEMES = [

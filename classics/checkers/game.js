@@ -15,7 +15,7 @@
 //  supabase/online.sql is run): the same as Chess online. A move is sent as its squares (0–63, row × 8
 //  + column): "45-36" for a step, "45x27x9" for a jump. Both browsers replay the moves with
 //  checkers.js; the mover's browser sends the end (no move left, or the 40-move draw) with the move.
-//  Offer a draw and Resign appear online only. No undo, hint, records or tokens online.
+//  Offer a draw and Resign appear online only. No undo or hint online; tokens and badges by onlineReward().
 // ─────────────────────────────────────────────────────────────
 import { start, clone, moves, play, result, count, sideOf, dark, QUIET_LIMIT } from './checkers.js';
 import { think, hash } from './engine.js';
@@ -395,7 +395,7 @@ function showOnlineEnd() {
   const n = Math.ceil(st.plies / 2);
   resultEl.innerHTML = `<div class="hall-card classic-win">
       <h2>${over === 'draw' ? '🤝' : player && won ? '🏆' : '⛀'} ${onlineOver}</h2>
-      <p class="muted">${n} move${n === 1 ? '' : 's'}.${v?.next_code ? ` ${v.names[1 - r.seat] ? 'Your friend' : ''} wants a rematch.` : ''}</p>
+      <p class="muted">${n} move${n === 1 ? '' : 's'}.${(() => { const w = ol.room?.reward; return w?.tokens ? ` <b>+${w.tokens} 🪙</b>` : w?.short ? ' Games of under 10 moves each earn no tokens.' : ''; })()}${v?.next_code ? ' Your friend wants a rematch.' : ''}</p>
       <p class="ice-share-btns">${again} <button class="btn" data-leave>✖ Leave</button></p>
     </div>`;
   resultEl.querySelector('[data-rematch]')?.addEventListener('click', (e) => { e.target.disabled = true; resultEl.hidden = true; ol.rematch(); });
