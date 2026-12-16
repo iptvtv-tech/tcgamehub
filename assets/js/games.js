@@ -1359,6 +1359,23 @@ export const CLASSICS = [
       { id: 'no-peeking', icon: '🙈', title: 'No Peeking', desc: 'Solve the mini of the day with no check or reveal', when: { mode: 'daily', helps: 0 } },
     ],
   },
+  { id: 'block-drop',       title: 'Block Drop',        kind: 'falling block puzzle',           icon: '🧊', color: '#7dd3fc', daily: true, isNew: true, points: true, noBoard: true,   // noBoard until its Supabase row is in (section 2)
+    tagline: 'Turn the falling blocks and fill a row from wall to wall to break it away. How long can you keep the well clear?',
+    how: [
+      'Shapes of four blocks fall one at a time into the well. Move and turn each one as it falls, and fill a row from wall to wall: it breaks away and everything above drops down.',
+      'The well fills up from the bottom. When a new shape has no room at the top, the game is over.',
+      'Keys: ← and → move, ↑ (or X) turns, Z turns back, ↓ makes it fall faster, Space drops it straight down, P pauses.',
+      'On a phone, use the buttons under the well, or the well itself: tap to turn, slide sideways to move, flick down to drop.',
+      'A shape that rests on the stack sets after half a second, so there is still time to slide it into a gap.',
+      'Every 10 rows the level goes up and the shapes fall faster. The NEXT box shows the shape that comes after this one.',
+    ],
+    about: [
+      'Points: 100 for one row, 250 for two, 450 for three and 700 for four at once, times the level. Clear rows with shape after shape for a chain bonus, and empty the well completely for a big clean-well bonus. Dropping a shape straight down scores 2 points a row.',
+      'The drop of the day gives everyone the same shapes in the same order, so you can compare scores with friends. Free play is a fresh order every game. Your best score is kept on this device.',
+      'Block Drop is our own game, made for TC Arcade: our own well, shapes order, turning and scoring. No ads, no sign-up, nothing to download, and two looks: Frost ice blocks or Classic painted wooden blocks.',
+    ],
+    achievements: [],
+  },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /**

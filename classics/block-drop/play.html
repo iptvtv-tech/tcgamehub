@@ -1,0 +1,28 @@
+    <div class="classic-bar">
+      <h1>Block Drop</h1>
+      <span class="muted" data-label>Free play</span>
+      <span class="classic-stats"><span>Score <b data-score>0</b></span><span>Rows <b data-lines>0</b></span><span>Level <b data-level>1</b></span><span>Best <b data-best>–</b></span></span>
+    </div>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">🆕 New game</button>
+      <button class="btn small" data-act="daily">📅 Drop of the day</button>
+      <button class="btn small" data-act="pause" aria-pressed="false">⏸️ Pause</button>
+      <span data-look-slot></span>
+    </div>
+    <div class="bd-stage" data-stage>
+      <canvas class="bd-canvas" data-canvas role="img" aria-label="Block Drop well"></canvas>
+      <div class="bd-cover" data-cover>
+        <h2 data-cover-title>Block Drop</h2>
+        <p class="muted" data-cover-text>Fill a row from wall to wall and it breaks away.</p>
+        <button class="btn primary" data-act="start">▶ Start</button>
+        <p class="small muted bd-keys">← → move · ↑ turn · ↓ faster · Space drop · P pause</p>
+      </div>
+    </div>
+    <div class="bd-pad" data-pad aria-label="Controls">
+      <button class="btn" data-key="left" aria-label="Move left">◀</button>
+      <button class="btn" data-key="turn" aria-label="Turn">⟳</button>
+      <button class="btn" data-key="right" aria-label="Move right">▶</button>
+      <button class="btn" data-key="down" aria-label="Faster">▼</button>
+      <button class="btn primary" data-key="slam" aria-label="Drop">⤓</button>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>
