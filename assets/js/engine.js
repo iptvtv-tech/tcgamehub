@@ -30,7 +30,10 @@ import { ZoneLock } from './zones.js';
  *  so here the game stands alone: no link on any screen (arcade, shop, leaderboard, sharing, other
  *  games), no Tokens chip and no token rewards, and none of the page below the game.
  *  theme-boot.js marks <html class="embed"> before the page paints; game.css hides the rest. */
-export const EMBED = /(?:^|&)embed=1(?:&|$)/.test(String(globalThis.location?.search || '').replace(/^\?/, ''));
+// The itch.io build (tools/build-itch.mjs) marks its page data-build="itch" and plays the same way:
+// no links out, no tokens, nothing below the game.
+export const ITCH = globalThis.document?.documentElement?.dataset?.build === 'itch' || /\.itch\.zone$/.test(String(globalThis.location?.hostname || ''));
+export const EMBED = ITCH || /(?:^|&)embed=1(?:&|$)/.test(String(globalThis.location?.search || '').replace(/^\?/, ''));
 /** Takes every link out of a piece of the page (embed mode), then any row or box left empty. */
 function unlink(root) {
   root.querySelectorAll('a').forEach((a) => a.remove());

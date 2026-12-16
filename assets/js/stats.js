@@ -69,7 +69,9 @@ function pageView() {
   // The 404 page (<html data-notfound>) is counted as /404 whatever the broken path was,
   // so broken inbound links show up as one line instead of one path per typo.
   const notFound = document.documentElement.hasAttribute('data-notfound');
-  send({ p: notFound ? '/404' : location.pathname, t: notFound ? `404: ${location.pathname}` : document.title, r: ref, s: String(screen.width) });
+  // The itch.io build lives on a random *.itch.zone path: count it as /itch/<game> instead.
+  const itch = document.documentElement.dataset.build === 'itch' ? `/itch/${document.documentElement.dataset.game || 'game'}` : '';
+  send({ p: notFound ? '/404' : (itch || location.pathname), t: notFound ? `404: ${location.pathname}` : document.title, r: ref, s: String(screen.width) });
 }
 
 /** A game event, e.g. event('start', 'neon-snake') or event('over', 'neon-snake', 7). */

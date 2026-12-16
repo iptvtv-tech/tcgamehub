@@ -131,6 +131,11 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   too), no Tokens chip or token rewards, none of the page below the game (`html.embed` from theme-boot.js).
   Directories turn away games that lead to token sales, promotions or the rest of an arcade. Never add a
   link to an overlay without checking embed mode; `tools/smoke.mjs` fails a game that shows one.
+- itch.io build: `node tools/build-itch.mjs <id>` writes `dist/itch/<id>.zip` (not committed) for an HTML5
+  upload on tcarcade.itch.io: index.html at the top (`data-build="itch"`, `<base href="games/<id>/">`), only the
+  files the game imports plus assets/css and assets/img. That page plays in embed mode (also on any *.itch.zone
+  host) and GoatCounter counts it as `/itch/<id>`. `tools/check-itch.mjs` checks itch.io's rules for every
+  game in its GAMES list; add a game there when it goes on itch.io.
 - Run the level checkers after changing levels: `tools/check-*.mjs` and
   `games/*/check.mjs`.
 

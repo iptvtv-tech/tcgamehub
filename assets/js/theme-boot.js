@@ -10,6 +10,7 @@
 //     default colours). tokens.js checks ownership and corrects this once it loads.
 //  3. Embed mode: a game page opened with ?embed=1 (inside a game directory's frame) gets
 //     <html class="embed"> before it paints, so game.css can hide everything but the game.
+//     The itch.io build (data-build="itch", or any *.itch.zone page) gets the same.
 //     engine.js does the rest (no links, no tokens).
 (function (root) {
   var OLD = 'https://tcgamehub.win';
@@ -161,7 +162,7 @@
     }
   } catch (e) { /* storage unavailable: nothing to carry into */ }
 
-  if (/(?:^|&)embed=1(?:&|$)/.test(String(location.search || '').replace(/^\?/, ''))) document.documentElement.classList.add('embed');
+  if (document.documentElement.dataset.build === 'itch' || /\.itch\.zone$/.test(location.hostname || '') || /(?:^|&)embed=1(?:&|$)/.test(String(location.search || '').replace(/^\?/, ''))) document.documentElement.classList.add('embed');
 
   try {
     var t = localStorage.getItem('arcade:theme');
