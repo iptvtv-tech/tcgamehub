@@ -51,12 +51,13 @@ export function itchFiles(id) {
   if (!fs.existsSync(path.join(gameDir, 'game.js'))) throw new Error(`no game "${id}"`);
   const files = new Map();
   const add = (abs) => { const rel = path.relative(ROOT, abs).split(path.sep).join('/'); if (!files.has(rel)) files.set(rel, fs.readFileSync(abs)); };
-  const addDir = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) addDir(p); else if (!SKIP.test(e.name)) add(p); } };
+  const addDir = (dir, noJs = false) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) addDir(p, noJs); else if (!SKIP.test(e.name) && !(noJs && /\.js$/.test(e.name))) add(p); } };
 
   const graph = moduleGraph(id);
   graph.forEach(add);
-  // every game folder the game borrows from (Avalanche Run draws its Iceman with Magma Escape's art.js)
-  for (const g of new Set(graph.map((f) => path.relative(path.join(ROOT, 'games'), f).split(path.sep)).filter((p) => p.length > 1 && p[0] !== '..').map((p) => p[0]))) addDir(path.join(ROOT, 'games', g));
+  // every game folder the game borrows from (Avalanche Run draws its Iceman with Magma Escape's art.js):
+  // its pictures and sounds, but only the scripts the game imports (bot.js and friends stay home)
+  for (const g of new Set(graph.map((f) => path.relative(path.join(ROOT, 'games'), f).split(path.sep)).filter((p) => p.length > 1 && p[0] !== '..').map((p) => p[0]))) addDir(path.join(ROOT, 'games', g), true);
   addDir(path.join(ROOT, 'assets/css'));
   addDir(path.join(ROOT, 'assets/img'));                 // avatars, wardrobe, cameos (small; the title screen shows the player's avatar)
 

@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { build } from './build-itch.mjs';
 
-const GAMES = ['neon-snake'];   // the games published on tcarcade.itch.io
+const GAMES = ['neon-snake', 'avalanche-run'];   // the games published on tcarcade.itch.io
 let bad = 0;
 for (const id of GAMES) {
   const { files, problems } = build(id);
