@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-16', icon: '📻', title: 'A real jukebox and 19 free chiptunes', href: 'shop/',
+    text: 'The Token Shop\'s Jukebox is now a glowing machine: its record spins and its lights dance to whatever you play. Add 19 retro chiptunes from the new Free Chiptunes shelf, kindly shared by Juhani Junkala and Zane Little.' },
   { date: '2026-12-16', icon: '🎵', title: 'Token Shop: Jukebox, weekly challenges and player cards', href: 'shop/',
     text: 'Buy your favourite game music for the new Jukebox, take on three challenges every week, and catch a new sale shelf each Monday. Add an avatar frame and save a player card to share your arcade.' },
   { date: '2026-12-16', icon: '❄️', title: 'Winter Festival in the Token Shop', href: 'shop/',
