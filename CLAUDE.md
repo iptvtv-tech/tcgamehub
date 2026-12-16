@@ -85,6 +85,15 @@ rejected until then), then run
 review, and give it a `world.js`/`sim.js` + `check.mjs` level checker where levels are
 generated.
 
+## Online play (Chess and Checkers vs a friend in another browser)
+
+`assets/js/online.js` + `supabase/online.sql` (the owner runs it; online play stays hidden until then).
+A room is found by its 8-character code; the table has no visitor policies, so it's read and changed only
+through the `online_*` functions, which check each seat's secret (kept on the device under `arcade:online`),
+the turn and the move number. Live updates are Realtime Broadcast on `tc-online-<code>` and only say "look
+again"; the room is read every few seconds while waiting, so it works without WebSockets. No scores, no
+typed chat (preset reactions only); rooms go after a day unjoined or 14 days idle.
+
 ## Generated files — never hand-edit
 
 `games/<id>/index.html`, `games/index.html`, `games/<genre>/`, `badges/index.html`, `new/index.html`,
@@ -177,6 +186,10 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
 - `node tools/e2e-retro.mjs` (by hand, Playwright): the Retro Vault on phone and desktop — every hosted game
   starts, keys and touch buttons reach it, Big screen, Stop, links, and "Load your own ROM" (system from the
   file or the names inside a .zip, too-big files, save states kept in the browser).
+- `node tools/e2e-online-sql.mjs` (by hand, needs PostgreSQL installed): loads `supabase/online.sql` into a
+  throw-away database and plays rooms through its functions as the visitor role (turns, repeats, wrong seats,
+  results, draws, rematch, secrets never shown, rate limit). `tools/check-online.mjs` (in test-all) does the
+  same for `assets/js/online.js` against a fake Supabase, Realtime hub and clock.
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from
   `games.js`). "all tests passed" is the check `main` requires.
