@@ -92,7 +92,7 @@ function draw(g, { track, spin, lv, t, since }) {
   g.fillStyle = track ? ZONE_LABEL[track.zone] || '#22d3ee' : '#475569';
   g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#0008'; g.font = '700 9px system-ui, sans-serif'; g.textAlign = 'center';
-  g.fillText('TC', 0, -6); g.fillText(track ? `ZONE ${track.zone}` : 'ARCADE', 0, 8);
+  g.fillText('TC', 0, -6); g.fillText(track ? (track.zone ? `ZONE ${track.zone}` : 'CHIPTUNE') : 'ARCADE', 0, 8);
   g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill();
   g.restore();
   // tonearm: rests off the record when idle, swings on when playing

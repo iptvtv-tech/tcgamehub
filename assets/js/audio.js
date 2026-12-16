@@ -414,7 +414,20 @@ export const Sound = {
     music.timer = setInterval(scheduleMusic, 30);
   },
   setTempo(bpm) { music.bpm = bpm; if (echo && ctx) echo.delayTime.setTargetAtTime(60 / bpm * 0.75, ctx.currentTime, 0.05); },
-  stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; },
+  stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; fileTok++; if (fileSrc) { try { fileSrc.stop(); } catch { /* already stopped */ } fileSrc = null; } },
+  /** Loop a recorded track (an audio file, for the Jukebox's chiptunes) through the music bus, so the music
+   *  switch, the mute and Sound.levels() all apply to it. Resolves once it starts (or was stopped first). */
+  async playFile(url) {
+    const c = ac(); if (!c) return;
+    this.stopMusic();
+    const tok = ++fileTok;
+    let buf = fileCache.get(url);
+    if (!buf) { buf = await c.decodeAudioData(await (await fetch(url)).arrayBuffer()); fileCache.set(url, buf); }
+    if (tok !== fileTok) return;               // stopped (or another track picked) while it loaded
+    const g = c.createGain(); g.gain.value = 0.14;  // a mastered file is ~17 dB louder than the synth tunes on this bus (measured): level them
+    fileSrc = c.createBufferSource(); fileSrc.buffer = buf; fileSrc.loop = true;
+    fileSrc.connect(g); g.connect(musicBus); fileSrc.start();
+  },
   /** The music's loudness in n frequency bands (0–1 each), for something to dance to (the Shop's jukebox).
    *  Taps the music bus with an analyser the first time it's asked; empty until audio is running. */
   levels(n = 8) {
@@ -430,4 +443,5 @@ export const Sound = {
     return out;
   },
 };
-let analyser = null, bins = null;
+let analyser = null, bins = null, fileSrc = null, fileTok = 0;
+const fileCache = new Map();

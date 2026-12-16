@@ -1,6 +1,7 @@
 import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP, FEATURED_FROM, weekEnds, FRAMES, SEASONS, inSeason, TRACKS, CARDS } from './tokens.js';
 import { drawPlayerCard, shareCard } from './player-card.js';
 import { jukeboxMachine } from './jukebox-machine.js';
+import { CHIP_CREDITS } from './jukebox.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -150,15 +151,17 @@ async function playTrack(id) {
   if (playing === id) { playing = null; return render(); }
   playing = id;
   if (!Sound.musicOn) Sound.setMusic(true);   // pressing play is asking for music
-  Sound.startMusic(MUSIC[id]);
+  const t = TRACKS.find((x) => x.id === id);
+  if (t.file) Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href).catch(() => { if (playing === id) { playing = null; render(); } });
+  else Sound.startMusic(MUSIC[id]);
   if (!Tokens.owns(id)) previewTimer = setTimeout(() => { Sound.stopMusic(); playing = null; render(); }, 15000);
   render();
 }
 function jukebox() {
-  return [...new Set(TRACKS.map((t) => t.zone))].sort((a, b) => a - b).map((z) => {
+  return [...new Set(TRACKS.map((t) => t.zone))].sort((a, b) => (a || 99) - (b || 99)).map((z) => {
     const list = TRACKS.filter((t) => t.zone === z);
     if (!list.length) return '';
-    return `<h3 class="week-h">Zone ${z}</h3><div class="tracks">${list.map((t) => {
+    return `<h3 class="week-h">${z ? `Zone ${z}` : 'Free Chiptunes'}</h3>${z ? '' : `<p class="muted small">${CHIP_CREDITS}</p>`}<div class="tracks">${list.map((t) => {
       const owned = Tokens.owns(t.id), can = Tokens.canBuy(t.id), on = playing === t.id;
       return `<div class="track${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${t.id}">
         <button class="btn small play" data-play="${t.id}" aria-label="${on ? 'Stop' : owned ? 'Play' : 'Preview'} ${esc(t.name)}">${on ? '■' : '▶'}</button>

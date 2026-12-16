@@ -47,6 +47,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Only handle our own files; leave Supabase and GoatCounter alone.
   if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // the Jukebox's recorded chiptunes are big: leave them to the browser's own cache, not the offline copy
+  if (url.pathname.includes('/assets/music/')) return;
   const isPage = req.mode === 'navigate';
   e.respondWith(
     // 'no-cache' asks the server whether the file changed (cheap), so a new upload shows up on the next visit

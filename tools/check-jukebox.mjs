@@ -20,8 +20,16 @@ const audio = fs.readFileSync(path.join(ROOT, 'assets/js/audio.js'), 'utf8');
 
 const music = {};
 for (const t of TRACKS) {
-  check(/^t-[a-z-]+$/.test(t.id), `${t.id}: track ids start with t-`);
+  check(/^t-[a-z0-9-]+$/.test(t.id), `${t.id}: track ids start with t-`);
   check(Number.isInteger(t.price) && t.price > 0, `${t.id}: needs a whole-number price`);
+  if (t.file) {                         // a recorded CC0 chiptune: the file is there, small, and credited
+    const f = path.join(ROOT, t.file);
+    if (check(fs.existsSync(f), `${t.id}: ${t.file} not found`)) check(fs.statSync(f).size < 4.5e6, `${t.id}: ${t.file} is over 4.5 MB`);
+    check(/^assets\/music\/[a-z0-9-]+\.mp3$/.test(t.file), `${t.id}: files live in assets/music/ as .mp3`);
+    check(t.by && t.license === 'CC0' && /^https:\/\/opengameart\.org\//.test(t.source || ''), `${t.id}: needs by, license 'CC0' and its source page`);
+    check(t.zone === 0, `${t.id}: recorded tracks go on the Free Chiptunes shelf (zone 0)`);
+    continue;
+  }
   const file = path.join(ROOT, 'games', t.game, t.src[0]);
   if (!check(fs.existsSync(file), `${t.id}: ${file} not found`)) continue;
   try { music[t.id] = musicFrom(file, t.src[1]); } catch (e) { check(false, `${t.id}: ${e.message}`); continue; }
@@ -35,4 +43,4 @@ if (process.argv.includes('--write')) { fs.writeFileSync(OUT, text); console.log
 else check(fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === text, 'assets/js/jukebox-music.js is out of date with the games\' music: run node tools/check-jukebox.mjs --write');
 
 if (fails.length) { console.error(`✗ jukebox: ${fails.length} problem(s)\n  ${fails.join('\n  ')}`); process.exit(1); }
-console.log(`✓ jukebox: ${TRACKS.length} tracks, each the game's own music (🪙 ${TRACKS.reduce((n, t) => n + t.price, 0).toLocaleString('en-GB')} for the lot)`);
+console.log(`✓ jukebox: ${TRACKS.length} tracks, each the game's own music or a credited CC0 chiptune (🪙 ${TRACKS.reduce((n, t) => n + t.price, 0).toLocaleString('en-GB')} for the lot)`);
