@@ -56,12 +56,15 @@ class FX {
     if (pk === 'fx-embers') gravity -= 80;
     if (pk === 'fx-bubbles') { gravity = -55; speed *= 0.65; }
     if (pk === 'fx-frost') { gravity = gravity * 0.35 + 45; speed *= 0.8; life *= 1.3; }   // shards that drift down like snow
+    if (pk === 'fx-diamond') { gravity = gravity * 0.2 + 12; speed *= 0.7; life *= 1.6; }   // stars of ice that hang in the air
     const frost = ['#f0f9ff', '#bae6fd', '#7dd3fc', '#e0f2fe'];
+    const diamond = ['#ffffff', '#e0f2fe', '#c7d2fe', '#a5f3fc'];
     const party = ['#f472b6', '#22d3ee', '#fbbf24', '#a3e635', '#c084fc'];
     for (let i = 0; i < count; i++) {
       const a = angle + (Math.random() - 0.5) * spread;
       const v = speed * (0.35 + Math.random() * 0.65);
-      const col = pk === 'fx-confetti' && i % 2 ? party[i % party.length] : pk === 'fx-frost' && i % 3 ? frost[i % frost.length] : colors ? colors[i % colors.length] : color;
+      const col = pk === 'fx-confetti' && i % 2 ? party[i % party.length] : pk === 'fx-frost' && i % 3 ? frost[i % frost.length]
+        : pk === 'fx-diamond' && i % 4 ? diamond[i % diamond.length] : colors ? colors[i % colors.length] : color;
       this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: life * (0.6 + Math.random() * 0.4), max: life, size: size * (0.6 + Math.random() * 0.7), color: col, gravity, pk, sd: Math.random() * 360 });
     }
     if (this.parts.length > 700) this.parts.splice(0, this.parts.length - 700);
@@ -132,6 +135,15 @@ class FX {
           if (Math.round(p.sd) % 3) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.32, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.32, 0); ctx.closePath(); ctx.fill(); }
           else { ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, p.size * 0.3); ctx.beginPath(); for (let j = 0; j < 3; j++) { const q = j * Math.PI / 3; ctx.moveTo(-Math.cos(q) * r, -Math.sin(q) * r); ctx.lineTo(Math.cos(q) * r, Math.sin(q) * r); } ctx.stroke(); }
           ctx.restore(); break;
+        }
+        case 'fx-diamond': {
+          // a four-point star that twinkles as it hangs (each one on its own beat)
+          const tw = 0.55 + 0.45 * Math.sin(p.sd + (1 - k) * 18), r = p.size * (1.3 + 0.9 * tw);
+          ctx.globalAlpha = k * (0.5 + 0.5 * tw);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r * 0.22, p.y - r * 0.22); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x + r * 0.22, p.y + r * 0.22);
+          ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r * 0.22, p.y + r * 0.22); ctx.lineTo(p.x - r, p.y); ctx.lineTo(p.x - r * 0.22, p.y - r * 0.22); ctx.closePath(); ctx.fill();
+          break;
         }
         case 'fx-bubbles':
           ctx.strokeStyle = p.color; ctx.lineWidth = 1.2;

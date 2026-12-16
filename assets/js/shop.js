@@ -1,4 +1,4 @@
-import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP } from './tokens.js';
+import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP } from './tokens.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -17,6 +17,13 @@ function wallet() {
   const left = Tokens.leftToday();
   $('wallet').querySelector('[data-today]').textContent = left ? `${fmtN(left)} more can be earned today` : 'Today\'s cap reached — back tomorrow!';
   $('earn').querySelector('[data-cap]').textContent = fmtN(DAILY_CAP);
+  // the collector rank: by tokens EARNED, so spending never lowers it
+  const earned = Tokens.earned(), { rank, next } = Tokens.rank(earned);
+  const pct = next ? Math.min(100, Math.round(100 * (earned - rank.at) / (next.at - rank.at))) : 100;
+  $('wallet').querySelector('[data-rank]').innerHTML = `<span>${rank.emoji}</span><b>${esc(rank.name)}</b>`
+    + `<span class="muted">${next ? `· ${fmtN(next.at - earned)} more earned to ${esc(next.name)} ${next.emoji}` : '· the top rank'}</span>`;
+  const m = $('wallet').querySelector('[data-rank-meter]');
+  m.title = `Lifetime tokens earned: ${fmtN(earned)}`; m.firstElementChild.style.width = `${pct}%`;
 }
 
 const EARN_ROWS = [
@@ -27,7 +34,7 @@ $('earn-grid').innerHTML = EARN_ROWS.map(([i, t, n]) => `<div class="earn"><span
 
 function themeCard(t) {
   const owned = Tokens.owns(t.id), on = Tokens.theme() === t.id, can = Tokens.canBuy(t.id);
-  return `<div class="shop-card${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${t.id}">
+  return `<div class="shop-card${t.prestige ? ' prestige-card' : ''}${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${t.id}">
     <div class="swatch" style="--a:${t.swatch[0]};--b:${t.swatch[1]};--c:${t.swatch[2]}"><i></i><i></i><i></i></div>
     <b>${esc(t.name)}</b>
     <span class="muted small">${esc(t.desc)}</span>
@@ -46,7 +53,7 @@ function avatarCard(a) {
 /** Effect and sound packs share one card shape. */
 function packCard(it, on, kind) {
   const owned = Tokens.owns(it.id), can = Tokens.canBuy(it.id);
-  return `<div class="shop-card${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${it.id}">
+  return `<div class="shop-card${it.prestige ? ' prestige-card' : ''}${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${it.id}">
     <div class="pack-ico" aria-hidden="true">${it.emoji}</div>
     <b>${esc(it.name)}</b>
     <span class="muted small">${esc(it.desc)}</span>
@@ -74,6 +81,31 @@ function outfitCard(o) {
       : owned ? '<button class="btn primary" data-act="equip">Put it on him</button>'
       : `<button class="btn${can ? ' primary' : ''}" data-act="buy" ${can ? '' : 'disabled'}>${can ? 'Buy' : 'Need'} 🪙 ${fmtN(o.price)}</button>`}
   </div>`;
+}
+/** An avatar glow: shown on your own avatar. Optional: tap again to take it off. */
+function glowCard(g) {
+  const owned = Tokens.owns(g.id), on = Tokens.glow()?.id === g.id, can = Tokens.canBuy(g.id), a = Tokens.avatar();
+  return `<div class="shop-card prestige-card${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${g.id}">
+    <div class="glow-demo"><span class="avatar big glow-${g.id.slice(2)}">${Tokens.avatarFace(a)}</span></div>
+    <b>${esc(g.name)} glow</b>
+    <span class="muted small">${esc(g.desc)}</span>
+    ${on ? '<button class="btn" data-act="unequip">✓ Glowing — take off</button>'
+      : owned ? '<button class="btn primary" data-act="equip">Light it up</button>'
+      : `<button class="btn${can ? ' primary' : ''}" data-act="buy" ${can ? '' : 'disabled'}>${can ? 'Buy' : 'Need'} 🪙 ${fmtN(g.price)}</button>`}
+  </div>`;
+}
+/** The collection book: each set's progress, and the bonus it wins. */
+function book() {
+  const sets = SETS.map((s) => Tokens.setProgress(s)), have = sets.reduce((n, p) => n + p.have, 0), all = sets.reduce((n, p) => n + p.items.length, 0);
+  const pct = all ? Math.round(100 * have / all) : 0;
+  const face = (b) => b.kind === 'outfit' ? '🎩' : b.kind === 'theme' ? '🌈' : b.emoji || '🎁';
+  return `<div class="book-total"><b>${pct}% collected</b><div class="meter"><i style="width:${pct}%"></i></div><span class="muted small">${fmtN(have)} of ${fmtN(all)}</span></div>
+    <div class="book">${sets.map((p) => {
+      const b = p.bonus && Tokens.CATALOG.find((i) => i.id === p.bonus.id);
+      const prize = !b ? '' : p.won ? `<span class="small">🎁 Won: <b>${esc(b.name)}</b> ${face(b)}</span>` : `<span class="small muted">🎁 Finish it to win the <b>${esc(b.name)}</b> ${face(b)}</span>`;
+      return `<div class="book-set${p.done ? ' done' : ''}"><div class="top"><b>${esc(p.set.name)}</b><span>${p.have} / ${p.items.length}${p.done ? ' ✓' : ''}</span></div>
+        <div class="meter"><i style="width:${p.items.length ? Math.round(100 * p.have / p.items.length) : 0}%"></i></div>${prize}</div>`;
+    }).join('')}</div>`;
 }
 /** A crown-set item: never sold — yours while you hold its crown, locked (and shown) for everyone else. */
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -103,15 +135,20 @@ function crownSets() {
     </section>`;
   }).join('');
 }
-const forSale = (list) => list.filter((i) => !i.crown);
+/** The usual shelves: everything sold there, plus any set bonus you've won (prestige items have their own shelf). */
+const forSale = (list) => list.filter((i) => !i.crown && !i.prestige && (!i.bonus || Tokens.owns(i.id)));
+let won = Tokens.grantBonuses();   // a set finished elsewhere (a Legend code) shows its bonus straight away
 function render() {
   wallet();
-  $('theme-grid').innerHTML = THEMES.map(themeCard).join('');
+  $('theme-grid').innerHTML = forSale(THEMES).map(themeCard).join('');
+  $('prestige-grid').innerHTML = [...THEMES.filter((t) => t.prestige).map(themeCard), ...GLOWS.map(glowCard),
+    ...EFFECTS.filter((e) => e.prestige).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx'))].join('');
+  $('book').innerHTML = (won.length ? `<p class="bonus-won">🎉 Set complete! You've won ${won.map((b) => `the <b>${esc(b.name)}</b>`).join(' and ')}. It's on its shelf below.</p>` : '') + book();
   $('avatar-grid').innerHTML = forSale(AVATARS).map(avatarCard).join('');
   $('fx-grid').innerHTML = forSale(EFFECTS).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx')).join('');
   $('sfx-grid').innerHTML = forSale(SOUNDPACKS).map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx')).join('');
   $('flair-grid').innerHTML = forSale(FLAIR).map(flairCard).join('');
-  $('outfit-grid').innerHTML = WARDROBE.map(outfitCard).join('');
+  $('outfit-grid').innerHTML = forSale(WARDROBE).map(outfitCard).join('');
   // the Iceman's reactions on game-over and personal-best screens (reactions.js): on unless switched off
   const react = Store.setting('reactions') !== false;
   let sw = document.getElementById('reactions-row');
@@ -125,9 +162,9 @@ render();
 function kindOf(id) {
   return THEMES.some((t) => t.id === id) ? 'theme' : AVATARS.some((a) => a.id === id) ? 'avatar'
     : EFFECTS.some((x) => x.id === id) ? 'fx' : SOUNDPACKS.some((x) => x.id === id) ? 'sfx'
-    : WARDROBE.some((x) => x.id === id) ? 'outfit' : 'flair';
+    : WARDROBE.some((x) => x.id === id) ? 'outfit' : GLOWS.some((x) => x.id === id) ? 'glow' : 'flair';
 }
-const equip = { theme: (id) => Tokens.setTheme(id), avatar: (id) => Tokens.setAvatar(id), fx: (id) => Tokens.setFxPack(id), sfx: (id) => Tokens.setSfxPack(id), flair: (id) => Tokens.setFlair(id), outfit: (id) => Tokens.setOutfit(id) };
+const equip = { theme: (id) => Tokens.setTheme(id), avatar: (id) => Tokens.setAvatar(id), fx: (id) => Tokens.setFxPack(id), sfx: (id) => Tokens.setSfxPack(id), flair: (id) => Tokens.setFlair(id), outfit: (id) => Tokens.setOutfit(id), glow: (id) => Tokens.setGlow(id) };
 function previewPack(id) {
   const prev = Tokens.sfxPack();
   Sound.unlock(); Sound.setPack(id);
@@ -139,11 +176,14 @@ document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-act]');
   if (!btn || !btn.dataset.act) return;
   const card = btn.closest('[data-id]'), id = card.dataset.id;
+  won = [];
   const kind = kindOf(id);
   if (btn.dataset.act === 'preview') return previewPack(id);
-  if (btn.dataset.act === 'unequip') { equip[kind === 'outfit' ? 'outfit' : 'flair'](null); Sound.unlock(); Sound.play('click'); render(); return; }
+  if (btn.dataset.act === 'unequip') { equip[kind === 'outfit' || kind === 'glow' ? kind : 'flair'](null); Sound.unlock(); Sound.play('click'); render(); refreshPill(); return; }
   if (btn.dataset.act === 'buy') {
+    const before = new Set(SETS.filter((st) => Tokens.setProgress(st).won).map((st) => st.id));
     if (!Tokens.buy(id)) return;
+    won = SETS.map((st) => Tokens.setProgress(st)).filter((p) => p.won && !before.has(p.set.id)).map((p) => p.bonus);
     statEvent('buy', id);   // anonymous: just the item id
     Sound.unlock(); Sound.play('powerup');
     card.classList.add('bought');
@@ -152,5 +192,7 @@ document.addEventListener('click', (e) => {
   if (btn.dataset.act === 'equip') { Sound.unlock(); Sound.play('click'); }
   render();
   // the header pill
-  Store.onProgress; document.querySelector('.token-pill') && (document.querySelector('.token-pill').innerHTML = `${Tokens.avatarHTML()} ${Tokens.fmt(Tokens.balance())}`);
+  refreshPill();
+  if (won.length) { Sound.play('powerup'); $('collection').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 });
+function refreshPill() { const p = document.querySelector('.token-pill'); if (p) p.innerHTML = `${Tokens.avatarHTML()} ${Tokens.fmt(Tokens.balance())}`; }

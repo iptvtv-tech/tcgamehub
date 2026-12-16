@@ -35,7 +35,8 @@ const ids = Tokens.CATALOG.map((i) => i.id);
 check(new Set(ids).size === ids.length, `Shop item ids must be unique (${ids.filter((x, i) => ids.indexOf(x) !== i).join(', ')})`);
 for (const o of WARDROBE) {
   check(/^o-[a-z-]+$/.test(o.id), `${o.id}: outfit ids start with o-`);
-  check(Number.isInteger(o.price) && o.price > 0, `${o.id}: an outfit is sold for tokens (price ${o.price})`);
+  if (o.bonus) check(o.price === undefined && !Tokens.canBuy(o.id), `${o.id}: a set bonus has no price and can't be bought`);
+  else check(Number.isInteger(o.price) && o.price > 0, `${o.id}: an outfit is sold for tokens (price ${o.price})`);
   check(!o.crown && !o.egg, `${o.id}: outfits are sold, never won by a crown or crystal`);
   check(!/gold/i.test(`${o.id} ${o.name} ${o.desc}`), `${o.id}: no gold outfits (golden characters are crystal-only)`);
   check(drawn.includes(o.id), `${o.id}: not drawn in tools/brand/outfits.js`);
@@ -49,7 +50,7 @@ for (const id of drawn) check(WARDROBE.some((o) => o.id === id), `${id}: drawn i
 for (const f of fs.readdirSync(path.join(ROOT, 'assets/img/wardrobe'))) check(WARDROBE.some((o) => `${o.id}.png` === f), `assets/img/wardrobe/${f}: no outfit uses it`);
 
 // wearing and buying
-const o = WARDROBE[0];
+const o = WARDROBE.find((x) => !x.bonus);
 check(Tokens.outfit() === null && !icemanImg().includes('wardrobe/'), 'with no outfit the Iceman is plain');
 check(!Tokens.setOutfit(o.id) && Tokens.outfit() === null, 'an outfit you don\'t own can\'t be worn');
 check(!Tokens.buy(o.id), 'an outfit can\'t be bought without the tokens');
@@ -64,4 +65,4 @@ check(icemanImg('', true).includes('crowned-iceman.png'), 'the crowned Iceman ke
 check(Tokens.setOutfit(null) && Tokens.outfit() === null && Tokens.owns(o.id), 'taking it off keeps it owned');
 
 if (fails.length) { console.error(`✗ wardrobe: ${fails.length} problem(s)\n  ${fails.join('\n  ')}`); process.exit(1); }
-console.log(`✓ wardrobe: ${WARDROBE.length} outfits (🪙 ${WARDROBE.reduce((n, x) => n + x.price, 0).toLocaleString('en-GB')} for the lot), each drawn, pictured and wearable`);
+console.log(`✓ wardrobe: ${WARDROBE.length} outfits (🪙 ${WARDROBE.reduce((n, x) => n + (x.price || 0), 0).toLocaleString('en-GB')} for the lot), each drawn, pictured and wearable`);

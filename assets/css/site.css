@@ -420,6 +420,17 @@ a.legend-banner.hall-door:hover { border-color: #7dd3fc; transform: translateY(-
 :root[data-theme="midnight"] body { background: radial-gradient(1200px 600px at 10% -10%, #1e1b4b 0%, transparent 60%), radial-gradient(900px 500px at 110% 10%, #0f172a 0%, transparent 55%), var(--bg); background-attachment: fixed; }
 :root[data-theme="retro"] { --bg: #0a0d08; --bg2: #11160d; --card: #171f12; --card2: #1f2a18; --line: #3a4a2a; --text: #f7fee7; --muted: #b5c48f; --cyan: #d9f99d; --pink: #fde68a; --purple: #bef264; --gold: #fde68a; --radius: 6px; }
 :root[data-theme="retro"] body { background: repeating-linear-gradient(0deg, transparent 0 2px, #00000033 2px 4px), radial-gradient(1200px 600px at 10% -10%, #2a3b14 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+:root[data-theme="aurora"] { --bg: #030b14; --bg2: #06141f; --card: #0a1d2b; --card2: #0f2838; --line: #1f4a5a; --text: #effdf8; --muted: #9cc9bd; --cyan: #34d399; --pink: #a78bfa; --purple: #5eead4; }
+:root[data-theme="aurora"] body { background: var(--bg); }
+/* the prestige theme: slow northern lights drifting behind every page (still for reduced motion) */
+:root[data-theme="aurora"] body::before { content: ''; position: fixed; inset: -20% -10% 30% -10%; z-index: -1; pointer-events: none;
+  background: radial-gradient(40% 35% at 25% 30%, #34d399aa, transparent 70%), radial-gradient(35% 30% at 60% 20%, #a78bfa99, transparent 70%), radial-gradient(45% 30% at 85% 35%, #22d3ee80, transparent 70%), radial-gradient(60% 25% at 45% 45%, #34d39955, transparent 70%);
+  filter: blur(30px); animation: aurora-drift 24s ease-in-out infinite alternate; }
+@keyframes aurora-drift { 0% { transform: translateX(-6%) skewX(-6deg) scaleY(1); opacity: .8; } 50% { transform: translateX(4%) skewX(5deg) scaleY(1.15); opacity: 1; } 100% { transform: translateX(8%) skewX(-3deg) scaleY(.92); opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="aurora"] body::before { animation: none; } }
+/* the themes set's bonus: every colour of the arcade at once */
+:root[data-theme="prism"] { --bg: #0b0b1a; --bg2: #12122a; --card: #17172f; --card2: #1f1f3d; --line: #3b3b6b; --text: #fdfcff; --muted: #b9b4dc; --cyan: #67e8f9; --pink: #f472b6; --purple: #c084fc; }
+:root[data-theme="prism"] body { background: radial-gradient(900px 500px at 0% -10%, #f472b633 0%, transparent 60%), radial-gradient(900px 500px at 50% -20%, #facc1522 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #22d3ee33 0%, transparent 60%), radial-gradient(900px 600px at 50% 120%, #a3e63522 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 :root[data-theme] .site-header, :root[data-theme] .hud { background: color-mix(in srgb, var(--bg) 90%, transparent); }
 /* The Golden Crown theme always wins */
 /* The Frost Crown holders' theme (attribute still named gold-theme so saved settings carry over) */
@@ -431,6 +442,12 @@ a.legend-banner.hall-door:hover { border-color: #7dd3fc; transform: translateY(-
 .token-pill:hover { background: #4d3608; }
 .avatar { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--card2); border: 1px solid var(--line); font-size: 1em; vertical-align: middle; }
 .avatar.big { width: 2.4em; height: 2.4em; font-size: 1.3em; }
+/* the Hologram glow (a prestige item): a rainbow halo turning round the avatar circle */
+.avatar.glow-hologram { position: relative; isolation: isolate; border-color: transparent; }
+.avatar.glow-hologram::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; z-index: -1; background: radial-gradient(closest-side, var(--card2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(#f472b6, #facc15, #4ade80, #22d3ee, #a78bfa, #f472b6); animation: holo-spin 3s linear infinite; }
+.avatar.glow-hologram::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; z-index: -2; background: conic-gradient(#f472b6aa, #22d3eeaa, #a78bfaaa, #f472b6aa); filter: blur(7px); opacity: .7; animation: holo-spin 5s linear infinite reverse; }
+@keyframes holo-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .avatar.glow-hologram::before, .avatar.glow-hologram::after { animation: none; } }
 @media (max-width: 560px) { .token-pill { padding: .3em .5em; font-size: .9em; } }
 
 /* ── Shop ── */
@@ -499,6 +516,21 @@ body.unearned-only .badge.got { display: none; }
 
 /* ── Shop: effect/sound packs and flair ─────────────────────── */
 .shop-card .pack-ico { font-size: 2em; line-height: 1; }
+.rank-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.rank-line b { color: var(--text); }
+.meter { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
+.book { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.book-set { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
+.book-set.done { border-color: var(--cyan); }
+.book-set .top { display: flex; justify-content: space-between; gap: 8px; }
+.book-set .top span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bonus-won { padding: 10px 14px; border-radius: var(--radius); background: linear-gradient(90deg, #f472b633, #22d3ee33); border: 1px solid var(--cyan); font-weight: 600; }
+.book-total { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.book-total .meter { flex: 1; height: 12px; }
+.prestige-card { border-color: #a78bfa88; background: linear-gradient(170deg, #2a1f4a, var(--card) 60%); }
+.prestige-card .pack-ico, .prestige-card .glow-demo { font-size: 2em; line-height: 1; }
+.glow-demo .avatar { font-size: .9em; }
 .outfit-card .outfit-pic { display: flex; align-items: flex-end; justify-content: center; height: 132px; border-radius: 12px; background: radial-gradient(circle at 50% 60%, #0e4a6b, #041019 78%); }
 .outfit-card .outfit-pic img { width: 84px; height: auto; filter: drop-shadow(0 4px 12px rgba(56,189,248,.45)); margin-bottom: 6px; }
 .shop-card .btn.small { font-size: .85em; padding: .35em .8em; }

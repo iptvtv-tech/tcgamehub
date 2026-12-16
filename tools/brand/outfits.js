@@ -88,6 +88,18 @@ const OUTFITS = {
     ellipse(ctx, 0, -122, 3.5, 2.5, '#a8a29e', 1.4);
     ctx.beginPath(); ctx.moveTo(-14, -116); ctx.quadraticCurveTo(-6, -124, 6, -122); ctx.strokeStyle = '#fafaf9'; ctx.lineWidth = 2; ctx.stroke();
   },
+  // a tall top hat with a silver band, tipped a little: the wardrobe set's bonus (never sold)
+  'o-tophat'(ctx) {
+    ctx.save(); ctx.translate(0, -99); ctx.rotate(-0.06);
+    ellipse(ctx, 0, 0, 33, 6.5, '#1e1b2e', 2.4);
+    ctx.beginPath(); ctx.moveTo(-19, -1); ctx.lineTo(-17, -40); ctx.quadraticCurveTo(0, -44, 17, -40); ctx.lineTo(19, -1); ctx.quadraticCurveTo(0, 3, -19, -1); ctx.closePath();
+    ctx.fillStyle = '#272338'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-18.6, -9); ctx.quadraticCurveTo(0, -5, 18.6, -9); ctx.lineTo(18.2, -16); ctx.quadraticCurveTo(0, -12, -18.2, -16); ctx.closePath();
+    ctx.fillStyle = '#cbd5e1'; ctx.fill(); ctx.lineWidth = 1.6; ctx.stroke();
+    ellipse(ctx, 0, -40.5, 17, 3.5, '#3b3552', 2);
+    ctx.beginPath(); ctx.moveTo(-12, -34); ctx.lineTo(-11, -20); ctx.strokeStyle = '#ffffff44'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  },
   // a tall violet wizard's hat, its tip bent over, with silver stars
   'o-wizard'(ctx) {
     ctx.beginPath(); ctx.moveTo(-20, -100); ctx.quadraticCurveTo(-6, -130, -2, -150); ctx.quadraticCurveTo(10, -160, 26, -152);

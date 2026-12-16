@@ -36,18 +36,30 @@
     <section class="shop-hero">
       <div>
         <h1>🪙 Token Shop</h1>
-        <p class="lead">Every game pays out <b>arcade tokens</b>. Spend them on a look for the whole site, an avatar by your name, effect and sound packs for every game, flair for the leaderboards, and outfits for the Iceman. No account, no real money — the tokens live in your browser (and travel with a Legend code).</p>
+        <p class="lead">Every game pays out <b>arcade tokens</b>. Spend them on a look for the whole site, an avatar by your name, effect and sound packs for every game, flair for the leaderboards, outfits for the Iceman, and prestige items to save up for. Fill the collection book to win bonus items that can't be bought. No account, no real money — the tokens live in your browser (and travel with a Legend code).</p>
       </div>
       <aside class="wallet" id="wallet">
         <span class="muted small">Your balance</span>
         <b class="balance" data-balance>🪙 0</b>
         <span class="muted small" data-today></span>
+        <div class="rank-line small" data-rank></div>
+        <div class="meter" data-rank-meter><i></i></div>
       </aside>
     </section>
 
     <section class="section" id="earn">
       <div class="section-head"><h2>How to earn</h2><span class="muted small">Up to <span data-cap>150</span> a day</span></div>
       <div class="earn-grid" id="earn-grid"></div>
+    </section>
+
+    <section class="section" id="collection">
+      <div class="section-head"><h2>📖 Collection book</h2><span class="muted small">Own a whole set to win its bonus item. Bonuses are never sold.</span></div>
+      <div id="book"></div>
+    </section>
+
+    <section class="section" id="prestige">
+      <div class="section-head"><h2>✨ Prestige</h2><span class="muted small">The big ones: worth saving up for</span></div>
+      <div class="shop-grid" id="prestige-grid"></div>
     </section>
 
     <section class="section" id="themes">

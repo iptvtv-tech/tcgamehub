@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-16', icon: '✨', title: 'Token Shop: prestige items and a collection book', href: 'shop/',
+    text: 'Save up for the Aurora theme, the Hologram avatar glow and Diamond Dust effects. Fill a set in the new collection book to win a bonus that can\'t be bought, and climb the collector ranks as you earn.' },
   { date: '2026-12-15', icon: '⏱', title: 'Ice Path goes against the clock', href: 'daily/',
     text: 'The daily Ice Path is now timed, like the Mini Crossword. Press Start, slide the Iceman to the hut, and put your first solve on today\'s leaderboard. Each move over par adds 10 seconds, so a clean route beats a rushed one.' },
   { date: '2026-12-15', icon: '🧊', title: 'The Iceman sets your crystals and jewels in their crown', href: 'hall-of-legends/',

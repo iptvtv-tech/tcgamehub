@@ -36,6 +36,8 @@ export const THEMES = [
   { id: 'lava',    name: 'Lava',         price: 200, swatch: ['#150606', '#f87171', '#fbbf24'], desc: 'Embers, red and gold.' },
   { id: 'midnight',name: 'Midnight',     price: 250, swatch: ['#05060f', '#a78bfa', '#c4b5fd'], desc: 'Deep violet, very dark.' },
   { id: 'retro',   name: 'Retro CRT',    price: 300, swatch: ['#0a0d08', '#d9f99d', '#fde68a'], desc: 'Amber-green phosphor and scanlines.' },
+  { id: 'aurora',  name: 'Aurora',       price: 1500, prestige: 1, swatch: ['#030b14', '#34d399', '#a78bfa'], desc: 'Northern lights that slowly ripple across every page.' },
+  { id: 'prism',   name: 'Prism',        bonus: 'themes', swatch: ['#0b0b1a', '#f472b6', '#67e8f9'], desc: 'Every colour of the arcade at once. Won by owning every theme.' },
 ];
 
 /** Avatars: shown by your name on the home page, title screens and game-over panels. */
@@ -62,6 +64,7 @@ export const AVATARS = [
   { id: 'a-trophy',   emoji: '🏆', name: 'Trophy',   price: 150 },
   { id: 'a-gem',      emoji: '💎', name: 'Gem',      price: 150 },
   { id: 'a-astro',    emoji: '👩‍🚀', name: 'Astronaut', price: 150 },
+  { id: 'a-shooting-star', emoji: '🌠', name: 'Shooting Star', bonus: 'avatars', desc: 'Won by owning every avatar.' },
   // the Frost Crown's set — pictures drawn from the game's own art by tools/brand/render.mjs
   { id: 'a-crowned-iceman', img: 'crowned-iceman', emoji: '👑', name: 'Crowned Iceman', crown: 1 },
   { id: 'a-frost-crown',    img: 'frost-crown',    emoji: '👑', name: 'Frost Crown',    crown: 1 },
@@ -78,6 +81,7 @@ export const EFFECTS = [
   { id: 'fx-rainbow',  name: 'Rainbow',        price: 160, desc: 'Every burst cycles through the spectrum.',  emoji: '🌈' },
   { id: 'fx-embers',   name: 'Embers',         price: 160, desc: 'Glowing sparks that drift up like a fire.', emoji: '🔥' },
   { id: 'fx-bubbles',  name: 'Bubbles',        price: 200, desc: 'Round bubbles that float away and pop.',    emoji: '🫧' },
+  { id: 'fx-diamond',  name: 'Diamond Dust',   price: 1200, prestige: 1, desc: 'Twinkling four-point stars of ice that hang in the air.', emoji: '💎' },
   { id: 'fx-frost',    name: 'Frost Shards',   crown: 1,   desc: 'Ice shards and snowflakes that drift down slowly.', emoji: '❄️' },
 ];
 
@@ -116,7 +120,36 @@ export const WARDROBE = [
   { id: 'o-santa',      name: 'Santa Hat',      price: 150, emoji: '🎅', h: 400, desc: 'Red, white and full of snow.' },
   { id: 'o-pirate',     name: 'Pirate Hat',     price: 200, emoji: '🏴‍☠️', h: 400, desc: 'A tricorn for raiding vaults.' },
   { id: 'o-explorer',   name: 'Explorer Hat',   price: 200, emoji: '🧭', h: 400, desc: 'Ready for the jungle.' },
+  { id: 'o-tophat',     name: 'Top Hat',        bonus: 'wardrobe', emoji: '🎩', h: 417, desc: 'Won by owning the whole wardrobe.' },
   { id: 'o-wizard',     name: 'Wizard Hat',     price: 250, emoji: '🧙', h: 450, desc: 'Tall, violet and starry.' },
+];
+
+/** Avatar glows: a light around your avatar circle, wherever it's shown. */
+export const GLOWS = [
+  { id: 'g-hologram', name: 'Hologram', price: 1000, prestige: 1, emoji: '💠', desc: 'A shifting rainbow halo that circles your avatar.' },
+];
+
+/** The collection book's sets: own everything for sale in a set and its bonus item is yours (never sold,
+ *  never gold). A won bonus is written into `owned`, so it stays yours even when the set grows later. */
+const forSaleIn = (list) => list.filter((i) => i.price > 0 && !i.crown && !i.bonus && !i.prestige);
+export const SETS = [
+  { id: 'themes',   name: 'Arcade themes',          items: () => forSaleIn(THEMES),     bonus: 'prism' },
+  { id: 'avatars',  name: 'Avatars',                items: () => forSaleIn(AVATARS),    bonus: 'a-shooting-star' },
+  { id: 'fx',       name: 'Effect packs',           items: () => forSaleIn(EFFECTS) },
+  { id: 'sfx',      name: 'Sound packs',            items: () => forSaleIn(SOUNDPACKS) },
+  { id: 'flair',    name: 'Name flair',             items: () => forSaleIn(FLAIR) },
+  { id: 'wardrobe', name: 'The Iceman\'s wardrobe', items: () => forSaleIn(WARDROBE),   bonus: 'o-tophat' },
+  { id: 'prestige', name: 'Prestige',               items: () => [...THEMES, ...EFFECTS, ...GLOWS].filter((i) => i.prestige) },
+];
+
+/** Collector ranks: titles by lifetime tokens EARNED (never lowered by spending). */
+export const RANKS = [
+  { at: 0,     name: 'Player',    emoji: '🎮' },
+  { at: 1000,  name: 'Collector', emoji: '🧺' },
+  { at: 2500,  name: 'Saver',     emoji: '🐷' },
+  { at: 5000,  name: 'Hoarder',   emoji: '💰' },
+  { at: 10000, name: 'Magnate',   emoji: '🏦' },
+  { at: 20000, name: 'Tycoon',    emoji: '🏰' },
 ];
 
 /** Everything a crown wins, in shop order (crown: the chapter whose crown unlocks it; egg: a crystal
@@ -128,12 +161,12 @@ export const OUTFIT_IMG = (id) => new URL(`../img/wardrobe/${id}.png`, import.me
 
 const CATALOG = [...THEMES.map((t) => ({ ...t, kind: 'theme' })), ...AVATARS.map((a) => ({ ...a, kind: 'avatar' })),
   ...EFFECTS.map((e) => ({ ...e, kind: 'fx' })), ...SOUNDPACKS.map((e) => ({ ...e, kind: 'sfx' })), ...FLAIR.map((e) => ({ ...e, kind: 'flair' })),
-  ...WARDROBE.map((e) => ({ ...e, kind: 'outfit' }))];
+  ...WARDROBE.map((e) => ({ ...e, kind: 'outfit' })), ...GLOWS.map((e) => ({ ...e, kind: 'glow' }))];
 const byId = (id) => CATALOG.find((i) => i.id === id);
 const THEME_KEY = 'arcade:theme';   // mirrored here so theme-boot.js can apply it before the page paints
 
 export const Tokens = {
-  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, CATALOG,
+  EARN, DAILY_CAP, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, RANKS, CATALOG,
   earned() { return Store.tokensEarned(); },
   spent() { return Object.keys(Store.owned()).reduce((sum, id) => sum + (byId(id)?.price || 0), 0); },
   balance() { return Math.max(0, this.earned() - this.spent()); },
@@ -145,11 +178,31 @@ export const Tokens = {
     Store.addTokens(n); Store.addTokensToday(n);
     return n;
   },
-  owns(id) { const i = byId(id); return !!i && (i.crown ? this.crownHas(i) : i.price === 0 || !!Store.owned()[id]); },
+  owns(id) { const i = byId(id); return !!i && (i.crown ? this.crownHas(i) : i.price === 0 || !!Store.owned()[id]); },   // a set bonus is in owned once won
   /** A crown-set item is yours while you hold its crown (and any crystal it also needs). Never for sale. */
   crownHas(i) { return Legends.hasChapterCrown(i.crown) && (!i.egg || Legends.hasEgg(i.egg)); },
-  canBuy(id) { const i = byId(id); return !!i && !i.crown && !this.owns(id) && this.balance() >= i.price; },
-  buy(id) { if (!this.canBuy(id)) return false; Store.own(id); return true; },
+  canBuy(id) { const i = byId(id); return !!i && !i.crown && !i.bonus && !this.owns(id) && this.balance() >= i.price; },
+  buy(id) { if (!this.canBuy(id)) return false; Store.own(id); this.grantBonuses(); return true; },
+  /** A set's progress: { set, items, have, done, bonus (the bonus item or null), won }. */
+  setProgress(set) {
+    const items = set.items(), have = items.filter((i) => this.owns(i.id)).length, bonus = set.bonus ? byId(set.bonus) : null;
+    return { set, items, have, done: items.length > 0 && have === items.length, bonus, won: !!bonus && this.owns(bonus.id) };
+  },
+  /** Give the bonus of every finished set that isn't given yet; returns the items just won. */
+  grantBonuses() {
+    const won = [];
+    for (const set of SETS) {
+      const p = this.setProgress(set);
+      if (p.done && p.bonus && !p.won) { Store.own(p.bonus.id); won.push(p.bonus); }
+    }
+    return won;
+  },
+  /** The collector rank for the tokens earned so far, and the next one ({ rank, next }). */
+  rank(earned = this.earned()) {
+    let i = 0;
+    while (i + 1 < RANKS.length && earned >= RANKS[i + 1].at) i++;
+    return { rank: RANKS[i], next: RANKS[i + 1] || null };
+  },
 
   // ── equipped cosmetics (per browser) ──
   theme() { const t = Store.setting('theme'); return THEMES.some((x) => x.id === t) && this.owns(t) ? t : 'classic'; },
@@ -173,6 +226,9 @@ export const Tokens = {
   /** The Iceman's outfit (an item of WARDROBE), or null. Optional, like flair — setOutfit(null) takes it off. */
   outfit() { const v = Store.setting('outfit'); return WARDROBE.find((x) => x.id === v && this.owns(v)) || null; },
   setOutfit(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('outfit', id); return true; },
+  /** The avatar glow (an item of GLOWS), or null. Optional — setGlow(null) takes it off. */
+  glow() { const v = Store.setting('glow'); return GLOWS.find((x) => x.id === v && this.owns(v)) || null; },
+  setGlow(id) { if (id !== null && !this.owns(id)) return false; Store.setSetting('glow', id); return true; },
   /** The flair mark for a leaderboard row (safe for unknown/absent ids). */
   /** The flair after a name on a board. A crown flair shows only if the Hall shows that name holding a crown
    *  (call Legends.crownNames() first, as for crownMark). */
@@ -196,5 +252,6 @@ export const Tokens = {
   fmt(n) { return `🪙 ${Math.floor(n).toLocaleString('en-GB')}`; },
 };
 
+Tokens.grantBonuses();   // a set finished on another device (merged in with a Legend code) wins its bonus here too
 Tokens.applyTheme();
 Sound.setPack(Tokens.sfxPack());
