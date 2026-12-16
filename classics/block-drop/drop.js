@@ -28,8 +28,9 @@ export const SOFT_RATE = 0.03;    // seconds a row while you hold ↓
 export const DROUGHT = 12;        // no shape stays away longer than this many draws
 /** Points for clearing 1–4 rows at once, times the level. */
 export const ROW_POINTS = [0, 100, 250, 450, 700];
-/** Each clearing shape straight after another adds this × (chain − 1) × level. */
+/** Each clearing shape straight after another adds this × (chain − 1) × level, counted up to CHAIN_CAP. */
 export const CHAIN_POINTS = 50;
+export const CHAIN_CAP = 10;
 /** Leaving the well completely empty. */
 export const CLEAN_POINTS = 1500;
 
@@ -184,7 +185,7 @@ export class Drop {
       this.chain++;
       this.bestChain = Math.max(this.bestChain, this.chain);
       const k = full.length, lvl = this.level;
-      let pts = ROW_POINTS[k] * lvl + CHAIN_POINTS * (this.chain - 1) * lvl;
+      let pts = ROW_POINTS[k] * lvl + CHAIN_POINTS * (Math.min(this.chain, CHAIN_CAP) - 1) * lvl;
       const clean = this.grid.every((v) => !v);
       if (clean) { pts += CLEAN_POINTS * lvl; this.cleans++; }
       this.score += pts; this.cleared[k]++;

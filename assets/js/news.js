@@ -15,7 +15,7 @@ const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
   { date: '2026-12-16', icon: '🧊', title: 'New Classic: Block Drop', href: 'classics/block-drop/',
-    text: 'Turn the falling blocks and fill a row from wall to wall to break it away. Every 10 rows the shapes fall faster. Play free, or try the drop of the day: the same shapes for everyone.' },
+    text: 'Turn the falling blocks and fill a row from wall to wall to break it away. Every 10 rows the shapes fall faster. Play free, or try the drop of the day: the same shapes for everyone, with its own leaderboard.' },
   { date: '2026-12-16', icon: '📻', title: 'A real jukebox and 19 free chiptunes', href: 'shop/',
     text: 'The Token Shop\'s Jukebox is now a glowing machine: its record spins and its lights dance to whatever you play. Add 19 retro chiptunes from the new Free Chiptunes shelf, kindly shared by Juhani Junkala and Zane Little.' },
   { date: '2026-12-16', icon: '🎵', title: 'Token Shop: Jukebox, weekly challenges and player cards', href: 'shop/',

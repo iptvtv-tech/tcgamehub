@@ -1359,7 +1359,7 @@ export const CLASSICS = [
       { id: 'no-peeking', icon: '🙈', title: 'No Peeking', desc: 'Solve the mini of the day with no check or reveal', when: { mode: 'daily', helps: 0 } },
     ],
   },
-  { id: 'block-drop',       title: 'Block Drop',        kind: 'falling block puzzle',           icon: '🧊', color: '#7dd3fc', daily: true, isNew: true, points: true, noBoard: true,   // noBoard until its Supabase row is in (section 2)
+  { id: 'block-drop',       title: 'Block Drop',        kind: 'falling block puzzle',           icon: '🧊', color: '#7dd3fc', daily: true, isNew: true, points: true,   // its board shows points, not times
     tagline: 'Turn the falling blocks and fill a row from wall to wall to break it away. How long can you keep the well clear?',
     how: [
       'Shapes of four blocks fall one at a time into the well. Move and turn each one as it falls, and fill a row from wall to wall: it breaks away and everything above drops down.',
@@ -1371,10 +1371,15 @@ export const CLASSICS = [
     ],
     about: [
       'Points: 100 for one row, 250 for two, 450 for three and 700 for four at once, times the level. Clear rows with shape after shape for a chain bonus, and empty the well completely for a big clean-well bonus. Dropping a shape straight down scores 2 points a row.',
-      'The drop of the day gives everyone the same shapes in the same order, so you can compare scores with friends. Free play is a fresh order every game. Your best score is kept on this device.',
-      'Block Drop is our own game, made for TC Arcade: our own well, shapes order, turning and scoring. No ads, no sign-up, nothing to download, and two looks: Frost ice blocks or Classic painted wooden blocks.',
+      'The drop of the day gives everyone the same shapes in the same order and has its own board of the highest scores: play it as often as you like, and your best counts. Free play is a fresh order every game and counts for the main board. A game of 10 rows or more earns arcade tokens.',
+      'Block Drop is our own game, made for TC Arcade: our own well, shapes order, turning and scoring. No ads, no sign-up, nothing to download, music of our own, and two looks: Frost ice blocks or Classic painted wooden blocks.',
     ],
-    achievements: [],
+    achievements: [
+      { id: 'four', icon: '🧱', title: 'Four at Once', desc: 'Clear four rows with one shape', when: { fours: { gte: 1 } } },
+      { id: 'clean', icon: '✨', title: 'Spotless Well', desc: 'Empty the whole well', when: { cleans: { gte: 1 } } },
+      { id: 'level-10', icon: '⚡', title: 'Up to Speed', desc: 'Reach level 10 in one game', when: { level: { gte: 10 } } },
+      { id: 'rows-100', icon: '🧊', title: 'Hundred Rows', desc: 'Clear 100 rows in one game', when: { rows: { gte: 100 } } },
+    ],
   },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;

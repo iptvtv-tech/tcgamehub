@@ -73,7 +73,7 @@ for (const c of ruled) {
     for (const [k, w] of Object.entries(a.when)) check(!badgeRuleMet(a.when, { ...ok, [k]: meet(w)[1] }), `${tag}: the "${k}" condition makes no difference`);
   }
 }
-check(ruled.length === 8, `${ruled.length} Classics give badges by rule (Solitaire, Spider, FreeCell, Minesweeper, Sudoku, Word Search, Video Poker, Mini Crossword)`);
+check(ruled.length === 9, `${ruled.length} Classics give badges by rule (Solitaire, Spider, FreeCell, Minesweeper, Sudoku, Word Search, Video Poker, Mini Crossword, Block Drop)`);
 
 // ── real wins ──
 const won = (id, facts) => (CLASSICS.find((c) => c.id === id).achievements || []).filter((a) => a.when && badgeRuleMet(a.when, facts)).map((a) => a.id).sort().join(',');
@@ -99,6 +99,9 @@ const cases = [
   ['video-poker', { mode: 'normal', hand: 'none', chips: 900 }, ''],
   ['mini-crossword', { mode: 'daily', ms: 25000, helps: 0 }, 'lightning,no-peeking,quick'],
   ['mini-crossword', { mode: 'normal', ms: 20000, helps: 1 }, ''],
+  ['block-drop', { mode: 'normal', rows: 8, level: 1, fours: 0, cleans: 0 }, ''],
+  ['block-drop', { mode: 'daily', rows: 104, level: 11, fours: 3, cleans: 0 }, 'four,level-10,rows-100'],
+  ['block-drop', { mode: 'normal', rows: 30, level: 4, fours: 0, cleans: 1 }, 'clean'],
 ];
 for (const [id, facts, want] of cases) check(won(id, facts) === want, `${id} ${JSON.stringify(facts)}: wins "${won(id, facts)}", should be "${want}"`);
 

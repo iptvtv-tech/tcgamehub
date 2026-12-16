@@ -9,7 +9,7 @@
 //  Two looks: Frost (ice blocks in a frozen well) and Classic (painted wooden blocks on paper).
 // ─────────────────────────────────────────────────────────────
 import { Drop, W, H, HIDDEN, KINDS, SHAPES, dailySeed } from './drop.js';
-import { classicPage, lookSwitch, look, showScore, dayIndex, live, records, CLASSICS_FIRST_DAY } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, look, showScore, ticket, dayIndex, live, records, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -31,13 +31,24 @@ const LOOKS = {
 const L = () => LOOKS[look()] || LOOKS.frost;
 
 // ── the game ──
-let g = null, mode = 'normal', state = 'ready', label = '', cs = 24, dpr = 1;
+let g = null, mode = 'normal', state = 'ready', label = '', cs = 24, dpr = 1, session = null;
+const TOKEN_ROWS = 10;   // a game of 10 rows or more counts as a win on the Classics shelf (its tokens)
+// our own tune in D minor, one MIDI note (or a rest) per eighth over the eight bars of 'frostfall'
+const _ = null;
+const TUNE = [
+  74, _, 77, 76, 74, _, 69, _,   70, _, 74, 72, 70, _, 67, _,   72, _, 76, 74, 72, _, 67, _,   69, 72, 77, _, 76, _, 72, _,
+  74, _, 70, 72, 74, 77, 74, _,  70, _, 67, 70, 74, _, 72, 70,  69, _, 73, 76, 79, _, 76, 73,  74, _, _, 69, 74, _, _, _,
+];
+const MUSIC = { bpm: 128, style: 'frostfall', kit: 'frost', arp: [0, 2, 1, 2, 3, 2, 1, 2], oct: [12, 12, 12, 12, 12, 12, 12, 12], melody: TUNE };
+const music = (on) => { if (on && Sound.musicOn) { Sound.startMusic(MUSIC); tempo(); } else Sound.stopMusic(); };
+const tempo = () => Sound.setTempo(MUSIC.bpm * Math.min(1.4, 1 + (g.level - 1) * 0.022));
 let fx = [], texts = [], flashes = [], shake = 0, banner = null;
 
 function newGame(opts = {}) {
   mode = opts.daily ? 'daily' : 'normal';
   const key = live() ? todayKey() : CLASSICS_FIRST_DAY;
   g = new Drop(mode === 'daily' ? dailySeed(key) : Math.floor(Math.random() * 2 ** 31));
+  music(false);
   label = mode === 'daily' ? `Drop of the day #${dayIndex() + 1}${!live() ? ' · preview' : ''}` : 'Free play';
   $('[data-label]').textContent = label;
   fx = []; texts = []; flashes = []; banner = null; held.clear();
@@ -49,12 +60,14 @@ function newGame(opts = {}) {
 function start() {
   if (state === 'over') newGame({ daily: mode === 'daily' });
   state = 'play'; cover.hidden = true; last = performance.now();
+  session = ticket('block-drop', mode);
+  music(true);
   pauseBtn.setAttribute('aria-pressed', 'false'); pauseBtn.textContent = '⏸️ Pause';
   Sound.play('go');
 }
 function pause(on = state === 'play') {
-  if (on && state === 'play') { state = 'paused'; held.clear(); showCover('Paused', 'Take a breather. The well waits for you.', '▶ Carry on'); }
-  else if (!on && state === 'paused') { state = 'play'; cover.hidden = true; last = performance.now(); }
+  if (on && state === 'play') { state = 'paused'; held.clear(); music(false); showCover('Paused', 'Take a breather. The well waits for you.', '▶ Carry on'); }
+  else if (!on && state === 'paused') { state = 'play'; cover.hidden = true; last = performance.now(); music(true); }
   pauseBtn.setAttribute('aria-pressed', String(state === 'paused'));
   pauseBtn.textContent = state === 'paused' ? '▶ Carry on' : '⏸️ Pause';
 }
@@ -70,14 +83,16 @@ function hud() {
   $('[data-best]').textContent = best ? best.toLocaleString('en-GB') : '–';
 }
 function gameOver() {
-  state = 'over'; held.clear();
+  state = 'over'; held.clear(); music(false);
   const rows = g.lines;
   showScore(resultEl, {
     id: 'block-drop', title: 'Block Drop', mode, score: g.score, unit: 'points', label: `${label} · ${rows} row${rows === 1 ? '' : 's'} · level ${g.level}`,
-    headline: '🧊 The well is full', board: false, tokens: false, dayNumber: dayIndex() + 1,
-    noBoard: 'Your best score is kept on this device.',
+    headline: rows >= TOKEN_ROWS ? '🏆 The well is full' : '🧊 The well is full', board: g.score > 0, session, moves: Math.max(1, Math.min(1000, rows)),
+    tokens: rows >= TOKEN_ROWS, dayNumber: dayIndex() + 1,
+    noBoard: 'Clear a row to put a score on the board.',
     shareLines: [`🧊 ${g.score.toLocaleString('en-GB')} points · ${rows} rows · level ${g.level}`],
   });
+  classicFacts('block-drop', { mode, rows, level: g.level, fours: g.cleared[4], cleans: g.cleans });
   showCover('The well is full', `${g.score.toLocaleString('en-GB')} points · ${rows} rows`, '↻ Play again');
   hud();
 }
@@ -99,7 +114,7 @@ function react() {
       const yMid = e.rows.reduce((a, b) => a + b, 0) / e.rows.length - HIDDEN;
       const words = e.clean ? 'Clean well!' : e.count === 4 ? 'Four rows!' : e.chain > 1 ? `Chain ×${e.chain}` : '';
       texts.push({ text: `+${e.points.toLocaleString('en-GB')}`, sub: words, y: yMid, t: 0 });
-    } else if (e.type === 'level') { Sound.play('levelup'); banner = { text: `Level ${e.level}`, t: 0 }; }
+    } else if (e.type === 'level') { Sound.play('levelup'); tempo(); banner = { text: `Level ${e.level}`, t: 0 }; }
     else if (e.type === 'over') Sound.play('lose');
   }
   const ended = g.events.some((e) => e.type === 'over');
@@ -184,6 +199,10 @@ $('[data-act="daily"]').onclick = () => { newGame({ daily: true }); history.repl
 $('[data-act="start"]').onclick = () => (state === 'paused' ? pause(false) : start());
 pauseBtn.onclick = () => { if (state === 'play' || state === 'paused') pause(state === 'play'); };
 $('[data-look-slot]').appendChild(lookSwitch(draw));
+const musicBtn = $('[data-act="music"]');
+const musicLabel = () => { musicBtn.textContent = Sound.musicOn ? '🎵 Music on' : '🔈 Music off'; musicBtn.setAttribute('aria-pressed', String(Sound.musicOn)); };
+musicBtn.onclick = () => { Sound.setMusic(!Sound.musicOn); musicLabel(); music(state === 'play'); };
+musicLabel();
 
 // ── size: the well fills the space it has (and the screen's height, less the pad on phones) ──
 function fit() {

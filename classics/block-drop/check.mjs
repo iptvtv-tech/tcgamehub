@@ -9,7 +9,7 @@
 //  and the drop of the day differs every day for two years. Then a bot plays whole games on many seeds
 //  through the controls, with the rules checked after every shape. Exit code 1 on any failure.
 // ─────────────────────────────────────────────────────────────
-import { Drop, W, H, ROWS, HIDDEN, KINDS, SHAPES, ROW_POINTS, CHAIN_POINTS, CLEAN_POINTS, LINES_PER_LEVEL, LOCK_DELAY, DROUGHT, fallTime, dailySeed } from './drop.js';
+import { Drop, W, H, ROWS, HIDDEN, KINDS, SHAPES, ROW_POINTS, CHAIN_POINTS, CHAIN_CAP, CLEAN_POINTS, LINES_PER_LEVEL, LOCK_DELAY, DROUGHT, fallTime, dailySeed } from './drop.js';
 import { choose, playTo } from './bot.js';
 import { mulberry32 } from '../../assets/js/rng.js';
 
@@ -89,6 +89,10 @@ const put = (g, kind, rot = 0, x) => {
   g.events.length = 0;
   put(g, 'cube', 0, 0); g.slam();
   check(g.chain === 0, 'a shape that clears nothing ends the chain');
+  g.chain = 40; g.events.length = 0;
+  fill(g, ['##########.', '###........']); put(g, 'bar', 1, W - 3); g.slam();
+  const e3 = g.events.find((e) => e.type === 'clear');
+  check(e3 && e3.points === ROW_POINTS[1] + CHAIN_POINTS * (CHAIN_CAP - 1), `a long chain counts up to ${CHAIN_CAP} (got ${e3?.points})`);
 }
 {
   // levels

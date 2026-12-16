@@ -196,6 +196,7 @@ const PROGRESSIONS = {
   rapids: [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54]], // Em C G D Em C D B — River Rapids: white water through the jungle
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
   stampede: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 56, 59], [57, 60, 64], [55, 59, 62], [50, 53, 57], [52, 56, 59]], // Am G F E Am G Dm E — Rhino Run: a charge through the jungle
+  frostfall: [[50, 53, 57], [55, 58, 62], [48, 52, 55], [53, 57, 60], [46, 50, 53], [43, 46, 50], [45, 49, 52], [50, 53, 57]], // Dm Gm C F Bb Gm A Dm — Block Drop: ice blocks falling round the circle of fifths
   temple: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 48, 52], [50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]], // Dm Bb C Am Dm Bb Gm A — Emerald Temple: old stones, warm air
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
@@ -220,6 +221,7 @@ function scheduleMusic() {
     if (music.kit === 'synth') { synthStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'hunt') { huntStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'pond') { pondStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
+    if (music.kit === 'frost') { frostStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'jungle') { jungleStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     tone({ freq: note(pitch), dur: stepDur * 0.9, type: music.lead, vol: 0.05, delay: t, bus: musicBus });
     if (music.bass === 'drive') tone({ freq: note(chord[0] - (s % 2 ? 12 : 24)), dur: stepDur * 0.8, type: 'triangle', vol: 0.13, delay: t, bus: musicBus });
@@ -268,6 +270,32 @@ function synthStep(chord, s, pitch, t, stepDur, bar) {
 /** one eighth-note of the jungle kit (Vine Swing): congas and bongos in a loose tumbao, a shaker on
  *  every eighth, a log-drum bass, and a marimba playing the arp (a struck bar: the note plus its high
  *  partial, quick to fade), with a long wooden-flute hook over phrases 1 and 3 */
+/** one eighth-note of the frost kit (Block Drop): a busy puzzle groove in the cold. A soft kick on 1 and 3,
+ *  a brushed snare on 2 and 4, ticking ice hats, a bass pulsing eighths on the root (up an octave on the
+ *  off-beats), a celesta running the arp, and a glass-bell melody (music.melody: one MIDI note or null per
+ *  eighth, as long as the progression) on phrases 0-2; on phrase 3 the bells rest and the celesta doubles up */
+function frostStep(chord, s, pitch, t, stepDur, bar) {
+  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4;
+  if (s === 0 || s === 4) tone({ freq: 110, to: 48, dur: 0.14, type: 'sine', vol: 0.2, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 2 || s === 6) noiseHit(t, 0.045, 2400, 0.09, 'bandpass');
+  noise_hat(t, s % 2 ? 0.035 : 0.015);
+  if (s === 7 && bar % 4 === 3) for (let i = 1; i < 4; i++) noise_hat(t + i * stepDur / 4, 0.02);
+  const root = chord[0] - 24;
+  tone({ freq: note(s % 2 ? root + 12 : root), dur: stepDur * 0.7, type: 'triangle', vol: 0.15, delay: t, bus: musicBus, attack: 0.003 });
+  // celesta: the arp, a clean sine with a glassy fourth partial
+  const cv = phrase === 3 ? 0.045 : 0.026;
+  tone({ freq: note(pitch), dur: stepDur * 1.1, type: 'sine', vol: cv, delay: t, bus: musicBus, attack: 0.001 });
+  tone({ freq: note(pitch) * 4, dur: stepDur * 0.25, type: 'sine', vol: cv * 0.2, delay: t, bus: musicBus, attack: 0.001 });
+  // glass bells: the tune
+  const m = music.melody && phrase < 3 ? music.melody[(bar * 8 + s) % music.melody.length] : null;
+  if (m != null) {
+    const f = note(m + (phrase === 2 ? 12 : 0)), v = phrase === 0 ? 0.045 : 0.055;
+    tone({ freq: f, dur: stepDur * 2.2, type: 'sine', vol: v, delay: t, bus: musicBus, attack: 0.002 });
+    tone({ freq: f * 2.76, dur: stepDur * 0.8, type: 'sine', vol: v * 0.3, delay: t, bus: musicBus, attack: 0.001 });
+    tone({ freq: f * 5.4, dur: stepDur * 0.3, type: 'sine', vol: v * 0.12, delay: t, bus: musicBus, attack: 0.001 });
+    synth({ freq: f, dur: stepDur * 0.6, type: 'triangle', vol: v * 0.25, delay: t, cutoff: 3200, release: stepDur * 0.8, send: 0.4 });
+  }
+}
 function jungleStep(chord, s, pitch, t, stepDur, bar) {
   const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4, full = phrase > 0;
   // hand drums: low conga on 1 and the "and" of 3, open conga on 4, bongos ticking between

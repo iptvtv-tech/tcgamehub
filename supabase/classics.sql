@@ -57,5 +57,12 @@ insert into public.games (id, title, max_points_per_second)
 values ('mini-crossword', 'Mini Crossword', 2000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
 
+-- Block Drop: the drop of the day (mode daily) and free play (normal) post points, not times (higher is
+-- better). Points grow with the level: a fast, strong game at the top speed can pass 1,500 points a
+-- second for a while, so it allows 4,000 (the check is over the whole game, plus 5,000 to spare).
+insert into public.games (id, title, max_points_per_second)
+values ('block-drop', 'Block Drop', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
 -- Check: one row per Classic above.
-select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search', 'video-poker', 'mini-crossword');
+select id, title, max_points_per_second from public.games where id in ('solitaire', 'freecell', 'spider-solitaire', 'minesweeper', 'sudoku', 'word-search', 'video-poker', 'mini-crossword', 'block-drop');
