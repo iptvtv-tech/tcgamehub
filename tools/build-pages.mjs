@@ -626,7 +626,7 @@ ${play}
 </body>
 </html>
 `;
-  return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema, extraCss: ['assets/css/classic.css'] }) + body;
+  return head({ rel, title, description, canonical: url, ogImage: `${SITE}assets/img/og.png`, schema, extraCss: ['assets/css/classic.css', ...(c.css ? [c.css] : [])] }) + body;
 }
 
 // ── what's new (/new/ and the home page strip) ───────────────

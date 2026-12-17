@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient>
+    <radialGradient id="a" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#bae6fd"/><stop offset="1" stop-color="#38bdf8"/></radialGradient>
+    <radialGradient id="b" cx=".35" cy=".3"><stop offset="0" stop-color="#fed7aa"/><stop offset=".6" stop-color="#f97316"/><stop offset="1" stop-color="#b91c1c"/></radialGradient></defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <polygon points="10,12 25,12 17.5,52" fill="#7dd3fc" opacity=".55"/>
+  <polygon points="10,108 25,108 17.5,68" fill="#fb923c" opacity=".55"/>
+  <polygon points="27,12 42,12 34.5,52" fill="#fb923c" opacity=".55"/>
+  <polygon points="27,108 42,108 34.5,68" fill="#7dd3fc" opacity=".55"/>
+  <polygon points="44,12 59,12 51.5,52" fill="#7dd3fc" opacity=".55"/>
+  <polygon points="44,108 59,108 51.5,68" fill="#fb923c" opacity=".55"/>
+  <polygon points="61,12 76,12 68.5,52" fill="#fb923c" opacity=".55"/>
+  <polygon points="61,108 76,108 68.5,68" fill="#7dd3fc" opacity=".55"/>
+  <polygon points="78,12 93,12 85.5,52" fill="#7dd3fc" opacity=".55"/>
+  <polygon points="78,108 93,108 85.5,68" fill="#fb923c" opacity=".55"/>
+  <polygon points="95,12 110,12 102.5,52" fill="#fb923c" opacity=".55"/>
+  <polygon points="95,108 110,108 102.5,68" fill="#7dd3fc" opacity=".55"/>
+  <circle cx="17.5" cy="19" r="6.5" fill="url(#a)"/>
+  <circle cx="17.5" cy="32" r="6.5" fill="url(#a)"/>
+  <circle cx="17.5" cy="45" r="6.5" fill="url(#a)"/>
+  <circle cx="102.5" cy="101" r="6.5" fill="url(#b)"/>
+  <circle cx="102.5" cy="88" r="6.5" fill="url(#b)"/>
+  <circle cx="51.5" cy="101" r="6.5" fill="url(#a)"/>
+  <circle cx="51.5" cy="88" r="6.5" fill="url(#a)"/>
+  <g transform="translate(60 52) rotate(-12)"><rect x="-10" y="-10" width="20" height="20" rx="4" fill="#f8fafc"/><circle cx="-4.5" cy="-4.5" r="2" fill="#0b1020"/><circle cx="4.5" cy="4.5" r="2" fill="#0b1020"/><circle cx="0" cy="0" r="2" fill="#0b1020"/></g>
+  <g transform="translate(80 64) rotate(14)"><rect x="-10" y="-10" width="20" height="20" rx="4" fill="#f8fafc"/><circle cx="-4.5" cy="-4.5" r="2" fill="#0b1020"/><circle cx="4.5" cy="-4.5" r="2" fill="#0b1020"/><circle cx="-4.5" cy="4.5" r="2" fill="#0b1020"/><circle cx="4.5" cy="4.5" r="2" fill="#0b1020"/></g>
+</svg>

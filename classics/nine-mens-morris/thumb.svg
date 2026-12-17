@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#124a6a"/><stop offset="1" stop-color="#041019"/></linearGradient>
+    <radialGradient id="a" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#bae6fd"/><stop offset="1" stop-color="#38bdf8"/></radialGradient>
+    <radialGradient id="b" cx=".35" cy=".3"><stop offset="0" stop-color="#fed7aa"/><stop offset=".55" stop-color="#f97316"/><stop offset="1" stop-color="#b91c1c"/></radialGradient></defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <rect x="18" y="18" width="84" height="84" fill="none" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <rect x="32" y="32" width="56" height="56" fill="none" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <rect x="46" y="46" width="28" height="28" fill="none" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <line x1="60" y1="18" x2="60" y2="46" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <line x1="60" y1="74" x2="60" y2="102" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <line x1="18" y1="60" x2="46" y2="60" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <line x1="74" y1="60" x2="102" y2="60" stroke="#7dd3fc" stroke-opacity=".75" stroke-width="2.4"/>
+  <line x1="18" y1="18" x2="102" y2="18" stroke="#fde047" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+  <circle cx="18" cy="18" r="7" fill="url(#a)"/>
+  <circle cx="60" cy="18" r="7" fill="url(#a)"/>
+  <circle cx="102" cy="18" r="7" fill="url(#a)"/>
+  <circle cx="46" cy="46" r="7" fill="url(#b)"/>
+  <circle cx="74" cy="74" r="7" fill="url(#b)"/>
+  <circle cx="32" cy="60" r="7" fill="url(#b)"/>
+  <circle cx="88" cy="88" r="7" fill="url(#b)"/>
+  <circle cx="46" cy="74" r="7" fill="url(#a)"/>
+</svg>

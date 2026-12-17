@@ -14,6 +14,22 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '🎲', title: 'New Classic: Backgammon', href: 'classics/backgammon/',
+    text: 'Roll the dice, race your fifteen checkers home, hit the other side\'s blots and bear off first. Play the computer, a friend on one screen, or a friend online, where our server rolls the dice.' },
+  { date: '2026-12-17', icon: '⭕', title: 'New Classic: Nine Men\'s Morris', href: 'classics/nine-mens-morris/',
+    text: 'Place nine pieces each, then slide them along the lines. Three in a line is a mill and takes one of the other side\'s pieces. Against the computer, on one screen, or online.' },
+  { date: '2026-12-17', icon: '🚢', title: 'New Classic: Battle Fleet', href: 'classics/battle-fleet/',
+    text: 'Hide five ships, then take turns firing at the other sea until one fleet is sunk. Online, each fleet stays on its own device and is checked at the end, so nobody can move a ship.' },
+  { date: '2026-12-17', icon: '🖐️', title: 'New Classic: Five in a Row', href: 'classics/five-in-a-row/',
+    text: 'Place stones on a big 15 by 15 board and be first to make five in a line. Block the open threes, build two threats at once, and try going second against Hard.' },
+  { date: '2026-12-17', icon: '🫘', title: 'New Classic: Mancala', href: 'classics/mancala/',
+    text: 'Scoop up the seeds in a pit and sow them round the board. Land in your store to go again, capture across, and fill the bigger store.' },
+  { date: '2026-12-17', icon: '🔲', title: 'New Classic: Dots and Boxes', href: 'classics/dots-and-boxes/',
+    text: 'Draw lines between the dots, close a box to claim it and go again. Hard knows every trick of the long chains at the end.' },
+  { date: '2026-12-17', icon: '⚫', title: 'New Classic: Flip Discs', href: 'classics/flip-discs/',
+    text: 'Trap a line of the other side\'s discs between two of yours and they all flip to your colour. Most discs at the end wins.' },
+  { date: '2026-12-17', icon: '🟡', title: 'New Classic: Four in a Row', href: 'classics/four-in-a-row/',
+    text: 'Drop discs into the columns and be first to line up four. Eight new two-player Classics today, each against the computer at three levels, on one screen, or online with a friend, with badges, tokens and music.' },
   { date: '2026-12-17', icon: '🧊', title: 'Zone 8 opens: Ember Siege 3D', href: 'games/ember-siege/',
     text: 'The Fire King\'s ember imps have taken over an ice fortress. Raid it in first person as the Iceman with a frost blaster: freeze every imp with snowballs and charged frost bolts, then ride the lift out.' },
   { date: '2026-12-16', icon: '🧊', title: 'New Classic: Block Drop', href: 'classics/block-drop/',

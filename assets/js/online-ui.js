@@ -26,11 +26,11 @@ export const REWARD_MOVES = 10;
  * (inside the daily cap, like everything). Badges: online-first (a game finished), online-win, online-rematch
  * (three games in a row with the same friend). Returns { tokens, badges } or null.
  */
-export function onlineReward(game, room) {
+export function onlineReward(game, room, minMoves = REWARD_MOVES) {
   const v = room?.view;
   if (!v || v.status !== 'over' || room.seat === null || room.rewarded) return null;
   room.markRewarded();
-  if (v.ply < REWARD_MOVES * 2) return { tokens: 0, badges: [], short: true };
+  if (v.ply < minMoves * 2) return { tokens: 0, badges: [], short: true };
   const list = CLASSICS.find((c) => c.id === game)?.achievements || [];
   const won = v.result === String(room.seat);
   const tokens = Tokens.earn('online') + (won ? Tokens.earn('classic') : 0);
@@ -115,11 +115,11 @@ export function onlineUI(o) {
     room?.close();
     room = r;
     setUrl(r.code);
-    r.on('change', (v, old) => { r.reward ??= onlineReward(o.game, r); paintSetup(); paintBar(); o.onView(v, r, old); });
+    r.on('change', (v, old) => { r.reward ??= onlineReward(o.game, r, o.rewardMoves); paintSetup(); paintBar(); o.onView(v, r, old); });
     r.on('presence', () => paintBar());
     r.on('reaction', ({ r: text }) => showReaction(text));
     r.on('gone', () => { o.onStatus('This game has ended and was cleared away.'); });
-    r.reward ??= onlineReward(o.game, r);
+    r.reward ??= onlineReward(o.game, r, o.rewardMoves);
     paintSetup(); paintBar();
     o.onView(r.view, r, null);
   }

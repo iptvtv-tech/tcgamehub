@@ -1,0 +1,29 @@
+    <div class="classic-bar">
+      <h1>Battle Fleet</h1>
+      <span class="muted">Vs the computer · or a friend</span>
+      <span class="classic-stats"><span><i class="du-dot s0"></i> <b data-count0>5 ships</b></span><span><i class="du-dot s1"></i> <b data-count1>5 ships</b></span></span>
+    </div>
+    <details class="vs-panel" data-vs-panel data-mode="ai">
+      <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
+      <div class="vs-body">
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button><button class="chip" data-pref="mode" data-v="online" data-online-chip hidden>🌐 Online friend</button></span>
+        <span class="chips vs-ai vs-level" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips vs-ai" role="group" aria-label="Your side"><button class="chip" data-pref="side" data-v="0">⬆️ Go first</button><button class="chip" data-pref="side" data-v="1">⬇️ Go second</button><button class="chip" data-pref="side" data-v="r">🎲 Random</button></span>
+        <div class="vs-online" data-online></div>
+      </div>
+    </details>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">♻️ New game</button>
+      <button class="btn small" data-act="undo" title="Take back a move">↶ Undo</button>
+      <button class="btn small" data-act="hint" title="Show a good move" hidden>💡 Hint</button>
+      <button class="btn small" data-act="draw" hidden>🤝 Offer a draw</button>
+      <button class="btn small" data-act="resign" hidden>🏳️ Resign</button>
+      <button class="btn small" data-act="music" aria-pressed="true">🎵 Music on</button>
+      <span data-look-slot></span>
+    </div>
+    <p class="du-status" data-status aria-live="polite"></p>
+    <div class="ol-bar" data-online-bar hidden></div>
+    <div class="du-wrap">
+      <div class="bf-board" data-board aria-label="The two seas: place your fleet, then tap a square of the other sea to fire"></div>
+    </div>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>

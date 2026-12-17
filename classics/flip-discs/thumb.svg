@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e4a6b"/><stop offset="1" stop-color="#041019"/></linearGradient>
+    <radialGradient id="a" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#e0f2fe"/><stop offset="1" stop-color="#7dd3fc"/></radialGradient>
+    <radialGradient id="b" cx=".35" cy=".3"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient>
+  </defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <rect x="14" y="14" width="92" height="92" rx="4" fill="#0a3550"/>
+  <rect x="15.00" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="15.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="26.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="37.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="48.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="60.00" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="71.25" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="82.50" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="15.00" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="26.25" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="37.50" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="48.75" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="60.00" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="71.25" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="82.50" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <rect x="93.75" y="93.75" width="10.25" height="10.25" fill="#0f4c6e"/>
+  <circle cx="42.60" cy="42.60" r="4.3" fill="url(#b)"/>
+  <circle cx="42.60" cy="53.85" r="4.3" fill="url(#b)"/>
+  <circle cx="53.85" cy="53.85" r="4.3" fill="url(#a)"/>
+  <circle cx="65.10" cy="53.85" r="4.3" fill="url(#b)"/>
+  <circle cx="53.85" cy="65.10" r="4.3" fill="url(#a)"/>
+  <circle cx="65.10" cy="65.10" r="4.3" fill="url(#a)"/>
+  <circle cx="76.35" cy="65.10" r="4.3" fill="url(#b)"/>
+  <circle cx="65.10" cy="76.35" r="4.3" fill="url(#a)"/>
+  <ellipse cx="60.4" cy="27.4" rx="1.6" ry="4.4" fill="url(#a)"/>
+</svg>

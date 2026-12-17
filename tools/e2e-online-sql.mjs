@@ -85,7 +85,7 @@ try {
 
   refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 0, 'e7e5'`, /not your turn/, 'seat 1 cannot move first');
   refuses('online_move', `${q(a.code)}, 'nope', 0, 'e2e4'`, /not playing/, 'a made-up secret cannot move');
-  refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'drop table'`, /Invalid move/, 'junk moves refused');
+  refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'drop table; --'`, /Invalid move/, 'junk moves refused');
   v = call('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'e2e4'`);
   ok(v.ply === 1 && v.moves[0] === 'e2e4' && v.you === 0, 'first move saved');
   refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'd2d4'`, /Out of step/, 'a repeated request (double tap) is refused');
@@ -103,7 +103,7 @@ try {
 
   // results only as the rules allow
   refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '1', 'resign'`, /Invalid result/, 'a move cannot claim a resignation');
-  refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '0', 'mate'`, /Invalid result/, 'a move cannot give the win away');
+  refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '0', 'stalemate'`, /Invalid result/, 'a win cannot be a stalemate');
   refuses('online_act', `${q(a.code)}, ${q(a.secret)}, 'end', '0', 'mate'`, /player to move/, 'only the player to move can record how the position ends');
   v = call('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6'`);
   v = call('online_act', `${q(a.code)}, ${q(b.secret)}, 'resign'`);
@@ -129,7 +129,7 @@ try {
   const k = call('online_create', `'checkers', 'Kit', 0`);
   const l = call('online_join', `${q(k.code)}, 'Lou'`);
   call('online_move', `${q(k.code)}, ${q(k.secret)}, 0, '11-15'`);
-  refuses('online_act', `${q(k.code)}, ${q(l.secret)}, 'end', '1', 'mate'`, /Invalid result/, 'cannot claim a win when the opponent is not stuck');
+  refuses('online_act', `${q(k.code)}, ${q(l.secret)}, 'end', '1', 'checkmate'`, /Invalid result/, 'an unknown reason is refused');
   v = call('online_act', `${q(k.code)}, ${q(l.secret)}, 'end', '1', 'illegal'`);
   ok(v.result === '1' && v.reason === 'illegal', 'an illegal last move loses for the player who made it');
   const s = call('online_create', `'checkers', 'Sam', 0`); const t = call('online_join', `${q(s.code)}, 'Tia'`);
@@ -137,6 +137,30 @@ try {
   refuses('online_act', `${q(s.code)}, ${q(s.secret)}, 'end', 'draw', 'mate'`, /Invalid result/, 'mate cannot be a draw');
   v = call('online_act', `${q(s.code)}, ${q(s.secret)}, 'end', 'draw', 'stalemate'`);
   ok(v.result === 'draw' && v.reason === 'stalemate', 'the stuck player records a stalemate');
+
+  // the two-player Classics: one move is a whole turn (steps with spaces), and the last move may lose
+  refuses('online_create', `'tic-tac-toe', 'Zed', 0`, /Unknown game/, 'an unknown game is refused');
+  const ma = call('online_create', `'mancala', 'Ama', 0`), mb = call('online_join', `${q(ma.code)}, 'Ben'`);
+  v = call('online_move', `${q(ma.code)}, ${q(ma.secret)}, 0, '3 6'`);
+  ok(v.moves[0] === '3 6' && v.ply === 1, 'a turn of two steps is one move');
+  v = call('online_move', `${q(ma.code)}, ${q(mb.secret)}, 1, '2', '0', 'mate'`);
+  ok(v.status === 'over' && v.result === '0', 'a move may end the game with the other seat winning (Mancala, Dots and Boxes)');
+  ok(Array.isArray(v.rolls) && v.rolls.length === 0, 'no dice outside Backgammon');
+  // Backgammon: the server rolls every turn's dice
+  const ba = call('online_create', `'backgammon', 'Bea', 0`);
+  ok(call('online_get', `${q(ba.code)}`).rolls.length === 0, 'no dice before both players sit down');
+  const bb = call('online_join', `${q(ba.code)}, 'Cal'`);
+  v = call('online_get', `${q(ba.code)}, ${q(ba.secret)}`);
+  const pair = (x) => x.split(',').map(Number);
+  ok(v.rolls.length === 1 && pair(v.rolls[0]).every((d) => d >= 1 && d <= 6) && pair(v.rolls[0])[0] !== pair(v.rolls[0])[1], 'joining rolls the first turn\'s dice (never a double)');
+  let rolls = [];
+  for (let i = 0; i < 40; i++) { v = call('online_move', `${q(ba.code)}, ${q(i % 2 ? bb.secret : ba.secret)}, ${i}, '24-21 13-11'`); rolls = v.rolls; }
+  ok(rolls.length === 41 && rolls.every((x) => /^[1-6],[1-6]$/.test(x)), 'every move rolls the next turn\'s dice');
+  ok(new Set(rolls).size > 8, `the dice vary (${new Set(rolls).size} different rolls in 41)`);
+  v = call('online_move', `${q(ba.code)}, ${q(ba.secret)}, 40, '6-off 5-off', '0', 'mate'`);
+  ok(v.rolls.length === 41 && v.status === 'over', 'the last move rolls nothing');
+  const br = call('online_rematch', `${q(ba.code)}, ${q(ba.secret)}`);
+  ok(br.rolls.length === 1 && br.status === 'playing', 'a Backgammon rematch starts with its own roll');
 
   // old rooms are cleared
   psql(`update public.online_games set updated_at = now() - interval '15 days' where code = '${k.code}';

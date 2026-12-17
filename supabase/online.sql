@@ -1,5 +1,7 @@
 -- ─────────────────────────────────────────────────────────────
---  ONLINE PLAY (Dec 2026): Chess and Checkers against a friend in another browser.
+--  ONLINE PLAY (Dec 2026): the two-player Classics against a friend in another browser: Chess, Checkers,
+--  Four in a Row, Flip Discs, Dots and Boxes, Mancala, Five in a Row, Battle Fleet, Nine Men's Morris,
+--  Backgammon, and 8-Ball and 9-Ball pool.
 --  One combined, re-runnable file: run it in the Supabase SQL Editor (needs supabase/schema.sql,
 --  which every TC Arcade database already has). Online play stays hidden on the site until it is run.
 --
@@ -9,8 +11,12 @@
 --  • Each seat has a secret that only the device sitting there knows (kept in that browser). Every
 --    change goes through the functions below, which check the secret, whose turn it is and the move
 --    number, so a double tap or a second tab can't move twice and nobody can move for the other side.
---  • Seat 0 moves first (White in Chess, Black in Checkers), seat 1 second. Moves are short text
---    ("e2e4", "e7e8q", "22-18", "15x22x29"); both browsers check them with the game's own rules.
+--  • Seat 0 moves first (White in Chess, Black in Checkers), seat 1 second, and the seats take turns:
+--    one move is one whole turn. Moves are short text ("e2e4", "e7e8q", "22-18", "15x22x29"; a turn of
+--    several steps, like Mancala's extra turns or Backgammon's checkers, is its steps with spaces
+--    between); both browsers check them with the game's own rules.
+--  • Backgammon's dice are rolled here, never in a browser: rolls[n] is the roll for turn n (the first one
+--    when the second player joins, the next with every move), so nobody can choose their dice.
 --  • No scores, no chat: names only (the same rules as the leaderboards), and rooms are deleted after
 --    a day unjoined or 14 days without a move.
 --  • Live updates use Supabase Realtime Broadcast on the channel "tc-online-<code>" (nothing to set up:
@@ -19,7 +25,7 @@
 
 create table if not exists public.online_games (
   code        text primary key check (code ~ '^[2-9A-HJ-NP-Z]{8}$'),
-  game        text not null check (game in ('chess', 'checkers')),
+  game        text not null,
   p0_name     text check (char_length(p0_name) between 1 and 12),
   p1_name     text check (char_length(p1_name) between 1 and 12),
   p0_secret   text,
@@ -33,6 +39,10 @@ create table if not exists public.online_games (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+alter table public.online_games add column if not exists rolls text[] not null default '{}';
+-- which games (re-run safe: the list grows as games are added)
+alter table public.online_games drop constraint if exists online_games_game_check;
+alter table public.online_games add constraint online_games_game_check check (game in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball'));
 create index if not exists online_games_updated_idx on public.online_games (updated_at);
 alter table public.online_games enable row level security;   -- no policies: only the functions below can touch it
 
@@ -79,6 +89,19 @@ end;
 $$;
 revoke all on function public._online_code() from public, anon, authenticated;
 
+-- Two dice for Backgammon, "3,5" (the first roll of a game is never a double, as in the opening roll).
+create or replace function public._online_roll(p_first boolean)
+returns text language plpgsql volatile security definer set search_path = public as $$
+declare a int; b int;
+begin
+  a := 1 + floor(random() * 6)::int;
+  if p_first then b := 1 + floor(random() * 5)::int; if b >= a then b := b + 1; end if;
+  else b := 1 + floor(random() * 6)::int; end if;
+  return a || ',' || b;
+end;
+$$;
+revoke all on function public._online_roll(boolean) from public, anon, authenticated;
+
 -- The seat a secret sits in (null if it sits in neither).
 create or replace function public._online_seat(g public.online_games, p_secret text)
 returns int language sql immutable set search_path = public as $$
@@ -95,7 +118,7 @@ returns json language sql stable set search_path = public as $$
     'code', g.code, 'game', g.game, 'names', json_build_array(g.p0_name, g.p1_name),
     'moves', to_json(g.moves), 'ply', coalesce(array_length(g.moves, 1), 0),
     'status', g.status, 'result', g.result, 'reason', g.reason, 'draw_offer', g.draw_offer,
-    'next_code', g.next_code, 'you', public._online_seat(g, p_secret),
+    'next_code', g.next_code, 'you', public._online_seat(g, p_secret), 'rolls', to_json(g.rolls),
     'updated_at', g.updated_at);
 $$;
 revoke all on function public._online_view(public.online_games, text) from public, anon, authenticated;
@@ -115,7 +138,7 @@ create or replace function public.online_create(p_game text, p_name text, p_seat
 returns json language plpgsql volatile security definer set search_path = public as $$
 declare v_name text; v_code text; v_secret text;
 begin
-  if p_game not in ('chess', 'checkers') then raise exception 'Unknown game'; end if;
+  if p_game not in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball') then raise exception 'Unknown game'; end if;
   if p_seat not in (0, 1) then raise exception 'Invalid seat'; end if;
   v_name := public._online_name(p_name);
   perform public._rate_limit();
@@ -147,7 +170,8 @@ begin
     p1_name = case when v_seat = 1 then v_name else p1_name end,
     p0_secret = case when v_seat = 0 then v_secret else p0_secret end,
     p1_secret = case when v_seat = 1 then v_secret else p1_secret end,
-    status = 'playing', updated_at = now()
+    status = 'playing', updated_at = now(),
+    rolls = case when g.game = 'backgammon' then array[public._online_roll(true)] else rolls end
   where code = g.code;
   return json_build_object('code', g.code, 'secret', v_secret, 'seat', v_seat);
 end;
@@ -174,16 +198,16 @@ begin
   v_ply := coalesce(array_length(g.moves, 1), 0);
   if p_ply is distinct from v_ply then raise exception 'Out of step: reload the game.'; end if;
   if v_ply % 2 <> v_seat then raise exception 'It is not your turn.'; end if;
-  if p_move is null or p_move !~ '^[a-h1-8qrbnx0-9=-]{2,40}$' then raise exception 'Invalid move'; end if;
+  if p_move is null or p_move !~ '^[A-Za-z0-9=.:,+ -]{1,255}$' then raise exception 'Invalid move'; end if;
   if p_result is not null and (p_result not in ('0', '1', 'draw') or p_reason not in ('mate', 'stalemate', 'rules')) then
     raise exception 'Invalid result';
   end if;
-  if p_result = '0' or p_result = '1' then
-    if p_result::int <> v_seat or p_reason <> 'mate' then raise exception 'Invalid result'; end if;
-  end if;
+  -- a win ends with reason 'mate' (either seat: in Mancala or Dots and Boxes the last move can lose)
+  if (p_result = '0' or p_result = '1') and p_reason <> 'mate' then raise exception 'Invalid result'; end if;
   if p_result is null and v_ply + 1 >= 600 then p_result := 'draw'; p_reason := 'rules'; end if;
   update public.online_games set
     moves = moves || p_move, draw_offer = null,
+    rolls = case when g.game = 'backgammon' and p_result is null then rolls || public._online_roll(false) else rolls end,
     status = case when p_result is null then 'playing' else 'over' end,
     result = p_result, reason = case when p_result is null then null else p_reason end,
     updated_at = now()
@@ -226,7 +250,7 @@ begin
     if p_reason = 'illegal' then
       if p_result is distinct from (1 - (v_ply - 1) % 2)::text or v_ply = 0 then raise exception 'Invalid result'; end if;
     elsif p_reason in ('mate') then
-      if p_result is distinct from (1 - v_ply % 2)::text then raise exception 'Invalid result'; end if;
+      if p_result is null or p_result not in ('0', '1') then raise exception 'Invalid result'; end if;
     elsif p_reason in ('stalemate', 'rules') then
       if p_result is distinct from 'draw' then raise exception 'Invalid result'; end if;
     else raise exception 'Invalid result';
@@ -255,8 +279,9 @@ begin
     return public.online_get(g.next_code, p_secret);
   end if;
   v_code := public._online_code();
-  insert into public.online_games (code, game, p0_name, p1_name, p0_secret, p1_secret, status)
-  values (v_code, g.game, g.p1_name, g.p0_name, g.p1_secret, g.p0_secret, 'playing');
+  insert into public.online_games (code, game, p0_name, p1_name, p0_secret, p1_secret, status, rolls)
+  values (v_code, g.game, g.p1_name, g.p0_name, g.p1_secret, g.p0_secret, 'playing',
+          case when g.game = 'backgammon' then array[public._online_roll(true)] else '{}' end);
   update public.online_games set next_code = v_code, updated_at = now() where code = g.code;
   return public.online_get(v_code, p_secret);
 end;
