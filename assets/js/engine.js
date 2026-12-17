@@ -34,6 +34,13 @@ import { ZoneLock } from './zones.js';
 // no links out, no tokens, nothing below the game.
 export const ITCH = globalThis.document?.documentElement?.dataset?.build === 'itch' || /\.itch\.zone$/.test(String(globalThis.location?.hostname || ''));
 export const EMBED = ITCH || /(?:^|&)embed=1(?:&|$)/.test(String(globalThis.location?.search || '').replace(/^\?/, ''));
+/** Déise Media's members' cabinet (deisemedia.com/members/games/) frames a game with ?embed=1&deise=<its origin>.
+ *  At game over the game tells that page its score and run ticket, so the score counts for the signed-in
+ *  member; their server checks the ticket. Only those origins are told (postMessage checks it for us). */
+const DEISE_ORIGIN = (() => {
+  const o = new URLSearchParams(String(globalThis.location?.search || '')).get('deise') || '';
+  return EMBED && globalThis.parent !== globalThis && /^https:\/\/((www\.)?deisemedia\.com|[a-z0-9-]+\.deisemedia-site\.pages\.dev)$/.test(o) ? o : '';
+})();
 /** Takes every link out of a piece of the page (embed mode), then any row or box left empty. */
 function unlink(root) {
   root.querySelectorAll('a').forEach((a) => a.remove());
@@ -696,6 +703,16 @@ class Shell {
       .then(() => this.showLegendPanel());
   }
 
+  /** Tell the Déise cabinet (if it framed this game) how the run ended. Once per run. */
+  tellDeise(score) {
+    if (!DEISE_ORIGIN || !this.session || this.deiseTold === this.session) return;
+    const session = this.session; this.deiseTold = session;
+    const msg = { type: 'tc-arcade-over', game: this.id, mode: this.mode, score: Math.floor(score), level: this.level };
+    Promise.resolve(session).then((ticket) => {
+      if (ticket) globalThis.parent.postMessage({ ...msg, session: ticket }, DEISE_ORIGIN);
+    }).catch(() => {});
+  }
+
   gameOver() {
     this.state = 'dying';
     this.sound.play('die');
@@ -1100,6 +1117,7 @@ class Shell {
     this.state = 'over';
     this.overReady = true;
     const score = Math.floor(this.score);
+    this.tellDeise(score);
     if (Store.submitBest(this.id, score)) this.unlock('pb', true);
     const zone = zoneOf(this.id);
     const unlocks = Legends.unlocks().filter((u) => u.zone === zone?.n);
@@ -1158,6 +1176,7 @@ class Shell {
     this.overReady = false;
     setTimeout(() => { this.overReady = true; }, 450);
     const score = Math.floor(this.score);
+    this.tellDeise(score);
     const prevBest = Store.best(this.id);
     const isPB = Store.submitBest(this.id, score);
     if (isPB && prevBest > 0) { this.unlock('pb', true); this.reward('best'); }
