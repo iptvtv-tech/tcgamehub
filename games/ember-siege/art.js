@@ -71,12 +71,28 @@ function lantern(wallCanvas, f) {
   return { data: texData(c), glow: texData(glow) };
 }
 
-/** Walls {id: {data, glow?}} (1 ice, 2 frost brick, 3 crystal; 10–18 the same with a lantern, 3 frames each) and the floor and ceiling. */
+/** Scorched ice (the deeper levels, where the imps have been at work): ice blocks blackened with soot
+ *  from the floor up, meltwater runs, and glowing ember cracks on the glow layer. */
+function scorched(g, r) {
+  iceBlocks(g, r, ICE);
+  const soot = g.createLinearGradient(0, N, 0, N * 0.25); soot.addColorStop(0, 'rgba(28,25,23,.85)'); soot.addColorStop(1, 'rgba(28,25,23,0)');
+  g.fillStyle = soot; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(186,230,253,.35)'; g.fillRect(Math.floor(r() * N), Math.floor(r() * 20), 1, 12 + Math.floor(r() * 18)); }
+}
+function scorchGlow(r) {
+  const c = cnv(), g = c.getContext('2d');
+  g.strokeStyle = 'rgba(251,146,60,.85)'; g.lineWidth = 1; g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { let x = 6 + r() * 52, y = 60; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 10; y -= 4 + r() * 6; g.lineTo(x, y); } g.stroke(); }
+  return c;
+}
+
+/** Walls {id: {data, glow?}} (1 ice, 2 frost brick, 3 crystal, 4 scorched ice; 10–21 the same with a lantern, 3 frames each) and the floor and ceiling. */
 export function makeTextures() {
-  const walls = { 1: paint((g, r) => iceBlocks(g, r, ICE), 11), 2: paint((g, r) => iceBlocks(g, r, BRICK), 12), 3: paint(crystal, 13) };
+  const walls = { 1: paint((g, r) => iceBlocks(g, r, ICE), 11), 2: paint((g, r) => iceBlocks(g, r, BRICK), 12), 3: paint(crystal, 13), 4: paint(scorched, 14) };
+  const sGlow = texData(scorchGlow(rnd(14 * 31)));
   const T = {};
-  for (const id of [1, 2, 3]) {
-    T[id] = { data: texData(walls[id]) };
+  for (const id of [1, 2, 3, 4]) {
+    T[id] = { data: texData(walls[id]), ...(id === 4 ? { glow: sGlow } : {}) };
     for (let f = 0; f < 3; f++) T[10 + (id - 1) * 3 + f] = lantern(walls[id], f);
   }
   const floor = paint((g, r) => {
@@ -151,16 +167,35 @@ export function makeSprites() {
     g.fillStyle = '#1c1917'; g.beginPath(); g.arc(27.8, 43, 1.9, 0, 7); g.arc(36.2, 43, 1.9, 0, 7); g.fill();
     g.strokeStyle = '#7c2d12'; g.lineWidth = 1.4; g.beginPath(); g.arc(32, 49, 3, 0.2, Math.PI - 0.2); g.stroke();
   }, 60 + f));
-  // a cinder brute: a big, heavy imp with plates of dark cooled rock on its shoulders and a smoky flame
-  S.brute = [0, 1, 2, 3].map((pose) => sp((g) => {
-    impBody(g, pose);
+  // a cinder brute: a hulking lump of cooled lava rock, glowing cracks, stubby horns, two big rock
+  // fists (raised together to throw its fan of three embers) and a grumpy, glowing stare
+  S.brute = [0, 1, 2, 3].map((pose) => sp((g, r) => {
+    const by = pose === 1 ? -1.5 : 0, up = pose === 2, ice = pose === 3;
+    const rock = (a, b) => (ice ? a === 0 ? '#f0f9ff' : '#bae6fd' : a === 0 ? '#57534e' : '#1c1917');
+    g.fillStyle = ice ? '#bae6fd' : '#292524'; g.fillRect(19, 54, 10, 9); g.fillRect(35, 54, 10, 9);                 // stumpy legs
+    const body = g.createRadialGradient(28, 26 + by, 4, 32, 36 + by, 26); body.addColorStop(0, rock(0)); body.addColorStop(1, rock(1));
+    g.fillStyle = body; g.beginPath();                                                                                // a lumpy boulder
+    g.moveTo(10, 46 + by); g.quadraticCurveTo(6, 26 + by, 18, 16 + by); g.quadraticCurveTo(32, 8 + by, 46, 16 + by);
+    g.quadraticCurveTo(58, 26 + by, 54, 46 + by); g.quadraticCurveTo(44, 58 + by, 32, 57 + by); g.quadraticCurveTo(18, 58 + by, 10, 46 + by); g.fill();
+    g.fillStyle = ice ? '#e0f2fe' : '#44403c'; g.beginPath(); g.moveTo(17, 18 + by); g.lineTo(13, 6 + by); g.lineTo(22, 14 + by); g.moveTo(47, 18 + by); g.lineTo(51, 6 + by); g.lineTo(42, 14 + by); g.fill();   // horns
+    // fists: down at its sides, or both up high to throw
+    const fist = (x, y) => { g.fillStyle = ice ? '#e0f2fe' : '#44403c'; g.beginPath(); g.ellipse(x, y, 7, 6, 0, 0, 7); g.fill(); g.fillStyle = ice ? '#bae6fd' : '#292524'; g.fillRect(x - 4, y - 1, 8, 1); };
+    if (up) { fist(9, 18); fist(55, 18); } else { fist(7, 44 + by); fist(57, 44 + by); }
+    // a scowl: heavy brow and a wide frown
+    g.fillStyle = ice ? '#7dd3fc' : '#0c0a09'; g.beginPath(); g.moveTo(19, 26 + by); g.lineTo(31, 30 + by); g.lineTo(31, 32 + by); g.lineTo(19, 29 + by); g.moveTo(45, 26 + by); g.lineTo(33, 30 + by); g.lineTo(33, 32 + by); g.lineTo(45, 29 + by); g.fill();
+    g.strokeStyle = ice ? '#7dd3fc' : '#0c0a09'; g.lineWidth = 2; g.beginPath(); g.arc(32, 50 + by, 7, Math.PI + 0.5, -0.5); g.stroke();
+    void r;
+  }, (g) => {
+    const by = pose === 1 ? -1.5 : 0;
     if (pose === 3) return;
-    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(127,29,29,.35)'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'source-over';
-    for (const [x, y, w, h] of [[14, 30, 12, 8], [38, 30, 12, 8], [24, 50, 16, 6]]) {
-      g.fillStyle = '#44403c'; g.beginPath(); g.roundRect(x, y + (pose === 1 ? -2 : 0), w, h, 3); g.fill();
-      g.fillStyle = 'rgba(251,146,60,.7)'; g.fillRect(x + 2, y + h - 2 + (pose === 1 ? -2 : 0), w - 4, 1);
-    }
-  }, (g) => impGlow(g, pose), 70 + pose));
+    g.strokeStyle = 'rgba(251,146,60,.9)'; g.lineWidth = 1.4; g.lineCap = 'round';                              // lava cracks
+    g.beginPath(); g.moveTo(14, 36 + by); g.lineTo(19, 41 + by); g.lineTo(16, 48 + by); g.moveTo(50, 34 + by); g.lineTo(45, 41 + by); g.lineTo(49, 47 + by);
+    g.moveTo(26, 18 + by); g.lineTo(30, 22 + by); g.moveTo(39, 16 + by); g.lineTo(36, 21 + by); g.moveTo(24, 54 + by); g.lineTo(28, 50 + by); g.lineTo(34, 53 + by); g.stroke();
+    g.fillStyle = 'rgba(253,186,116,.95)'; g.beginPath(); g.ellipse(25, 34 + by, 3.5, 2.6, 0, 0, 7); g.ellipse(39, 34 + by, 3.5, 2.6, 0, 0, 7); g.fill();   // hot eyes
+    g.fillStyle = '#fff7ed'; g.fillRect(24, 33 + by, 2, 2); g.fillRect(38, 33 + by, 2, 2);
+    g.fillStyle = 'rgba(249,115,22,.8)'; g.beginPath(); g.moveTo(25, 12 + by); g.quadraticCurveTo(29, 0, 32, 4); g.quadraticCurveTo(36, -1, 39, 12 + by); g.closePath(); g.fill();   // a smoky crest
+    if (pose === 2) for (const x of [6, 32, 58]) { g.fillStyle = 'rgba(255,180,60,1)'; g.beginPath(); g.arc(x, x === 32 ? 6 : 10, 3.5, 0, 7); g.fill(); }
+  }, 70 + pose));
   // the Ember Warden: a tall knight of glowing coals in cooled-rock armour, a mane of flame and a shield
   const warden = (pose) => sp((g) => {
     const lift = pose === 1 ? -1.5 : 0;
@@ -212,6 +247,12 @@ export function makeSprites() {
     const gr = g.createRadialGradient(30, 38, 1, 32, 40, 8); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.6, 'rgba(219,234,254,.95)'); gr.addColorStop(1, 'rgba(147,197,253,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(32, 40, 8, 0, 7); g.fill();
   }, 52);
+  // the golden Iceman's snowballs: sparkling gold snow (looks only)
+  S.goldball = sp(() => {}, (g) => {
+    const gr = g.createRadialGradient(30, 38, 1, 32, 40, 8); gr.addColorStop(0, 'rgba(255,251,235,1)'); gr.addColorStop(0.6, 'rgba(253,224,71,.95)'); gr.addColorStop(1, 'rgba(217,119,6,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(32, 40, 8, 0, 7); g.fill();
+    g.fillStyle = '#fffbeb'; g.fillRect(29, 36, 2, 2); g.fillRect(34, 41, 1, 1);
+  }, 53);
   S.bolt = sp(() => {}, (g) => {
     const gr = g.createRadialGradient(32, 36, 1, 32, 36, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(103,232,249,.9)'); gr.addColorStop(1, 'rgba(59,130,246,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(32, 36, 16, 0, 7); g.fill();
@@ -253,17 +294,26 @@ export function makeSprites() {
 }
 
 /**
- * The Iceman's frost blaster at the bottom of the view: his white mitten round a chunky snow cannon
+ * The Iceman's frost blaster at the bottom of the view: his blue ice arm round a chunky snow cannon
  * whose core glows brighter as it charges. kick 0..1 (recoil), charge 0..1, gold (the golden Iceman).
  */
 export function drawBlaster(ctx, view, { t, sway = 0, kick = 0, charge = 0, gold = false, low = 0 }) {
   const cx = view.x + view.w * 0.64 + sway, by = view.y + view.h + 6 + kick * 26 + low * 90;
   ctx.save();
   ctx.translate(cx, by);
-  // arm and mitten
-  const arm = ctx.createLinearGradient(-40, -60, 40, 0);
-  arm.addColorStop(0, gold ? '#fde68a' : '#e0f2fe'); arm.addColorStop(1, gold ? '#b45309' : '#7dd3fc');
-  ctx.fillStyle = arm; ctx.beginPath(); ctx.ellipse(30, -12, 46, 34, -0.5, 0, 7); ctx.fill();
+  // the Iceman's own arm: blue ice with icicle spikes along the top and a snow cuff at the wrist
+  const P = gold ? { skin: '#e3b341', lit: '#fde68a', dark: '#b7791f', spike: '#fff3c4', cuff: '#fff7d6', cuffLo: '#f1dc9c' }
+    : { skin: '#7ebce6', lit: '#a9ddf5', dark: '#4a8cc8', spike: '#cff0ff', cuff: '#eef6fa', cuffLo: '#c8dce8' };
+  const arm = ctx.createLinearGradient(20, -70, 90, 20);
+  arm.addColorStop(0, P.lit); arm.addColorStop(0.5, P.skin); arm.addColorStop(1, P.dark);
+  ctx.fillStyle = arm; ctx.beginPath(); ctx.moveTo(18, -44); ctx.quadraticCurveTo(60, -56, 112, -6); ctx.lineTo(118, 30); ctx.lineTo(40, 30); ctx.quadraticCurveTo(22, -10, 18, -44); ctx.fill();
+  ctx.fillStyle = P.spike;
+  for (const [x, y, a] of [[52, -44, -0.9], [74, -34, -0.6], [94, -20, -0.35]]) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(0, -20); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(-1.5, -12, 2, 12); ctx.fillStyle = P.spike; ctx.restore();
+  }
+  ctx.strokeStyle = 'rgba(42,74,106,.35)'; ctx.lineWidth = 1.5;                                   // a crack in the ice
+  ctx.beginPath(); ctx.moveTo(60, -10); ctx.lineTo(70, 2); ctx.lineTo(66, 14); ctx.stroke();
   // barrel: a fat rounded cannon pointing into the screen
   const bar = ctx.createLinearGradient(-50, 0, 50, 0);
   bar.addColorStop(0, gold ? '#92400e' : '#1e40af'); bar.addColorStop(0.5, gold ? '#fbbf24' : '#3b82f6'); bar.addColorStop(1, gold ? '#78350f' : '#1e3a8a');
@@ -278,8 +328,12 @@ export function drawBlaster(ctx, view, { t, sway = 0, kick = 0, charge = 0, gold
   const core = ctx.createRadialGradient(0, -100, 1, 0, -100, 24 + 14 * charge);
   core.addColorStop(0, `rgba(255,255,255,${Math.min(1, glow + 0.2)})`); core.addColorStop(0.5, `rgba(103,232,249,${glow})`); core.addColorStop(1, 'rgba(59,130,246,0)');
   ctx.fillStyle = core; ctx.beginPath(); ctx.ellipse(0, -100, 24 + 14 * charge, 9 + 6 * charge, 0, 0, 7); ctx.fill();
-  // mitten over the grip
-  ctx.fillStyle = gold ? '#fcd34d' : '#f8fafc'; ctx.beginPath(); ctx.ellipse(40, -30, 22, 18, -0.3, 0, 7); ctx.fill();
-  ctx.fillStyle = gold ? '#d97706' : '#cbd5e1'; ctx.beginPath(); ctx.ellipse(28, -38, 8, 6, -0.6, 0, 7); ctx.fill();
+  // snow cuff, then his blue hand round the grip (thumb over the top)
+  ctx.fillStyle = P.cuff; ctx.beginPath(); ctx.ellipse(52, -26, 16, 22, -0.9, 0, 7); ctx.fill();
+  ctx.fillStyle = P.cuffLo; ctx.beginPath(); ctx.ellipse(56, -20, 10, 15, -0.9, 0, 7); ctx.fill();
+  const hand = ctx.createRadialGradient(34, -40, 2, 38, -32, 22); hand.addColorStop(0, P.lit); hand.addColorStop(1, P.dark);
+  ctx.fillStyle = hand; ctx.beginPath(); ctx.ellipse(38, -32, 20, 16, -0.3, 0, 7); ctx.fill();
+  ctx.strokeStyle = P.dark; ctx.lineWidth = 1.5; for (const y of [-36, -29, -22]) { ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(34, y + 2); ctx.stroke(); }   // fingers
+  ctx.fillStyle = P.skin; ctx.beginPath(); ctx.ellipse(27, -44, 9, 6, -0.6, 0, 7); ctx.fill();
   ctx.restore();
 }

@@ -6,10 +6,12 @@
 //  bursts on a wall. A hit imp freezes into a block of ice and shatters into snow. Freeze every imp
 //  and the lift out of the level opens.
 //
-//  Your frost shield takes three hits (an imp's touch, a thrown ember); the third costs a life.
-//  Frost hearts give a pip back. From level 3 the imps lob embers that land where you stand (a ring on
-//  the floor shows where): keep moving. A frost bolt puts embers out on its way. When only two imps are left they come looking for you, and the map shows
-//  where they are.
+//  Your frost shield takes one hit (an imp's touch, a thrown ember); the second costs a life. Frost
+//  hearts give a pip back. From level 2 the imps lob embers that land where you stand (a ring on the
+//  floor shows where): step off it. A frost bolt puts embers out on its way. When only two imps are
+//  left they come looking for you, and the map shows where they are. Power-ups give ten seconds of
+//  rapid fire, triple shot or bouncing snowballs; cinder brutes come from level 6; every 5th level is
+//  the Ember Warden's hall (his own music). The deeper the level, the more of the ice is scorched.
 //
 //  Controls: ↑ ↓ walk, ← → turn (or WASD), Space or the mouse to fire (hold to charge), drag the
 //  view to look. Phones: the roller-ball stick, and the FIRE button (hold to charge).
@@ -17,6 +19,8 @@
 //  Gameplay randomness only from s.rng (Daily Challenge). Rules and the level maker: world.js.
 // ─────────────────────────────────────────────────────────────
 import { runGame, progressBar, clamp } from '../../assets/js/engine.js';
+import { Sound } from '../../assets/js/audio.js';
+import { drawIceman, PAL } from '../magma-escape/art.js';
 import { HDRaycaster } from '../../assets/js/raycast-hd.js';
 import { Thumbstick } from '../../assets/js/thumbstick.js';
 import { makeTextures, makeSprites, drawBlaster } from './art.js';
@@ -50,7 +54,15 @@ const TUNE = [
   76, _, 79, 76, 83, _, 84, 83,   81, _, 79, 78, 76, _, 78, 79,
   72, _, 71, _, 72, 74, 76, _,    71, _, 66, _, 71, 74, 78, _,
 ];
-const MUSIC = { bpm: 140, style: 'minor', kit: 'synth', lead: 'square', arp: [0, 2, 1, 2, 0, 3, 1, 2], oct: [12, 24, 12, 12, 12, 24, 12, 12], melody: TUNE };
+// the Ember Warden's theme: lower, darker, in D minor (his hall has its own music)
+const WARDEN_TUNE = [
+  74, _, _, 77, 76, _, 74, _,     75, _, 74, _, 70, _, 72, _,
+  72, _, 75, 74, 72, _, 70, _,    73, _, _, 76, 73, _, 69, _,
+  74, _, 77, 81, 79, _, 77, 76,   75, _, 77, 75, 74, _, 70, _,
+  69, _, 73, 76, 79, _, 77, 76,   74, _, _, _, 62, _, _, _,
+];
+const MUSIC = { bpm: 128, style: 'siege', kit: 'frost', melody: TUNE };
+const WARDEN_MUSIC = { bpm: 150, style: 'warden', kit: 'frost', melody: WARDEN_TUNE };
 
 const LEVEL_INFO = {
   1: 'Walk with ↑ ↓, turn with ← → (touch: roll the stick, drag the view to look). Tap Space or click (FIRE on a phone) to throw a snowball. Freeze every ember imp to open the lift!',
@@ -158,7 +170,16 @@ class FrostRaid {
   /** Wall lanterns at fixed spots (a pattern from the square's position: no random numbers used). */
   setupLight() {
     this.ids = new Int16Array(this.gw * this.gh);
-    for (let y = 0; y < this.gh; y++) for (let x = 0; x < this.gw; x++) this.ids[y * this.gw + x] = this.map[y][x] || 0;
+    // the deeper you go, the more of the ice the imps have scorched (a pattern from the square's position)
+    const heat = this.level >= 16 ? 40 : this.level >= 11 ? 25 : this.level >= 6 ? 10 : 0;
+    for (let y = 0; y < this.gh; y++) for (let x = 0; x < this.gw; x++) {
+      const id = this.map[y][x] || 0;
+      this.ids[y * this.gw + x] = id === 1 && Math.abs((x * 2654435761) ^ (y * 40503)) % 100 < heat ? 4 : id;
+    }
+    // and the air gets warmer: the fog and the dark corners take on an ember glow
+    const w = heat / 40;
+    this.fogCol = [Math.round(26 + 34 * w), Math.round(40 - 6 * w), Math.round(74 - 30 * w)];
+    this.ambient = [0.2 + 0.06 * w, 0.25 - 0.01 * w, 0.34 - 0.08 * w];
     this.lanterns = new Map(); this.lanternLights = [];
     const placed = [];
     for (let y = 1; y < this.gh - 1; y++) for (let x = 1; x < this.gw - 1; x++) {
@@ -249,9 +270,21 @@ class FrostRaid {
   idle(dt) { this.t += dt; }
 
   // ── Update ─────────────────────────────────────────────────
+  /** The Warden's hall has its own theme; the fortress march comes back after it. Music only. */
+  music() {
+    const L = this.level;
+    if (!Sound.musicPlaying) { this.musicFor = null; return; }   // switched off (or paused): pick up again when it's back
+    if (this.musicFor === L) return;
+    this.musicFor = L;
+    const boss = isBoss(L), m = boss ? WARDEN_MUSIC : MUSIC;
+    Sound.startMusic(m);
+    Sound.setTempo(boss ? m.bpm + L : m.bpm * Math.min(1.35, 1 + (L - 1) * 0.018));
+  }
+
   update(dt) {
     const s = this.s, p = this.p, L = this.level;
     this.t += dt;
+    this.music();
     if (this.kick > 0) this.kick = Math.max(0, this.kick - dt * 5);
     if (this.cool > 0) this.cool -= dt;
     if (this.powerT > 0) { this.powerT -= dt; if (this.powerT <= 0) { this.power = null; this.powerT = 0; } }
@@ -571,7 +604,7 @@ class FrostRaid {
   escape() {
     const s = this.s, L = this.level;
     if (this.done === L || s.state !== 'playing') return;
-    this.done = L;
+    this.done = L; this.liftAt = typeof performance !== 'undefined' ? performance.now() : 0;
     s.award(LIFT_PTS(L, this.shield), W / 2, VIEW.y + 200, { color: '#86efac', size: 26 });
     s.fx.text(W / 2, VIEW.y + 150, 'UP AND OUT!', { color: '#86efac', size: 38, life: 1.4 });
     if (L >= 3 && this.hitsTaken === 0) s.unlock('untouched');
@@ -609,7 +642,7 @@ class FrostRaid {
     for (const q of this.imps) {
       if (q.gone) continue;
       if (q.frozen > 0 && q.kind === 'boss') { sprites.push({ x: q.x, y: q.y, ...spr.warden[3], scale: 1.25, minLight: 0.6, wide: 1 + Math.sin(t * 30) * 0.02 }); continue; }
-      if (q.frozen > 0) { sprites.push({ x: q.x, y: q.y, ...spr.frozen, scale: q.kind === 'brute' ? 0.95 : 0.75, minLight: 0.55, wide: 1 + (FREEZE_T - q.frozen) * 0.08 }); continue; }
+      if (q.frozen > 0) { sprites.push({ x: q.x, y: q.y, ...(q.kind === 'brute' ? spr.brute[3] : spr.frozen), scale: q.kind === 'brute' ? 0.95 : 0.75, minLight: 0.55, wide: 1 + (FREEZE_T - q.frozen) * 0.08 }); continue; }
       if (q.kind === 'spark') { sprites.push({ x: q.x, y: q.y, ...spr.spark[q.hitT > 0 ? 2 : Math.floor(q.poseT * 8 + q.home.x) % 2], scale: 0.5, minLight: 0.6, lift: 0.08 + Math.abs(Math.sin(q.poseT * 9 + q.home.y)) * 0.1 }); continue; }
       const pose = q.hitT > 0 ? 3 : q.throwPose > 0 ? 2 : Math.floor(q.poseT * 4 + q.home.x) % 2;
       if (q.kind === 'boss') { sprites.push({ x: q.x, y: q.y, ...spr.warden[q.windT > 0 ? (Math.sin(t * 30) > 0 ? 3 : 0) : pose], scale: 1.25, minLight: 0.6, lift: q.rushT > 0 ? Math.abs(Math.sin(t * 18)) * 0.05 : 0 }); continue; }
@@ -617,7 +650,7 @@ class FrostRaid {
       sprites.push({ x: q.x, y: q.y, ...spr.imp[pose], scale: 0.72, minLight: 0.55, lift: Math.abs(Math.sin(q.poseT * 6 + q.home.y)) * 0.06, alpha: q.stun > 0.3 ? 0.7 : 1 });
     }
     for (const e of this.embers) sprites.push({ x: e.x, y: e.y, ...spr.ember, scale: 0.45, lift: e.h - 0.1 });
-    for (const b of this.shots) sprites.push({ x: b.x, y: b.y, ...(b.big ? spr.bolt : spr.snowball), scale: b.big ? 0.7 : 0.4, lift: b.big ? 0.15 : 0.32 });
+    for (const b of this.shots) sprites.push({ x: b.x, y: b.y, ...(b.big ? spr.bolt : s.gold ? spr.goldball : spr.snowball), scale: b.big ? 0.7 : 0.4, lift: b.big ? 0.15 : 0.32 });
     const bob = Math.sin(p.walk) * 4;
     this.rc.setRes(lo ? 240 : 360);
     this.rc.render(ctx, { x: p.x, y: p.y, a: p.a, bob }, {
@@ -628,8 +661,7 @@ class FrostRaid {
         return 10 + (id - 1) * 3 + Math.floor(t * 5 + x * 7 + y * 3) % 3;
       },
       light: 7, fogDist: 11, flicker: 0.95 + 0.05 * Math.sin(t * 3),
-      ambient: [0.2, 0.25, 0.34],
-      fogCol: [26, 40, 74],
+      ambient: this.ambient, fogCol: this.fogCol,
       torch: s.gold ? [0.75, 0.66, 0.42] : [0.5, 0.6, 0.72],
       sprites,
     });
@@ -689,7 +721,45 @@ class FrostRaid {
     const charge = this.holdT >= CHARGE_FROM ? Math.min(1, this.holdT / CHARGE_T) : 0;
     if (charge > 0) { ctx.strokeStyle = charge >= 1 ? '#67e8f9' : 'rgba(103,232,249,.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 16, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke(); }
     drawBlaster(ctx, VIEW, { t, sway: bob * 1.5, kick: this.kick, charge, gold: s.gold, low: this.hurtT > 0 ? 1 : 0 });
+    if (this.done === this.level && s.state === 'clear') this.drawLiftRide(ctx, (now - this.liftAt) / 1000);
     this.drawPanel(ctx, charge);
+  }
+
+  /** Between levels: the Iceman (golden if he's won it) cheering in the lift as it rises up the shaft. */
+  drawLiftRide(ctx, k) {
+    const s = this.s, a = clamp((k - 0.15) / 0.3, 0, 1);
+    if (a <= 0) return;
+    const { x, y, w, h } = VIEW, up = k * 260;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const sky = ctx.createLinearGradient(0, y, 0, y + h); sky.addColorStop(0, '#0b2350'); sky.addColorStop(1, '#16386f');
+    ctx.fillStyle = sky; ctx.fillRect(x, y, w, h);
+    // the shaft walls sliding down past him: rows of ice blocks either side, and lanterns
+    for (const side of [0, 1]) {
+      const sx = side ? x + w - 110 : x;
+      ctx.fillStyle = '#3b6f94'; ctx.fillRect(sx, y, 110, h);
+      for (let r = -1; r < 12; r++) {
+        const ry = y + ((r * 48 + up) % (48 * 12)) - 48;
+        for (let c = 0; c < 3; c++) {
+          const bx = sx + c * 40 - (r % 2) * 20 + 2;
+          ctx.fillStyle = ['#a5d8f3', '#94cdee', '#b9e3f7'][(r + c + 12) % 3]; ctx.fillRect(bx, ry + 2, 36, 44);
+        }
+        if (r % 4 === 0) {
+          const lx = side ? sx + 14 : sx + 96, g = ctx.createRadialGradient(lx, ry + 24, 1, lx, ry + 24, 26);
+          g.addColorStop(0, 'rgba(224,250,255,.95)'); g.addColorStop(1, 'rgba(103,232,249,0)'); ctx.fillStyle = g; ctx.fillRect(lx - 26, ry - 2, 52, 52);
+        }
+      }
+    }
+    // the lift: a platform with a rail, bars behind him
+    const fy = y + h - 70;
+    ctx.strokeStyle = 'rgba(186,230,253,.45)'; ctx.lineWidth = 4;
+    for (let bx = x + 130; bx <= x + w - 130; bx += 28) { ctx.beginPath(); ctx.moveTo(bx, y + 70); ctx.lineTo(bx, fy); ctx.stroke(); }
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(x + 118, fy, w - 236, 14); ctx.fillStyle = '#64748b'; ctx.fillRect(x + 118, fy + 14, w - 236, 8);
+    ctx.fillStyle = '#e2e8f0'; ctx.fillRect(x + 118, y + 62, w - 236, 10);
+    // the Iceman, hopping and cheering, blaster held high
+    const hop = Math.abs(Math.sin(k * 9)) * 16;
+    drawIceman(ctx, { x: x + w / 2, y: fy - hop, k: 2.6, stage: 3, face: 1, mode: hop > 4 ? 'jump' : 'idle', phase: 0, t: k, slash: null, hurt: 0, blinkOut: false, heat: 0, land: hop < 4 ? 0.4 : 0 }, s.gold ? PAL.gold : PAL.ice, null);
+    ctx.restore();
   }
 
   drawPanel(ctx, charge) {
