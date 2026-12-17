@@ -14,7 +14,7 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
-  { date: '2026-12-16', icon: '🧊', title: 'Zone 8 opens: Ember Siege 3D', href: 'games/ember-siege/',
+  { date: '2026-12-17', icon: '🧊', title: 'Zone 8 opens: Ember Siege 3D', href: 'games/ember-siege/',
     text: 'The Fire King\'s ember imps have taken over an ice fortress. Raid it in first person as the Iceman with a frost blaster: freeze every imp with snowballs and charged frost bolts, then ride the lift out.' },
   { date: '2026-12-16', icon: '🧊', title: 'New Classic: Block Drop', href: 'classics/block-drop/',
     text: 'Turn the falling blocks and fill a row from wall to wall to break it away. Every 10 rows the shapes fall faster. Play free, or try the drop of the day: the same shapes for everyone, with its own leaderboard.' },
