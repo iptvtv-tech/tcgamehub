@@ -36,7 +36,7 @@ const args = new Set(process.argv.slice(2));
 const CHECK = args.has('--check');
 const IMAGES = args.has('--images');
 
-const { GAMES, ZONES, SLOTS, GENRES, GLOBAL_ACHIEVEMENTS, genreById, CHAPTER_ZONES, chapterOf, crownOf, CLASSICS, builtClassics } = await import(pathToFileURL(join(ROOT, 'assets/js/games.js')).href);
+const { GAMES, ZONES, SLOTS, GENRES, GLOBAL_ACHIEVEMENTS, genreById, CHAPTER_ZONES, chapterOf, crownOf, CLASSICS, CLASSIC_SHELVES, builtClassics } = await import(pathToFileURL(join(ROOT, 'assets/js/games.js')).href);
 const { NEWS } = await import(pathToFileURL(join(ROOT, 'assets/js/news.js')).href);
 const { COPY } = await import(pathToFileURL(join(ROOT, 'assets/js/game-copy.js')).href);
 const { ICE_CROWN } = await import(pathToFileURL(join(ROOT, 'assets/js/eggs.js')).href);   // the ice crown (in place of 👑)
@@ -252,8 +252,10 @@ function classicsBar() {
     </summary>
     <div class="zone-body">
       <p class="muted small zone-blurb">The games everyone knows, with a deal of the day in each. They don't count towards a zone — just play.</p>
-      <div class="game-grid">${built.map((c) => classicCard(c, '')).join('')}
-      </div>
+${shelvesOf(built).map(({ shelf, games }) => `
+      <h4 class="classics-shelf-head" id="classics-${shelf.id}">${shelf.icon} ${esc(shelf.title)}</h4>
+      <div class="game-grid">${games.map((c) => classicCard(c, '')).join('')}
+      </div>`).join('')}
       <p><a class="btn" href="classics/">All the Classics →</a></p>
     </div>
   </details>`;
@@ -531,6 +533,10 @@ function badgesPage() {
 // ── the Classics shelf (/classics/) ──────────────────────────
 // Outside the zones: card, puzzle, word and board games found by name. A classic still "coming soon"
 // shows on /classics/ only; the home bar, footer column and sitemap wait for the first built one.
+/** Classics grouped into the shelf's sections, in CLASSIC_SHELVES order; empty sections left out. */
+function shelvesOf(list) {
+  return CLASSIC_SHELVES.map((shelf) => ({ shelf, games: list.filter((c) => c.shelf === shelf.id) })).filter((x) => x.games.length);
+}
 function classicCard(c, rel) {
   const what = c.vs ? (c.players === 2 ? 'Vs the computer · or two players' : 'Vs computer players') : c.players === 2 ? 'Two players · one screen' : c.daily ? 'Free play · deal of the day' : 'Free play';
   if (c.soon) return `
@@ -572,7 +578,13 @@ function classicsPage() {
       <li><b>Vs the computer, or a friend:</b> Chess and Checkers against our own engine at Easy, Medium or Hard, or two players on one phone or keyboard; Texas Hold'em against five computer players, each with a style to read.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
     </ul>
-    <div class="game-grid" id="classics-grid">${CLASSICS.map((c) => classicCard(c, rel)).join('')}
+    <nav class="classics-jump" aria-label="Sections">${shelvesOf(CLASSICS).map(({ shelf, games }) => `<a href="#${shelf.id}">${shelf.icon} ${esc(shelf.title)} <small>${games.length}</small></a>`).join('')}</nav>
+    <div id="classics-grid">${shelvesOf(CLASSICS).map(({ shelf, games }) => `
+      <section class="classics-shelf" id="${shelf.id}">
+        <div class="section-head"><h2>${shelf.icon} ${esc(shelf.title)}</h2><span class="muted small">${esc(shelf.blurb)}</span></div>
+        <div class="game-grid">${games.map((c) => classicCard(c, rel)).join('')}
+        </div>
+      </section>`).join('')}
     </div>
     <section class="section" id="deals">
       <h2>Deals of the day</h2>

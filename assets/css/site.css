@@ -693,6 +693,13 @@ dialog.profile .avatar-grid { grid-template-columns: repeat(auto-fill, minmax(96
 .classics-why { margin: 6px 0 18px; padding-left: 1.2em; display: grid; gap: 6px; max-width: 60em; }
 .classic-card .thumb { display: grid; place-items: center; }
 .classic-card.soon .thumb { opacity: .8; }
+.classics-jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.classics-jump a { padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); text-decoration: none; font-weight: 600; }
+.classics-jump a small { opacity: .65; margin-left: 2px; }
+.classics-shelf { margin: 8px 0 22px; scroll-margin-top: 70px; }
+.classics-shelf .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.classics-shelf .section-head h2 { margin: 0; }
+.classics-shelf-head { margin: 14px 0 6px; font-size: 1em; opacity: .9; }
 .classics-deals { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .classics-deals li { padding: 8px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 .zone-classics .zone-num { font-size: 1.3em; }

@@ -200,7 +200,9 @@ pages, and the "N free browser games" counts in the home page title/meta. Change
   mate, rematch, resign, a watcher, polling without WebSockets, hidden until online.sql is run;
   `node tools/e2e-checkers-online.mjs` plays a whole Checkers game the same way (both boards and the server
   compared after every move), plus rematch, an accepted draw, resign, a watcher and polling. Both share
-  `tools/lib/online-browser.mjs`. The shared
+  `tools/lib/online-browser.mjs`; `node tools/e2e-pool-online.mjs` plays whole 8-Ball and 9-Ball racks, Snooker and Six-Red frames and an English Billiards game the same way (one
+  online move = one visit, up to 4000 characters; both tables and a watcher's compared after every visit), plus rematch,
+  conceding a frame and polling. The shared
   page parts (setup, invite, bar, reactions) are `assets/js/online-ui.js`.
 - GitHub runs both on every push to a non-main branch and nightly on main
   (`.github/workflows/tests.yml`, smoke at every level, one job per zone, zones read from

@@ -1147,8 +1147,15 @@ for (const ch of chapters()) {
 // and sitemap until the first one is built (as a zone with no game yet is). kind: what it is, for titles.
 // daily: has a deal of the day. players: 2 for pass-and-play on one device. vs: plays the computer.
 // noBoard: posts no scores (no public board). Order = build order.
+/** The Classics shelf's sections, in page order (every CLASSICS entry names one as `shelf`). */
+export const CLASSIC_SHELVES = [
+  { id: 'board',   title: 'Board games', icon: '♞', blurb: 'Two players, one board: play the computer, a friend on the same screen, or a friend online.' },
+  { id: 'cards',   title: 'Card games',  icon: '🂡', blurb: 'Solitaire to suit every mood, and poker against the house or the table.' },
+  { id: 'puzzles', title: 'Puzzles',     icon: '🧩', blurb: 'Numbers, words and logic, with a new puzzle every day.' },
+  { id: 'table',   title: 'Table games', icon: '🎱', blurb: 'Pool in a quiet back room: the computer, a friend beside you, or a friend online.' },
+];
 export const CLASSICS = [
-  { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
+  { id: 'solitaire',        shelf: 'cards', title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
     tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.',
     how: [
       'Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.',
@@ -1169,7 +1176,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Quick Deal', desc: 'Win in under 3 minutes', when: { ms: { lt: 180000 } } },
     ],
   },
-  { id: 'spider-solitaire', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, isNew: true,
+  { id: 'spider-solitaire', shelf: 'cards', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, isNew: true,
     tagline: 'One suit, two or all four: build runs from King down to Ace to clear them off the table. Every deal can be won.',
     how: [
       'Two packs of cards in ten columns. Clear all eight runs to win: a run is King down to Ace in one suit, and it leaves the table by itself (top right).',
@@ -1191,7 +1198,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Fast Spinner', desc: 'Win a one-suit game in under 6 minutes', when: { suits: 1, ms: { lt: 360000 } } },
     ],
   },
-  { id: 'freecell',         title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, isNew: true,
+  { id: 'freecell',         shelf: 'cards', title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, isNew: true,
     tagline: 'Every card face up and four free cells to work with. Pure skill: every deal is winnable.',
     how: [
       'Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.',
@@ -1212,7 +1219,7 @@ export const CLASSICS = [
       { id: 'lean', icon: '🪶', title: 'Lean Game', desc: 'Win in 75 moves or fewer', when: { moves: { lte: 75 } } },
     ],
   },
-  { id: 'minesweeper',      title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, isNew: true,
+  { id: 'minesweeper',      shelf: 'puzzles', title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, isNew: true,
     tagline: 'Clear the field without setting off a mine. Our boards never make you guess.',
     how: [
       'Open every square that isn\'t a mine. A number tells you how many of the eight squares around it hold a mine.',
@@ -1233,7 +1240,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Lightning Sweep', desc: 'Clear a Beginner board in under 20 seconds', when: { level: 'beginner', ms: { lt: 20000 } } },
     ],
   },
-  { id: 'sudoku',           title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, isNew: true,
+  { id: 'sudoku',           shelf: 'puzzles', title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, isNew: true,
     tagline: 'Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.',
     how: [
       'Fill every empty square with a number from 1 to 9 so that each row, each column and each 3×3 box holds every number once.',
@@ -1253,7 +1260,7 @@ export const CLASSICS = [
       { id: 'in-ink', icon: '🖋️', title: 'In Ink', desc: 'Solve a Medium or harder puzzle with no notes and no hints', when: { level: { in: ['medium', 'hard', 'expert'] }, hints: 0, notes: 0 } },
     ],
   },
-  { id: 'word-search',      title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, isNew: true,
+  { id: 'word-search',      shelf: 'puzzles', title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, isNew: true,
     tagline: 'Find every hidden word, across, down and diagonal, against the clock.',
     how: [
       'Every puzzle has a theme — winter, space, pirates, dinosaurs and more — and its words are hidden in the grid in straight lines.',
@@ -1272,7 +1279,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Speed Reader', desc: 'Find every word on Hard in under 4 minutes', when: { level: 'hard', ms: { lt: 240000 } } },
     ],
   },
-  { id: 'checkers',         title: 'Checkers',          kind: 'checkers game vs the computer',  icon: '⛀', color: '#fb923c', daily: false, players: 2, vs: true, isNew: true,
+  { id: 'checkers',         shelf: 'board', title: 'Checkers',          kind: 'checkers game vs the computer',  icon: '⛀', color: '#fb923c', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play checkers against the computer, Easy, Medium or Hard, or against a friend on one screen: jump, crown your pieces, take them all.',
     how: [
       'Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random; your pieces are always at the bottom. The side at the bottom at the start moves first, up the board.',
@@ -1300,7 +1307,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Long-Distance Win', desc: 'Beat a friend online (10 moves or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Rematch Streak',  desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'chess',            title: 'Chess',             kind: 'chess game vs the computer',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, vs: true, isNew: true,
+  { id: 'chess',            shelf: 'board', title: 'Chess',             kind: 'chess game vs the computer',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.',
     how: [
       'Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and White, Black or a random side; the board turns so your pieces are at the bottom. White moves first.',
@@ -1326,7 +1333,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Friendly Rival', desc: 'Beat a friend online (10 moves or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Best of Three',  desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
+  { id: 'video-poker',      shelf: 'cards', title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
     tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.',
     how: [
       'Choose a bet of 1 to 5 chips and Deal. You get five cards.',
@@ -1346,7 +1353,7 @@ export const CLASSICS = [
       { id: 'lucky-ten', icon: '📅', title: 'Lucky Ten', desc: 'Win 100 chips or more in one Daily 10', when: { mode: 'daily', won: { gte: 100 } } },
     ],
   },
-  { id: 'texas-holdem',     title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
+  { id: 'texas-holdem',     shelf: 'cards', title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
     tagline: 'A Texas Hold\'em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.',
     how: [
       'Pick Easy, Medium or Hard and start a tournament. You and five computer players each start with 1,500 chips; the blinds rise every 8 hands, and whoever runs out of chips is out. Last one with chips wins.',
@@ -1371,7 +1378,7 @@ export const CLASSICS = [
       { id: 'full-house', icon: '🏠', title: 'Full House', desc: 'Win a pot at a showdown with a full house or better' },
       { id: 'poker-face', icon: '🎭', title: 'Poker Face', desc: 'Bet after the flop holding nothing and make everyone fold' },
     ] },
-  { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
+  { id: 'mini-crossword',   shelf: 'puzzles', title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
     tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?',
     how: [
       'Fill the little grid so every across and down answer fits its clue.',
@@ -1390,7 +1397,7 @@ export const CLASSICS = [
       { id: 'no-peeking', icon: '🙈', title: 'No Peeking', desc: 'Solve the mini of the day with no check or reveal', when: { mode: 'daily', helps: 0 } },
     ],
   },
-  { id: 'block-drop',       title: 'Block Drop',        kind: 'falling block puzzle',           icon: '🧊', color: '#7dd3fc', daily: true, isNew: true, points: true,   // its board shows points, not times
+  { id: 'block-drop',       shelf: 'puzzles', title: 'Block Drop',        kind: 'falling block puzzle',           icon: '🧊', color: '#7dd3fc', daily: true, isNew: true, points: true,   // its board shows points, not times
     tagline: 'Turn the falling blocks and fill a row from wall to wall to break it away. How long can you keep the well clear?',
     how: [
       'Shapes of four blocks fall one at a time into the well. Move and turn each one as it falls, and fill a row from wall to wall: it breaks away and everything above drops down.',
@@ -1412,7 +1419,7 @@ export const CLASSICS = [
       { id: 'rows-100', icon: '🧊', title: 'Hundred Rows', desc: 'Clear 100 rows in one game', when: { rows: { gte: 100 } } },
     ],
   },
-  { id: 'four-in-a-row',    title: 'Four in a Row',     kind: 'four in a row game vs the computer', icon: '🟡', color: '#facc15', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'four-in-a-row',    shelf: 'board', title: 'Four in a Row',     kind: 'four in a row game vs the computer', icon: '🟡', color: '#facc15', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Drop your discs and line up four before the other side does: against the computer, Easy, Medium or Hard, a friend on one screen, or a friend online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1439,7 +1446,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Four from Afar',     desc: 'Beat a friend online (7 discs or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Three-Game Night',   desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'flip-discs',       title: 'Flip Discs',        kind: 'disc-flipping strategy game vs the computer', icon: '⚫', color: '#4ade80', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'flip-discs',       shelf: 'board', title: 'Flip Discs',        kind: 'disc-flipping strategy game vs the computer', icon: '⚫', color: '#4ade80', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Trap the other side\'s discs between yours and flip them to your colour. Most discs at the end wins: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1467,7 +1474,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Remote Turnover',  desc: 'Beat a friend online (10 discs or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Again and Again',  desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'dots-and-boxes',   title: 'Dots and Boxes',    kind: 'dots and boxes game vs the computer', icon: '🔲', color: '#38bdf8', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'dots-and-boxes',   shelf: 'puzzles', title: 'Dots and Boxes',    kind: 'dots and boxes game vs the computer', icon: '🔲', color: '#38bdf8', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Draw lines between the dots, close a box to claim it and go again. Most boxes wins: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend, and a board of 3×3, 4×4 or 5×5 boxes (online games are 4×4). Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1495,7 +1502,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Boxed from Afar', desc: 'Beat a friend online (6 turns or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Best of the Boxes', desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'mancala',          title: 'Mancala',           kind: 'mancala seed-sowing game vs the computer', icon: '🫘', color: '#f59e0b', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'mancala',          shelf: 'board', title: 'Mancala',           kind: 'mancala seed-sowing game vs the computer', icon: '🫘', color: '#f59e0b', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Scoop up the seeds in a pit and sow them round the board. Land in your store to go again, capture across, and fill the bigger store: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend, and 3, 4 or 6 seeds in each pit (online games use 4). Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1522,7 +1529,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Harvest from Afar', desc: 'Beat a friend online (8 turns or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Another Season',  desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'five-in-a-row',    title: 'Five in a Row',     kind: 'five in a row game vs the computer', icon: '🖐️', color: '#a3e635', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'five-in-a-row',    shelf: 'board', title: 'Five in a Row',     kind: 'five in a row game vs the computer', icon: '🖐️', color: '#a3e635', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Place your stones on a big 15 × 15 board and be first to make five in a line: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1549,7 +1556,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Five from Afar',  desc: 'Beat a friend online (8 stones or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Best of Five',    desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'nine-mens-morris', title: "Nine Men's Morris", kind: "nine men's morris game vs the computer", icon: '⭕', color: '#e879f9', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'nine-mens-morris', shelf: 'board', title: "Nine Men's Morris", kind: "nine men's morris game vs the computer", icon: '⭕', color: '#e879f9', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Place your nine pieces, then slide them along the lines. Three in a line is a mill and takes a piece: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random.',
@@ -1577,7 +1584,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Mill from Afar',  desc: 'Beat a friend online (12 moves or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Round the Mill',  desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'battle-fleet',     title: 'Battle Fleet',      kind: 'sea battle game vs the computer', icon: '🚢', color: '#60a5fa', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'battle-fleet',     shelf: 'board', title: 'Battle Fleet',      kind: 'sea battle game vs the computer', icon: '🚢', color: '#60a5fa', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Hide your five ships, then take turns firing at the other sea. Find their fleet and sink it first: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you fire first, second or at random.',
@@ -1603,7 +1610,7 @@ export const CLASSICS = [
       { id: 'online-win',     icon: '🏅', title: 'Fleet from Afar', desc: 'Beat a friend online (20 shots or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Return Voyage',   desc: 'Play three online games in a row with the same friend' },
     ] },
-  { id: 'backgammon',       title: 'Backgammon',        kind: 'backgammon game vs the computer', icon: '🎲', color: '#f97316', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
+  { id: 'backgammon',       shelf: 'board', title: 'Backgammon',        kind: 'backgammon game vs the computer', icon: '🎲', color: '#f97316', daily: false, players: 2, vs: true, isNew: true, css: 'assets/css/duel.css',
     tagline: 'Roll the dice, race your fifteen checkers home, hit the other side\'s blots and bear off first: against the computer, a friend on one screen, or online.',
     how: [
       'Choose Vs computer, Two players or Online friend. Against the computer pick Easy, Medium or Hard, and whether you start, go second or at random.',
@@ -1629,6 +1636,117 @@ export const CLASSICS = [
       { id: 'online-first',   icon: '🌐', title: 'Dice Apart',      desc: 'Finish an online game with a friend (12 turns or more each)' },
       { id: 'online-win',     icon: '🏅', title: 'Home from Afar',  desc: 'Beat a friend online (12 turns or more each)' },
       { id: 'online-rematch', icon: '🔁', title: 'Another Roll',    desc: 'Play three online games in a row with the same friend' },
+    ] },
+  { id: '8-ball',           shelf: 'table', title: '8-Ball',            kind: '8-ball pool game vs the computer', icon: '🎱', color: '#facc15', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Solids or stripes, then the black: pool in a back room with the jukebox on. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Break the rack from behind the line. The table stays open until someone pots a ball after the break: that ball\'s group, solids (1–7) or stripes (9–15), is theirs.',
+      'Hit one of your own balls first, and after that a ball must drop or touch a cushion. Pot one of yours and you shoot again.',
+      'Clear your group, then pot the 8 — in the pocket you call (tap it) — to win. Pot the 8 early, in another pocket or with a foul, and you lose.',
+      'A foul (the cue ball down a pocket, the wrong ball hit first, nothing hit, or no cushion) gives your opponent the cue ball in hand: they put it anywhere.',
+      'Drag on the table to aim, or tap where to aim; ◀ ▶ or the arrow keys turn the cue a hair at a time. Pull the cue down on the power bar and let go to shoot (or hold Space). Tap the white ball\'s face for spin: above for follow, below for draw, to the side to bend it off a cushion.',
+    ],
+    about: [
+      'Real table physics: balls slide, then roll; draw and follow come back off the object ball as they do on a real table, and side spin bends the cue ball off the cushions. Every shot plays out the same way in every browser, so an online friend sees exactly what you did.',
+      'The computer plays at Easy, Medium or Hard: it looks at every ball and pocket, plays the best shots through the same physics, and thinks about where the white will stop — Easy wobbles, Hard rarely misses.',
+      'Two looks: the TC Arcade frost table or a classic green cloth in a wooden frame. Our own slow, swinging jukebox tune and the murmur of the room (switch either off). No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '🎱', title: 'First Rack',      desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Table Regular',   desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🦈', title: 'Pool Shark',      desc: 'Beat the computer on Hard' },
+      { id: 'run-out',     icon: '🔥', title: 'Run Out',         desc: 'Pot your whole group and the 8 in one visit and win' },
+      { id: 'break-run',   icon: '💥', title: 'Break and Run',   desc: 'Win from your own break before the computer takes a shot' },
+      { id: 'bank',        icon: '↩️', title: 'Off the Cushion', desc: 'Pot a ball off a cushion in a game you win' },
+    ] },
+  { id: '9-ball',           shelf: 'table', title: '9-Ball',            kind: '9-ball pool game vs the computer', icon: '9️⃣', color: '#fb923c', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Always hit the lowest ball first, and whoever pots the 9 wins — even on the break. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Nine balls in a diamond, the 1 at the front and the 9 in the middle. Break from behind the line.',
+      'Your cue ball must hit the lowest-numbered ball on the table first. Any ball that drops after that keeps you at the table, in any order.',
+      'Pot the 9 on a legal shot and you win — straight in, off another ball, or on the break.',
+      'A foul (the cue ball down a pocket, the wrong ball hit first, nothing hit, or no cushion after contact) gives your opponent ball in hand anywhere; a 9 potted on a foul comes back to its spot. Three fouls in a row lose the game.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for spin.',
+    ],
+    about: [
+      'A quick game of position: pot one, then leave the white where the next lowest ball is easy. The same real table physics as 8-Ball, so draw, follow and side spin work the way they do on cloth.',
+      'The computer plays at Easy, Medium or Hard, and plays safe when there\'s nothing on. Online, your friend watches every shot of your visit played back exactly.',
+      'Two looks, our own jukebox tune and the sounds of a pool room. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '9️⃣', title: 'Nine Down',        desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Steady Cue',       desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🦈', title: 'Hustler',          desc: 'Beat the computer on Hard' },
+      { id: 'snap',        icon: '💥', title: 'Nine on the Snap', desc: 'Pot the 9 on the break' },
+      { id: 'combo',       icon: '🔗', title: 'Combination',      desc: 'Win by potting the 9 off another ball' },
+      { id: 'run-rack',    icon: '🔥', title: 'Run the Rack',     desc: 'Win from your own break before the computer takes a shot' },
+      { id: 'bank',        icon: '↩️', title: 'Bank It',          desc: 'Pot a ball off a cushion in a game you win' },
+    ] },
+  { id: 'snooker',          shelf: 'table', title: 'Snooker',           kind: 'snooker game vs the computer', icon: '🔴', color: '#16a34a', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Fifteen reds and the colours on a full-size table, in an old snooker hall: the clock ticking, the referee calling your break. Play the computer or a friend beside you.',
+    how: [
+      'Break off from the D: your cue ball must hit a red first. While reds are left, pot a red (1 point), then any colour — yellow 2, green 3, brown 4, blue 5, pink 6, black 7 — then a red again. The colour you hit first is the one you\'re playing. Colours come back to their spots.',
+      'Once the reds are gone, pot the colours in order, yellow to black; they stay down. Whoever has more points when the black goes wins the frame. Level? The black comes back for one more shot: the re-spotted black.',
+      'A foul gives your opponent at least 4 points (more if a higher ball was involved): missing everything, hitting the wrong ball first, potting a ball you weren\'t on, or the cue ball going in off. They play from where the balls lie; after an in-off they place the white in the D.',
+      'Too far behind? You can concede the frame. And take your time over a shot — but not too long, or the hall gets restless.',
+      'Drag on the table to aim, or tap where to aim; ◀ ▶ or the arrow keys turn the cue a hair at a time. Pull the cue down on the power bar and let go to shoot (or hold Space). Tap the white ball\'s face for screw, follow or side.',
+    ],
+    about: [
+      'A full-size 12-foot table with real physics: balls slide then roll, screw and follow come back off the object ball, side bends the white off a cushion. Every shot plays out the same in every browser.',
+      'The computer plays at Easy, Medium or Hard: it weighs every red and colour it could pot, plays the best through the same physics, thinks about the next ball, and plays safe when there\'s nothing on.',
+      'No music in the hall: a slow wall clock, the odd cough, polite applause for a good break, and a referee who calls the score (switch the hall or the referee off). Kept simple: no free ball and no "miss" rule. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '🔴', title: 'First Frame',       desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Hall Regular',      desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Hall Champion',     desc: 'Beat the computer on Hard' },
+      { id: 'fifty',       icon: '5️⃣', title: 'Half Century',      desc: 'Make a break of 50 or more in a frame you win' },
+      { id: 'century',     icon: '💯', title: 'Century Break',     desc: 'Make a break of 100 or more in a frame you win' },
+      { id: 'clearance',   icon: '🎱', title: 'Down to the Black', desc: 'Pot all six colours in order in one visit and win' },
+    ] },
+  { id: 'six-red',          shelf: 'table', title: 'Six-Red Snooker',   kind: 'six-red snooker game vs the computer', icon: '6️⃣', color: '#dc2626', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Snooker with six reds instead of fifteen: quick frames on the full-size table in the old hall, where every red counts and a 75 is the maximum. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'The same table and rules as Snooker, with six reds in a small triangle behind the pink. Break off from the D: your cue ball must hit a red first.',
+      'Pot a red (1 point), then any colour — yellow 2, green 3, brown 4, blue 5, pink 6, black 7 — then a red again. The colour you hit first is the one you\'re playing; colours come back to their spots while reds are left.',
+      'With the reds gone, pot the colours in order, yellow to black. The most points when the black goes wins; level scores bring a re-spotted black. The most you can score in one visit is 75.',
+      'A foul gives your opponent at least 4 points: missing everything, hitting the wrong ball first, potting a ball you weren\'t on, or the cue ball going in off (then they place it in the D). You can concede a frame you can\'t win.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for screw, follow or side.',
+    ],
+    about: [
+      'Six-red frames are fast and open: the reds split wide off the break, so there\'s usually a pot on, and one good visit can win it. Real physics on a 12-foot table, the same in every browser.',
+      'The computer plays at Easy, Medium or Hard, weighing every red and colour through the same physics; online, your friend watches every visit played back exactly.',
+      'The quiet of the old hall: the wall clock, a cough, applause for a fifty, a referee calling the break — and "quiet, please" if you take too long. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '6️⃣', title: 'Six Reds Down',    desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '⏱️', title: 'Quick Frame',      desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Six-Red Ace',      desc: 'Beat the computer on Hard' },
+      { id: 'fifty',       icon: '5️⃣', title: 'Fifty Up',         desc: 'Make a break of 50 or more in a frame you win' },
+      { id: 'maximum',     icon: '💎', title: 'Six-Red Maximum',  desc: 'Make the maximum break of 75 and win' },
+      { id: 'clearance',   icon: '🎨', title: 'Colours in Order', desc: 'Pot all six colours in order in one visit and win' },
+    ] },
+  { id: 'billiards',        shelf: 'table', title: 'English Billiards', kind: 'English billiards game vs the computer', icon: '⚪', color: '#eab308', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'The old game of the snooker hall: three balls, and points for pots, in-offs and cannons. First to 100 wins. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Three balls on the full-size table: your cue ball (white for the first player, yellow for the second), your opponent\'s, and the red on the billiard spot. Start from the D; your opponent\'s ball comes on when they first play.',
+      'Score, all added together: pot the red 3, go in off the red (your ball drops after hitting the red first) 3, pot your opponent\'s ball 2, go in off it 2, and a cannon — your ball hitting both the others — 2. Score and you play again.',
+      'The red always comes back to its spot. Your opponent\'s ball potted stays off until their turn, when they play from the D; your own ball down after scoring, you play on from the D.',
+      'Hit nothing and your opponent gets 2 (3 if your ball goes in off as well). First to 100 wins, or concede a game you can\'t win.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for screw, follow or side — you\'ll need them for cannons.',
+    ],
+    about: [
+      'English billiards was the hall\'s big game long before snooker, and it\'s all about touch: keeping three balls close together so the points keep coming. Real physics on a 12-foot table, the same in every browser.',
+      'The computer plays at Easy, Medium or Hard: it weighs every pot through the same physics, finds cannons and in-offs when it plays safe, and thinks about the next shot. Online, your friend watches every visit played back exactly.',
+      'The quiet of the old hall: the wall clock, a cough, applause for a good break, a referee calling the score — and "quiet, please" if you take too long. Kept simple: no limits on runs of pots or cannons. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '⚪', title: 'Hundred Up',       desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Billiards Club',   desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Billiards Master', desc: 'Beat the computer on Hard' },
+      { id: 'thirty',      icon: '3️⃣', title: 'Thirty Break',     desc: 'Make a break of 30 or more in a game you win' },
+      { id: 'cannons',     icon: '💥', title: 'Cannon Run',       desc: 'Make three cannons in one visit in a game you win' },
+      { id: 'inoffs',      icon: '🕳️', title: 'In-Off Artist',    desc: 'Go in off three times in a game you win' },
     ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;

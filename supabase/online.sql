@@ -17,6 +17,8 @@
 --    between); both browsers check them with the game's own rules.
 --  • Backgammon's dice are rolled here, never in a browser: rolls[n] is the roll for turn n (the first one
 --    when the second player joins, the next with every move), so nobody can choose their dice.
+--  • Pool and snooker: one move is a whole visit to the table (every shot until the turn passes, joined
+--    by spaces), so a big break is long text (up to 4000 characters).
 --  • No scores, no chat: names only (the same rules as the leaderboards), and rooms are deleted after
 --    a day unjoined or 14 days without a move.
 --  • Live updates use Supabase Realtime Broadcast on the channel "tc-online-<code>" (nothing to set up:
@@ -42,7 +44,7 @@ create table if not exists public.online_games (
 alter table public.online_games add column if not exists rolls text[] not null default '{}';
 -- which games (re-run safe: the list grows as games are added)
 alter table public.online_games drop constraint if exists online_games_game_check;
-alter table public.online_games add constraint online_games_game_check check (game in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball'));
+alter table public.online_games add constraint online_games_game_check check (game in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball', 'snooker', 'six-red', 'billiards'));
 create index if not exists online_games_updated_idx on public.online_games (updated_at);
 alter table public.online_games enable row level security;   -- no policies: only the functions below can touch it
 
@@ -138,7 +140,7 @@ create or replace function public.online_create(p_game text, p_name text, p_seat
 returns json language plpgsql volatile security definer set search_path = public as $$
 declare v_name text; v_code text; v_secret text;
 begin
-  if p_game not in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball') then raise exception 'Unknown game'; end if;
+  if p_game not in ('chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball', 'snooker', 'six-red', 'billiards') then raise exception 'Unknown game'; end if;
   if p_seat not in (0, 1) then raise exception 'Invalid seat'; end if;
   v_name := public._online_name(p_name);
   perform public._rate_limit();
@@ -198,11 +200,12 @@ begin
   v_ply := coalesce(array_length(g.moves, 1), 0);
   if p_ply is distinct from v_ply then raise exception 'Out of step: reload the game.'; end if;
   if v_ply % 2 <> v_seat then raise exception 'It is not your turn.'; end if;
-  if p_move is null or p_move !~ '^[A-Za-z0-9=.:,+ -]{1,255}$' then raise exception 'Invalid move'; end if;
+  -- (a pool or snooker move is a whole visit: several shots in base 36, joined by spaces)
+  if p_move is null or length(p_move) > 4000 or p_move !~ '^[A-Za-z0-9=.:,+ -]+$' then raise exception 'Invalid move'; end if;
   if p_result is not null and (p_result not in ('0', '1', 'draw') or p_reason not in ('mate', 'stalemate', 'rules')) then
     raise exception 'Invalid result';
   end if;
-  -- a win ends with reason 'mate' (either seat: in Mancala or Dots and Boxes the last move can lose)
+  -- a win ends with reason 'mate' (either seat: in Mancala or Dots and Boxes the last move can lose, and in pool a foul on the 8)
   if (p_result = '0' or p_result = '1') and p_reason <> 'mate' then raise exception 'Invalid result'; end if;
   if p_result is null and v_ply + 1 >= 600 then p_result := 'draw'; p_reason := 'rules'; end if;
   update public.online_games set

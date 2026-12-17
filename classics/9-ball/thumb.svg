@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2a0e"/><stop offset="1" stop-color="#140904"/></linearGradient>
+    <radialGradient id="c" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="#2f8a4a"/><stop offset="1" stop-color="#124a26"/></radialGradient>
+    <radialGradient id="s" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <rect x="12" y="24" width="96" height="72" rx="10" fill="#5a2d17"/>
+  <rect x="20" y="32" width="80" height="56" rx="3" fill="url(#c)"/>
+  <g fill="#070504"><circle cx="21" cy="33" r="5"/><circle cx="60" cy="31" r="4.5"/><circle cx="99" cy="33" r="5"/><circle cx="21" cy="87" r="5"/><circle cx="60" cy="89" r="4.5"/><circle cx="99" cy="87" r="5"/></g>
+  <g transform="translate(66 60)">
+    <circle cx="-14" cy="0" r="6.2" fill="#f2b705"/>
+    <circle cx="-3.3" cy="-6.2" r="6.2" fill="#1d4fc4"/><circle cx="-3.3" cy="6.2" r="6.2" fill="#d42a2a"/>
+    <circle cx="18" cy="0" r="6.2" fill="#15151a"/>
+    <circle cx="7.4" cy="-12.4" r="6.2" fill="#f06a12"/><circle cx="7.4" cy="12.4" r="6.2" fill="#178a43"/>
+    <circle cx="18" cy="-12.4" r="0" fill="none"/>
+    <g><circle cx="7.4" cy="0" r="6.8" fill="#f6f2e6"/><rect x="0.6" y="-3.6" width="13.6" height="7.2" fill="#f2b705"/><circle cx="7.4" cy="0" r="3.2" fill="#f6f2e6"/>
+      <text x="7.4" y="2.4" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="5.6" fill="#111">9</text></g>
+  </g>
+  <circle cx="34" cy="60" r="6" fill="#f5f1e6"/><circle cx="34" cy="60" r="6" fill="url(#s)"/>
+  <path d="M28 60 L4 60" stroke="#e2c48f" stroke-width="3.2" stroke-linecap="round"/><path d="M28 60 L25 60" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

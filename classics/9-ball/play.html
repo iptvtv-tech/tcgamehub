@@ -1,0 +1,33 @@
+    <div class="classic-bar">
+      <h1>9-Ball</h1>
+      <span class="muted" data-sub>Pool · lowest ball first · vs the computer or a friend</span>
+    </div>
+    <details class="vs-panel" data-vs-panel>
+      <summary><b data-vs-summary>🤖 Vs computer</b> <span class="vs-record" data-record></span></summary>
+      <div class="vs-body">
+        <span class="chips" role="group" aria-label="Opponent"><button class="chip" data-pref="mode" data-v="ai">🤖 Vs computer</button><button class="chip" data-pref="mode" data-v="two">👥 Two players</button><button class="chip" data-pref="mode" data-v="online" data-online-chip hidden>🌐 Online friend</button></span>
+        <span class="chips vs-ai vs-level" role="group" aria-label="Level"><button class="chip" data-pref="level" data-v="easy">Easy</button><button class="chip" data-pref="level" data-v="medium">Medium</button><button class="chip" data-pref="level" data-v="hard">Hard</button></span>
+        <span class="chips vs-ai" role="group" aria-label="Who breaks"><button class="chip" data-pref="side" data-v="w">🎱 You break</button><button class="chip" data-pref="side" data-v="b">🤖 It breaks</button><button class="chip" data-pref="side" data-v="r">🎲 Toss</button></span>
+        <div class="vs-online" data-online></div>
+      </div>
+    </details>
+    <div class="classic-tools">
+      <button class="btn small primary" data-act="new">♻️ New game</button>
+      <button class="btn small" data-act="music" aria-pressed="true" title="The music on the jukebox">🎵 Music</button>
+      <button class="btn small" data-act="room" aria-pressed="true" title="The sounds of the room">🍻 Room</button>
+      <button class="btn small" data-act="guide" aria-pressed="true" title="Show where the balls will go">📐 Guide</button>
+      <span data-look-slot></span>
+    </div>
+    <div class="pool-score" data-score></div>
+    <div class="ol-bar" data-online-bar hidden></div>
+    <div class="pool-stage" data-stage>
+      <p class="pool-status" data-status aria-live="polite"></p>
+      <canvas class="pool-canvas" data-canvas aria-label="The pool table: drag to aim, pull the cue back to shoot"></canvas>
+      <div class="pool-controls">
+        <div class="pool-spin" data-spin title="Where the cue hits the cue ball: above for follow, below for draw, either side for side spin"><span class="pool-spin-dot" data-spin-dot></span></div>
+        <div class="pool-power" data-power aria-label="Power: pull back and let go to shoot" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="pool-power-fill" data-power-fill></span><span class="pool-power-cue" data-power-cue></span><span class="pool-power-label"><span class="up">PULL ▼</span><span class="flat">SLIDE ▸ TO SHOOT</span></span></div>
+        <div class="pool-nudge"><button class="btn small" data-nudge="-1" aria-label="Turn the aim left">◀</button><button class="btn small" data-nudge="1" aria-label="Turn the aim right">▶</button></div>
+      </div>
+    </div>
+    <p class="muted small pool-keys">Drag on the table to aim (◀ ▶ or the arrow keys to fine-tune). Pull the cue down and let go to shoot, or hold Space. Tap the white ball's face to put spin on it.</p>
+    <section class="classic-result" data-result hidden aria-live="polite"></section>

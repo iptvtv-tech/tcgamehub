@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1a10"/><stop offset="1" stop-color="#0b0705"/></linearGradient>
+    <radialGradient id="c" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#2f8f45"/><stop offset="1" stop-color="#16592a"/></radialGradient>
+    <radialGradient id="s" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="120" height="120" rx="18" fill="url(#t)"/>
+  <rect x="6" y="30" width="108" height="60" rx="8" fill="#4a2010"/>
+  <rect x="13" y="37" width="94" height="46" rx="2" fill="url(#c)"/>
+  <g fill="#050302" stroke="#d6aa5a" stroke-width="1.2"><circle cx="14" cy="38" r="3.6"/><circle cx="60" cy="37" r="3.2"/><circle cx="106" cy="38" r="3.6"/><circle cx="14" cy="82" r="3.6"/><circle cx="60" cy="83" r="3.2"/><circle cx="106" cy="82" r="3.6"/></g>
+  <g stroke="#fff" stroke-opacity=".45" stroke-width=".8" fill="none"><path d="M32 37 V83"/><path d="M32 52 A8 8 0 0 0 32 68"/></g>
+  <path d="M40 64 L80 55 L92 67" stroke="#fff" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 2" fill="none"/>
+  <circle cx="80" cy="55" r="4.5" fill="#b8141f"/><circle cx="80" cy="55" r="4.5" fill="url(#s)"/>
+  <circle cx="92" cy="67" r="4.5" fill="#f2d23a"/><circle cx="92" cy="67" r="4.5" fill="url(#s)"/>
+  <circle cx="40" cy="64" r="4.5" fill="#f3efe2"/><circle cx="40" cy="64" r="4.5" fill="url(#s)"/>
+  <path d="M35 65.2 L3 73" stroke="#e2c48f" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

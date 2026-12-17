@@ -41,7 +41,7 @@
   },
   "mainEntity": {
     "@type": "ItemList",
-    "numberOfItems": 20,
+    "numberOfItems": 25,
     "itemListElement": [
       {
         "@type": "ListItem",
@@ -162,6 +162,36 @@
         "position": 20,
         "url": "https://tcarcade.com/classics/backgammon/",
         "name": "Backgammon"
+      },
+      {
+        "@type": "ListItem",
+        "position": 21,
+        "url": "https://tcarcade.com/classics/8-ball/",
+        "name": "8-Ball"
+      },
+      {
+        "@type": "ListItem",
+        "position": 22,
+        "url": "https://tcarcade.com/classics/9-ball/",
+        "name": "9-Ball"
+      },
+      {
+        "@type": "ListItem",
+        "position": 23,
+        "url": "https://tcarcade.com/classics/snooker/",
+        "name": "Snooker"
+      },
+      {
+        "@type": "ListItem",
+        "position": 24,
+        "url": "https://tcarcade.com/classics/six-red/",
+        "name": "Six-Red Snooker"
+      },
+      {
+        "@type": "ListItem",
+        "position": 25,
+        "url": "https://tcarcade.com/classics/billiards/",
+        "name": "English Billiards"
       }
     ]
   }
@@ -210,49 +240,11 @@
       <li><b>Vs the computer, or a friend:</b> Chess and Checkers against our own engine at Easy, Medium or Hard, or two players on one phone or keyboard; Texas Hold'em against five computer players, each with a style to read.</li>
       <li><b>Your look:</b> the TC Arcade frost table, or the classic green felt — switch any time.</li>
     </ul>
-    <div class="game-grid" id="classics-grid">
-      <a class="game-card classic-card" href="../classics/solitaire/" style="--c:#38bdf8" data-classic="solitaire">
-        <div class="thumb"><img src="../classics/solitaire/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Solitaire</h3>
-          <p>Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/spider-solitaire/" style="--c:#a78bfa" data-classic="spider-solitaire">
-        <div class="thumb"><img src="../classics/spider-solitaire/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Spider Solitaire</h3>
-          <p>One suit, two or all four: build runs from King down to Ace to clear them off the table. Every deal can be won.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/freecell/" style="--c:#34d399" data-classic="freecell">
-        <div class="thumb"><img src="../classics/freecell/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>FreeCell</h3>
-          <p>Every card face up and four free cells to work with. Pure skill: every deal is winnable.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/minesweeper/" style="--c:#f87171" data-classic="minesweeper">
-        <div class="thumb"><img src="../classics/minesweeper/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Minesweeper</h3>
-          <p>Clear the field without setting off a mine. Our boards never make you guess.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/sudoku/" style="--c:#fbbf24" data-classic="sudoku">
-        <div class="thumb"><img src="../classics/sudoku/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Sudoku</h3>
-          <p>Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/word-search/" style="--c:#22d3ee" data-classic="word-search">
-        <div class="thumb"><img src="../classics/word-search/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Word Search</h3>
-          <p>Find every hidden word, across, down and diagonal, against the clock.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
+    <nav class="classics-jump" aria-label="Sections"><a href="#board">♞ Board games <small>9</small></a><a href="#cards">🂡 Card games <small>5</small></a><a href="#puzzles">🧩 Puzzles <small>6</small></a><a href="#table">🎱 Table games <small>5</small></a></nav>
+    <div id="classics-grid">
+      <section class="classics-shelf" id="board">
+        <div class="section-head"><h2>♞ Board games</h2><span class="muted small">Two players, one board: play the computer, a friend on the same screen, or a friend online.</span></div>
+        <div class="game-grid">
       <a class="game-card classic-card" href="../classics/checkers/" style="--c:#fb923c" data-classic="checkers">
         <div class="thumb"><img src="../classics/checkers/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
         <span class="play-cta">PLAY ▶</span>
@@ -267,34 +259,6 @@
           <p>Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.</p>
           <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
       </a>
-      <a class="game-card classic-card" href="../classics/video-poker/" style="--c:#f472b6" data-classic="video-poker">
-        <div class="thumb"><img src="../classics/video-poker/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Video Poker</h3>
-          <p>Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/texas-holdem/" style="--c:#34d399" data-classic="texas-holdem">
-        <div class="thumb"><img src="../classics/texas-holdem/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Texas Hold&#39;em</h3>
-          <p>A Texas Hold&#39;em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.</p>
-          <div class="meta"><span>Vs computer players</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/mini-crossword/" style="--c:#c4b5fd" data-classic="mini-crossword">
-        <div class="thumb"><img src="../classics/mini-crossword/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Mini Crossword</h3>
-          <p>A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/block-drop/" style="--c:#7dd3fc" data-classic="block-drop">
-        <div class="thumb"><img src="../classics/block-drop/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Block Drop</h3>
-          <p>Turn the falling blocks and fill a row from wall to wall to break it away. How long can you keep the well clear?</p>
-          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
-      </a>
       <a class="game-card classic-card" href="../classics/four-in-a-row/" style="--c:#facc15" data-classic="four-in-a-row">
         <div class="thumb"><img src="../classics/four-in-a-row/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
         <span class="play-cta">PLAY ▶</span>
@@ -307,13 +271,6 @@
         <span class="play-cta">PLAY ▶</span>
         <div class="body"><h3>Flip Discs</h3>
           <p>Trap the other side&#39;s discs between yours and flip them to your colour. Most discs at the end wins: against the computer, a friend on one screen, or online.</p>
-          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
-      </a>
-      <a class="game-card classic-card" href="../classics/dots-and-boxes/" style="--c:#38bdf8" data-classic="dots-and-boxes">
-        <div class="thumb"><img src="../classics/dots-and-boxes/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
-        <span class="play-cta">PLAY ▶</span>
-        <div class="body"><h3>Dots and Boxes</h3>
-          <p>Draw lines between the dots, close a box to claim it and go again. Most boxes wins: against the computer, a friend on one screen, or online.</p>
           <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
       </a>
       <a class="game-card classic-card" href="../classics/mancala/" style="--c:#f59e0b" data-classic="mancala">
@@ -351,6 +308,135 @@
           <p>Roll the dice, race your fifteen checkers home, hit the other side&#39;s blots and bear off first: against the computer, a friend on one screen, or online.</p>
           <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
       </a>
+        </div>
+      </section>
+      <section class="classics-shelf" id="cards">
+        <div class="section-head"><h2>🂡 Card games</h2><span class="muted small">Solitaire to suit every mood, and poker against the house or the table.</span></div>
+        <div class="game-grid">
+      <a class="game-card classic-card" href="../classics/solitaire/" style="--c:#38bdf8" data-classic="solitaire">
+        <div class="thumb"><img src="../classics/solitaire/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Solitaire</h3>
+          <p>Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/spider-solitaire/" style="--c:#a78bfa" data-classic="spider-solitaire">
+        <div class="thumb"><img src="../classics/spider-solitaire/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Spider Solitaire</h3>
+          <p>One suit, two or all four: build runs from King down to Ace to clear them off the table. Every deal can be won.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/freecell/" style="--c:#34d399" data-classic="freecell">
+        <div class="thumb"><img src="../classics/freecell/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>FreeCell</h3>
+          <p>Every card face up and four free cells to work with. Pure skill: every deal is winnable.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/video-poker/" style="--c:#f472b6" data-classic="video-poker">
+        <div class="thumb"><img src="../classics/video-poker/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Video Poker</h3>
+          <p>Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/texas-holdem/" style="--c:#34d399" data-classic="texas-holdem">
+        <div class="thumb"><img src="../classics/texas-holdem/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Texas Hold&#39;em</h3>
+          <p>A Texas Hold&#39;em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.</p>
+          <div class="meta"><span>Vs computer players</span><span>Free · no sign-up</span></div></div>
+      </a>
+        </div>
+      </section>
+      <section class="classics-shelf" id="puzzles">
+        <div class="section-head"><h2>🧩 Puzzles</h2><span class="muted small">Numbers, words and logic, with a new puzzle every day.</span></div>
+        <div class="game-grid">
+      <a class="game-card classic-card" href="../classics/minesweeper/" style="--c:#f87171" data-classic="minesweeper">
+        <div class="thumb"><img src="../classics/minesweeper/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Minesweeper</h3>
+          <p>Clear the field without setting off a mine. Our boards never make you guess.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/sudoku/" style="--c:#fbbf24" data-classic="sudoku">
+        <div class="thumb"><img src="../classics/sudoku/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Sudoku</h3>
+          <p>Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/word-search/" style="--c:#22d3ee" data-classic="word-search">
+        <div class="thumb"><img src="../classics/word-search/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Word Search</h3>
+          <p>Find every hidden word, across, down and diagonal, against the clock.</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/mini-crossword/" style="--c:#c4b5fd" data-classic="mini-crossword">
+        <div class="thumb"><img src="../classics/mini-crossword/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Mini Crossword</h3>
+          <p>A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/block-drop/" style="--c:#7dd3fc" data-classic="block-drop">
+        <div class="thumb"><img src="../classics/block-drop/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Block Drop</h3>
+          <p>Turn the falling blocks and fill a row from wall to wall to break it away. How long can you keep the well clear?</p>
+          <div class="meta"><span>Free play · deal of the day</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/dots-and-boxes/" style="--c:#38bdf8" data-classic="dots-and-boxes">
+        <div class="thumb"><img src="../classics/dots-and-boxes/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Dots and Boxes</h3>
+          <p>Draw lines between the dots, close a box to claim it and go again. Most boxes wins: against the computer, a friend on one screen, or online.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+        </div>
+      </section>
+      <section class="classics-shelf" id="table">
+        <div class="section-head"><h2>🎱 Table games</h2><span class="muted small">Pool in a quiet back room: the computer, a friend beside you, or a friend online.</span></div>
+        <div class="game-grid">
+      <a class="game-card classic-card" href="../classics/8-ball/" style="--c:#facc15" data-classic="8-ball">
+        <div class="thumb"><img src="../classics/8-ball/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>8-Ball</h3>
+          <p>Solids or stripes, then the black: pool in a back room with the jukebox on. Play the computer, a friend beside you, or a friend online.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/9-ball/" style="--c:#fb923c" data-classic="9-ball">
+        <div class="thumb"><img src="../classics/9-ball/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>9-Ball</h3>
+          <p>Always hit the lowest ball first, and whoever pots the 9 wins — even on the break. Play the computer, a friend beside you, or a friend online.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/snooker/" style="--c:#16a34a" data-classic="snooker">
+        <div class="thumb"><img src="../classics/snooker/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Snooker</h3>
+          <p>Fifteen reds and the colours on a full-size table, in an old snooker hall: the clock ticking, the referee calling your break. Play the computer or a friend beside you.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/six-red/" style="--c:#dc2626" data-classic="six-red">
+        <div class="thumb"><img src="../classics/six-red/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>Six-Red Snooker</h3>
+          <p>Snooker with six reds instead of fifteen: quick frames on the full-size table in the old hall, where every red counts and a 75 is the maximum. Play the computer, a friend beside you, or a friend online.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+      <a class="game-card classic-card" href="../classics/billiards/" style="--c:#eab308" data-classic="billiards">
+        <div class="thumb"><img src="../classics/billiards/thumb.svg" alt="" width="120" height="120" loading="lazy"></div>
+        <span class="play-cta">PLAY ▶</span>
+        <div class="body"><h3>English Billiards</h3>
+          <p>The old game of the snooker hall: three balls, and points for pots, in-offs and cannons. First to 100 wins. Play the computer, a friend beside you, or a friend online.</p>
+          <div class="meta"><span>Vs the computer · or two players</span><span>Free · no sign-up</span></div></div>
+      </a>
+        </div>
+      </section>
     </div>
     <section class="section" id="deals">
       <h2>Deals of the day</h2>
@@ -370,7 +456,7 @@
         <div><b>Zone 6 · Inferno</b><ul><li><a href="../games/magma-escape/">Magma Escape</a></li><li><a href="../games/avalanche-run/">Avalanche Run</a></li><li><a href="../games/dune-skiff/">Dune Skiff</a></li><li><a href="../games/obsidian-bridge/">Obsidian Bridge</a></li><li><a href="../games/sunken-tomb/">Sunken Tomb</a></li><li><a href="../games/inferno-vault/">Inferno Vault</a></li></ul></div>
         <div><b>Zone 7 · Emerald Wilds</b><ul><li><a href="../games/vine-swing/">Vine Swing</a></li><li><a href="../games/lily-hop/">Lily Hop</a></li><li><a href="../games/canopy-glide/">Canopy Glide</a></li><li><a href="../games/river-rapids/">River Rapids 3D</a></li><li><a href="../games/rhino-run/">Rhino Run</a></li><li><a href="../games/emerald-temple/">Emerald Temple</a></li></ul></div>
         <div><b>Zone 8 · Ember Keep</b><ul><li><a href="../games/ember-siege/">Ember Siege 3D</a></li></ul></div>
-        <div><b>Classics</b><ul><li><a href="../classics/solitaire/">Solitaire</a></li><li><a href="../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../classics/freecell/">FreeCell</a></li><li><a href="../classics/minesweeper/">Minesweeper</a></li><li><a href="../classics/sudoku/">Sudoku</a></li><li><a href="../classics/word-search/">Word Search</a></li><li><a href="../classics/checkers/">Checkers</a></li><li><a href="../classics/chess/">Chess</a></li><li><a href="../classics/video-poker/">Video Poker</a></li><li><a href="../classics/texas-holdem/">Texas Hold&#39;em</a></li><li><a href="../classics/mini-crossword/">Mini Crossword</a></li><li><a href="../classics/block-drop/">Block Drop</a></li><li><a href="../classics/four-in-a-row/">Four in a Row</a></li><li><a href="../classics/flip-discs/">Flip Discs</a></li><li><a href="../classics/dots-and-boxes/">Dots and Boxes</a></li><li><a href="../classics/mancala/">Mancala</a></li><li><a href="../classics/five-in-a-row/">Five in a Row</a></li><li><a href="../classics/nine-mens-morris/">Nine Men&#39;s Morris</a></li><li><a href="../classics/battle-fleet/">Battle Fleet</a></li><li><a href="../classics/backgammon/">Backgammon</a></li><li><a href="../classics/">All classic games</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../classics/solitaire/">Solitaire</a></li><li><a href="../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../classics/freecell/">FreeCell</a></li><li><a href="../classics/minesweeper/">Minesweeper</a></li><li><a href="../classics/sudoku/">Sudoku</a></li><li><a href="../classics/word-search/">Word Search</a></li><li><a href="../classics/checkers/">Checkers</a></li><li><a href="../classics/chess/">Chess</a></li><li><a href="../classics/video-poker/">Video Poker</a></li><li><a href="../classics/texas-holdem/">Texas Hold&#39;em</a></li><li><a href="../classics/mini-crossword/">Mini Crossword</a></li><li><a href="../classics/block-drop/">Block Drop</a></li><li><a href="../classics/four-in-a-row/">Four in a Row</a></li><li><a href="../classics/flip-discs/">Flip Discs</a></li><li><a href="../classics/dots-and-boxes/">Dots and Boxes</a></li><li><a href="../classics/mancala/">Mancala</a></li><li><a href="../classics/five-in-a-row/">Five in a Row</a></li><li><a href="../classics/nine-mens-morris/">Nine Men&#39;s Morris</a></li><li><a href="../classics/battle-fleet/">Battle Fleet</a></li><li><a href="../classics/backgammon/">Backgammon</a></li><li><a href="../classics/8-ball/">8-Ball</a></li><li><a href="../classics/9-ball/">9-Ball</a></li><li><a href="../classics/snooker/">Snooker</a></li><li><a href="../classics/six-red/">Six-Red Snooker</a></li><li><a href="../classics/billiards/">English Billiards</a></li><li><a href="../classics/">All classic games</a></li></ul></div>
         <div><b>By genre</b><ul><li><a href="../games/arcade/">Arcade</a></li><li><a href="../games/action/">Action</a></li><li><a href="../games/puzzle/">Puzzle</a></li><li><a href="../games/shooter/">Shooter</a></li><li><a href="../games/racing/">Racing &amp; driving</a></li><li><a href="../games/space/">Space</a></li><li><a href="../games/stealth/">Stealth</a></li><li><a href="../games/adventure/">3D adventure</a></li><li><a href="../games/snake/">Snake</a></li><li><a href="../games/3d/">3D games</a></li><li><a href="../games/legends/">Legends games</a></li><li><a href="../games/">All games</a></li></ul></div>
         <div><b>Site</b><ul>
           <li><a href="../">Home</a></li>

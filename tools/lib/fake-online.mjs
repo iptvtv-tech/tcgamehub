@@ -1,6 +1,6 @@
 // A fake Supabase for online play: the same rules as supabase/online.sql (which tools/e2e-online-sql.mjs
 // proves on a real PostgreSQL), in memory. Used by tools/check-online.mjs and the browser tests.
-export const ONLINE_GAMES = ['chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball'];
+export const ONLINE_GAMES = ['chess', 'checkers', 'four-in-a-row', 'flip-discs', 'dots-and-boxes', 'mancala', 'five-in-a-row', 'battle-fleet', 'nine-mens-morris', 'backgammon', '8-ball', '9-ball', 'snooker', 'six-red', 'billiards'];
 export function fakeOnlineServer() {
   const rooms = new Map(); let n = 0, t = 0, r = 12345;
   // Backgammon's dice, rolled by the server (a fixed sequence here, so tests repeat); the first is never a double
@@ -33,7 +33,7 @@ export function fakeOnlineServer() {
       if (g.status !== 'playing') err('This game is over.');
       if (p_ply !== g.moves.length) err('Out of step: reload the game.');
       if (g.moves.length % 2 !== seat) err('It is not your turn.');
-      if (!/^[A-Za-z0-9=.:,+ -]{1,255}$/.test(p_move || '')) err('Invalid move');
+      if (!/^[A-Za-z0-9=.:,+ -]+$/.test(p_move || '') || p_move.length > 4000) err('Invalid move');
       if (p_result != null && !((['0', '1'].includes(p_result) && p_reason === 'mate') || (p_result === 'draw' && ['stalemate', 'rules'].includes(p_reason)))) err('Invalid result');
       g.moves.push(p_move); g.draw_offer = null;
       if (g.game === 'backgammon' && p_result == null) g.rolls.push(roll(false));
