@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '⚓', title: 'Battle Fleet gets real ships', href: 'classics/battle-fleet/',
+    text: 'Battle Fleet has a new look: proper warships with turrets, bridges and a helipad, a submarine and a patrol boat, a chart with A to J and 1 to 10, splashes for misses, fires for hits and burnt-out wrecks for sunk ships.' },
   { date: '2026-12-17', icon: '📼', title: 'Christmas Oldies on the Jukebox', href: 'shop/',
     text: 'A cassette of real Christmas records from 1904 to 1925: Silent Night (sung, and on the organ), O Come, All Ye Faithful and Auld Lang Syne. On sale in December only, and yours all year once bought. Crackle included.' },
   { date: '2026-12-17', icon: '🎵', title: 'A Jukebox page and a tidier Token Shop', href: 'jukebox/',
