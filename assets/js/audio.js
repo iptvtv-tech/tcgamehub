@@ -478,14 +478,14 @@ export const Sound = {
   stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; fileTok++; if (fileSrc) { const f = fileSrc; fileSrc = null; try { f.stop(); } catch { /* already stopped */ } } },
   /** Loop a recorded track (an audio file, for the Jukebox's chiptunes) through the music bus, so the music
    *  switch, the mute and Sound.levels() all apply to it. Resolves once it starts (or was stopped first). */
-  async playFile(url, { loop = true, onEnd = null } = {}) {
+  async playFile(url, { loop = true, onEnd = null, gain = 1 } = {}) {
     const c = ac(); if (!c) return;
     this.stopMusic();
     const tok = ++fileTok;
     let buf = fileCache.get(url);
     if (!buf) { buf = await c.decodeAudioData(await (await fetch(url)).arrayBuffer()); fileCache.set(url, buf); }
     if (tok !== fileTok) return;               // stopped (or another track picked) while it loaded
-    const g = c.createGain(); g.gain.value = 0.14;  // a mastered file is ~17 dB louder than the synth tunes on this bus (measured): level them
+    const g = c.createGain(); g.gain.value = 0.14 * gain;  // a mastered file is ~17 dB louder than the synth tunes on this bus (measured): level them
     const src = c.createBufferSource(); src.buffer = buf; src.loop = loop;
     src.connect(g); g.connect(musicBus); src.start();
     fileSrc = src;

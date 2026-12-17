@@ -588,6 +588,9 @@ main.shop[data-filter="afford"] [data-aisle]:not([data-aisle="mine"]) :is(.is-ow
 .album-art b { font-size: .8em; text-shadow: 0 1px 2px #000; }
 .album-art.z1 { --hue: #22d3ee; } .album-art.z2 { --hue: #a78bfa; } .album-art.z3 { --hue: #f472b6; } .album-art.z4 { --hue: #facc15; }
 .album-art.z5 { --hue: #60a5fa; } .album-art.z6 { --hue: #fb923c; } .album-art.z7 { --hue: #4ade80; }
+.album-art.tape { font-size: 1.6em; border-radius: 10px; background: linear-gradient(#efe3c4 0 58%, #c2410c 58% 66%, #ea580c 66% 74%, #d97706 74% 82%, #7c2d12 82%); box-shadow: 0 0 0 2px #6b4f2a, 0 4px 14px #0008; filter: sepia(.25); }
+.album.cassette { background: linear-gradient(160deg, #3a2412, var(--card) 65%); border-color: #d9770688; }
+.album.cassette .album-name b { font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #fde68a; }
 .album-art.chip { font-size: 1.5em; background: radial-gradient(circle, #1e293b, #0b0b1a); }
 .album-name { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; }
 .album-name .meter { height: 5px; max-width: 240px; }

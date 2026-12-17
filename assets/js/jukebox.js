@@ -3,10 +3,13 @@
 //  Tracks are the original music of Zones 1–7. The music itself (bpm, chords, kit, tune) is read from each
 //  game's own file into jukebox-music.js by `node tools/check-jukebox.mjs --write`; the check (in test-all)
 //  fails if a game's music changes and the Jukebox copy doesn't. Cosmetic only, like everything in the Shop.
-//  Tracks with a `file` (zone 0, the Free Chiptunes shelf) are recorded CC0 chiptunes in assets/music/, played by Sound.playFile.
+//  Tracks with a `file` (zone 0) are recordings in assets/music/, played by Sound.playFile: CC0 chiptunes, and the
+//  Christmas Oldies cassette's public-domain Edison recordings (`album`, `gain` lifts the quiet old transfers).
 // ─────────────────────────────────────────────────────────────
 /** The credit line on the Free Chiptunes shelf. */
 export const CHIP_CREDITS = 'Free Chiptunes by Juhani Junkala and Zane Little, released as CC0 (no rights reserved) on OpenGameArt.org. Thank you!';
+/** The credit line for the Christmas Oldies cassette's public-domain recordings. */
+export const XMAS_CREDITS = 'Christmas Oldies: Edison recordings from 1904 to 1925, in the public domain, transferred by the UCSB Library Cylinder Audio Archive and the Thomas Edison National Historical Park (NPS). Thank you!';
 
 export const TRACKS = [
   // Zone 1
@@ -58,6 +61,12 @@ export const TRACKS = [
   { id: 't-rhino-run',       game: 'rhino-run',       name: 'Rhino Run: Stampede',              zone: 7, price: 100, src: ['game.js', 'MUSIC'], added: '2026-12-16' },
   { id: 't-emerald-temple',  game: 'emerald-temple',  name: 'Emerald Temple: Old Stones',       zone: 7, price: 100, src: ['game.js', 'MUSIC'], added: '2026-12-16' },
   // Free Chiptunes: recorded CC0 music (no rights reserved), credited on the shelf all the same
+  // The Christmas Oldies cassette: real Edison recordings, 1904-1925, public domain (recorded before 1926, every writer
+  // died before 1956). Sold in December only (season 'winter'); once bought, yours all year. Expect crackle.
+  { id: 't-xmas-silent-night-1912', album: 'cassette-christmas', name: 'Christmas Oldies: Silent Night (1912)', zone: 0, price: 40, season: 'winter', gain: 1.6, file: 'assets/music/xmas-silent-night-1912.mp3', by: 'Elizabeth Spencer, Harry Anthony and James F. Harrison', license: 'PD', source: 'https://cylinders.library.ucsb.edu/search.php?queryType=@attr+1=1020&num=1&start=1&query=cylinder0678', archive: 'UCSB Library Cylinder Audio Archive', added: '2026-12-17' },
+  { id: 't-xmas-o-come-1904', album: 'cassette-christmas', name: 'Christmas Oldies: O Come, All Ye Faithful (1904)', zone: 0, price: 40, season: 'winter', gain: 1.6, file: 'assets/music/xmas-o-come-all-ye-faithful-1904.mp3', by: 'Edison Male Quartet', license: 'PD', source: 'https://home.nps.gov/edis/learn/photosmultimedia/upload/O-come-all-ye-faithful_EDIS-SRP-0411-11.mp3', archive: 'Thomas Edison National Historical Park, NPS (Peter N. Dilg collection)', added: '2026-12-17' },
+  { id: 't-xmas-silent-night-organ-1925', album: 'cassette-christmas', name: 'Christmas Oldies: Silent Night, on the organ (1925)', zone: 0, price: 40, season: 'winter', gain: 1.6, file: 'assets/music/xmas-silent-night-organ-1925.mp3', by: 'Frederick Kinsley', license: 'PD', source: 'https://home.nps.gov/edis/learn/photosmultimedia/upload/Silent-night_EDIS-SRP-0485-07-2.mp3', archive: 'Thomas Edison National Historical Park, NPS', added: '2026-12-17' },
+  { id: 't-xmas-auld-lang-syne-1910', album: 'cassette-christmas', name: 'Christmas Oldies: Auld Lang Syne (1910)', zone: 0, price: 40, season: 'winter', gain: 1.6, file: 'assets/music/xmas-auld-lang-syne-1910.mp3', by: 'Marie Narelle', license: 'PD', source: 'https://cylinders.library.ucsb.edu/search.php?queryType=@attr+1=1020&num=1&start=1&query=cylinder1917', archive: 'UCSB Library Cylinder Audio Archive', added: '2026-12-17' },
   { id: 't-chip-retro-title-screen', name: 'Retro Game Music: Title Screen', zone: 0, price: 50, file: 'assets/music/retro-title-screen.mp3', by: 'Juhani Junkala', license: 'CC0', source: 'https://opengameart.org/content/5-chiptunes-action', added: '2026-12-16' },
   { id: 't-chip-retro-level-1', name: 'Retro Game Music: Level 1', zone: 0, price: 50, file: 'assets/music/retro-level-1.mp3', by: 'Juhani Junkala', license: 'CC0', source: 'https://opengameart.org/content/5-chiptunes-action', added: '2026-12-16' },
   { id: 't-chip-retro-level-2', name: 'Retro Game Music: Level 2', zone: 0, price: 50, file: 'assets/music/retro-level-2.mp3', by: 'Juhani Junkala', license: 'CC0', source: 'https://opengameart.org/content/5-chiptunes-action', added: '2026-12-16' },
@@ -81,10 +90,11 @@ export const TRACKS = [
 
 /** Albums: how the Shop sells tracks (as packs) and how the Jukebox page groups them. A zone's game tunes are one
  *  album; each recorded chiptune pack is its own (the part of the name before the colon). */
-export const albumOf = (t) => t.zone ? `zone-${t.zone}` : `chip-${t.name.split(':')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+export const albumOf = (t) => t.album || (t.zone ? `zone-${t.zone}` : `chip-${t.name.split(':')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
 export const ALBUMS = [...new Set(TRACKS.map(albumOf))].map((id) => {
   const tracks = TRACKS.filter((t) => albumOf(t) === id), t0 = tracks[0];
-  return { id, tracks, zone: t0.zone, name: t0.zone ? `Zone ${t0.zone} game music` : t0.name.split(':')[0], by: t0.by || 'TC Arcade' };
+  return { id, tracks, zone: t0.zone, name: t0.zone ? `Zone ${t0.zone} game music` : t0.name.split(':')[0], by: t0.album ? 'Edison recordings, 1904–1925' : t0.by || 'TC Arcade',
+    cassette: id.startsWith('cassette-'), season: t0.season || null };
 }).sort((a, b) => (a.zone || 99) - (b.zone || 99));
 /** A track's own title without its album ("Level 1" from "Retro Game Music: Level 1"). */
 export const trackTitle = (t) => t.zone ? t.name : t.name.split(': ').slice(1).join(': ');

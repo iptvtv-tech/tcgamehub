@@ -1,6 +1,6 @@
 import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP, FEATURED_FROM, weekEnds, FRAMES, inSeason, TRACKS, CARDS, isNew } from './tokens.js';
 import { drawPlayerCard, shareCard } from './player-card.js';
-import { CHIP_CREDITS, ALBUMS, trackTitle } from './jukebox.js';
+import { CHIP_CREDITS, XMAS_CREDITS, ALBUMS, trackTitle } from './jukebox.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -151,7 +151,7 @@ async function playTrack(id) {
   playing = id;
   if (!Sound.musicOn) Sound.setMusic(true);   // pressing play is asking for music
   const t = TRACKS.find((x) => x.id === id);
-  if (t.file) Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href).catch(() => { if (playing === id) { playing = null; render(); } });
+  if (t.file) Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href, { gain: t.gain || 1 }).catch(() => { if (playing === id) { playing = null; render(); } });
   else Sound.startMusic(MUSIC[id]);
   previewTimer = setTimeout(() => { Sound.stopMusic(); playing = null; render(); }, 15000);
   render();
@@ -160,12 +160,12 @@ const albumLeft = (a) => a.tracks.filter((t) => !Tokens.owns(t.id));
 const albumCost = (a) => albumLeft(a).reduce((n, t) => n + Tokens.priceNow(t.id), 0);
 function albumCard(a) {
   const left = albumLeft(a), have = a.tracks.length - left.length, cost = albumCost(a), can = left.length && Tokens.balance() >= cost;
-  const art = a.zone ? `<span class="album-art z${a.zone}" aria-hidden="true"><b>${a.zone}</b></span>` : '<span class="album-art chip" aria-hidden="true">💾</span>';
+  const art = a.zone ? `<span class="album-art z${a.zone}" aria-hidden="true"><b>${a.zone}</b></span>` : a.cassette ? '<span class="album-art tape" aria-hidden="true">📼</span>' : '<span class="album-art chip" aria-hidden="true">💾</span>';
   const open = openAlbum === a.id || a.tracks.some((t) => t.id === playing);
   const armed = buyAllArmed === a.id;
-  return `<div class="album${left.length ? '' : ' owned'}" id="album-${a.id}" data-album="${a.id}">
+  return `<div class="album${left.length ? '' : ' owned'}${a.cassette ? ' cassette' : ''}" id="album-${a.id}" data-album="${a.id}">
     <div class="album-top">${art}<div class="album-name"><b>${esc(a.name)}</b>
-      <span class="muted small">${a.zone ? 'TC Arcade' : `by ${esc(a.by)} · CC0`} · ${a.tracks.length} tracks · ${have ? `${have} yours` : 'none yours yet'}</span>
+      <span class="muted small">${a.zone ? 'TC Arcade' : a.cassette ? `${esc(a.by)} · public domain · December only` : `by ${esc(a.by)} · CC0`} · ${a.tracks.length} tracks · ${have ? `${have} yours` : 'none yours yet'}</span>
       <span class="meter"><i style="width:${Math.round(100 * have / a.tracks.length)}%"></i></span></div>
       <div class="album-act">${!left.length ? '<a class="btn small" href="../jukebox/">▶ Play on the Jukebox</a>'
         : `<button class="btn small${can ? ' primary' : ''}${armed ? ' armed' : ''}" data-buyall="${a.id}" ${can ? '' : 'disabled'}>${armed ? `Tap again: ${left.length} tracks for 🪙 ${fmtN(cost)}` : `${have ? 'Buy the rest' : 'Buy the album'} 🪙 ${fmtN(cost)}`}</button>`}</div></div>
@@ -242,7 +242,8 @@ function render() {
     ...EFFECTS.filter((e) => e.prestige).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx'))].join('');
   $('week').innerHTML = thisWeek();
   $('frame-grid').innerHTML = forSale(FRAMES).map(frameCard).join('');
-  $('albums').innerHTML = ALBUMS.map(albumCard).join('');
+  // a seasonal album (the Christmas Oldies cassette) is on the shelf in its season, and all year once any of it is yours
+  $('albums').innerHTML = ALBUMS.filter((a) => !a.season || inSeason(a) || a.tracks.some((t) => Tokens.owns(t.id))).map(albumCard).join('');
   $('skin-grid').innerHTML = CARDS.map(cardCard).join('');
   $('card-grid').innerHTML = CARDS.map(cardCard).join('');
   if ($('profile').open) redrawCard();
@@ -333,7 +334,7 @@ function setFilter(f) {
 /** The player card lives in a panel opened from the wallet. */
 function openProfile() { const d = $('profile'); if (!d.open) d.showModal(); redrawCard(); }
 
-$('chip-credits').textContent = CHIP_CREDITS;
+$('chip-credits').textContent = `${CHIP_CREDITS} ${XMAS_CREDITS}`;
 render();
 route(!!location.hash);
 addEventListener('hashchange', () => route(true));

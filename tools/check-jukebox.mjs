@@ -26,8 +26,13 @@ for (const t of TRACKS) {
     const f = path.join(ROOT, t.file);
     if (check(fs.existsSync(f), `${t.id}: ${t.file} not found`)) check(fs.statSync(f).size < 4.5e6, `${t.id}: ${t.file} is over 4.5 MB`);
     check(/^assets\/music\/[a-z0-9-]+\.mp3$/.test(t.file), `${t.id}: files live in assets/music/ as .mp3`);
-    check(t.by && t.license === 'CC0' && /^https:\/\/opengameart\.org\//.test(t.source || ''), `${t.id}: needs by, license 'CC0' and its source page`);
-    check(t.zone === 0, `${t.id}: recorded tracks go on the Free Chiptunes shelf (zone 0)`);
+    if (t.license === 'PD') {           // a public-domain recording (the Christmas Oldies cassette): old enough, from an archive that allows any use
+      check(t.by && t.archive && /^https:\/\/(cylinders\.library\.ucsb\.edu|home\.nps\.gov)\//.test(t.source || ''), `${t.id}: needs by, archive and its UCSB or NPS source`);
+      const yr = +(t.name.match(/\((?:[^)]*\s)?(\d{4})\)$/) || [])[1];
+      check(yr && yr < 1926, `${t.id}: public-domain recordings must be from before 1926 (year in the name)`);
+      check(t.season === 'winter' && /^cassette-/.test(t.album || ''), `${t.id}: the old recordings are the Christmas Oldies cassette, sold in December`);
+    } else check(t.by && t.license === 'CC0' && /^https:\/\/opengameart\.org\//.test(t.source || ''), `${t.id}: needs by, license 'CC0' and its source page`);
+    check(t.zone === 0, `${t.id}: recorded tracks go on the zone 0 shelves`);
     continue;
   }
   const file = path.join(ROOT, 'games', t.game, t.src[0]);
@@ -39,7 +44,7 @@ for (const t of TRACKS) {
 check(new Set(TRACKS.map((t) => t.id)).size === TRACKS.length, 'track ids must be unique');
 // the Shop sells music album by album: every track sits in exactly one album
 check(ALBUMS.reduce((n, a) => n + a.tracks.length, 0) === TRACKS.length, 'every track belongs to exactly one album');
-check(new Set(ALBUMS.map((a) => a.id)).size === ALBUMS.length && ALBUMS.every((a) => /^(zone-\d+|chip-[a-z0-9-]+)$/.test(a.id)), 'album ids are unique (zone-N or chip-<pack>)');
+check(new Set(ALBUMS.map((a) => a.id)).size === ALBUMS.length && ALBUMS.every((a) => /^(zone-\d+|chip-[a-z0-9-]+|cassette-[a-z0-9-]+)$/.test(a.id)), 'album ids are unique (zone-N, chip-<pack> or cassette-<name>)');
 for (const t of TRACKS) check(/^\d{4}-\d{2}-\d{2}$/.test(t.added || ''), `${t.id}: needs an added date (YYYY-MM-DD) for the NEW badge`);
 // the Jukebox page: its own page and script, linked from the Shop and every footer
 {
@@ -54,4 +59,4 @@ if (process.argv.includes('--write')) { fs.writeFileSync(OUT, text); console.log
 else check(fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === text, 'assets/js/jukebox-music.js is out of date with the games\' music: run node tools/check-jukebox.mjs --write');
 
 if (fails.length) { console.error(`✗ jukebox: ${fails.length} problem(s)\n  ${fails.join('\n  ')}`); process.exit(1); }
-console.log(`✓ jukebox: ${TRACKS.length} tracks, each the game's own music or a credited CC0 chiptune (🪙 ${TRACKS.reduce((n, t) => n + t.price, 0).toLocaleString('en-GB')} for the lot)`);
+console.log(`✓ jukebox: ${TRACKS.length} tracks, each the game's own music, a credited CC0 chiptune or a public-domain recording (🪙 ${TRACKS.reduce((n, t) => n + t.price, 0).toLocaleString('en-GB')} for the lot)`);
