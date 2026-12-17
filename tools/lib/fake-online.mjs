@@ -28,7 +28,7 @@ export function fakeOnlineServer() {
       if (g.status !== 'playing') err('This game is over.');
       if (p_ply !== g.moves.length) err('Out of step: reload the game.');
       if (g.moves.length % 2 !== seat) err('It is not your turn.');
-      if (!/^[A-Za-z0-9=.:,+ -]{1,255}$/.test(p_move || '')) err('Invalid move');
+      if (!/^[A-Za-z0-9=.:,+ -]+$/.test(p_move || '') || p_move.length > 4000) err('Invalid move');
       if (p_result != null && !((['0', '1'].includes(p_result) && p_reason === 'mate') || (p_result === 'draw' && ['stalemate', 'rules'].includes(p_reason)))) err('Invalid result');
       g.moves.push(p_move); g.draw_offer = null;
       if (p_result) { g.status = 'over'; g.result = p_result; g.reason = p_reason; }

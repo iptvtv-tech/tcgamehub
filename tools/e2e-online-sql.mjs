@@ -153,6 +153,13 @@ try {
   refuses('online_move', `${q(p0.code)}, ${q(p1.secret)}, 1, '0a1b; drop'`, /Invalid move/, 'a pool visit with odd characters is refused');
   v = call('online_move', `${q(p0.code)}, ${q(p1.secret)}, 1, '0a1b2c3d4e=8', '0', 'mate'`);
   ok(v.status === 'over' && v.result === '0', 'the last visit can give the win to the other seat (potting the 8 early)');
+  // snooker: a big break is a long visit (a 147 is 36 shots); up to 4000 characters
+  const s0 = call('online_create', `'snooker', 'Sid', 0`); const s1 = call('online_join', `${q(s0.code)}, 'Ted'`);
+  const longVisit = Array.from({ length: 300 }, () => '0a1b2c3d4e').join(' ');
+  v = call('online_move', `${q(s0.code)}, ${q(s0.secret)}, 0, ${q(longVisit)}`);
+  ok(v.moves?.[0]?.length === longVisit.length, 'a 3,300-character snooker visit is kept whole');
+  refuses('online_move', `${q(s0.code)}, ${q(s1.secret)}, 1, ${q('0a1b2c3d4e '.repeat(400))}`, /Invalid move/, 'a visit over 4000 characters is refused');
+  for (const game of ['six-red', 'billiards']) ok(!!call('online_create', `${q(game)}, 'Hal', 0`).code, `${game} rooms can be made`);
   const n9 = call('online_create', `'9-ball', 'Ivy', 1`);
   ok(n9.code && call('online_get', `${q(n9.code)}`).game === '9-ball', '9-ball rooms can be made');
 

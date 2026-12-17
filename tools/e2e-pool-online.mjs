@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
 const shots = (process.argv.find((a) => a.startsWith('--shots=')) || '').slice(8);
 const shot = (p, n) => (shots ? p.screenshot({ path: `${shots}/${n}.png` }).catch(() => {}) : null);
 const url = (process.argv.find((a) => a.startsWith('--url=')) || '--url=http://127.0.0.1:8765').slice(6);
-const only = (process.argv.find((a) => a.startsWith('--games=')) || '--games=8-ball,9-ball').slice(8).split(',');
+const only = (process.argv.find((a) => a.startsWith('--games=')) || '--games=8-ball,9-ball,snooker').slice(8).split(',');
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); if (!ok) console.log(`  ✗ ${msg}`); };
 const browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {}) });
@@ -140,6 +140,15 @@ for (const id of only) {
     if (await A.evaluate(() => !!window.pool.game.over)) break;
   }
   check((await table(A)) === (await table(B)), `${id}: rematch tables differ`);
+  if (id === 'snooker') {
+    // conceding online: the other player wins, both see it
+    await A.waitForSelector('[data-act="concede"]:not([hidden])', { timeout: 5000 }).catch(() => check(false, 'snooker: no Concede button online'));
+    await A.click('[data-act="concede"]'); await A.click('[data-act="concede"]');
+    const ok = await until(() => S.rooms.get(code2).status === 'over', 5000);
+    check(ok && S.rooms.get(code2).reason === 'resign' && S.rooms.get(code2).result === '0', `snooker: conceding online went wrong (${S.rooms.get(code2).status} ${S.rooms.get(code2).result} ${S.rooms.get(code2).reason})`);
+    const hb2 = await B.waitForFunction(() => document.querySelector('[data-result]:not([hidden]) h2')?.textContent, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+    check(/conceded: you win/.test(hb2), `snooker: the winner's end card reads "${hb2}"`);
+  }
   for (const p of [A, B, W]) check(!p.errors.length, `${id}: page errors: ${p.errors.join(' | ')}`);
   for (const p of [A, B, W]) await p.context().close();
 

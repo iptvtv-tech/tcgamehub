@@ -319,7 +319,10 @@ export function poolPage(variant) {
     if (concedeBtn) concedeBtn.hidden = !canConcede();
   }
   /** Snooker: the player at the table (or you, against the computer) may concede the frame. */
-  function canConcede() { return snk && !!g && !g.over && !g.isBreak && !online() && phase !== 'moving'; }
+  function canConcede() {
+    if (!snk || !g || g.over || g.isBreak || phase === 'moving') return false;
+    return !online() || (!!ol.room && ol.room.seat !== null && ol.room.view?.status === 'playing');
+  }
   function statusText(report) {
     if (!g) return online() ? onlineStatus() : '';
     if (g.over) return '';
@@ -521,6 +524,7 @@ export function poolPage(variant) {
     if (!canConcede()) return;
     if (!concedeBtn.dataset.armed) { concedeBtn.dataset.armed = '1'; concedeBtn.textContent = '🏳️ Tap again to concede'; setTimeout(() => { delete concedeBtn.dataset.armed; concedeBtn.textContent = '🏳️ Concede'; }, 3000); return; }
     delete concedeBtn.dataset.armed; concedeBtn.textContent = '🏳️ Concede';
+    if (online()) { ol.resign(); return; }
     giveUp(vsAI() ? game.me : g.turn);
   };
   roomBtn.onclick = () => { PoolSound.unlock(); PoolSound.setRoom(!PoolSound.roomOn); paintSoundBtns(); };
@@ -626,15 +630,19 @@ export function poolPage(variant) {
     paint();
     void r;
   }
+  function onlineHeadline(v, r) {
+    if (!snk) return endWords(v, r.seat, names, v.reason === 'mate' ? `${names[ended.winner] ?? ''}${g?.over?.text ? ` — ${g.over.text}` : ''}` : '');
+    const frame = g ? `Frame ${Math.max(...g.score)}–${Math.min(...g.score)}` : 'Frame over';
+    return endWords(v, r.seat, names, frame).replace('resigned', 'conceded');
+  }
   function showOnlineEnd() {
     const r = ol.room, v = r?.view;
     if (!v || !ended) return;
     const player = r && r.seat !== null, over = v.status === 'over';
     const again = !player ? '' : v.next_code ? '<button class="btn primary" data-follow>▶ Play the rematch</button>' : `<button class="btn primary" data-rematch ${over ? '' : 'disabled'}>🔁 Rematch</button>`;
-    const why = g?.over?.text ? ` — ${g.over.text}` : '';
     resultEl.hidden = false;
     resultEl.innerHTML = `<div class="hall-card classic-win">
-        <h2>${esc(endWords(v, r.seat, names, v.reason === 'mate' ? `${names[ended.winner] ?? ''}${why}` : ''))}</h2>
+        <h2>${esc(onlineHeadline(v, r))}</h2>
         <p class="muted">${g?.shots ?? 0} shots.${v.next_code ? ` ${esc(v.names[1 - r.seat] || 'Your friend')} wants a rematch.` : ''}</p>
         <p class="ice-share-btns">${again} <button class="btn" data-leave>✖ Leave</button></p>
       </div>`;
@@ -645,7 +653,7 @@ export function poolPage(variant) {
 
   newGame_();
   requestAnimationFrame(frame);
-  ol.ready().then((on) => { if (snk) on = false; $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame_(); } });
+  ol.ready().then((on) => { $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame_(); } });
   ol.start().then((opened) => { if (opened) { prefs.mode = 'online'; panel.open = innerWidth > 700; paint(); } });
 
   // for tests

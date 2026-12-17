@@ -9,6 +9,8 @@
 --  • Each seat has a secret that only the device sitting there knows (kept in that browser). Every
 --    change goes through the functions below, which check the secret, whose turn it is and the move
 --    number, so a double tap or a second tab can't move twice and nobody can move for the other side.
+--  • Pool and snooker: one move is a whole visit to the table (every shot until the turn passes, joined
+--    by spaces), so a big break is long text (up to 4000 characters).
 --  • Seat 0 moves first (White in Chess, Black in Checkers), seat 1 second. Moves are short text
 --    ("e2e4", "e7e8q", "22-18", "15x22x29"); both browsers check them with the game's own rules.
 --  • No scores, no chat: names only (the same rules as the leaderboards), and rooms are deleted after
@@ -35,7 +37,7 @@ create table if not exists public.online_games (
 );
 -- the games that can be played online (re-runnable: the list grows as games are added)
 alter table public.online_games drop constraint if exists online_games_game_check;
-alter table public.online_games add constraint online_games_game_check check (game in ('chess', 'checkers', '8-ball', '9-ball'));
+alter table public.online_games add constraint online_games_game_check check (game in ('chess', 'checkers', '8-ball', '9-ball', 'snooker', 'six-red', 'billiards'));
 create index if not exists online_games_updated_idx on public.online_games (updated_at);
 alter table public.online_games enable row level security;   -- no policies: only the functions below can touch it
 
@@ -118,7 +120,7 @@ create or replace function public.online_create(p_game text, p_name text, p_seat
 returns json language plpgsql volatile security definer set search_path = public as $$
 declare v_name text; v_code text; v_secret text;
 begin
-  if p_game not in ('chess', 'checkers', '8-ball', '9-ball') then raise exception 'Unknown game'; end if;
+  if p_game not in ('chess', 'checkers', '8-ball', '9-ball', 'snooker', 'six-red', 'billiards') then raise exception 'Unknown game'; end if;
   if p_seat not in (0, 1) then raise exception 'Invalid seat'; end if;
   v_name := public._online_name(p_name);
   perform public._rate_limit();
@@ -178,7 +180,7 @@ begin
   if p_ply is distinct from v_ply then raise exception 'Out of step: reload the game.'; end if;
   if v_ply % 2 <> v_seat then raise exception 'It is not your turn.'; end if;
   -- (a pool move is a whole visit: several shots in base 36, joined by spaces)
-  if p_move is null or p_move !~ '^[A-Za-z0-9=.:,+ -]{1,255}$' then raise exception 'Invalid move'; end if;
+  if p_move is null or length(p_move) > 4000 or p_move !~ '^[A-Za-z0-9=.:,+ -]+$' then raise exception 'Invalid move'; end if;
   if p_result is not null and (p_result not in ('0', '1', 'draw') or p_reason not in ('mate', 'stalemate', 'rules')) then
     raise exception 'Invalid result';
   end if;
