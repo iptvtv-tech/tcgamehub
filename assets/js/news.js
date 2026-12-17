@@ -20,6 +20,8 @@ export const NEWS = [
     text: 'Two pool games on the Classics shelf, in a back room with the jukebox playing. Real table physics with draw, follow and side spin. Play the computer at three levels, a friend on the same screen, or a friend online. Try 9-Ball too.' },
   { date: '2026-12-17', icon: '🗂️', title: 'The Classics, in sections', href: 'classics/',
     text: 'The Classics shelf is now split into board games, card games, puzzles and the new table games, so your favourite is easier to find.' },
+  { date: '2026-12-17', icon: '⚓', title: 'Battle Fleet gets real ships', href: 'classics/battle-fleet/',
+    text: 'Battle Fleet has a new look: proper warships with turrets, bridges and a helipad, a submarine and a patrol boat, a chart with A to J and 1 to 10, splashes for misses, fires for hits and burnt-out wrecks for sunk ships.' },
   { date: '2026-12-17', icon: '📼', title: 'Christmas Oldies on the Jukebox', href: 'shop/',
     text: 'A cassette of real Christmas records from 1904 to 1925: Silent Night (sung, and on the organ), O Come, All Ye Faithful and Auld Lang Syne. On sale in December only, and yours all year once bought. Crackle included.' },
   { date: '2026-12-17', icon: '🎵', title: 'A Jukebox page and a tidier Token Shop', href: 'jukebox/',

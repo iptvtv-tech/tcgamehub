@@ -141,31 +141,76 @@ html[data-look="classic"] .nm1a { stop-color: #6b7280; } html[data-look="classic
 @media (prefers-reduced-motion: reduce) { .nm-piece.new, .nm-piece.take { animation: none; } }
 
 /* ── Battle Fleet: their sea (fire here) and your fleet ── */
-[data-classic="battle-fleet"] { --bf-sea: #0b3954; --bf-grid: #7dd3fc33; --bf-ship: linear-gradient(160deg, #cbd5e1, #64748b); --bf-hit: #f97316; --bf-miss: #e0f2fe; --bf-sunk: #b91c1c; }
-html[data-look="classic"] [data-classic="battle-fleet"] { --bf-sea: #dbeafe; --bf-grid: #1e3a8a33; --bf-ship: linear-gradient(160deg, #6b7280, #374151); --bf-hit: #dc2626; --bf-miss: #1e3a8a; --bf-sunk: #7f1d1d; --s0: #2563eb; --s1: #dc2626; }
-.bf-board { position: relative; width: 100%; max-width: 860px; display: flex; flex-wrap: wrap; gap: 14px 22px; justify-content: center; align-items: flex-start; user-select: none; -webkit-user-select: none; }
-.bf-sea { flex: 1 1 360px; max-width: 460px; min-width: 0; }
-.bf-sea.small { flex: 0 1 300px; max-width: 300px; }
+[data-classic="battle-fleet"] {
+  --bf-sea: radial-gradient(120% 90% at 25% 0%, #1b6f96 0%, #0d4566 45%, #072a42 100%); --bf-wave: #bae6fd; --bf-grid: #7dd3fc26; --bf-label: #7dd3fc;
+  --bf-hull: #5b6b80; --bf-deck: #a9b6c6; --bf-top: #e2e8f0; --bf-gun: #2b3645; --bf-win: #38bdf8; --bf-fun: #64748b; --bf-shine: #ffffff66; --bf-pad: #3f4c5e;
+  --bf-hit: #f97316; --bf-miss: #e0f2fe; --bf-sunk: #b91c1c;
+}
+html[data-look="classic"] [data-classic="battle-fleet"] {
+  --bf-sea: radial-gradient(120% 90% at 25% 0%, #eff6ff 0%, #cfe3fb 50%, #a9c8ee 100%); --bf-wave: #1e3a8a; --bf-grid: #1e3a8a2e; --bf-label: #93c5fd;
+  --bf-hull: #4b5563; --bf-deck: #9ca3af; --bf-top: #e5e7eb; --bf-gun: #1f2937; --bf-win: #1d4ed8; --bf-fun: #374151; --bf-shine: #ffffff55; --bf-pad: #374151;
+  --bf-hit: #dc2626; --bf-miss: #1e3a8a; --bf-sunk: #7f1d1d; --s0: #2563eb; --s1: #dc2626;
+}
+.bf-board { position: relative; width: 100%; max-width: 880px; display: flex; flex-wrap: wrap; gap: 14px 26px; justify-content: center; align-items: flex-start; user-select: none; -webkit-user-select: none; }
+.bf-sea { flex: 1 1 360px; max-width: 470px; min-width: 0; }
+.bf-sea.small { flex: 0 1 310px; max-width: 310px; }
 .bf-sea[hidden] { display: none; }
 .bf-title { margin: 0 0 6px; font-weight: 700; text-align: center; }
-.bf-grid { display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bf-sea); box-shadow: 0 10px 30px #0008; touch-action: manipulation; }
+/* the chart: letters across the top, numbers down the side */
+.bf-frame { display: grid; grid-template-columns: 1.5em 1fr; grid-template-rows: 1.4em auto; }
+.bf-cols, .bf-rows { display: flex; color: var(--bf-label); font: 700 11px/1 system-ui, sans-serif; opacity: .75; }
+.bf-cols { grid-column: 2; }
+.bf-rows { flex-direction: column; grid-column: 1; grid-row: 2; }
+.bf-cols span, .bf-rows span { flex: 1; display: grid; place-items: center; }
+.bf-sea.small .bf-cols, .bf-sea.small .bf-rows { font-size: 9px; }
+.bf-grid { grid-column: 2; grid-row: 2; position: relative; isolation: isolate; display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); aspect-ratio: 1; border-radius: 12px; overflow: hidden;
+  background: var(--bf-sea); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bf-label) 35%, transparent), 0 12px 32px #0009, inset 0 0 40px #0006; touch-action: manipulation; }
+/* rolling swell: a tiled wave line drifting slowly across the water */
+.bf-grid::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Cpath d='M0 12q7.5-6 15 0t15 0 15 0 15 0' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-size: 60px 24px; animation: bfSwell 14s linear infinite; }
+html[data-look="classic"] .bf-grid::before { filter: invert(1); opacity: .09; }
 .bf-sea.theirs .bf-grid { cursor: crosshair; }
 .bf-sq { position: relative; box-shadow: inset 0 0 0 .5px var(--bf-grid); }
-.bf-sq.ship::before { content: ''; position: absolute; inset: 12% 0; background: var(--bf-ship); }
-.bf-sq.ship.v::before { inset: 0 12%; }
-.bf-sq.ship.h.head::before { left: 10%; border-radius: 40% 0 0 40%; } .bf-sq.ship.h.tail::before { right: 10%; border-radius: 0 40% 40% 0; }
-.bf-sq.ship.v.head::before { top: 10%; border-radius: 40% 40% 0 0; } .bf-sq.ship.v.tail::before { bottom: 10%; border-radius: 0 0 40% 40%; }
-.bf-sq.ship.picked::before { box-shadow: 0 0 0 3px #fde047, 0 0 12px #fde047; }
-.bf-sq.shown::before { content: ''; position: absolute; inset: 14%; border-radius: 30%; background: var(--bf-ship); opacity: .45; }
-.bf-sq.miss::after { content: ''; position: absolute; inset: 38%; border-radius: 50%; background: var(--bf-miss); opacity: .8; }
-.bf-sq.hit::after { content: ''; position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle, #fde047, var(--bf-hit) 60%); box-shadow: 0 0 8px var(--bf-hit); }
-.bf-sq.sunk { background: color-mix(in srgb, var(--bf-sunk) 55%, transparent); }
-.bf-sq.sunk::after { content: '✕'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: clamp(10px, 2.6vw, 18px); }
+@media (hover: hover) { .bf-sea.theirs .bf-sq:not(.miss):not(.hit):not(.sunk):not(.wait):hover { background: #fde04726; box-shadow: inset 0 0 0 2px #fde047aa; } }
+.bf-sq::before, .bf-sq::after { z-index: 2; pointer-events: none; }
+/* the ship pictures (ships.js) */
+.bf-fleet { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.bf-boat { position: absolute; }
+.bf-ship { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 3px #0008); }
+.bf-hull { fill: var(--bf-hull); } .bf-deck { fill: var(--bf-deck); } .bf-top { fill: var(--bf-top); } .bf-gun { fill: var(--bf-gun); }
+.bf-win { fill: var(--bf-win); } .bf-fun { fill: var(--bf-fun); } .bf-pad { fill: var(--bf-pad); }
+.bf-shine { fill: none; stroke: var(--bf-shine); stroke-width: 3; stroke-linecap: round; }
+.bf-gunline, .bf-padh { fill: none; stroke: var(--bf-gun); stroke-width: 4; stroke-linecap: round; }
+.bf-padh { stroke: var(--bf-top); stroke-width: 3; }
+.bf-boat.picked .bf-ship { filter: drop-shadow(0 0 4px #fde047) drop-shadow(0 0 10px #fde047); }
+.bf-boat.picked { animation: bfBob 1.4s ease-in-out infinite; }
+.bf-boat.wreck .bf-ship { filter: grayscale(1) brightness(.42) sepia(.6) hue-rotate(-20deg) drop-shadow(0 2px 2px #000a); }
+.bf-boat.ghost { opacity: .5; }
+/* a miss: a splash ring on the water */
+.bf-sq.miss::after { content: ''; position: absolute; inset: 26%; border-radius: 50%;
+  background: radial-gradient(circle, var(--bf-miss) 0 18%, transparent 21% 46%, color-mix(in srgb, var(--bf-miss) 70%, transparent) 50% 58%, transparent 62%); opacity: .85; }
+/* a hit: a scorch mark and a flickering fire */
+.bf-sq.hit::before, .bf-sq.sunk::before { content: ''; position: absolute; inset: 16%; border-radius: 50%; background: radial-gradient(circle, #1c1917cc 0 40%, #1c191700 72%); }
+.bf-sq.hit::after { content: ''; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at 50% 62%, #fffbe6 0 10%, #fde047 22%, var(--bf-hit) 46%, #dc262600 72%);
+  filter: drop-shadow(0 0 5px var(--bf-hit)); animation: bfFlame .7s ease-in-out infinite alternate; }
+/* sunk: embers and smoke over the wreck */
+.bf-sq.sunk::after { content: ''; position: absolute; inset: 20%; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #fdba74 0 10%, #ea580c 28%, var(--bf-sunk) 50%, #7f1d1d00 74%);
+  animation: bfFlame 1.3s ease-in-out infinite alternate; opacity: .9; }
 .bf-sq.wait::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; border: 2px dashed #fde047; animation: bfWait 1s linear infinite; }
-.bf-sq.last { box-shadow: inset 0 0 0 3px #fde047; }
+.bf-sq.last { box-shadow: inset 0 0 0 2px #fde047; }
+.bf-sq.last.miss::after { animation: bfSplash .6s ease-out; }
+.bf-sq.last.hit::after { animation: bfBoom .45s ease-out, bfFlame .7s .45s ease-in-out infinite alternate; }
 .bf-sq.hint { box-shadow: inset 0 0 0 3px #4ade80, inset 0 0 0 100px #4ade8040; }
-.bf-ships { margin: 6px 0 0; text-align: center; letter-spacing: -1px; color: #7dd3fc; font-size: 13px; }
-.bf-ships .gone { opacity: .35; text-decoration: line-through; }
+/* the ships still afloat, under each sea */
+.bf-ships { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; align-items: center; --bf-shine: transparent; }
+.bf-mini { position: relative; display: inline-block; height: 18px; width: calc(var(--len) * 19px); }
+.bf-sea.small .bf-mini { height: 13px; width: calc(var(--len) * 13px); }
+@media (max-width: 520px) { .bf-mini { height: 14px; width: calc(var(--len) * 13px); } .bf-ships { gap: 4px 7px; } }
+.bf-mini .bf-ship { filter: none; }
+.bf-mini.gone { opacity: .35; }
+.bf-mini.gone .bf-ship { filter: grayscale(1); }
+.bf-mini.gone::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: 2px; background: var(--bf-hit); transform: rotate(-8deg); }
 .bf-dock { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .bf-dock[hidden] { display: none; }
 .bf-cover { position: absolute; inset: -6px; z-index: 5; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--bg, #0b1020) 94%, transparent); backdrop-filter: blur(10px); cursor: pointer; text-align: center; padding: 20px; }
@@ -173,7 +218,12 @@ html[data-look="classic"] [data-classic="battle-fleet"] { --bf-sea: #dbeafe; --b
 .bf-cover p { margin: 6px 0; font-size: 18px; }
 .bf-cover .bf-said { font-size: 22px; }
 @keyframes bfWait { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .bf-sq.wait::after { animation: none; } }
+@keyframes bfSwell { to { background-position: 60px 0; } }
+@keyframes bfFlame { from { transform: scale(.9); opacity: .85; } to { transform: scale(1.08); opacity: 1; } }
+@keyframes bfBoom { 0% { transform: scale(.2); filter: brightness(2.2) drop-shadow(0 0 14px #fde047); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes bfSplash { 0% { transform: scale(.2); opacity: 1; } 70% { transform: scale(1.3); opacity: .9; } 100% { transform: scale(1); opacity: .85; } }
+@keyframes bfBob { 50% { transform: translateY(-3%); } }
+@media (prefers-reduced-motion: reduce) { .bf-grid::before, .bf-sq.wait::after, .bf-sq.hit::after, .bf-sq.sunk::after, .bf-sq.last::after, .bf-boat.picked { animation: none; } }
 
 /* ── Backgammon: an SVG board, the viewer's home bottom right ── */
 [data-classic="backgammon"] { --bg-frame: #0b2a40; --bg-felt: #0f4c6e; --bg-a: #7dd3fc; --bg-b: #fb923c; --bg-bar: #082031; --bg-num: #bae6fd; }

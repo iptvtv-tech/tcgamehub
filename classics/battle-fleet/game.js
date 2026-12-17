@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 import * as R from './rules.js';
 import { duel } from '../../assets/js/duel.js';
+import { shipSVG } from './ships.js';
 
 const { N, CELLS, UNKNOWN, MISS, HIT, SUNK, WAIT } = R;
 const SECRET = 'arcade:battle-fleet-online';
@@ -37,15 +38,21 @@ function mySecret({ seat, room }) {
 function sea(name) {
   const wrap = h('div', `bf-sea ${name}`);
   const title = h('p', 'bf-title', wrap);
-  const grid = h('div', 'bf-grid', wrap);
+  // the sea with its chart letters (a–j across the top) and numbers (10 at the top down to 1)
+  const frame = h('div', 'bf-frame', wrap);
+  h('span', 'bf-corner', frame);
+  const cols = h('div', 'bf-cols', frame), rows = h('div', 'bf-rows', frame);
+  for (let k = 0; k < N; k++) { h('span', '', cols, 'ABCDEFGHIJ'[k]); h('span', '', rows, String(N - k)); }
+  const grid = h('div', 'bf-grid', frame);
   const cells = [];
   for (let i = 0; i < CELLS; i++) { const c = h('div', 'bf-sq', grid); c.dataset.i = i; cells.push(c); }
+  const fleet = h('div', 'bf-fleet', grid);   // the ship pictures, over the water and under the shots
   const ships = h('p', 'bf-ships', wrap);
   grid.addEventListener('pointerdown', (e) => {
     const b = grid.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / (b.width / N)), r = Math.floor((e.clientY - b.top) / (b.height / N));
     if (c >= 0 && c < N && r >= 0 && r < N) onTap(name, r * N + c);
   });
-  return { wrap, title, grid, cells, ships };
+  return { wrap, title, grid, cells, ships, fleet, drawn: '' };
 }
 /** Whose eyes the board is drawn for: the player at this screen. */
 function viewer(ctx) {
@@ -137,6 +144,9 @@ const view = {
       if (hint && hint.fire === i) cls += ' hint';
       c.className = cls;
     }
+    const wrecks = st.sunk[shooter].map((x) => ({ k: x.id, start: Math.min(...x.cells), dir: x.cells[1] - x.cells[0] === 1 ? 'h' : 'v', cls: 'wreck' }));
+    if (reveal) reveal.forEach((sh, k) => { if (!st.sunk[shooter].some((x) => x.id === k)) wrecks.push({ k, start: sh.start, dir: sh.dir, cls: 'ghost' }); });
+    drawShips(seas.theirs, wrecks);
     seas.theirs.ships.innerHTML = shipsLine(st, shooter);
     // my sea: my ships and their shots
     const mineSide = me === null ? 1 : me, fleet = setupMine ? R.makeFleet(draft) : st.fleets[mineSide];
@@ -147,23 +157,36 @@ const view = {
     for (let i = 0; i < CELLS; i++) {
       const v = setupMine ? UNKNOWN : onMe[i], c = seas.mine.cells[i], s = shipAt.get(i);
       let cls = 'bf-sq';
-      if (s) cls += ` ship ${s.sh.dir}${s.j === 0 ? ' head' : s.j === s.sh.size - 1 ? ' tail' : ''}${setupMine && s.k === pick ? ' picked' : ''}`;
+      if (s) cls += ' ship';
       if (v === MISS) cls += ' miss'; else if (v === HIT) cls += ' hit'; else if (v === SUNK) cls += ' sunk'; else if (v === WAIT) cls += ' wait';
       if (i === lastShot && lastBy === 1 - mineSide) cls += ' last';
       c.className = cls;
     }
+    const lost = st.sunk[1 - mineSide];
+    drawShips(seas.mine, fleet && (me !== null || over) ? fleet.map((sh, k) => ({ k, start: sh.start, dir: sh.dir,
+      cls: setupMine && k === pick ? 'picked' : !setupMine && lost.some((x) => x.id === k) ? 'wreck' : '' })) : []);
     seas.mine.ships.innerHTML = setupMine ? '' : shipsLine(st, 1 - mineSide);
     seas.dock.hidden = !setupMine;
     seas.theirs.wrap.hidden = setupMine || (st.phase === 'setup' && !over);
     seas.mine.wrap.classList.toggle('small', !setupMine);
   },
 };
+/** Lay the ship pictures over a sea: [{ k, start, dir, cls }]. Redrawn only when something changed. */
+function drawShips(s, list) {
+  const key = list.map((x) => `${x.k}${x.start}${x.dir}${x.cls}`).join();
+  if (key === s.drawn) return;
+  s.drawn = key;
+  s.fleet.innerHTML = list.map(({ k, start, dir, cls }) => {
+    const r = Math.floor(start / N), c = start % N, len = R.SIZES[k];
+    return `<div class="bf-boat ${cls}" style="left:${c * 10}%;top:${r * 10}%;width:${(dir === 'h' ? len : 1) * 10}%;height:${(dir === 'v' ? len : 1) * 10}%">${shipSVG(k, dir)}</div>`;
+  }).join('');
+}
 /** The ships `shooter` still has to sink, struck through once sunk. */
 function shipsLine(st, shooter) {
   return R.SIZES.map((sz, k) => {
     const sunk = st.sunk[shooter].some((x) => x.id === k);
-    return `<span class="${sunk ? 'gone' : ''}" title="${R.SHIP_NAMES[k]}">${'▮'.repeat(sz)}</span>`;
-  }).join(' ');
+    return `<span class="bf-mini${sunk ? ' gone' : ''}" style="--len:${sz}" title="${R.SHIP_NAMES[k]}${sunk ? ' (sunk)' : ''}">${shipSVG(k)}</span>`;
+  }).join('');
 }
 
 const afloat = (st, side) => R.SIZES.length - st.sunk[1 - side].length;
