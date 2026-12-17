@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 //  THE SNOOKER HALL — its sounds, made live with Web Audio through the site's Sound (audio.js), so the
-//  site's mute switch applies. No music: an old hall is quiet.
+//  site's mute and music switches apply. The hall is quiet: only an old wireless in the corner plays, softly.
 //    • the table: the same cue, ball, cushion and pocket sounds as the pool room (a touch heavier);
 //    • the hall (its own switch): a slow wall clock, a cough, a chair, a hushed murmur that grows while a
 //      player takes their time, and polite applause for a good break;
@@ -11,6 +11,9 @@
 // ─────────────────────────────────────────────────────────────
 import { Sound } from '../audio.js';
 import { PoolSound } from './sound.js';
+import { makeJukebox } from './music.js';
+
+const wireless = makeJukebox('hall', { vol: 0.6, radio: true });
 
 const HALL_KEY = 'arcade:snooker-hall', REF_KEY = 'arcade:snooker-referee';
 const rnd = Math.random;   // cosmetic only
@@ -52,14 +55,16 @@ export const HallSound = {
   place() { if (!Sound.muted) Sound.tone({ freq: 160, to: 110, dur: 0.07, type: 'sine', vol: 0.12, partial: true }); },
   foul() { if (!Sound.muted) Sound.noise({ dur: 0.6, vol: 0.025, freq: 500, type: 'lowpass' }); },
   win() { applause(1); },
-  // there's no music in the hall
-  get musicOn() { return false; }, setMusic() {}, startMusic() {},
+  // ── the wireless in the corner (the site's music switch): quiet old tunes of our own (music.js) ──
+  get musicOn() { return Sound.musicOn; },
+  setMusic(on) { Sound.setMusic(on); if (on) wireless.start(); else wireless.stop(); },
+  startMusic() { wireless.start(); },
 
   // ── the hall ──
   get roomOn() { return pref(HALL_KEY); },
   setRoom(on) { setPref(HALL_KEY, on); if (on) hall.start(); else hall.stop(); },
   startRoom() { if (this.roomOn) hall.start(); },
-  stopAll() { hall.stop(); globalThis.speechSynthesis?.cancel?.(); },
+  stopAll() { hall.stop(); wireless.stop(); globalThis.speechSynthesis?.cancel?.(); },
   /** Polite applause (0–1: a nice pot … a century). */
   applause(k) { applause(k); },
   /** How long the player has stood over this shot (s): the murmur creeps up; past the limit, "Shh… quiet, please." */

@@ -492,7 +492,7 @@ export function poolPage(variant) {
     const a = angleOf(p); let da = a - d.a; d.a = a;
     if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
     const speed = px / dt;                                       // CSS pixels a millisecond
-    turnAim(da * (0.3 + 0.7 * Math.min(1, speed / 0.8)));
+    turnAim(da * (0.15 + 0.4 * Math.min(1, speed / 1.2)));   // owner, 17 Dec: slower than the finger, finer still when slow
   }
   function aimAt(p) {
     const cue = g.balls.find((b) => b.n === 0), dx = p.x - cue.x, dy = p.y - cue.y, d = Math.sqrt(dx * dx + dy * dy);

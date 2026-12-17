@@ -10,7 +10,7 @@ import * as Billiards from './billiards.js';
 
 export const isSnooker = (variant) => variant === 'snooker' || variant === 'snooker6';
 export const isBilliards = (variant) => variant === 'billiards';
-/** Played in the snooker hall (the big table, no music, the referee). */
+/** Played in the snooker hall (the big table, a quiet wireless, the referee). */
 export const isHall = (variant) => isSnooker(variant) || isBilliards(variant);
 export const rulesFor = (variant) => (isSnooker(variant) ? Snooker : isBilliards(variant) ? Billiards : Pool);
 export const tableFor = (variant) => (isHall(variant) ? SNOOKER : POOL);

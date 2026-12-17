@@ -1649,7 +1649,7 @@ export const CLASSICS = [
     about: [
       'Real table physics: balls slide, then roll; draw and follow come back off the object ball as they do on a real table, and side spin bends the cue ball off the cushions. Every shot plays out the same way in every browser, so an online friend sees exactly what you did.',
       'The computer plays at Easy, Medium or Hard: it looks at every ball and pocket, plays the best shots through the same physics, and thinks about where the white will stop — Easy wobbles, Hard rarely misses.',
-      'Two looks: the TC Arcade frost table or a classic green cloth in a wooden frame. Our own slow, swinging jukebox tune and the murmur of the room (switch either off). No ads, no sign-up.',
+      'Two looks: the TC Arcade frost table or a classic green cloth in a wooden frame. Three jukebox tunes of our own (a slow swing, a blues shuffle and a soul groove) and the murmur of the room (switch either off). No ads, no sign-up.',
     ],
     achievements: [
       { id: 'beat-easy',   icon: '🎱', title: 'First Rack',      desc: 'Beat the computer on Easy' },
@@ -1671,7 +1671,7 @@ export const CLASSICS = [
     about: [
       'A quick game of position: pot one, then leave the white where the next lowest ball is easy. The same real table physics as 8-Ball, so draw, follow and side spin work the way they do on cloth.',
       'The computer plays at Easy, Medium or Hard, and plays safe when there\'s nothing on. Online, your friend watches every shot of your visit played back exactly.',
-      'Two looks, our own jukebox tune and the sounds of a pool room. No ads, no sign-up.',
+      'Two looks, three jukebox tunes of our own and the sounds of a pool room. No ads, no sign-up.',
     ],
     achievements: [
       { id: 'beat-easy',   icon: '9️⃣', title: 'Nine Down',        desc: 'Beat the computer on Easy' },
@@ -1694,7 +1694,7 @@ export const CLASSICS = [
     about: [
       'A full-size 12-foot table with real physics: balls slide then roll, screw and follow come back off the object ball, side bends the white off a cushion. Every shot plays out the same in every browser.',
       'The computer plays at Easy, Medium or Hard: it weighs every red and colour it could pot, plays the best through the same physics, thinks about the next ball, and plays safe when there\'s nothing on.',
-      'No music in the hall: a slow wall clock, the odd cough, polite applause for a good break, and a referee who calls the score (switch the hall or the referee off). Kept simple: no free ball and no "miss" rule. No ads, no sign-up.',
+      'In the hall, an old wireless plays softly in the corner (switch it off with Music), with a slow wall clock, the odd cough, polite applause for a good break, and a referee who calls the score (switch the hall or the referee off). Kept simple: no free ball and no "miss" rule. No ads, no sign-up.',
     ],
     achievements: [
       { id: 'beat-easy',   icon: '🔴', title: 'First Frame',       desc: 'Beat the computer on Easy' },

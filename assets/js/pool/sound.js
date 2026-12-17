@@ -5,10 +5,11 @@
 //      down a pocket, the cue ball being set down;
 //    • the room (its own switch): a low murmur of people talking, other tables clacking far off, a glass
 //      now and then;
-//    • the jukebox (the site's music switch): our own slow, swinging back-room tune — walking bass, soft
-//      electric piano, brushed ride and a vibraphone line, never the same twice.
+//    • the jukebox (the site's music switch): three back-room tunes of our own, one after another
+//      (music.js): a slow swing, a blues shuffle and a soul groove.
 // ─────────────────────────────────────────────────────────────
 import { Sound } from '../audio.js';
+import { makeJukebox } from './music.js';
 
 const ROOM_KEY = 'arcade:pool-room';
 const rnd = Math.random;   // cosmetic only
@@ -97,61 +98,5 @@ const room = {
   stop() { this.on = false; clearInterval(this.timer); },
 };
 
-// ── the jukebox: a slow swing in F, eight bars round, the solo different every time ──
-// chords as MIDI notes (piano voicing) with the bass's root; "walk" picks the bass line through the bar
-const BARS = [
-  { root: 43, chord: [58, 62, 65, 69] },        // Gm9
-  { root: 48, chord: [58, 62, 64, 69] },        // C13
-  { root: 41, chord: [57, 60, 64, 67] },        // Fmaj9
-  { root: 50, chord: [57, 60, 64, 65] },        // Dm9
-  { root: 43, chord: [58, 62, 65, 69] },        // Gm9
-  { root: 48, chord: [58, 61, 64, 68] },        // C7♭9
-  { root: 45, chord: [55, 60, 64, 67] },        // Am7
-  { root: 50, chord: [54, 60, 65, 66] },        // D7♯9 back round
-];
-const SCALE = [65, 67, 69, 70, 72, 74, 75, 77, 79, 81];   // F with the blue note for the vibes
-const jukebox = {
-  on: false, timer: 0, beat: 0, nextAt: 0,
-  start() {
-    if (this.on || !Sound.musicOn) return;
-    Sound.unlock();
-    const now = Sound.now();
-    if (now == null) { setTimeout(() => this.start(), 400); return; }
-    this.on = true; this.beat = 0; this.nextAt = now + 0.1;
-    this.timer = setInterval(() => this.tick(), 60);
-  },
-  stop() { this.on = false; clearInterval(this.timer); },
-  tick() {
-    const now = Sound.now(); if (now == null) return;
-    if (!Sound.musicOn) return;
-    const spb = 60 / 84;                                     // 84 beats a minute
-    while (this.nextAt < now + 0.35) {
-      const at = this.nextAt - now, b = this.beat, bar = BARS[Math.floor(b / 4) % BARS.length], nextBar = BARS[(Math.floor(b / 4) + 1) % BARS.length];
-      const inBar = b % 4, swing = spb * 0.66;
-      // walking bass: root, a chord tone, another, then a step into the next bar's root
-      const walk = [bar.root, bar.root + (rnd() < 0.5 ? 7 : 3 + (bar.chord[1] - bar.chord[0] === 4 ? 1 : 0)), bar.root + (rnd() < 0.5 ? 10 : 12), nextBar.root + (rnd() < 0.5 ? 1 : -1)][inBar];
-      Sound.synth({ freq: midi(walk), dur: spb * 0.9, type: 'triangle', vol: 0.11, delay: at, cutoff: 700, attack: 0.008, release: 0.2 });
-      Sound.synth({ freq: midi(walk + 12), dur: spb * 0.5, type: 'sine', vol: 0.025, delay: at, cutoff: 900 });
-      // brushed ride: on the beat, and the swung "and" of 2 and 4
-      Sound.synth({ freq: 7000 + rnd() * 500, dur: 0.05, type: 'square', vol: 0.006, delay: at, cutoff: 9000, attack: 0.002 });
-      if (inBar % 2 === 1) Sound.synth({ freq: 6800 + rnd() * 500, dur: 0.04, type: 'square', vol: 0.004, delay: at + swing, cutoff: 9000, attack: 0.002 });
-      // electric piano: on 1, and pushed onto the "and" of 2
-      if (inBar === 0 || inBar === 1) {
-        const t = inBar === 0 ? at : at + swing;
-        for (const n of bar.chord) {
-          Sound.synth({ freq: midi(n), dur: inBar === 0 ? spb * 1.2 : spb * 1.9, type: 'sine', vol: 0.028, delay: t, cutoff: 2200, attack: 0.01, release: 0.6, send: 0.15 });
-          Sound.synth({ freq: midi(n) * 2.005, dur: 0.35, type: 'triangle', vol: 0.006, delay: t, cutoff: 3000, attack: 0.004 });
-        }
-      }
-      // the vibes: a few notes now and then, from the chord and the blues scale
-      if (rnd() < (Math.floor(b / 32) % 2 ? 0.5 : 0.22)) {
-        const pool = [...bar.chord.map((n) => n + 12), ...SCALE].filter((n) => n >= 65 && n <= 84);
-        const n = pool[Math.floor(rnd() * pool.length)];
-        const t = at + (rnd() < 0.5 ? 0 : swing);
-        Sound.synth({ freq: midi(n), dur: 0.9, type: 'sine', vol: 0.03, delay: t, cutoff: 4000, attack: 0.004, release: 0.8, send: 0.25 });
-        Sound.synth({ freq: midi(n) * 4, dur: 0.15, type: 'sine', vol: 0.005, delay: t, cutoff: 8000, attack: 0.002 });
-      }
-      this.beat++; this.nextAt += spb;
-    }
-  },
-};
+// ── the jukebox: three tunes of our own (music.js) ──
+const jukebox = makeJukebox('pool');

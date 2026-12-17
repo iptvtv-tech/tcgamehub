@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '🎷', title: 'New music in the pool room and the snooker hall', href: 'classics/snooker/',
+    text: 'Three new jukebox tunes in the pool room: a slow swing, a blues shuffle and a soul groove. The snooker hall now has an old wireless playing softly in the corner: a waltz, a rag and a ballad. Switch either off with Music.' },
   { date: '2026-12-17', icon: '📱', title: 'Pool and snooker on your phone', href: 'classics/snooker/',
     text: 'On a phone, drag anywhere on the table to swing the cue round the white ball, so your thumb stays off the line of the shot. And tap ⛶ Full screen to fill the screen with the table, the controls laid over its edges.' },
   { date: '2026-12-17', icon: '🔴', title: 'The snooker hall: Snooker, Six-Red and English Billiards', href: 'classics/snooker/',
