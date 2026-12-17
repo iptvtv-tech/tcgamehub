@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '🎱', title: 'Pool night: 8-Ball and 9-Ball', href: 'classics/8-ball/',
+    text: 'Two pool games on the Classics shelf, in a back room with the jukebox playing. Real table physics with draw, follow and side spin. Play the computer at three levels, a friend on the same screen, or a friend online. Try 9-Ball too.' },
+  { date: '2026-12-17', icon: '🗂️', title: 'The Classics, in sections', href: 'classics/',
+    text: 'The Classics shelf is now split into board games, card games, puzzles and the new table games, so your favourite is easier to find.' },
   { date: '2026-12-16', icon: '📻', title: 'A real jukebox and 19 free chiptunes', href: 'shop/',
     text: 'The Token Shop\'s Jukebox is now a glowing machine: its record spins and its lights dance to whatever you play. Add 19 retro chiptunes from the new Free Chiptunes shelf, kindly shared by Juhani Junkala and Zane Little.' },
   { date: '2026-12-16', icon: '🎵', title: 'Token Shop: Jukebox, weekly challenges and player cards', href: 'shop/',

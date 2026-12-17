@@ -1122,8 +1122,15 @@ for (const ch of chapters()) {
 // and sitemap until the first one is built (as a zone with no game yet is). kind: what it is, for titles.
 // daily: has a deal of the day. players: 2 for pass-and-play on one device. vs: plays the computer.
 // noBoard: posts no scores (no public board). Order = build order.
+/** The Classics shelf's sections, in page order (every CLASSICS entry names one as `shelf`). */
+export const CLASSIC_SHELVES = [
+  { id: 'board',   title: 'Board games', icon: '♞', blurb: 'Two players, one board: play the computer, a friend on the same screen, or a friend online.' },
+  { id: 'cards',   title: 'Card games',  icon: '🂡', blurb: 'Solitaire to suit every mood, and poker against the house or the table.' },
+  { id: 'puzzles', title: 'Puzzles',     icon: '🧩', blurb: 'Numbers, words and logic, with a new puzzle every day.' },
+  { id: 'table',   title: 'Table games', icon: '🎱', blurb: 'Pool in a quiet back room: the computer, a friend beside you, or a friend online.' },
+];
 export const CLASSICS = [
-  { id: 'solitaire',        title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
+  { id: 'solitaire',        shelf: 'cards', title: 'Solitaire',         kind: 'Klondike solitaire card game',   icon: '🂡', color: '#38bdf8', daily: true, isNew: true,
     tagline: 'Klondike, the one everyone knows: build the four suits from Ace to King. Every deal can be won.',
     how: [
       'Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.',
@@ -1144,7 +1151,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Quick Deal', desc: 'Win in under 3 minutes', when: { ms: { lt: 180000 } } },
     ],
   },
-  { id: 'spider-solitaire', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, isNew: true,
+  { id: 'spider-solitaire', shelf: 'cards', title: 'Spider Solitaire',  kind: 'spider solitaire card game',     icon: '🕷️', color: '#a78bfa', daily: true, isNew: true,
     tagline: 'One suit, two or all four: build runs from King down to Ace to clear them off the table. Every deal can be won.',
     how: [
       'Two packs of cards in ten columns. Clear all eight runs to win: a run is King down to Ace in one suit, and it leaves the table by itself (top right).',
@@ -1166,7 +1173,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Fast Spinner', desc: 'Win a one-suit game in under 6 minutes', when: { suits: 1, ms: { lt: 360000 } } },
     ],
   },
-  { id: 'freecell',         title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, isNew: true,
+  { id: 'freecell',         shelf: 'cards', title: 'FreeCell',          kind: 'FreeCell solitaire card game',   icon: '🃏', color: '#34d399', daily: true, isNew: true,
     tagline: 'Every card face up and four free cells to work with. Pure skill: every deal is winnable.',
     how: [
       'Build the four foundations (top right) up by suit, from Ace to King. Win when all 52 cards are up.',
@@ -1187,7 +1194,7 @@ export const CLASSICS = [
       { id: 'lean', icon: '🪶', title: 'Lean Game', desc: 'Win in 75 moves or fewer', when: { moves: { lte: 75 } } },
     ],
   },
-  { id: 'minesweeper',      title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, isNew: true,
+  { id: 'minesweeper',      shelf: 'puzzles', title: 'Minesweeper',       kind: 'Minesweeper game',               icon: '💣', color: '#f87171', daily: true, isNew: true,
     tagline: 'Clear the field without setting off a mine. Our boards never make you guess.',
     how: [
       'Open every square that isn\'t a mine. A number tells you how many of the eight squares around it hold a mine.',
@@ -1208,7 +1215,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Lightning Sweep', desc: 'Clear a Beginner board in under 20 seconds', when: { level: 'beginner', ms: { lt: 20000 } } },
     ],
   },
-  { id: 'sudoku',           title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, isNew: true,
+  { id: 'sudoku',           shelf: 'puzzles', title: 'Sudoku',            kind: 'Sudoku puzzle',                  icon: '🔢', color: '#fbbf24', daily: true, isNew: true,
     tagline: 'Fill the grid so every row, column and box holds 1 to 9. Easy to Expert, one answer each.',
     how: [
       'Fill every empty square with a number from 1 to 9 so that each row, each column and each 3×3 box holds every number once.',
@@ -1228,7 +1235,7 @@ export const CLASSICS = [
       { id: 'in-ink', icon: '🖋️', title: 'In Ink', desc: 'Solve a Medium or harder puzzle with no notes and no hints', when: { level: { in: ['medium', 'hard', 'expert'] }, hints: 0, notes: 0 } },
     ],
   },
-  { id: 'word-search',      title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, isNew: true,
+  { id: 'word-search',      shelf: 'puzzles', title: 'Word Search',       kind: 'word search puzzle',             icon: '🔤', color: '#22d3ee', daily: true, isNew: true,
     tagline: 'Find every hidden word, across, down and diagonal, against the clock.',
     how: [
       'Every puzzle has a theme — winter, space, pirates, dinosaurs and more — and its words are hidden in the grid in straight lines.',
@@ -1247,7 +1254,7 @@ export const CLASSICS = [
       { id: 'quick', icon: '⚡', title: 'Speed Reader', desc: 'Find every word on Hard in under 4 minutes', when: { level: 'hard', ms: { lt: 240000 } } },
     ],
   },
-  { id: 'checkers',         title: 'Checkers',          kind: 'checkers game vs the computer',  icon: '⛀', color: '#fb923c', daily: false, players: 2, vs: true, isNew: true,
+  { id: 'checkers',         shelf: 'board', title: 'Checkers',          kind: 'checkers game vs the computer',  icon: '⛀', color: '#fb923c', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play checkers against the computer, Easy, Medium or Hard, or against a friend on one screen: jump, crown your pieces, take them all.',
     how: [
       'Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and whether you go first, second or at random; your pieces are always at the bottom. The side at the bottom at the start moves first, up the board.',
@@ -1272,7 +1279,7 @@ export const CLASSICS = [
       { id: 'sweep',       icon: '🧹', title: 'Clean Sweep',   desc: 'Beat the computer on Medium or Hard by taking every piece' },
       { id: 'triple',      icon: '⚡', title: 'Triple Jump',   desc: 'Take three pieces in one move against the computer' },
     ] },
-  { id: 'chess',            title: 'Chess',             kind: 'chess game vs the computer',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, vs: true, isNew: true,
+  { id: 'chess',            shelf: 'board', title: 'Chess',             kind: 'chess game vs the computer',     icon: '♞', color: '#e2e8f0', daily: false, players: 2, vs: true, isNew: true,
     tagline: 'Play chess against the computer, Easy, Medium or Hard, or against a friend on one screen: castling, en passant, promotion and checkmate.',
     how: [
       'Choose Vs computer or Two players. Against the computer pick Easy, Medium or Hard, and White, Black or a random side; the board turns so your pieces are at the bottom. White moves first.',
@@ -1295,7 +1302,7 @@ export const CLASSICS = [
       { id: 'clean',       icon: '🧠', title: 'On Your Own',   desc: 'Beat the computer on Medium or Hard with no take-backs and no hints' },
       { id: 'quick',       icon: '⚡', title: 'Quick Mate',    desc: 'Checkmate the computer on Medium or Hard in 25 moves or fewer' },
     ] },
-  { id: 'video-poker',      title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
+  { id: 'video-poker',      shelf: 'cards', title: 'Video Poker',       kind: 'Jacks or Better video poker',    icon: '🂮', color: '#f472b6', daily: true, isNew: true, points: true,   // its board shows chips, not times
     tagline: 'Jacks or Better: hold, draw and chase a royal flush. Fun chips only — never real money.',
     how: [
       'Choose a bet of 1 to 5 chips and Deal. You get five cards.',
@@ -1315,7 +1322,7 @@ export const CLASSICS = [
       { id: 'lucky-ten', icon: '📅', title: 'Lucky Ten', desc: 'Win 100 chips or more in one Daily 10', when: { mode: 'daily', won: { gte: 100 } } },
     ],
   },
-  { id: 'texas-holdem',     title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
+  { id: 'texas-holdem',     shelf: 'cards', title: 'Texas Hold\'em',    kind: 'Texas Hold\'em poker game vs the computer', icon: '♠', color: '#34d399', daily: false, vs: true, noBoard: true, isNew: true,
     tagline: 'A Texas Hold\'em tournament against five computer players — Easy, Medium or Hard, each with a style to read. Fun chips only.',
     how: [
       'Pick Easy, Medium or Hard and start a tournament. You and five computer players each start with 1,500 chips; the blinds rise every 8 hands, and whoever runs out of chips is out. Last one with chips wins.',
@@ -1340,7 +1347,7 @@ export const CLASSICS = [
       { id: 'full-house', icon: '🏠', title: 'Full House', desc: 'Win a pot at a showdown with a full house or better' },
       { id: 'poker-face', icon: '🎭', title: 'Poker Face', desc: 'Bet after the flop holding nothing and make everyone fold' },
     ] },
-  { id: 'mini-crossword',   title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
+  { id: 'mini-crossword',   shelf: 'puzzles', title: 'Mini Crossword',    kind: 'daily mini crossword',           icon: '✏️', color: '#c4b5fd', daily: true, isNew: true,
     tagline: 'A 5×5 crossword every day with clues written for TC Arcade. How fast can you fill it?',
     how: [
       'Fill the little grid so every across and down answer fits its clue.',
@@ -1359,6 +1366,51 @@ export const CLASSICS = [
       { id: 'no-peeking', icon: '🙈', title: 'No Peeking', desc: 'Solve the mini of the day with no check or reveal', when: { mode: 'daily', helps: 0 } },
     ],
   },
+  { id: '8-ball',           shelf: 'table', title: '8-Ball',            kind: '8-ball pool game vs the computer', icon: '🎱', color: '#facc15', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Solids or stripes, then the black: pool in a back room with the jukebox on. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Break the rack from behind the line. The table stays open until someone pots a ball after the break: that ball\'s group, solids (1–7) or stripes (9–15), is theirs.',
+      'Hit one of your own balls first, and after that a ball must drop or touch a cushion. Pot one of yours and you shoot again.',
+      'Clear your group, then pot the 8 — in the pocket you call (tap it) — to win. Pot the 8 early, in another pocket or with a foul, and you lose.',
+      'A foul (the cue ball down a pocket, the wrong ball hit first, nothing hit, or no cushion) gives your opponent the cue ball in hand: they put it anywhere.',
+      'Drag on the table to aim, or tap where to aim; ◀ ▶ or the arrow keys turn the cue a hair at a time. Pull the cue down on the power bar and let go to shoot (or hold Space). Tap the white ball\'s face for spin: above for follow, below for draw, to the side to bend it off a cushion.',
+    ],
+    about: [
+      'Real table physics: balls slide, then roll; draw and follow come back off the object ball as they do on a real table, and side spin bends the cue ball off the cushions. Every shot plays out the same way in every browser, so an online friend sees exactly what you did.',
+      'The computer plays at Easy, Medium or Hard: it looks at every ball and pocket, plays the best shots through the same physics, and thinks about where the white will stop — Easy wobbles, Hard rarely misses.',
+      'Two looks: the TC Arcade frost table or a classic green cloth in a wooden frame. Our own slow, swinging jukebox tune and the murmur of the room (switch either off). No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '🎱', title: 'First Rack',      desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Table Regular',   desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🦈', title: 'Pool Shark',      desc: 'Beat the computer on Hard' },
+      { id: 'run-out',     icon: '🔥', title: 'Run Out',         desc: 'Pot your whole group and the 8 in one visit and win' },
+      { id: 'break-run',   icon: '💥', title: 'Break and Run',   desc: 'Win from your own break before the computer takes a shot' },
+      { id: 'bank',        icon: '↩️', title: 'Off the Cushion', desc: 'Pot a ball off a cushion in a game you win' },
+    ] },
+  { id: '9-ball',           shelf: 'table', title: '9-Ball',            kind: '9-ball pool game vs the computer', icon: '9️⃣', color: '#fb923c', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Always hit the lowest ball first, and whoever pots the 9 wins — even on the break. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Nine balls in a diamond, the 1 at the front and the 9 in the middle. Break from behind the line.',
+      'Your cue ball must hit the lowest-numbered ball on the table first. Any ball that drops after that keeps you at the table, in any order.',
+      'Pot the 9 on a legal shot and you win — straight in, off another ball, or on the break.',
+      'A foul (the cue ball down a pocket, the wrong ball hit first, nothing hit, or no cushion after contact) gives your opponent ball in hand anywhere; a 9 potted on a foul comes back to its spot. Three fouls in a row lose the game.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for spin.',
+    ],
+    about: [
+      'A quick game of position: pot one, then leave the white where the next lowest ball is easy. The same real table physics as 8-Ball, so draw, follow and side spin work the way they do on cloth.',
+      'The computer plays at Easy, Medium or Hard, and plays safe when there\'s nothing on. Online, your friend watches every shot of your visit played back exactly.',
+      'Two looks, our own jukebox tune and the sounds of a pool room. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '9️⃣', title: 'Nine Down',        desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Steady Cue',       desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🦈', title: 'Hustler',          desc: 'Beat the computer on Hard' },
+      { id: 'snap',        icon: '💥', title: 'Nine on the Snap', desc: 'Pot the 9 on the break' },
+      { id: 'combo',       icon: '🔗', title: 'Combination',      desc: 'Win by potting the 9 off another ball' },
+      { id: 'run-rack',    icon: '🔥', title: 'Run the Rack',     desc: 'Win from your own break before the computer takes a shot' },
+      { id: 'bank',        icon: '↩️', title: 'Bank It',          desc: 'Pot a ball off a cushion in a game you win' },
+    ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /**
