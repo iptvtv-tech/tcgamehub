@@ -272,9 +272,11 @@ export function poolPage(variant) {
       if (won && snk) {
         const badge = (b) => classicBadge(id, b, BADGES);
         badge(`beat-${game.level}`);
-        if (g.best[game.me] >= 50) badge('fifty');
-        if (g.best[game.me] >= 100) badge('century');
-        if (stats.colourRun[game.me] >= 6) badge('clearance');
+        const has = (k) => BADGES.some((x) => x.id === k), maxBreak = variant === 'snooker6' ? 75 : 147;
+        if (g.best[game.me] >= 50 && has('fifty')) badge('fifty');
+        if (g.best[game.me] >= 100 && has('century')) badge('century');
+        if (g.best[game.me] >= maxBreak && has('maximum')) badge('maximum');
+        if (stats.colourRun[game.me] >= 6 && has('clearance')) badge('clearance');
       } else if (won) {
         const badge = (b) => classicBadge(id, b, BADGES);
         badge(`beat-${game.level}`);

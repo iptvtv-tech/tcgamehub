@@ -1433,6 +1433,28 @@ export const CLASSICS = [
       { id: 'century',     icon: '💯', title: 'Century Break',     desc: 'Make a break of 100 or more in a frame you win' },
       { id: 'clearance',   icon: '🎱', title: 'Down to the Black', desc: 'Pot all six colours in order in one visit and win' },
     ] },
+  { id: 'six-red',          shelf: 'table', title: 'Six-Red Snooker',   kind: 'six-red snooker game vs the computer', icon: '6️⃣', color: '#dc2626', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Snooker with six reds instead of fifteen: quick frames on the full-size table in the old hall, where every red counts and a 75 is the maximum. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'The same table and rules as Snooker, with six reds in a small triangle behind the pink. Break off from the D: your cue ball must hit a red first.',
+      'Pot a red (1 point), then any colour — yellow 2, green 3, brown 4, blue 5, pink 6, black 7 — then a red again. The colour you hit first is the one you\'re playing; colours come back to their spots while reds are left.',
+      'With the reds gone, pot the colours in order, yellow to black. The most points when the black goes wins; level scores bring a re-spotted black. The most you can score in one visit is 75.',
+      'A foul gives your opponent at least 4 points: missing everything, hitting the wrong ball first, potting a ball you weren\'t on, or the cue ball going in off (then they place it in the D). You can concede a frame you can\'t win.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for screw, follow or side.',
+    ],
+    about: [
+      'Six-red frames are fast and open: the reds split wide off the break, so there\'s usually a pot on, and one good visit can win it. Real physics on a 12-foot table, the same in every browser.',
+      'The computer plays at Easy, Medium or Hard, weighing every red and colour through the same physics; online, your friend watches every visit played back exactly.',
+      'The quiet of the old hall: the wall clock, a cough, applause for a fifty, a referee calling the break — and "quiet, please" if you take too long. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '6️⃣', title: 'Six Reds Down',    desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '⏱️', title: 'Quick Frame',      desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Six-Red Ace',      desc: 'Beat the computer on Hard' },
+      { id: 'fifty',       icon: '5️⃣', title: 'Fifty Up',         desc: 'Make a break of 50 or more in a frame you win' },
+      { id: 'maximum',     icon: '💎', title: 'Six-Red Maximum',  desc: 'Make the maximum break of 75 and win' },
+      { id: 'clearance',   icon: '🎨', title: 'Colours in Order', desc: 'Pot all six colours in order in one visit and win' },
+    ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /**
