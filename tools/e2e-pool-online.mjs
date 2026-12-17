@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
 const shots = (process.argv.find((a) => a.startsWith('--shots=')) || '').slice(8);
 const shot = (p, n) => (shots ? p.screenshot({ path: `${shots}/${n}.png` }).catch(() => {}) : null);
 const url = (process.argv.find((a) => a.startsWith('--url=')) || '--url=http://127.0.0.1:8765').slice(6);
-const only = (process.argv.find((a) => a.startsWith('--games=')) || '--games=8-ball,9-ball,snooker,six-red').slice(8).split(',');
+const only = (process.argv.find((a) => a.startsWith('--games=')) || '--games=8-ball,9-ball,snooker,six-red,billiards').slice(8).split(',');
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); if (!ok) console.log(`  ✗ ${msg}`); };
 const browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {}) });

@@ -13,7 +13,8 @@
 // ─────────────────────────────────────────────────────────────
 import { Sim, freeSpot } from './physics.js';
 import { SOLIDS, STRIPES, POCKET_NAMES } from './rules.js';
-import { rulesFor, tableFor, isSnooker } from './variants.js';
+import { rulesFor, tableFor, isSnooker, isBilliards, isHall } from './variants.js';
+import { BILLIARD_COLORS, colourOf } from './billiards.js';
 import { nameOf, redsLeft, remaining, needsSnookers, concede, COLOURS } from './snooker.js';
 import { plan } from './ai.js';
 import { TableView, guideFor, BALL_COLORS, SNOOKER_COLORS } from './render.js';
@@ -27,12 +28,12 @@ import { onlineUI, endWords } from '../online-ui.js';
 const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const deg = Math.PI / 180;
 
-const IDS = { '8ball': ['8-ball', '8-Ball'], '9ball': ['9-ball', '9-Ball'], snooker: ['snooker', 'Snooker'], snooker6: ['six-red', 'Six-Red Snooker'] };
+const IDS = { '8ball': ['8-ball', '8-Ball'], '9ball': ['9-ball', '9-Ball'], snooker: ['snooker', 'Snooker'], snooker6: ['six-red', 'Six-Red Snooker'], billiards: ['billiards', 'English Billiards'] };
 
 export function poolPage(variant) {
   classicPage();
   const [id, title] = IDS[variant] || IDS['8ball'];
-  const RU = rulesFor(variant), POOL = tableFor(variant), snk = isSnooker(variant), PoolSound = snk ? HallSound : SoundOfPool;
+  const RU = rulesFor(variant), POOL = tableFor(variant), snk = isSnooker(variant), bil = isBilliards(variant), hall = isHall(variant), PoolSound = hall ? HallSound : SoundOfPool;
   const { newGame, cloneState, prepare, judge, targets, onTheEight, canPlace, validShot, seedOf, encodeShot, decodeShot } = RU;
   const BADGES = CLASSICS.find((c) => c.id === id)?.achievements || [];
   const $ = (s) => document.querySelector(s);
@@ -73,7 +74,7 @@ export function poolPage(variant) {
     view.resetOrient();
     phase = 'aim'; ended = null; shot = null; visitShots = []; lastReport = null; call = null; power = 0;
     spin = { top: 0, side: 0 }; paintSpin();
-    stats = { visitPots: [0, 0], ranRack: false, bankWin: false, myShots: 0, oppShotsAfterBreak: 0, colourRun: [0, 0] };
+    stats = { visitPots: [0, 0], ranRack: false, bankWin: false, myShots: 0, oppShotsAfterBreak: 0, colourRun: [0, 0], cannonRun: [0, 0], bestCannons: [0, 0], inoffs: [0, 0] };
     resultEl.hidden = true;
     pointAim();
     setHand();
@@ -158,11 +159,11 @@ export function poolPage(variant) {
     shot = null; lastReport = report;
     // facts for the badges
     if (!report.foul) { stats.visitPots[who] += report.potted.length; }
-    if (report.banked.length && !report.foul && who === game.me) stats.bank = true;
+    if (report.banked?.length && !report.foul && who === game.me) stats.bank = true;
     if (who !== g.breaker) stats.oppShot = true;
     g = next;
     if (report.foul) { PoolSound.foul(); foulFlash = performance.now(); }
-    if (snk) refereeAfter(st, report, who);
+    if (hall) refereeAfter(st, report, who);
     if (g.turn !== who || g.over) stats.visitPots[who] = 0;
     phase = g.over ? 'over' : 'aim';
     if (!g.over) { call = null; if (g.turn !== who || g.inHand) pointAim(); setHand(); }
@@ -182,6 +183,11 @@ export function poolPage(variant) {
     // the colours in order, one visit: for "Down to the Black"
     if (report.points && typeof st.on === 'number' && st.on === 16 + stats.colourRun[who]) stats.colourRun[who]++;
     if (g.turn !== who) stats.colourRun[who] = 0;
+    if (bil) {
+      if (report.facts?.cannon) { stats.cannonRun[who]++; stats.bestCannons[who] = Math.max(stats.bestCannons[who], stats.cannonRun[who]); }
+      if (report.facts?.inoff) stats.inoffs[who]++;
+      if (g.turn !== who) stats.cannonRun[who] = 0;
+    }
     if (report.points) {
       if (!g.over) PoolSound.callBreak(g.brk);
       const before = g.brk - report.points;
@@ -192,7 +198,7 @@ export function poolPage(variant) {
   let aimSince = 0, hushed = false;
   /** Called every frame: a player standing over the shot too long gets the hall restless, then hushed. */
   function patience(now) {
-    if (!snk) return;
+    if (!hall) return;
     const human = myTurn() && !aiAnim && phase === 'aim';
     if (!human) { aimSince = 0; hushed = false; PoolSound.waiting(0); return; }
     if (!aimSince) aimSince = now;
@@ -269,7 +275,13 @@ export function poolPage(variant) {
       rec[won ? 'w' : 'l']++; saveRecords(id, r);
       const tokens = won ? Tokens.earn('classic') : 0;
       extra = ` ${LEVEL_NAME[game.level]}: ${rec.w} won · ${rec.l} lost${tokens ? ` · <b>+${tokens} 🪙</b>` : ''}.`;
-      if (won && snk) {
+      if (won && bil) {
+        const badge = (b) => classicBadge(id, b, BADGES);
+        badge(`beat-${game.level}`);
+        if (g.best[game.me] >= 30) badge('thirty');
+        if (stats.bestCannons[game.me] >= 3) badge('cannons');
+        if (stats.inoffs[game.me] >= 3) badge('inoffs');
+      } else if (won && snk) {
         const badge = (b) => classicBadge(id, b, BADGES);
         badge(`beat-${game.level}`);
         const has = (k) => BADGES.some((x) => x.id === k), maxBreak = variant === 'snooker6' ? 75 : 147;
@@ -286,12 +298,12 @@ export function poolPage(variant) {
         if (g.breaker === game.me && !stats.oppShot) badge(variant === '9ball' ? 'run-rack' : 'break-run');
       }
     }
-    if (stats.bank && vsAI() && winner === game.me && !snk) classicBadge(id, 'bank', BADGES);
+    if (stats.bank && vsAI() && winner === game.me && !hall) classicBadge(id, 'bank', BADGES);
     const subj = (who) => (vsAI() ? (who === game.me ? 'you' : 'it') : names[who]);
     const head = vsAI() ? (winner === game.me ? '🏆 You win' : '🤖 The computer wins') : `🏆 ${winName} wins`;
-    const frame = snk ? ` the frame ${g.score[winner]}–${g.score[1 - winner]}` : '';
-    const headline = snk ? `${head}${frame}${o.why === 'concede' ? ` — ${vsAI() ? (o.by === game.me ? 'you' : 'the computer') : names[o.by]} conceded` : ''}${winner === game.me || !vsAI() ? '!' : '.'}` : `${head} — ${subj(o.by)} ${o.text}${winner === game.me || !vsAI() ? '!' : '.'}`;
-    const breaks = snk ? ` Highest breaks: ${esc(names[0])} ${g.best[0]}, ${esc(names[1])} ${g.best[1]}.` : '';
+    const frame = hall ? ` the ${bil ? 'game' : 'frame'} ${g.score[winner]}–${g.score[1 - winner]}` : '';
+    const headline = hall ? `${head}${frame}${o.why === 'concede' ? ` — ${vsAI() ? (o.by === game.me ? 'you' : 'the computer') : names[o.by]} conceded` : ''}${winner === game.me || !vsAI() ? '!' : '.'}` : `${head} — ${subj(o.by)} ${o.text}${winner === game.me || !vsAI() ? '!' : '.'}`;
+    const breaks = hall ? ` Highest breaks: ${esc(names[0])} ${g.best[0]}, ${esc(names[1])} ${g.best[1]}.` : '';
     resultEl.hidden = false;
     resultEl.innerHTML = `<div class="hall-card classic-win">
         <h2>${esc(headline)}</h2>
@@ -314,6 +326,7 @@ export function poolPage(variant) {
     const rec = (records(id).vs || {})[prefs.level];
     recordEl.textContent = prefs.mode === 'ai' && rec ? `${rec.w} won · ${rec.l} lost` : '';
     newBtn.textContent = online() && ol.active ? '✖ Leave game' : snk ? '♻️ New frame' : '♻️ New game';
+    if (bil) for (const b of panel.querySelectorAll('[data-pref="side"]')) b.textContent = b.dataset.v === 'w' ? '⚪ You start' : b.dataset.v === 'b' ? (prefs.mode === 'online' ? '👤 Friend starts' : '🤖 It starts') : '🪙 Toss';
     paintScore();
     statusEl.textContent = statusText(report);
     for (const b of document.querySelectorAll('[data-act="guide"]')) b.setAttribute('aria-pressed', String(!!prefs.guide));
@@ -322,7 +335,7 @@ export function poolPage(variant) {
   }
   /** Snooker: the player at the table (or you, against the computer) may concede the frame. */
   function canConcede() {
-    if (!snk || !g || g.over || g.isBreak || phase === 'moving') return false;
+    if (!hall || !g || g.over || g.isBreak || phase === 'moving') return false;
     return !online() || (!!ol.room && ol.room.seat !== null && ol.room.view?.status === 'playing');
   }
   function statusText(report) {
@@ -342,6 +355,10 @@ export function poolPage(variant) {
     const yours = vsAI() ? who === game.me : true;
     const prefix = vsAI() ? (yours ? 'Your shot' : 'The computer\'s shot') : online() ? 'Your shot' : `${name}'s shot`;
     let what = '';
+    if (bil) {
+      const ball = colourOf(who), inD = g.inHand ? ' Ball in hand in the D: drag your ball.' : '';
+      return `${pre}${prefix} — ${yoursWord(who)} the ${ball} ball.${inD}`;
+    }
     if (snk) {
       what = g.isBreak ? ' — break off: hit a red' : g.on === 'red' ? ' — on a red' : g.on === 'colour' ? ' — on a colour' : ` — on the ${nameOf(g.on)}`;
       if (g.respotted) what = ' — re-spotted black';
@@ -357,8 +374,15 @@ export function poolPage(variant) {
     const inHand = g.inHand ? (g.inHand === 'kitchen' ? ' Ball in hand behind the line: drag the cue ball.' : ' Ball in hand: drag the cue ball anywhere.') : '';
     return `${pre}${prefix}${what}.${inHand}`;
   }
+  function yoursWord(who) { return vsAI() ? (who === game.me ? 'you have' : 'it has') : online() ? (who === ol.room?.seat ? 'you have' : 'they have') : 'with'; }
   function paintScore() {
     if (!g) { scoreEl.innerHTML = ''; return; }
+    if (bil) {
+      const dot = (c) => `<span class="pool-ball snk" style="--b:${c}"></span>`;
+      const side = (who) => `<div class="pool-player snk-player${g.turn === who && !g.over ? ' up' : ''}"><b>${dot(BILLIARD_COLORS[colourOf(who)])} ${esc(names[who])}</b><span class="snk-points">${g.score[who]}</span><span class="snk-break">${g.turn === who && g.brk && !g.over ? `Break ${g.brk}` : g.best[who] ? `Best ${g.best[who]}` : '&nbsp;'}</span></div>`;
+      scoreEl.innerHTML = side(0) + `<div class="snk-mid"><b>${g.target} up</b><small>${g.over ? 'Game over' : 'first to ' + g.target}</small></div>` + side(1);
+      return;
+    }
     if (snk) {
       const side = (who) => `<div class="pool-player snk-player${g.turn === who && !g.over ? ' up' : ''}"><b>${esc(names[who])}</b><span class="snk-points">${g.score[who]}</span><span class="snk-break">${g.turn === who && g.brk && !g.over ? `Break ${g.brk}` : g.best[who] ? `Best ${g.best[who]}` : '&nbsp;'}</span></div>`;
       const reds = redsLeft(g), dot = (c) => `<span class="pool-ball snk" style="--b:${c}"></span>`;
@@ -633,8 +657,8 @@ export function poolPage(variant) {
     void r;
   }
   function onlineHeadline(v, r) {
-    if (!snk) return endWords(v, r.seat, names, v.reason === 'mate' ? `${names[ended.winner] ?? ''}${g?.over?.text ? ` — ${g.over.text}` : ''}` : '');
-    const frame = g ? `Frame ${Math.max(...g.score)}–${Math.min(...g.score)}` : 'Frame over';
+    if (!hall) return endWords(v, r.seat, names, v.reason === 'mate' ? `${names[ended.winner] ?? ''}${g?.over?.text ? ` — ${g.over.text}` : ''}` : '');
+    const frame = g ? `${bil ? 'Game' : 'Frame'} ${Math.max(...g.score)}–${Math.min(...g.score)}` : 'Game over';
     return endWords(v, r.seat, names, frame).replace('resigned', 'conceded');
   }
   function showOnlineEnd() {

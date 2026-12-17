@@ -8,7 +8,7 @@
 //  plan(game, level, rnd) → a shot { dx, dy, power, top, side, place, call } (rules.js playShot plays it)
 // ─────────────────────────────────────────────────────────────
 import { pathClear, freeSpot } from './physics.js';
-import { rulesFor, tableFor, isSnooker } from './variants.js';
+import { rulesFor, tableFor, isSnooker, isHall } from './variants.js';
 export const LEVELS = {
   easy:   { wobble: 1.7, powerJitter: 0.18, look: 3, powers: [45], position: false, safety: 0.3 },
   medium: { wobble: 0.65, powerJitter: 0.1, look: 6, powers: [30, 50, 75], position: true, safety: 0.7 },
@@ -95,8 +95,8 @@ export function plan(g, levelName = 'medium', rnd = Math.random) {
   }
   // snooker's break-off: from the D, a thin hit on the side of the reds, back up to baulk
   if (snk && g.isBreak) return breakOff(g, L, rnd);
-  // the break: hard and straight at the front ball, from a little off centre
-  if (g.isBreak) {
+  // the break: hard and straight at the front ball, from a little off centre (billiards has no break)
+  if (g.isBreak && !isHall(g.variant)) {
     const front = g.balls.filter((b) => b.n > 0).sort((a, b) => a.x - b.x)[0];
     const at = place || { x: HEAD_X - 120, y: H / 2 + 40 };
     const s0 = { ...g, balls: g.balls.map((b) => (b.n === 0 ? { ...b, x: at.x, y: at.y, on: true } : b)) };

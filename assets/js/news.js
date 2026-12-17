@@ -14,8 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
-  { date: '2026-12-17', icon: '🔴', title: 'The snooker hall: Snooker and Six-Red', href: 'classics/snooker/',
-    text: 'Fifteen reds and the colours on a full-size table, in an old snooker hall with the clock ticking and a referee who calls your break. Play the computer at three levels, a friend on the same screen, or a friend online. Short of time? Try Six-Red Snooker.' },
+  { date: '2026-12-17', icon: '🔴', title: 'The snooker hall: Snooker, Six-Red and English Billiards', href: 'classics/snooker/',
+    text: 'Full-size snooker in an old hall, with the clock ticking and a referee calling your break. Play the computer at three levels, a friend on the same screen, or a friend online. Or try quick Six-Red frames, or the hall\'s old game, English Billiards.' },
   { date: '2026-12-17', icon: '🎱', title: 'Pool night: 8-Ball and 9-Ball', href: 'classics/8-ball/',
     text: 'Two pool games on the Classics shelf, in a back room with the jukebox playing. Real table physics with draw, follow and side spin. Play the computer at three levels, a friend on the same screen, or a friend online. Try 9-Ball too.' },
   { date: '2026-12-17', icon: '🗂️', title: 'The Classics, in sections', href: 'classics/',

@@ -1455,6 +1455,28 @@ export const CLASSICS = [
       { id: 'maximum',     icon: '💎', title: 'Six-Red Maximum',  desc: 'Make the maximum break of 75 and win' },
       { id: 'clearance',   icon: '🎨', title: 'Colours in Order', desc: 'Pot all six colours in order in one visit and win' },
     ] },
+  { id: 'billiards',        shelf: 'table', title: 'English Billiards', kind: 'English billiards game vs the computer', icon: '⚪', color: '#eab308', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'The old game of the snooker hall: three balls, and points for pots, in-offs and cannons. First to 100 wins. Play the computer, a friend beside you, or a friend online.',
+    how: [
+      'Three balls on the full-size table: your cue ball (white for the first player, yellow for the second), your opponent\'s, and the red on the billiard spot. Start from the D; your opponent\'s ball comes on when they first play.',
+      'Score, all added together: pot the red 3, go in off the red (your ball drops after hitting the red first) 3, pot your opponent\'s ball 2, go in off it 2, and a cannon — your ball hitting both the others — 2. Score and you play again.',
+      'The red always comes back to its spot. Your opponent\'s ball potted stays off until their turn, when they play from the D; your own ball down after scoring, you play on from the D.',
+      'Hit nothing and your opponent gets 2 (3 if your ball goes in off as well). First to 100 wins, or concede a game you can\'t win.',
+      'Drag on the table to aim; ◀ ▶ or the arrow keys fine-tune. Pull the cue down on the power bar and let go (or hold Space). Tap the white ball\'s face for screw, follow or side — you\'ll need them for cannons.',
+    ],
+    about: [
+      'English billiards was the hall\'s big game long before snooker, and it\'s all about touch: keeping three balls close together so the points keep coming. Real physics on a 12-foot table, the same in every browser.',
+      'The computer plays at Easy, Medium or Hard: it weighs every pot through the same physics, finds cannons and in-offs when it plays safe, and thinks about the next shot. Online, your friend watches every visit played back exactly.',
+      'The quiet of the old hall: the wall clock, a cough, applause for a good break, a referee calling the score — and "quiet, please" if you take too long. Kept simple: no limits on runs of pots or cannons. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '⚪', title: 'Hundred Up',       desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Billiards Club',   desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Billiards Master', desc: 'Beat the computer on Hard' },
+      { id: 'thirty',      icon: '3️⃣', title: 'Thirty Break',     desc: 'Make a break of 30 or more in a game you win' },
+      { id: 'cannons',     icon: '💥', title: 'Cannon Run',       desc: 'Make three cannons in one visit in a game you win' },
+      { id: 'inoffs',      icon: '🕳️', title: 'In-Off Artist',    desc: 'Go in off three times in a game you win' },
+    ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /**

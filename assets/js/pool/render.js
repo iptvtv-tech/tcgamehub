@@ -9,6 +9,7 @@ import { POOL } from './physics.js';
 export const BALL_COLORS = { 0: '#f5f1e6', 1: '#f2b705', 2: '#1d4fc4', 3: '#d42a2a', 4: '#6b2fa0', 5: '#f06a12', 6: '#178a43', 7: '#7d1d24', 8: '#15151a' };
 // snooker: 1–15 the reds, 16–21 yellow, green, brown, blue, pink, black
 export const SNOOKER_COLORS = { 0: '#f3efe2', red: '#b8141f', 16: '#f2c312', 17: '#17703a', 18: '#6e3b1c', 19: '#1f4db5', 20: '#ee7fa8', 21: '#121214' };
+const BILLIARD_COLORS = { white: '#f3efe2', yellow: '#f2d23a', red: '#b8141f' };
 const snookerColor = (n) => (n >= 1 && n <= 15 ? SNOOKER_COLORS.red : SNOOKER_COLORS[n] || SNOOKER_COLORS[0]);
 const colorOf = (n) => BALL_COLORS[n > 8 ? n - 8 : n];
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -153,8 +154,9 @@ export class TableView {
 
   /** A ball's turn since the last frame (rolling over the cloth): kept for its stripes and number. */
   roll(b) {
-    let o = this.orient.get(b.n);
-    if (!o) { o = { m: startOrient(b.n), x: b.x, y: b.y }; this.orient.set(b.n, o); }
+    const key = b.c || b.n;
+    let o = this.orient.get(key);
+    if (!o) { o = { m: startOrient(b.n), x: b.x, y: b.y }; this.orient.set(key, o); }
     const dx = b.x - o.x, dy = b.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
     o.x = b.x; o.y = b.y;
     if (d > 0.01 && d < 400) rotate(o.m, -dy / d, dx / d, 0, d / this.tb.R);
@@ -202,10 +204,11 @@ export class TableView {
   drawBall(c, b) {
     const { R } = this.tb;
     const px = Math.max(6, Math.round(R * this.s * this.dpr));   // radius in device pixels
-    let sp = this.sprites.get(b.n);
-    if (!sp || sp.px !== px) { const cv = document.createElement('canvas'); cv.width = cv.height = 2 * px + 2; sp = { cv, px, img: cv.getContext('2d').createImageData(2 * px + 2, 2 * px + 2) }; this.sprites.set(b.n, sp); }
+    const key = b.c || b.n;   // billiards: the cue balls swap numbers each turn but keep their colours
+    let sp = this.sprites.get(key);
+    if (!sp || sp.px !== px) { const cv = document.createElement('canvas'); cv.width = cv.height = 2 * px + 2; sp = { cv, px, img: cv.getContext('2d').createImageData(2 * px + 2, 2 * px + 2) }; this.sprites.set(key, sp); }
     this.roll(b);
-    paintSphere(sp, b.n, this.orient.get(b.n).m, this.portrait, this.snooker);
+    paintSphere(sp, b.n, this.orient.get(key).m, this.portrait, this.snooker, b.c ? BILLIARD_COLORS[b.c] : null);
     const s = R * (2 * px + 2) / (2 * px);
     c.drawImage(sp.cv, b.x - s, b.y - s, 2 * s, 2 * s);
     // the number, on its white disc, where the disc faces up
@@ -352,9 +355,9 @@ function orthonormalise(m) {
   set(0, a); set(1, b); set(2, c3);
 }
 /** Paint a ball into its sprite: colour, stripe or solid, the number's white disc, lamp light and shine. */
-function paintSphere(sp, n, m, portrait, plain = false) {
-  const { img, px } = sp, size = 2 * px + 2, d = img.data, base = rgb(plain ? snookerColor(n) : colorOf(n)), white = [246, 242, 230];
-  const stripe = !plain && n >= 9, cue = n === 0;
+function paintSphere(sp, n, m, portrait, plain = false, colour = null) {
+  const { img, px } = sp, size = 2 * px + 2, d = img.data, base = rgb(colour || (plain ? snookerColor(n) : colorOf(n))), white = [246, 242, 230];
+  const stripe = !plain && n >= 9, cue = n === 0 && !colour;
   // light from the lamp above, a little to one side (turned with the table on a phone)
   // (the sprite is drawn in table space, so on an upright phone the light turns with the table)
   let lx = -0.32, ly = -0.42; if (portrait) { lx = 0.42; ly = -0.32; }
