@@ -14,6 +14,10 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '📼', title: 'Christmas Oldies on the Jukebox', href: 'shop/',
+    text: 'A cassette of real Christmas records from 1904 to 1925: Silent Night (sung, and on the organ), O Come, All Ye Faithful and Auld Lang Syne. On sale in December only, and yours all year once bought. Crackle included.' },
+  { date: '2026-12-17', icon: '🎵', title: 'A Jukebox page and a tidier Token Shop', href: 'jukebox/',
+    text: 'Your music now has its own Jukebox page: play your tracks one after another, shuffle them or repeat a favourite. The Shop is laid out in aisles, sells music by the album, and has 12 new avatars, Jungle Leaves effects and a Toy Box sound pack.' },
   { date: '2026-12-17', icon: '🎲', title: 'New Classic: Backgammon', href: 'classics/backgammon/',
     text: 'Roll the dice, race your fifteen checkers home, hit the other side\'s blots and bear off first. Play the computer, a friend on one screen, or a friend online, where our server rolls the dice.' },
   { date: '2026-12-17', icon: '⭕', title: 'New Classic: Nine Men\'s Morris', href: 'classics/nine-mens-morris/',
