@@ -28,8 +28,8 @@ export function fakeOnlineServer() {
       if (g.status !== 'playing') err('This game is over.');
       if (p_ply !== g.moves.length) err('Out of step: reload the game.');
       if (g.moves.length % 2 !== seat) err('It is not your turn.');
-      if (!/^[a-h1-8qrbnx0-9=-]{2,40}$/.test(p_move || '')) err('Invalid move');
-      if (p_result != null && !((p_result === String(seat) && p_reason === 'mate') || (p_result === 'draw' && ['stalemate', 'rules'].includes(p_reason)))) err('Invalid result');
+      if (!/^[A-Za-z0-9=.:,+ -]{1,255}$/.test(p_move || '')) err('Invalid move');
+      if (p_result != null && !((['0', '1'].includes(p_result) && p_reason === 'mate') || (p_result === 'draw' && ['stalemate', 'rules'].includes(p_reason)))) err('Invalid result');
       g.moves.push(p_move); g.draw_offer = null;
       if (p_result) { g.status = 'over'; g.result = p_result; g.reason = p_reason; }
       touch(g); return view(g, p_secret);

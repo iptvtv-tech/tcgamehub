@@ -85,7 +85,7 @@ try {
 
   refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 0, 'e7e5'`, /not your turn/, 'seat 1 cannot move first');
   refuses('online_move', `${q(a.code)}, 'nope', 0, 'e2e4'`, /not playing/, 'a made-up secret cannot move');
-  refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'drop table'`, /Invalid move/, 'junk moves refused');
+  refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'drop table; --'`, /Invalid move/, 'junk moves refused');
   v = call('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'e2e4'`);
   ok(v.ply === 1 && v.moves[0] === 'e2e4' && v.you === 0, 'first move saved');
   refuses('online_move', `${q(a.code)}, ${q(a.secret)}, 0, 'd2d4'`, /Out of step/, 'a repeated request (double tap) is refused');
@@ -103,7 +103,7 @@ try {
 
   // results only as the rules allow
   refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '1', 'resign'`, /Invalid result/, 'a move cannot claim a resignation');
-  refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '0', 'mate'`, /Invalid result/, 'a move cannot give the win away');
+  refuses('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6', '0', 'stalemate'`, /Invalid result/, 'a win is only ever a mate');
   refuses('online_act', `${q(a.code)}, ${q(a.secret)}, 'end', '0', 'mate'`, /player to move/, 'only the player to move can record how the position ends');
   v = call('online_move', `${q(a.code)}, ${q(b.secret)}, 3, 'b8c6'`);
   v = call('online_act', `${q(a.code)}, ${q(b.secret)}, 'resign'`);
@@ -144,6 +144,17 @@ try {
   call('online_create', `'chess', 'New', 0`);
   ok(call('online_get', `${q(k.code)}`) === null, 'rooms idle 14 days are deleted');
   ok(psql(`select count(*) from public.online_games where p0_name = 'Old'`) === '0', 'unjoined rooms go after a day');
+
+  // pool: one move is a whole visit (shots joined by spaces); the shot that ends the rack may hand the win
+  // to either seat (a foul on the 8 loses), sent with the move as 'mate'
+  const p0 = call('online_create', `'8-ball', 'Pia', 0`); const p1 = call('online_join', `${q(p0.code)}, 'Rex'`);
+  v = call('online_move', `${q(p0.code)}, ${q(p0.secret)}, 0, '0a1b2c3d4e 1a2b3c4d5e:1234,0567'`);
+  ok(v.moves?.[0] === '0a1b2c3d4e 1a2b3c4d5e:1234,0567', 'a pool visit of several shots is kept whole');
+  refuses('online_move', `${q(p0.code)}, ${q(p1.secret)}, 1, '0a1b; drop'`, /Invalid move/, 'a pool visit with odd characters is refused');
+  v = call('online_move', `${q(p0.code)}, ${q(p1.secret)}, 1, '0a1b2c3d4e=8', '0', 'mate'`);
+  ok(v.status === 'over' && v.result === '0', 'the last visit can give the win to the other seat (potting the 8 early)');
+  const n9 = call('online_create', `'9-ball', 'Ivy', 1`);
+  ok(n9.code && call('online_get', `${q(n9.code)}`).game === '9-ball', '9-ball rooms can be made');
 
   // the shared rate limit applies to making and joining rooms
   psql(`delete from public.submit_log`);

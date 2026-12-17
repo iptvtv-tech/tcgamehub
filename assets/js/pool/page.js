@@ -253,6 +253,8 @@ export function poolPage(variant) {
   function paint(report) {
     panel.dataset.mode = prefs.mode;
     for (const b of panel.querySelectorAll('[data-pref]')) b.classList.toggle('on', prefs[b.dataset.pref] === b.dataset.v);
+    const them = panel.querySelector('[data-pref="side"][data-v="b"]');
+    if (them) them.textContent = prefs.mode === 'online' ? '👤 Friend breaks' : prefs.mode === 'two' ? '👤 Player 2 breaks' : '🤖 It breaks';
     summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : prefs.mode === 'online' ? `🌐 Online friend${ol.room ? ` · game ${ol.room.code}` : ''}` : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ w: 'you break', b: 'it breaks', r: 'toss for the break' }[prefs.side] || 'you break'}`;
     const rec = (records(id).vs || {})[prefs.level];
     recordEl.textContent = prefs.mode === 'ai' && rec ? `${rec.w} won · ${rec.l} lost` : '';
@@ -570,6 +572,7 @@ export function poolPage(variant) {
   // for tests
   window.pool = {
     get game() { return g; }, get phase() { return phase; }, get mode() { return game; }, get ended() { return ended; }, get aim() { return aim; },
+    get busy() { return replaying || !!shot || !!aiAnim || replayQueue.length > 0; }, get applied() { return applied; },
     shoot(s) { if (myTurn()) { if (online()) visitShots.push(encodeShot(s)); run(s); } }, newGame: newGame_, setPrefs(p) { prefs = { ...prefs, ...p }; newGame_(); },
     fast(on) { fastAll = on; }, view, online: ol, plan: (lv = 'hard') => plan(g, lv),
     load(state) { g = cloneState(state); phase = 'aim'; ended = null; resultEl.hidden = true; setHand(); paint(); },
