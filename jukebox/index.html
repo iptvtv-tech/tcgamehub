@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.goatcounter.com; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jukebox – play the arcade's music · TC Arcade</title>
+  <meta name="description" content="Play the music you've collected on TC Arcade: every game's own tune and free chiptunes, on a glowing jukebox. Tracks are bought with arcade tokens earned by playing.">
+  <link rel="canonical" href="https://tcarcade.com/jukebox/">
+  <meta property="og:title" content="Jukebox · TC Arcade">
+  <meta property="og:description" content="Play the arcade's music on a glowing jukebox.">
+  <meta property="og:image" content="https://tcarcade.com/assets/img/og.png">
+  <meta name="theme-color" content="#0b0b1a">
+  <link rel="icon" href="../favicon.ico" sizes="48x48">
+  <link rel="icon" href="../assets/img/favicon-96.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <script src="../assets/js/theme-boot.js"></script>
+  <link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="logo" href="../"><img src="../favicon.svg" alt=""><span data-site-name><b>TC</b> Arcade</span></a>
+      <nav class="site-nav">
+        <a href="../games/">Games</a>
+        <a href="../leaderboard/">Leaderboard</a>
+        <a href="../about/">About</a>
+        <a class="retro-link" href="../retro-vault/" title="Retro Vault">🕹️<span class="nav-label"> Retro</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap jukebox-page">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">TC Arcade</a> › <span>Jukebox</span></nav>
+    <section class="jb-hero">
+      <h1>🎵 Jukebox</h1>
+      <p class="lead">Every track you've collected, in one place. Pick one and it plays on; the next one follows. Tracks are bought with arcade tokens in the <a href="../shop/#sound">Token Shop</a>.</p>
+    </section>
+    <section class="jb-layout">
+      <div class="jb-deck">
+        <canvas id="jb-machine" class="jukebox-machine" role="img" aria-label="A glowing jukebox"></canvas>
+        <div class="jb-now" aria-live="polite"><span class="muted small" id="jb-album"></span><b id="jb-title">Pick a track</b><span class="muted small" id="jb-time"></span></div>
+        <div class="jb-controls" role="group" aria-label="Player">
+          <button class="btn" data-jb="prev" aria-label="Previous track">⏮</button>
+          <button class="btn primary jb-play" data-jb="play" aria-label="Play">▶</button>
+          <button class="btn" data-jb="next" aria-label="Next track">⏭</button>
+          <button class="btn" data-jb="shuffle" aria-pressed="false" aria-label="Shuffle">🔀</button>
+          <button class="btn" data-jb="repeat" aria-label="Repeat: all">🔁</button>
+        </div>
+        <p class="muted small jb-hint" id="jb-hint"></p>
+      </div>
+      <div class="jb-lib">
+        <div class="section-head"><h2>Your music</h2><span class="muted small" id="jb-count"></span></div>
+        <div id="jb-mine"></div>
+      </div>
+    </section>
+    <section class="section" id="jb-more">
+      <div class="section-head"><h2>More in the Shop</h2><span class="muted small">Whole albums or single tracks, with a 15-second preview</span></div>
+      <div class="jb-albums" id="jb-shop"></div>
+    </section>
+    <p class="muted small" id="jb-credits"></p>
+  </main>
+  <footer class="site-footer">
+    <!-- build:footer -->
+<div class="wrap footer-map">
+      <div class="footer-cols">
+        <div><b>Zone 1 · Arcade Classics</b><ul><li><a href="../games/neon-snake/">Neon Snake</a></li><li><a href="../games/feather-dash/">Feather Dash</a></li><li><a href="../games/prism-breaker/">Prism Breaker</a></li><li><a href="../games/astro-blaster/">Astro Blaster</a></li><li><a href="../games/crazy-putt/">Crazy Putt</a></li><li><a href="../games/the-vault-job/">The Vault Job</a></li></ul></div>
+        <div><b>Zone 2 · Hard Mode</b><ul><li><a href="../games/snake-escape-puzzle/">Snake Escape Puzzle</a></li><li><a href="../games/neon-beat/">Neon Beat</a></li><li><a href="../games/tower-topple/">Tower Topple</a></li><li><a href="../games/hyper-hex/">Hyper Hex</a></li><li><a href="../games/galactic-alien-shooter/">Galactic Alien Shooter</a></li><li><a href="../games/heist-planner/">Heist Planner</a></li></ul></div>
+        <div><b>Zone 3 · Master Class</b><ul><li><a href="../games/turbo-rush/">Turbo Rush 3D</a></li><li><a href="../games/bubble-blitz/">Bubble Blitz 3D</a></li><li><a href="../games/pinball-blast/">Pinball Blast 3D</a></li><li><a href="../games/star-strike/">Star Strike 3D</a></li><li><a href="../games/eggspress/">Eggspress 3D</a></li><li><a href="../games/crypt-of-crowns/">Crypt of Crowns 3D</a></li></ul></div>
+        <div><b>Zone 4 · Ultra</b><ul><li><a href="../games/tc-pixel-craft/">TC Pixel Craft 3D</a></li><li><a href="../games/dungeon-escape/">Dungeon Escape 3D</a></li><li><a href="../games/neon-drift/">Neon Drift 3D</a></li><li><a href="../games/crystal-cascade/">Crystal Cascade 3D</a></li><li><a href="../games/void-breaker/">Void Breaker 3D</a></li><li><a href="../games/crown-heist/">Crown Heist 3D</a></li></ul></div>
+        <div><b>Zone 5 · Beyond</b><ul><li><a href="../games/lunar-delivery/">Lunar Delivery 3D</a></li><li><a href="../games/orbit-hopper/">Orbit Hopper</a></li><li><a href="../games/station-defense/">Station Defense</a></li><li><a href="../games/dock-master/">Dock Master</a></li><li><a href="../games/astro-explorer/">Astro Explorer</a></li><li><a href="../games/vault-of-stars/">Vault of Stars</a></li></ul></div>
+        <div><b>Zone 6 · Inferno</b><ul><li><a href="../games/magma-escape/">Magma Escape</a></li><li><a href="../games/avalanche-run/">Avalanche Run</a></li><li><a href="../games/dune-skiff/">Dune Skiff</a></li><li><a href="../games/obsidian-bridge/">Obsidian Bridge</a></li><li><a href="../games/sunken-tomb/">Sunken Tomb</a></li><li><a href="../games/inferno-vault/">Inferno Vault</a></li></ul></div>
+        <div><b>Zone 7 · Emerald Wilds</b><ul><li><a href="../games/vine-swing/">Vine Swing</a></li><li><a href="../games/lily-hop/">Lily Hop</a></li><li><a href="../games/canopy-glide/">Canopy Glide</a></li><li><a href="../games/river-rapids/">River Rapids 3D</a></li><li><a href="../games/rhino-run/">Rhino Run</a></li><li><a href="../games/emerald-temple/">Emerald Temple</a></li></ul></div>
+        <div><b>Zone 8 · Ember Keep</b><ul><li><a href="../games/ember-siege/">Ember Siege 3D</a></li></ul></div>
+        <div><b>Classics</b><ul><li><a href="../classics/solitaire/">Solitaire</a></li><li><a href="../classics/spider-solitaire/">Spider Solitaire</a></li><li><a href="../classics/freecell/">FreeCell</a></li><li><a href="../classics/minesweeper/">Minesweeper</a></li><li><a href="../classics/sudoku/">Sudoku</a></li><li><a href="../classics/word-search/">Word Search</a></li><li><a href="../classics/checkers/">Checkers</a></li><li><a href="../classics/chess/">Chess</a></li><li><a href="../classics/video-poker/">Video Poker</a></li><li><a href="../classics/texas-holdem/">Texas Hold&#39;em</a></li><li><a href="../classics/mini-crossword/">Mini Crossword</a></li><li><a href="../classics/block-drop/">Block Drop</a></li><li><a href="../classics/">All classic games</a></li></ul></div>
+        <div><b>By genre</b><ul><li><a href="../games/arcade/">Arcade</a></li><li><a href="../games/action/">Action</a></li><li><a href="../games/puzzle/">Puzzle</a></li><li><a href="../games/shooter/">Shooter</a></li><li><a href="../games/racing/">Racing &amp; driving</a></li><li><a href="../games/space/">Space</a></li><li><a href="../games/stealth/">Stealth</a></li><li><a href="../games/adventure/">3D adventure</a></li><li><a href="../games/snake/">Snake</a></li><li><a href="../games/3d/">3D games</a></li><li><a href="../games/legends/">Legends games</a></li><li><a href="../games/">All games</a></li></ul></div>
+        <div><b>Site</b><ul>
+          <li><a href="../">Home</a></li>
+          <li><a href="../new/">What's new</a></li>
+          <li><a href="../leaderboard/">Leaderboard</a></li>
+          <li><a href="../hall-of-legends/">Hall of Legends</a></li>
+          <li><a href="../retro-vault/">Retro Vault</a></li>
+          <li><a href="../daily/">Daily puzzle: Ice Path</a></li>
+          <li><a href="../shop/">Token Shop</a></li>
+          <li><a href="../jukebox/">Jukebox</a></li>
+          <li><a href="../badges/">All badges</a></li>
+          <li><a href="../about/">About &amp; privacy</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-base">
+        <span>© <span data-year>2026</span> <span data-site-name>TC Arcade</span> · 43 free browser games, no sign-up, no downloads</span>
+      </div>
+    </div>
+<!-- /build:footer -->
+  </footer>
+  <script type="module" src="../assets/js/jukebox-page.js"></script>
+</body>
+</html>

@@ -101,6 +101,11 @@ export function siteChrome() {
       if (location.pathname.includes('/shop/')) s.setAttribute('aria-current', 'page');
       nav.appendChild(s);
     }
+    if (!nav.querySelector('a[href$="jukebox/"]')) {
+      const j = document.createElement('a'); j.className = 'jukebox-link menu-only'; j.href = new URL('jukebox/', root).href; j.innerHTML = '🎵<span class="nav-label"> Jukebox</span>';
+      if (location.pathname.includes('/jukebox/')) j.setAttribute('aria-current', 'page');
+      nav.appendChild(j);
+    }
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'menu-btn'; b.setAttribute('aria-label', 'Menu'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'site-menu');
     b.innerHTML = '<span></span><span></span><span></span>';
