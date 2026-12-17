@@ -74,3 +74,44 @@
 .pool-ball.snk { width: 16px; height: 16px; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.7), transparent 40%), var(--b); }
 .pool-status[data-hush] { background: rgba(18,10,5,.92); color: #f3e6c8; font-style: italic; }
 @media (max-width: 600px) { .snk-points { font-size: 22px; padding: 3px 7px; } .snk-mid { order: 3; flex: 1 1 100%; grid-auto-flow: column; justify-content: center; align-items: center; gap: 10px; } .snk-player { flex: 1 1 40%; } }
+
+/* ── full screen (all five tables): the table fills the screen, the controls laid over its edges ── */
+.pool-fs { position: absolute; z-index: 4; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.5); color: #fff; font: 700 17px/1 system-ui, sans-serif; touch-action: manipulation; }
+.pool-fs-open { top: 6px; right: 8px; }
+.pool-fs-exit { display: none; }
+.pool-stage.full .pool-fs-open { display: none; }
+.pool-stage.full .pool-fs-exit { display: grid; top: calc(env(safe-area-inset-top) + 10px); left: max(26px, calc(env(safe-area-inset-left) + 8px)); }
+.pool-stage.narrow:not(.full) .pool-status { max-width: calc(100% - 96px); }
+html.pool-full, html.pool-full body { overflow: hidden; overscroll-behavior: none; }
+.pool-stage.full { position: fixed; inset: 0; z-index: 9000; margin: 0; border-radius: 0; gap: 0; flex-direction: column; justify-content: center; align-items: center;
+  width: 100vw; height: 100vh; height: 100dvh; box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 62px) calc(env(safe-area-inset-right) + 4px) calc(env(safe-area-inset-bottom) + 84px) calc(env(safe-area-inset-left) + 4px); }
+.pool-stage.full:fullscreen { width: 100%; height: 100%; }
+.pool-stage.full.land { padding: calc(env(safe-area-inset-top) + 8px) calc(max(26px, env(safe-area-inset-right) + 8px) + 82px) calc(env(safe-area-inset-bottom) + 8px) max(76px, calc(env(safe-area-inset-left) + 60px)); }
+/* the scoreboard: a slim strip at the top */
+.pool-stage.full .pool-score { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top) + 6px); left: 50%; transform: translateX(-50%); margin: 0;
+  width: min(620px, calc(100% - 2 * max(70px, calc(env(safe-area-inset-left) + 52px)))); flex-wrap: nowrap; gap: 6px; font-size: 12px; pointer-events: none; }
+.pool-stage.full .pool-player { flex: 1 1 0; min-width: 0; padding: 3px 8px; background: rgba(10,8,6,.78); }
+.pool-stage.full .pool-player b { font-size: 11px; line-height: 1.15; overflow-wrap: anywhere; }
+.pool-stage.full .pool-balls { margin-top: 2px; min-height: 0; gap: 2px; }
+.pool-stage.full .pool-ball { width: 14px; height: 14px; font-size: 7px; }
+.pool-stage.full .pool-rack9 { order: 0; flex: 0 1 auto; }
+.pool-stage.full .snk-mid { order: 0; flex: 0 0 auto; display: grid; grid-auto-flow: row; gap: 0; padding: 0 2px; font-size: 11px; }
+.pool-stage.full .snk-mid small { display: none; }
+.pool-stage.full .snk-points { font-size: 18px; padding: 2px 6px; }
+.pool-stage.full .snk-break { font-size: 10px; }
+.pool-stage.full.land .pool-score { top: calc(env(safe-area-inset-top) + 4px); width: min(520px, calc(100% - 280px)); margin-left: -16px; }
+.pool-stage.full.land .pool-player small, .pool-stage.full.land .snk-break { display: none; }
+/* the status line: under the scoreboard, over the top rail */
+.pool-stage.full .pool-status { top: calc(env(safe-area-inset-top) + 58px); font-size: .78em; max-width: calc(100% - 60px); }
+.pool-stage.full.land .pool-status { top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); }
+/* the controls: a row along the bottom (upright), a column down the right (sideways) */
+.pool-stage.full .pool-controls { position: absolute; z-index: 3; flex-direction: row; justify-content: center; gap: 12px;
+  left: max(26px, env(safe-area-inset-left)); right: max(26px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 12px); width: auto; }
+.pool-stage.full.land .pool-controls { flex-direction: column; left: auto; top: calc(env(safe-area-inset-top) + 8px); bottom: calc(env(safe-area-inset-bottom) + 8px);
+  right: max(26px, calc(env(safe-area-inset-right) + 8px)); width: 74px; justify-content: center; gap: 10px; }
+.pool-stage.full.land .pool-power { width: 46px; flex: 1 1 auto; max-height: 200px; height: auto; }
+.pool-stage.full.land .pool-spin { width: 54px; height: 54px; }
+.pool-stage.full.land .pool-nudge { flex-direction: row; gap: 4px; }
+.pool-stage.full.land .pool-nudge .btn { min-width: 34px; padding-inline: 4px; }

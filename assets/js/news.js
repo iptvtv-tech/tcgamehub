@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-17', icon: '📱', title: 'Pool and snooker on your phone', href: 'classics/snooker/',
+    text: 'On a phone, drag anywhere on the table to swing the cue round the white ball, so your thumb stays off the line of the shot. And tap ⛶ Full screen to fill the screen with the table, the controls laid over its edges.' },
   { date: '2026-12-17', icon: '🔴', title: 'The snooker hall: Snooker, Six-Red and English Billiards', href: 'classics/snooker/',
     text: 'Full-size snooker in an old hall, with the clock ticking and a referee calling your break. Play the computer at three levels, a friend on the same screen, or a friend online. Or try quick Six-Red frames, or the hall\'s old game, English Billiards.' },
   { date: '2026-12-17', icon: '🎱', title: 'Pool night: 8-Ball and 9-Ball', href: 'classics/8-ball/',

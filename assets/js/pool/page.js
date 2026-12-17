@@ -5,6 +5,9 @@
 //  Aim by dragging on the table (or tapping where to aim); ◀ ▶ and the arrow keys fine-tune. Pull the
 //  cue down on the power bar and let go to shoot, or hold Space. Tap the cue ball's face for spin. With
 //  ball in hand, drag the white ball where you want it. On the 8, tap the pocket you're calling.
+//  With a finger (phones), the table holds the cue instead: drag anywhere and the cue swings round the cue
+//  ball (slowly = finely), so the thumb stays off the line of the shot; a quick tap still aims at a spot.
+//  ⛶ Full screen lays the scoreboard, power bar and spin ball over the edges of a table that fills the screen.
 //
 //  Every shot is numbers (rules.js encodeShot), played out by the same physics everywhere, so an online
 //  friend's browser replays your shots exactly. Online, one move is one visit to the table: all your shots
@@ -265,6 +268,7 @@ export function poolPage(variant) {
   function gameOver(report) {
     const o = g.over, winner = o.winner;
     ended = { winner, why: o.why };
+    if (full) setTimeout(() => { if (ended) { setFull(false); resultEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 1800);
     if (online()) { showOnlineEnd(); return; }
     let extra = '';
     const winName = names[winner];
@@ -456,6 +460,7 @@ export function poolPage(variant) {
     }
     const cue = g.balls.find((b) => b.n === 0);
     if (hand && (p.x - cue.x) ** 2 + (p.y - cue.y) ** 2 < (POOL.R * 3.2) ** 2) drag = { kind: 'hand', id: e.pointerId };
+    else if (fingers(e)) drag = { kind: 'cue', id: e.pointerId, a: angleOf(p), x: e.clientX, y: e.clientY, t: performance.now(), t0: performance.now(), moved: 0, at: p };
     else { drag = { kind: 'aim', id: e.pointerId }; aimAt(p); }
     canvas.setPointerCapture?.(e.pointerId);
     e.preventDefault();
@@ -463,11 +468,32 @@ export function poolPage(variant) {
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id || !myTurn()) return;
     const p = tablePoint(e);
-    if (drag.kind === 'hand') placeHand(p); else aimAt(p);
+    if (drag.kind === 'hand') placeHand(p); else if (drag.kind === 'cue') swingCue(drag, p, e); else aimAt(p);
   });
-  const endDrag = (e) => { if (drag && e.pointerId === drag.id) { if (drag.kind === 'hand') { PoolSound.place(); pointAimIfBlocked(); } drag = null; paint(); } };
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.kind === 'hand') { PoolSound.place(); pointAimIfBlocked(); }
+    // a quick tap with a finger still aims straight at that spot (at a ball, say); a drag only swings the cue
+    if (drag.kind === 'cue' && e.type === 'pointerup' && drag.moved < 10 && performance.now() - drag.t0 < 350 && myTurn()) aimAt(drag.at);
+    drag = null; paint();
+  };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  // A finger on the table holds the cue: it swings round the cue ball as the finger goes round it, from
+  // wherever the finger starts, so the thumb can sit on the butt, well clear of the line of the shot.
+  // Slow movements turn it less (fine aiming); a quick sweep turns it as far as the finger goes.
+  const fingers = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
+  function angleOf(p) { const cue = g.balls.find((b) => b.n === 0); return Math.atan2(p.y - cue.y, p.x - cue.x); }
+  function swingCue(d, p, e) {
+    const cue = g.balls.find((b) => b.n === 0), r = Math.hypot(p.x - cue.x, p.y - cue.y);
+    const now = performance.now(), px = Math.hypot(e.clientX - d.x, e.clientY - d.y), dt = Math.max(1, now - d.t);
+    d.moved += px; d.x = e.clientX; d.y = e.clientY; d.t = now;
+    if (r < POOL.R * 2.5) { d.a = angleOf(p); return; }          // too close to the ball to tell which way it went
+    const a = angleOf(p); let da = a - d.a; d.a = a;
+    if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
+    const speed = px / dt;                                       // CSS pixels a millisecond
+    turnAim(da * (0.3 + 0.7 * Math.min(1, speed / 0.8)));
+  }
   function aimAt(p) {
     const cue = g.balls.find((b) => b.n === 0), dx = p.x - cue.x, dy = p.y - cue.y, d = Math.sqrt(dx * dx + dy * dy);
     if (d < POOL.R * 0.8) return;
@@ -561,7 +587,48 @@ export function poolPage(variant) {
   $('[data-look-slot]')?.appendChild(lookSwitch(() => view.setLook(look())));
 
   // ── sizing ──
+  // ── full screen: the table fills the phone, the score, power bar and spin ball laid over its edges ──
+  // (iPhones can't make a page truly full screen, so the stage is fixed over the page; elsewhere the
+  // browser's own full screen is asked for too.)
+  let full = false;
+  const scoreHome = scoreEl.parentNode, scoreNext = scoreEl.nextSibling;
+  const mk = (tag, cls, text, label) => { const b = document.createElement(tag); b.className = cls; b.textContent = text; if (label) { b.setAttribute('aria-label', label); b.title = label; } return b; };
+  const fullBtn = mk('button', 'btn small', '⛶ Full screen', 'Play with the table filling the screen');
+  fullBtn.dataset.act = 'full';
+  $('.classic-tools')?.appendChild(fullBtn);
+  const fullOpen = mk('button', 'pool-fs pool-fs-open', '⛶', 'Full screen');
+  const fullExit = mk('button', 'pool-fs pool-fs-exit', '✕', 'Leave full screen');
+  stage.append(fullOpen, fullExit);
+  fullBtn.onclick = fullOpen.onclick = () => setFull(true);
+  fullExit.onclick = () => setFull(false);
+  function setFull(on) {
+    if (full === on) return;
+    full = on;
+    document.documentElement.classList.toggle('pool-full', on);
+    stage.classList.toggle('full', on);
+    if (on) stage.prepend(scoreEl); else scoreHome.insertBefore(scoreEl, scoreNext);
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (on && !fsEl) (stage.requestFullscreen || stage.webkitRequestFullscreen)?.call(stage)?.catch?.(() => {});
+    if (!on && fsEl) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+    if (!on) stage.scrollIntoView({ block: 'center' });
+    fit(); paint();
+  }
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (full && !(document.fullscreenElement || document.webkitFullscreenElement)) setFull(false); else fit(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && full) setFull(false); });
+
   function fit() {
+    if (full) {
+      const land = stage.clientWidth > stage.clientHeight;
+      stage.classList.toggle('land', land);
+      const cs2 = getComputedStyle(stage);   // the padding changes with .land
+      const w = stage.clientWidth - (parseFloat(cs2.paddingLeft) || 0) - (parseFloat(cs2.paddingRight) || 0);
+      const h = stage.clientHeight - (parseFloat(cs2.paddingTop) || 0) - (parseFloat(cs2.paddingBottom) || 0);
+      view.resize(Math.max(200, w), Math.max(160, h));
+      stage.classList.toggle('portrait', view.portrait);
+      stage.classList.toggle('narrow', !land);
+      return;
+    }
+    stage.classList.remove('land');
     const box = stage.getBoundingClientRect();
     const narrow = innerWidth < 760;
     const maxH = Math.max(320, innerHeight - (narrow ? 150 : 110));
@@ -571,6 +638,7 @@ export function poolPage(variant) {
     stage.classList.toggle('narrow', narrow);
   }
   addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('resize', () => { if (full) fit(); });
   fit();
 
   // ── online: against a friend in another browser ──
@@ -688,6 +756,7 @@ export function poolPage(variant) {
     get busy() { return replaying || !!shot || !!aiAnim || replayQueue.length > 0; }, get applied() { return applied; },
     shoot(s) { if (myTurn()) { if (online()) visitShots.push(encodeShot(s)); run(s); } }, newGame: newGame_, setPrefs(p) { prefs = { ...prefs, ...p }; newGame_(); },
     fast(on) { fastAll = on; }, view, online: ol, plan: (lv = 'hard') => plan(g, lv), concede: (who) => giveUp(who ?? g.turn), hushAfter: HUSH_AFTER,
+    get full() { return full; }, setFull: (on) => setFull(on),
     load(state) { g = cloneState(state); phase = 'aim'; ended = null; resultEl.hidden = true; setHand(); paint(); },
   };
   void freeSpot; void seatOf;
