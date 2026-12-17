@@ -197,6 +197,8 @@ const PROGRESSIONS = {
   canopy: [[55, 59, 62], [52, 55, 59], [48, 52, 55], [50, 54, 57], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 54, 57]], // G Em C D G Am F D — Vine Swing: high in the jungle canopy (Mixolydian sway)
   stampede: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 56, 59], [57, 60, 64], [55, 59, 62], [50, 53, 57], [52, 56, 59]], // Am G F E Am G Dm E — Rhino Run: a charge through the jungle
   frostfall: [[50, 53, 57], [55, 58, 62], [48, 52, 55], [53, 57, 60], [46, 50, 53], [43, 46, 50], [45, 49, 52], [50, 53, 57]], // Dm Gm C F Bb Gm A Dm — Block Drop: ice blocks falling round the circle of fifths
+  siege: [[52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54, 57], [52, 55, 59], [45, 48, 52], [47, 51, 54, 57], [52, 55, 59]], // Em C D B7 Em Am B7 Em — Ember Siege: a frosty march into the fortress
+  warden: [[50, 53, 57], [51, 55, 58], [48, 51, 55], [49, 52, 55], [50, 53, 57], [46, 50, 53], [45, 49, 52, 55], [50, 53, 57]], // Dm Eb Cm C#dim Dm Bb A7 Dm — Ember Siege: the Ember Warden's hall
   temple: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 48, 52], [50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]], // Dm Bb C Am Dm Bb Gm A — Emerald Temple: old stones, warm air
 };
 const ARP = [0, 1, 2, 1, 0, 1, 2, 1], OCT = [12, 12, 12, 12, 24, 24, 24, 24];
@@ -219,6 +221,7 @@ function scheduleMusic() {
     const pitch = (a >= 3 ? chord[a - 3] + 12 : chord[a]) + music.oct[s];
     const t = music.nextTime - c.currentTime;
     if (music.kit === 'synth') { synthStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
+    if (music.kit === 'march') { marchStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'hunt') { huntStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'pond') { pondStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
     if (music.kit === 'frost') { frostStep(chord, s, pitch, t, stepDur, bar); music.nextTime += stepDur; music.step++; continue; }
@@ -391,6 +394,34 @@ function huntStep(chord, s, pitch, t, stepDur, bar) {
     tone({ freq: note(m) * 2, dur: stepDur * 0.5, type: 'sine', vol: 0.008, delay: t, bus: musicBus, attack: 0.02 });
     noiseHit(t, 0.009, 1900, stepDur * 0.6, 'bandpass');
   }
+}
+/** one eighth-note of the march kit (Ember Siege 3D): a marching snare with rolls, a kick on the beat,
+ *  celesta bells up the chord, a low brass stab, an icy pad each bar, and the lead tune (a bright
+ *  square-ish whistle with an echo). Phrase 3 drops the tune and climbs instead. */
+function marchStep(chord, s, pitch, t, stepDur, bar) {
+  const phrase = Math.floor(music.step / (8 * music.prog.length)) % 4, last = bar === music.prog.length - 1;
+  // drums: kick on 1 and 3, snare on 2 and 4, a roll into each phrase
+  if (s === 0 || s === 4) tone({ freq: 120, to: 45, dur: 0.2, type: 'sine', vol: 0.26, delay: t, bus: musicBus, attack: 0.002 });
+  if (s === 2 || s === 6) { noiseHit(t, 0.07, 1900, 0.13, 'bandpass'); tone({ freq: 210, to: 160, dur: 0.06, type: 'triangle', vol: 0.05, delay: t, bus: musicBus, attack: 0.001 }); }
+  if (s === 7 || (last && s >= 4)) for (let k = 0; k < 2; k++) noiseHit(t + k * stepDur / 2, 0.025 + (last ? (s - 4) * 0.008 : 0), 2100, 0.06, 'bandpass');
+  noiseHit(t, s % 2 ? 0.012 : 0.02, 8000, 0.03, 'highpass');
+  // brass: a low stab on the beat and a push before the next bar
+  if (s === 0 || s === 7) synth({ freq: note(chord[0] - 12), dur: stepDur * (s ? 0.6 : 1.4), type: 'sawtooth', vol: 0.035, delay: t, cutoff: 900, detune: 9, attack: 0.008, release: stepDur * 0.4 });
+  if (s === 0) synth({ freq: note(chord[1] - 12), dur: stepDur * 1.4, type: 'sawtooth', vol: 0.02, delay: t, cutoff: 900, detune: 9, attack: 0.008, release: stepDur * 0.4 });
+  // bass: root and fifth, marching
+  tone({ freq: note(chord[0] - 24 + (s % 4 === 2 ? 7 : 0)), dur: stepDur * 0.7, type: 'triangle', vol: s % 2 ? 0.06 : 0.11, delay: t, bus: musicBus, attack: 0.004 });
+  // icy pad: the chord, glassy and slow
+  if (s === 0) for (const n of chord.slice(0, 3)) synth({ freq: note(n), dur: stepDur * 8, type: 'triangle', vol: 0.008, delay: t, cutoff: 3000, detune: 14, attack: stepDur * 2.5, release: stepDur * 2, send: 0.3 });
+  // celesta: bells up the chord, the top note an octave higher
+  const b = (chord[[0, 1, 2, 1, 0, 1, 2, 1][s] % chord.length] ?? chord[0]) + 24 + (s === 2 || s === 6 ? 12 : 0);
+  tone({ freq: note(b), dur: stepDur * 1.2, type: 'sine', vol: 0.028, delay: t, bus: musicBus, attack: 0.001 });
+  tone({ freq: note(b) * 3, dur: stepDur * 0.3, type: 'sine', vol: 0.006, delay: t, bus: musicBus, attack: 0.001 });
+  // the tune, or a climb in the last phrase
+  const m = music.melody && phrase < 3 ? music.melody[(bar * 8 + s) % music.melody.length] : null;
+  if (m != null) {
+    synth({ freq: note(m), dur: stepDur * 1.3, type: 'square', vol: 0.026, delay: t, cutoff: 3200, detune: 5, attack: 0.008, release: stepDur * 0.5, send: 0.4 });
+    tone({ freq: note(m + 12), dur: stepDur * 0.4, type: 'sine', vol: 0.008, delay: t, bus: musicBus, attack: 0.004 });
+  } else if (phrase === 3) synth({ freq: note(chord[s % chord.length] + 12 + (s >= 4 ? 12 : 0)), dur: stepDur * 0.8, type: 'square', vol: 0.016, delay: t, cutoff: 2400, detune: 6, attack: 0.006, release: stepDur * 0.3, send: 0.3 });
 }
 function noiseHit(delay, vol, freq, dur, type) {
   const c = ctx; const t = c.currentTime + delay;
