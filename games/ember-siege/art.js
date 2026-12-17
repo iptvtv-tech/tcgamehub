@@ -151,6 +151,49 @@ export function makeSprites() {
     g.fillStyle = '#1c1917'; g.beginPath(); g.arc(27.8, 43, 1.9, 0, 7); g.arc(36.2, 43, 1.9, 0, 7); g.fill();
     g.strokeStyle = '#7c2d12'; g.lineWidth = 1.4; g.beginPath(); g.arc(32, 49, 3, 0.2, Math.PI - 0.2); g.stroke();
   }, 60 + f));
+  // a cinder brute: a big, heavy imp with plates of dark cooled rock on its shoulders and a smoky flame
+  S.brute = [0, 1, 2, 3].map((pose) => sp((g) => {
+    impBody(g, pose);
+    if (pose === 3) return;
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(127,29,29,.35)'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'source-over';
+    for (const [x, y, w, h] of [[14, 30, 12, 8], [38, 30, 12, 8], [24, 50, 16, 6]]) {
+      g.fillStyle = '#44403c'; g.beginPath(); g.roundRect(x, y + (pose === 1 ? -2 : 0), w, h, 3); g.fill();
+      g.fillStyle = 'rgba(251,146,60,.7)'; g.fillRect(x + 2, y + h - 2 + (pose === 1 ? -2 : 0), w - 4, 1);
+    }
+  }, (g) => impGlow(g, pose), 70 + pose));
+  // the Ember Warden: a tall knight of glowing coals in cooled-rock armour, a mane of flame and a shield
+  const warden = (pose) => sp((g) => {
+    const lift = pose === 1 ? -1.5 : 0;
+    g.fillStyle = '#292524'; g.fillRect(20, 52, 9, 12); g.fillRect(35, 52, 9, 12);                   // legs
+    const body = g.createLinearGradient(14, 18, 50, 56); body.addColorStop(0, '#57534e'); body.addColorStop(1, '#1c1917');
+    g.fillStyle = body; g.beginPath(); g.roundRect(14, 22 + lift, 36, 34, 8); g.fill();             // rock armour
+    g.strokeStyle = 'rgba(251,146,60,.85)'; g.lineWidth = 1.5;                                      // glowing cracks
+    g.beginPath(); g.moveTo(22, 26 + lift); g.lineTo(27, 36 + lift); g.lineTo(24, 46 + lift); g.moveTo(42, 28 + lift); g.lineTo(37, 38 + lift); g.lineTo(41, 50 + lift); g.stroke();
+    g.fillStyle = '#44403c'; g.beginPath(); g.ellipse(32, 18 + lift, 11, 10, 0, 0, 7); g.fill();     // helmet
+    g.fillStyle = '#78716c'; g.beginPath(); g.moveTo(3, 30); g.lineTo(15, 26); g.lineTo(15, 50); g.lineTo(5, 54); g.closePath(); g.fill();   // shield
+    g.fillStyle = '#f97316'; g.beginPath(); g.arc(9, 40, 3, 0, 7); g.fill();
+    g.strokeStyle = '#a8a29e'; g.lineWidth = 3; g.beginPath(); g.moveTo(52, 50); g.lineTo(60, pose === 2 ? 14 : 30); g.stroke();   // arm up to throw
+    if (pose === 3) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(224,242,254,.85)'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'source-over'; }
+  }, (g) => {
+    const lift = pose === 1 ? -1.5 : 0;
+    if (pose !== 3) {
+      g.fillStyle = 'rgba(249,115,22,.85)'; g.beginPath(); g.moveTo(20, 16 + lift); g.quadraticCurveTo(24, -2, 32, 2); g.quadraticCurveTo(40, -4, 44, 16 + lift); g.closePath(); g.fill();   // flame mane
+      g.fillStyle = 'rgba(253,224,71,.95)'; g.beginPath(); g.moveTo(25, 14 + lift); g.quadraticCurveTo(29, 4, 32, 7); g.quadraticCurveTo(36, 3, 39, 14 + lift); g.closePath(); g.fill();
+      if (pose === 2) { g.fillStyle = 'rgba(255,190,70,1)'; g.beginPath(); g.arc(60, 12, 5, 0, 7); g.fill(); }
+      g.fillStyle = 'rgba(251,146,60,.55)'; g.beginPath(); g.ellipse(32, 40 + lift, 6, 8, 0, 0, 7); g.fill();   // the coal heart
+    }
+    g.fillStyle = pose === 3 ? '#e0f2fe' : '#fde047'; g.fillRect(25, 17 + lift, 5, 3); g.fillRect(34, 17 + lift, 5, 3);   // eye slit
+  }, 80 + pose);
+  S.warden = [0, 1, 2, 3].map(warden);
+  // power-ups: a glowing crystal with the power's mark
+  const power = (col, mark, seed) => sp(() => {}, (g) => {
+    const gr = g.createRadialGradient(32, 44, 2, 32, 44, 16); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, col); gr.addColorStop(1, 'rgba(56,189,248,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(32, 44, 16, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,1)'; g.strokeStyle = 'rgba(255,255,255,1)'; g.lineWidth = 2.5; g.lineCap = 'round'; mark(g);
+  }, seed);
+  S.rapid = power('rgba(250,204,21,.85)', (g) => { g.beginPath(); g.moveTo(34, 34); g.lineTo(27, 45); g.lineTo(33, 45); g.lineTo(29, 55); g.lineTo(38, 42); g.lineTo(32, 42); g.closePath(); g.fill(); }, 90);
+  S.spread = power('rgba(34,211,238,.85)', (g) => { for (const a of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(32, 52); g.lineTo(32 + Math.sin(a) * 12, 52 - Math.cos(a) * 12); g.stroke(); } }, 91);
+  S.bounce = power('rgba(167,139,250,.85)', (g) => { g.beginPath(); g.moveTo(24, 38); g.lineTo(32, 52); g.lineTo(40, 38); g.stroke(); g.beginPath(); g.arc(24, 37, 3, 0, 7); g.fill(); }, 92);
   // a frozen imp: the imp gone blue inside a block of ice
   S.frozen = sp((g) => {
     impBody(g, 3);

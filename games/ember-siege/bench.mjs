@@ -15,7 +15,7 @@
 // soon it notices an ember coming and steps out of its way, and plain slips (a turn the wrong way).
 // The mistake: walk into the nearest imp without firing until it costs a life.
 import { player, aimNoise, slips, notices } from '../../tools/lib/player.mjs';
-import { SPEED, BACK, SHIELD, HOP_SPEED, EMBER_R, SIGHT, AIM_ASSIST, CHARGE_T, LAST_IMPS, levelSpec, canSee } from './world.js';
+import { SPEED, BACK, SHIELD, HOP_SPEED, EMBER_R, SIGHT, AIM_ASSIST, CHARGE_T, LAST_IMPS, POWERS, levelSpec, canSee } from './world.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const angDiff = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -49,7 +49,7 @@ function pathTo(g, targets) {
 /** What the bot knows: imps in view, hunting ones on the edge arrows, the last ones on the map. */
 function look(g, b) {
   const m = b.mem, p = g.p;
-  if (m.level !== g.level) { m.level = g.level; m.last = new Map(); m.hearts = new Set(); }
+  if (m.level !== g.level) { m.level = g.level; m.last = new Map(); m.hearts = new Set(); m.powers = new Set(); }
   const lastTwo = g.impsLeft() <= LAST_IMPS || g.restless;
   const vis = [];
   for (const q of g.imps) {
@@ -59,7 +59,7 @@ function look(g, b) {
     if (sees) vis.push({ q, d });
     if (sees || lastTwo || (q.hunting && d < 9)) m.last.set(q, [Math.floor(q.x), Math.floor(q.y)]);
   }
-  for (const it of g.items) if (it.kind === 'heart' && !it.got && g.seen[Math.floor(it.y)][Math.floor(it.x)]) m.hearts.add(it);
+  for (const it of g.items) if (!it.got && g.seen[Math.floor(it.y)][Math.floor(it.x)]) { if (it.kind === 'heart') m.hearts.add(it); else if (POWERS.includes(it.kind)) m.powers.add(it); }
   return vis;
 }
 
@@ -71,6 +71,12 @@ function plan(g, b) {
   if (g.shield < SHIELD && hearts.length) {
     const path = pathTo(g, hearts.map((it) => [Math.floor(it.x), Math.floor(it.y)]));
     if (path && path.length <= 4 + 10 * P.look) return path;
+  }
+  // a power-up it has seen, if it is close (an expert goes further for one)
+  const powers = [...m.powers].filter((it) => !it.got);
+  if (!g.power && powers.length) {
+    const path = pathTo(g, powers.map((it) => [Math.floor(it.x), Math.floor(it.y)]));
+    if (path && path.length <= 3 + 6 * P.look) return path;
   }
   const spots = [...m.last.values()];
   if (spots.length) { const path = pathTo(g, spots); if (path && path.length > 1) return path; for (const [q, c] of m.last) if (c[0] === Math.floor(g.p.x) && c[1] === Math.floor(g.p.y)) m.last.delete(q); }
@@ -110,6 +116,7 @@ export default {
   curveSeeds: 24,                      // every fortress is different
   limit: (level) => 120 + levelSpec(level).n * 25,
   stuck: 45,
+  bosses: [5, 10, 15, 20],             // the Ember Warden's halls
 
   // imps frozen, squares seen and things picked up, plus how close it has come to the lift once open
   progress(g, s) {
@@ -129,13 +136,16 @@ export default {
     if (!g.open(Math.floor(p.x), Math.floor(p.y))) return `the player is inside a wall at (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`;
     for (const [dx, dy] of [[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]]) if (!g.open(Math.floor(p.x + dx), Math.floor(p.y + dy))) return `the player overlaps a wall at (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`;
     if (g.shield < 0 || g.shield > SHIELD) return `shield ${g.shield} (0–${SHIELD})`;
-    if (g.imps.length !== g.impsTotal || g.impsTotal !== levelSpec(g.level).imps) return `${g.imps.length} imps, ${g.impsTotal} counted, ${levelSpec(g.level).imps} wanted`;
+    const called = g.imps.filter((q) => q.summoned).length;
+    if (g.imps.length !== g.impsTotal || g.impsTotal !== g.spec.imps + called) return `${g.imps.length} imps, ${g.impsTotal} counted, ${g.spec.imps} + ${called} called wanted`;
+    if (g.boss && called > 0 && g.imps.filter((q) => q.summoned && live(q)).length > g.boss.summonMax) return 'the Warden has called too many sparks';
     if (g.liftOpen !== (g.impsLeft() === 0)) return `the lift is ${g.liftOpen ? 'open' : 'shut'} with ${g.impsLeft()} imps left`;
     if (g.frozenCount !== g.imps.filter((q) => !live(q)).length) return `${g.frozenCount} imps counted frozen, ${g.imps.filter((q) => !live(q)).length} are`;
     for (const it of g.items) if (!g.open(Math.floor(it.x), Math.floor(it.y))) return `a ${it.kind} is inside a wall`;
     if (!g.open(g.exit.x, g.exit.y)) return 'the lift is inside a wall';
     if (g.shots.length > 40 || g.embers.length > 60) return `${g.shots.length} shots, ${g.embers.length} embers in the air`;
-    const fresh = mem.lives !== s.livesLost || mem.level !== g.level, spd = Math.max(levelSpec(g.level).speed, levelSpec(g.level).sparkSpeed);
+    const sp = g.spec, fresh = mem.lives !== s.livesLost || mem.level !== g.level, spd = Math.max(sp.speed, sp.sparkSpeed, g.boss ? g.boss.chargeSpeed : 0);
+    const hpCap = Math.max(sp.hp, sp.sparkHp, sp.bruteHp, g.boss ? g.boss.hp : 0);
     for (let i = 0; i < g.imps.length; i++) {
       const q = g.imps[i];
       if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) return 'an imp position is not a number';
@@ -143,9 +153,10 @@ export default {
       const was = mem.imps?.[i];
       // an imp that touches you hops back to the middle of its square (at most 0.71 of a square)
       if (!fresh && was && Math.hypot(q.x - was[0], q.y - was[1]) > Math.max(Math.max(spd, HOP_SPEED) / 120 + 1e-6, was[2] && q.stun > 0.9 ? 0.72 : 0)) return `an imp moved ${(Math.hypot(q.x - was[0], q.y - was[1]) * 120).toFixed(2)} squares/s (cap ${spd.toFixed(2)})`;
-      if (q.hp < 0 || q.hp > Math.max(levelSpec(g.level).hp, levelSpec(g.level).sparkHp)) return `an imp has ${q.hp} hit points`;
+      if (q.hp < 0 || q.hp > hpCap) return `an imp has ${q.hp} hit points (cap ${hpCap})`;
     }
     if (!fresh && mem.p && Math.hypot(p.x - mem.p[0], p.y - mem.p[1]) > SPEED / 120 + 1e-6) return `the player moved ${(Math.hypot(p.x - mem.p[0], p.y - mem.p[1]) * 120).toFixed(2)} squares/s (cap ${SPEED})`;
+    if (g.powerT < 0 || g.powerT > 10 + 1e-9 || (g.power && !POWERS.includes(g.power))) return `power-up ${g.power} for ${g.powerT}s`;
     mem.imps = g.imps.map((q) => [q.x, q.y, true]); mem.p = [p.x, p.y]; mem.lives = s.livesLost; mem.level = g.level;
     return null;
   },
@@ -179,7 +190,8 @@ export default {
       m.fired = keys.includes('action') && !m.charging;
       // footwork: back away from a close imp (look-ahead ≥ 0.76), step in on a far one
       const behind = [Math.floor(p.x - Math.cos(p.a) * 0.6), Math.floor(p.y - Math.sin(p.a) * 0.6)];
-      if (tgt.d < 1.9 && P.look >= 0.76 && g.open(...behind)) keys.push('down');
+      const keepOff = q.kind === 'boss' ? 2.8 : q.kind === 'brute' ? 2.3 : 1.9;
+      if (tgt.d < keepOff && P.look >= 0.76 && g.open(...behind)) keys.push('down');
       else if (tgt.d > 5.5 && Math.abs(da) < 0.3) keys.push('up');
       s.hold(keys); return;
     }

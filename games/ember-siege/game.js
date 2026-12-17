@@ -23,10 +23,11 @@ import { makeTextures, makeSprites, drawBlaster } from './art.js';
 import {
   FINAL_LEVEL, SPEED, BACK, TURN, PR, SHIELD, INVULN, SHOT_SPEED, SHOT_LIFE, SHOT_COOL, BOLT_SPEED, BOLT_LIFE,
   CHARGE_T, CHARGE_FROM, BOLT_DMG, BURST_R, AIM_ASSIST, IMP_R, TOUCH_R, EMBER_R, SIGHT, FREEZE_T, FLINCH_T, LAST_IMPS, QUIET_T, DODGE_COOL, HOP_SPEED, EMBER_T,
-  makeLevel, open, tryMove, canSee, stepToward, FREEZE_PTS, EMBER_PTS, FLAKE_PTS, HEART_PTS, LIFT_PTS,
+  makeLevel, open, tryMove, canSee, stepToward, isBoss, POWER_T, RAPID_COOL, SPREAD_A, BOSS_R, BOSS_TOUCH, FREEZE_PTS, EMBER_PTS, FLAKE_PTS, HEART_PTS, LIFT_PTS,
 } from './world.js';
 
 const ID = 'ember-siege';
+const POWER_NAMES = { rapid: '⚡ RAPID FIRE!', spread: '✳ TRIPLE SHOT!', bounce: '↩ BOUNCING SNOWBALLS!' };
 const W = 480, H = 720;
 const VIEW = { x: 0, y: 44, w: 480, h: 500 };
 const PANEL_Y = VIEW.y + VIEW.h;
@@ -53,9 +54,18 @@ const MUSIC = { bpm: 140, style: 'minor', kit: 'synth', lead: 'square', arp: [0,
 
 const LEVEL_INFO = {
   1: 'Walk with ↑ ↓, turn with ← → (touch: roll the stick, drag the view to look). Tap Space or click (FIRE on a phone) to throw a snowball. Freeze every ember imp to open the lift!',
-  2: 'HOLD fire to charge a big frost bolt. It goes through imps and bursts when it hits a wall.',
-  3: 'Now the imps lob embers! The orange ring shows where one will land: step off it. A frost heart mends your shield.',
-  6: 'More imps, and quicker ones. Use the rooms to get round them.',
+  2: 'Now the imps lob embers! The orange ring shows where one will land: step off it. Grab the glowing power-ups!',
+  3: 'HOLD fire to charge a big frost bolt. It goes through imps and bursts when it hits a wall.',
+  4: 'Sparks! Little quick flames that rush at you. One snowball does it.',
+  6: 'A CINDER BRUTE: big, slow and tough, and it lobs three embers at once. Charge a frost bolt for it!',
+  7: 'More imps, and quicker ones. Use the rooms to get round them.',
+  8: 'Frost hearts are hidden in the fortress now. Pick one up to mend your shield.',
+};
+const BOSS_INFO = {
+  5: 'THE EMBER WARDEN! The Fire King\'s captain guards this hall. Freeze him with lots of snowballs, step off the rings, and when he lowers his head he charges: get behind a pillar! Frost hearts mend your shield.',
+  10: 'The Warden is back, and now he calls sparks to help him. Freeze the sparks fast!',
+  15: 'The Warden is quicker now, and his lines of embers are longer.',
+  20: 'The last Warden, the strongest of them all. Then the fortress is yours!',
 };
 
 runGame({
@@ -65,14 +75,14 @@ runGame({
   extend: { maxH: 900, topShare: 0 },
   detail: true,                 // 🖥 Graphics HIGH / LOW (LOW = a smaller picture)
   finalLevel: FINAL_LEVEL,
-  bonusLevels: [],              // every 5th level is a normal level for now (the bosses come next)
+  bonusLevels: [],              // every 5th level is the Ember Warden's hall instead of a bonus round
   comboWindow: 4,
   comboStep: 3,
   maxMultiplier: 4,
   music: MUSIC,
   winTitle: 'The fortress is frozen solid!',
   clearText: 'ALL IMPS FROZEN!',
-  levelInfo: (level) => LEVEL_INFO[level] || 'More imps, and they\'re getting faster. Keep that blaster cold!',
+  levelInfo: (level) => (isBoss(level) ? BOSS_INFO[level] : LEVEL_INFO[level]) || 'More imps, and they\'re getting faster. Keep that blaster cold!',
   titleHint: 'Freeze every ember imp with your frost blaster, then ride the lift out.',
   create: (shell) => new FrostRaid(shell),
 });
@@ -118,7 +128,8 @@ class FrostRaid {
   // ── Level ──────────────────────────────────────────────────
   startLevel(level) {
     const s = this.s, lv = makeLevel(level, s.rng);
-    this.level = level; this.bonus = false;
+    this.level = level; this.bonus = false; this.boss = lv.boss || null;
+    this.power = null; this.powerT = 0; this.powersUsed = 0;
     this.map = lv.map; this.gw = lv.gw; this.gh = lv.gh; this.spec = lv.spec; this.exit = lv.exit; this.start = lv.start;
     this.items = lv.items;
     this.imps = lv.imps.map((c) => this.newImp(c));
@@ -134,8 +145,9 @@ class FrostRaid {
   }
 
   newImp(c) {
-    const sp = this.spec, spark = c.kind === 'spark';
-    return { kind: spark ? 'spark' : 'imp', x: c.x + 0.5, y: c.y + 0.5, home: { x: c.x, y: c.y }, tx: c.x, ty: c.y, hp: spark ? sp.sparkHp : sp.hp, hunting: false, stun: 0, frozen: 0, gone: false, throwT: 1 + this.s.rng.range(0, sp.throwEvery), pose: 0, poseT: 0, hitT: 0, lx: -1, ly: -1 };
+    const sp = this.spec, kind = c.kind || 'imp';
+    const hp = kind === 'spark' ? sp.sparkHp : kind === 'brute' ? sp.bruteHp : kind === 'boss' ? this.boss.hp : sp.hp;
+    return { kind, x: c.x + 0.5, y: c.y + 0.5, home: { x: c.x, y: c.y }, tx: c.x, ty: c.y, hp, maxHp: hp, hunting: false, stun: 0, frozen: 0, gone: false, throwT: 1 + this.s.rng.range(0, sp.throwEvery), pose: 0, poseT: 0, hitT: 0, lx: -1, ly: -1 };
   }
 
   placePlayer() { this.p = { x: this.start.x, y: this.start.y, a: this.start.a, walk: 0 }; }
@@ -217,8 +229,9 @@ class FrostRaid {
       this.shots.push({ x: sx, y: sy, dx: Math.cos(a) * BOLT_SPEED, dy: Math.sin(a) * BOLT_SPEED, life: BOLT_LIFE, big: true, hit: new Set(), frozeN: 0 });
       this.kick = 1; this.sfx('bolt'); this.s.fx.shake?.(4, 0.15);
     } else {
-      this.shots.push({ x: sx, y: sy, dx: Math.cos(a) * SHOT_SPEED, dy: Math.sin(a) * SHOT_SPEED, life: SHOT_LIFE, big: false });
-      this.kick = 0.55; this.cool = SHOT_COOL; this.sfx('shot');
+      const fan = this.power === 'spread' ? [a - SPREAD_A, a, a + SPREAD_A] : [a];
+      for (const f of fan) this.shots.push({ x: sx, y: sy, dx: Math.cos(f) * SHOT_SPEED, dy: Math.sin(f) * SHOT_SPEED, life: SHOT_LIFE, big: false, bounce: this.power === 'bounce' ? 1 : 0 });
+      this.kick = 0.55; this.cool = this.power === 'rapid' ? RAPID_COOL : SHOT_COOL; this.sfx('shot');
     }
   }
 
@@ -229,6 +242,7 @@ class FrostRaid {
     for (const q of this.imps) {
       if (q.gone || q.frozen) continue;
       q.x = q.home.x + 0.5; q.y = q.home.y + 0.5; q.tx = q.home.x; q.ty = q.home.y; q.hunting = false; q.stun = 1.5; q.throwT = 1.5 + this.s.rng.range(0, 1);
+      q.rushT = 0; q.windT = 0; q.volleyT = 3;
     }
   }
 
@@ -240,6 +254,7 @@ class FrostRaid {
     this.t += dt;
     if (this.kick > 0) this.kick = Math.max(0, this.kick - dt * 5);
     if (this.cool > 0) this.cool -= dt;
+    if (this.powerT > 0) { this.powerT -= dt; if (this.powerT <= 0) { this.power = null; this.powerT = 0; } }
     if (this.inv > 0) this.inv -= dt;
     if (this.hurtT > 0) { this.hurtT -= dt; if (this.hurtT <= 0) s.hurt(); return; }
 
@@ -277,6 +292,12 @@ class FrostRaid {
     for (const it of this.items) {
       if (it.got || Math.hypot(it.x - p.x, it.y - p.y) > 0.5) continue;
       if (it.kind === 'flake') { it.got = true; this.flakes++; s.award(FLAKE_PTS(L), W / 2, VIEW.y + 260, { color: '#bae6fd', size: 14 }); this.sfx('flake', this.flakes); }
+      else if (POWER_NAMES[it.kind]) {
+        it.got = true; this.power = it.kind; this.powerT = POWER_T; this.powersUsed++;
+        s.award(HEART_PTS(L), W / 2, VIEW.y + 240, { color: '#a5f3fc', size: 16 });
+        s.fx.text(W / 2, VIEW.y + 200, POWER_NAMES[it.kind], { color: '#67e8f9', size: 22 }); this.sfx('heart');
+        if (this.powersUsed >= 2) s.unlock('powered');
+      }
       else if (it.kind === 'heart' && this.shield < SHIELD) { it.got = true; this.shield++; s.award(HEART_PTS(L), W / 2, VIEW.y + 240, { color: '#7dd3fc', size: 16 }); s.fx.text(W / 2, VIEW.y + 200, '💙 SHIELD MENDED', { color: '#7dd3fc', size: 20 }); this.sfx('heart'); }
     }
     // the lift
@@ -298,7 +319,16 @@ class FrostRaid {
       for (let k = 0; k < steps && b.life > 0; k++) {
         b.x += b.dx * dt / steps; b.y += b.dy * dt / steps;
         if (!this.open(Math.floor(b.x), Math.floor(b.y))) {
-          b.x -= b.dx * dt / steps; b.y -= b.dy * dt / steps;
+          const ox = b.x - b.dx * dt / steps, oy = b.y - b.dy * dt / steps;
+          if (b.bounce > 0) {
+            // BOUNCE: off the wall once, like a ball
+            const hx = !this.open(Math.floor(b.x), Math.floor(oy)), hy = !this.open(Math.floor(ox), Math.floor(b.y));
+            if (hx || !hy) b.dx = -b.dx;
+            if (hy || !hx) b.dy = -b.dy;
+            b.x = ox; b.y = oy; b.bounce--; b.life = Math.max(b.life, 0.6); this.sfx('splat');
+            continue;
+          }
+          b.x = ox; b.y = oy;
           if (b.big) this.burst(b); else { this.sfx('splat'); this.puff(b.x, b.y, '#e0f2fe', 5); }
           b.life = 0; break;
         }
@@ -310,7 +340,7 @@ class FrostRaid {
         if (b.life <= 0) break;
         for (const q of this.imps) {
           if (q.gone || q.frozen || (b.hit && b.hit.has(q))) continue;
-          if (Math.hypot(q.x - b.x, q.y - b.y) > IMP_R + (b.big ? 0.2 : 0.08)) continue;
+          if (Math.hypot(q.x - b.x, q.y - b.y) > this.radius(q) + (b.big ? 0.2 : 0.08)) continue;
           this.damage(q, b.big ? BOLT_DMG : 1, b);
           if (b.big) b.hit.add(q); else { b.life = 0; break; }
         }
@@ -318,6 +348,9 @@ class FrostRaid {
     }
     this.shots = this.shots.filter((b) => b.life > 0);
   }
+
+  /** How big an imp is, for snowballs. */
+  radius(q) { return q.kind === 'boss' ? BOSS_R : q.kind === 'brute' ? 0.45 : q.kind === 'spark' ? 0.26 : IMP_R; }
 
   /** A frost bolt bursts on a wall: imps close by take 2. */
   burst(b) {
@@ -327,12 +360,22 @@ class FrostRaid {
 
   damage(q, n, shot) {
     const s = this.s;
-    q.hp -= n; q.stun = Math.max(q.stun, FLINCH_T); q.hitT = 0.15; q.hunting = true;
+    q.hp = Math.max(0, q.hp - n); q.hitT = 0.15; q.hunting = true;
+    if (q.kind !== 'boss') q.stun = Math.max(q.stun, q.kind === 'brute' ? FLINCH_T * 0.4 : FLINCH_T);
     if (q.hp > 0) { this.sfx('hit'); return; }
-    q.frozen = FREEZE_T; q.hp = 0; this.frozenCount++; this.quiet = 0; this.restless = false;
+    q.frozen = q.kind === 'boss' ? FREEZE_T * 2.5 : FREEZE_T; this.frozenCount++; this.quiet = 0; this.restless = false;
     this.sfx('freeze');
-    s.award(FREEZE_PTS(this.level), W / 2, VIEW.y + 180, { chain: true, color: '#a5f3fc', size: 20 });
+    const pts = FREEZE_PTS(this.level) * (q.kind === 'boss' ? 10 : q.kind === 'brute' ? 3 : 1);
+    s.award(pts, W / 2, VIEW.y + 180, { chain: true, color: '#a5f3fc', size: q.kind === 'boss' ? 30 : 20 });
     s.unlock('firstfreeze');
+    if (q.kind === 'brute') s.unlock('brute');
+    if (q.kind === 'boss') {
+      s.unlock('warden'); s.fx.shake?.(12, 0.6); s.fx.flash?.('#e0f2fe', 0.5);
+      s.fx.text(W / 2, VIEW.y + 120, 'THE WARDEN IS FROZEN!', { color: '#a5f3fc', size: 30, life: 2 });
+      if (this.hitsTaken === 0) s.unlock('wardenclean');
+      // his sparks go out with him
+      for (const o of this.imps) if (o !== q && !o.gone && !o.frozen) { o.frozen = FREEZE_T; o.hp = 0; this.frozenCount++; }
+    }
     if (shot?.big) { shot.frozeN = (shot.frozeN || 0) + 1; if (shot.frozeN >= 2) s.unlock('double'); }
     if (this.impsLeft() === 0) this.openLift();
   }
@@ -347,10 +390,12 @@ class FrostRaid {
 
   /** An imp lobs an ember in an arc at where you stand (from level 5 a little ahead of where you're
    *  walking), a touch off. It lands EMBER_T-ish later and burns whoever is within EMBER_R. */
-  lob(q, p, d) {
+  lob(q, p, d, side = 0) {
     const s = this.s, sp = this.spec;
     const T = Math.max(EMBER_T, d / sp.emberSpeed), lead = T * sp.lead;
-    let tx = p.x + (p.vx || 0) * lead + s.rng.range(-sp.spread, sp.spread) * d, ty = p.y + (p.vy || 0) * lead + s.rng.range(-sp.spread, sp.spread) * d;
+    // side: how far off to one side of the line from the thrower to you (a brute's fan, the Warden's line)
+    const ux = (p.x - q.x) / (d || 1), uy = (p.y - q.y) / (d || 1);
+    let tx = p.x + (p.vx || 0) * lead + s.rng.range(-sp.spread, sp.spread) * d - uy * side, ty = p.y + (p.vy || 0) * lead + s.rng.range(-sp.spread, sp.spread) * d + ux * side;
     // it can't land in a wall or out of the imp's sight: then it's thrown at where you are
     if (!this.open(Math.floor(tx), Math.floor(ty)) || !canSee(this.map, q.x, q.y, tx, ty)) { tx = p.x; ty = p.y; }
     this.embers.push({ x0: q.x, y0: q.y, x: q.x, y: q.y, tx, ty, t: 0, T, h: 0.55 });
@@ -398,6 +443,7 @@ class FrostRaid {
       }
       q.hitT = Math.max(0, q.hitT - dt);
       q.poseT += dt;
+      if (q.kind === 'boss') { this.updateBoss(q, dt); if (this.hurtT > 0) return; continue; }
       if (q.stun > 0) { q.stun -= dt; continue; }
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       const sees = d < SIGHT && canSee(this.map, q.x, q.y, p.x, p.y);
@@ -409,22 +455,22 @@ class FrostRaid {
       if (last) q.hunting = true;
       else if (q.hunting && d > SIGHT + 4) q.hunting = false;
       // throw an ember when it can see you
-      if (sp.throws && q.kind === 'imp') {
+      if (sp.throws && (q.kind === 'imp' || q.kind === 'brute')) {
         q.throwT -= dt;
         if (q.throwT <= 0 && sees && d > 1.4) {
-          q.throwT = sp.throwEvery * (0.85 + s.rng.range(0, 0.3));
-          this.lob(q, p, d);
+          q.throwT = sp.throwEvery * (q.kind === 'brute' ? 1.5 : 1) * (0.85 + s.rng.range(0, 0.3));
+          if (q.kind === 'brute') for (const off of [-1, 0, 1]) this.lob(q, p, d, off * 1.0); else this.lob(q, p, d);
           q.throwPose = 0.3; this.sfx('throw');
         } else if (q.throwT <= 0) q.throwT = 0.3;
       }
       if (q.throwPose > 0) q.throwPose -= dt;
       // from level 5 an imp may hop aside from a snowball coming straight at it
       q.dodgeT = (q.dodgeT || 0) - dt;
-      if (sp.dodge && q.dodgeT <= 0) this.dodge(q);
+      if (sp.dodge && q.dodgeT <= 0 && q.kind !== 'brute') this.dodge(q);
       const gx = Math.floor(q.x), gy = Math.floor(q.y);
       // a thrower that can see you stops a little way off
       if (q.hopT > 0) q.hopT -= dt;
-      const hold = q.kind === 'imp' && sp.keep && sees && d < sp.keep && !(q.hopT > 0);
+      const hold = (q.kind === 'imp' || q.kind === 'brute') && sp.keep && sees && d < sp.keep && !(q.hopT > 0);
       // a thrower standing off you shuffles sideways now and then, so it's harder to hit
       if (hold && sp.strafe) { q.strafeT = (q.strafeT ?? sp.strafe) - dt; if (q.strafeT <= 0) { q.strafeT = sp.strafe * (0.7 + s.rng.range(0, 0.6)); this.sidestep(q, p.x - q.x, p.y - q.y); } }
       if (!hold && !(q.hopT > 0) && Math.hypot(q.tx + 0.5 - q.x, q.ty + 0.5 - q.y) < 0.06) {
@@ -437,17 +483,67 @@ class FrostRaid {
         }
       }
       if (!hold) {
-        const fast = q.kind === 'spark' ? sp.sparkSpeed : sp.speed, v = (q.hopT > 0 ? HOP_SPEED : q.hunting ? fast : fast * 0.55) * dt, dx = q.tx + 0.5 - q.x, dy = q.ty + 0.5 - q.y, dl = Math.hypot(dx, dy) || 1;
+        const fast = q.kind === 'spark' ? sp.sparkSpeed : q.kind === 'brute' ? sp.speed * 0.65 : sp.speed, v = (q.hopT > 0 ? HOP_SPEED : q.hunting ? fast : fast * 0.55) * dt, dx = q.tx + 0.5 - q.x, dy = q.ty + 0.5 - q.y, dl = Math.hypot(dx, dy) || 1;
         q.x += dx / dl * Math.min(v, dl); q.y += dy / dl * Math.min(v, dl);
       }
       const d2 = Math.hypot(q.x - p.x, q.y - p.y);
       if (d2 < this.nearest) this.nearest = d2;
-      if (d2 < TOUCH_R && this.inv <= 0) {
+      if (d2 < (q.kind === 'brute' ? TOUCH_R + 0.15 : TOUCH_R) && this.inv <= 0) {
         this.hit('touch');
         // the imp hops back, giggling
         q.stun = 1; [q.tx, q.ty] = [gx, gy]; q.x = gx + 0.5; q.y = gy + 0.5;
         if (this.hurtT > 0) return;
       }
+    }
+  }
+
+  /** The Ember Warden: walks at you and stands off, lobs a line of embers across you (step forward or
+   *  back off it), calls sparks (from the second Warden) and charges when he lowers his head. */
+  updateBoss(q, dt) {
+    const s = this.s, p = this.p, B = this.boss;
+    const d = Math.hypot(q.x - p.x, q.y - p.y), sees = canSee(this.map, q.x, q.y, p.x, p.y);
+    if (sees) q.hunting = true;
+    q.volleyT = (q.volleyT ?? 2.5) - dt; q.summonT = (q.summonT ?? B.summonEvery * 0.6) - dt; q.chargeT = (q.chargeT ?? B.chargeEvery) - dt;
+    if (q.throwPose > 0) q.throwPose -= dt;
+    if (q.windT > 0) {                                     // lowering his head before a charge
+      q.windT -= dt;
+      if (q.windT <= 0) { q.rushT = 1.1; q.rushA = Math.atan2(p.y - q.y, p.x - q.x); this.sfx('burst'); }
+    } else if (q.rushT > 0) {
+      q.rushT -= dt;
+      const ox = q.x, oy = q.y;
+      tryMove(this.map, q, Math.cos(q.rushA) * B.chargeSpeed * dt, Math.sin(q.rushA) * B.chargeSpeed * dt, 0.45);
+      if (Math.hypot(q.x - ox, q.y - oy) < B.chargeSpeed * dt * 0.3) { q.rushT = 0; s.fx.shake?.(8, 0.3); this.puff(q.x, q.y, '#e0f2fe', 12); }
+      q.tx = Math.floor(q.x); q.ty = Math.floor(q.y);
+    } else {
+      if (sees && q.volleyT <= 0 && d > 1.6) {
+        q.volleyT = B.volleyEvery * (0.9 + s.rng.range(0, 0.2)); q.throwPose = 0.5; this.sfx('throw');
+        const n = B.volley;
+        for (let i = 0; i < n; i++) this.lob(q, p, d, (i - (n - 1) / 2) * 0.95);
+      }
+      if (B.summonEvery && q.summonT <= 0) {
+        q.summonT = B.summonEvery;
+        const mine = this.imps.filter((o) => o.summoned && !o.gone && !o.frozen).length;
+        const gx = Math.floor(q.x), gy = Math.floor(q.y);
+        const spots = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [gx + dx, gy + dy]).filter(([x, y]) => this.open(x, y));
+        if (mine < B.summonMax && spots.length) {
+          const [x, y] = s.rng.pick(spots), o = this.newImp({ x, y, kind: 'spark' });
+          o.summoned = true; o.hunting = true; o.stun = 0.6; this.imps.push(o); this.impsTotal++;
+          this.sfx('giggle'); s.fx.text(W / 2, VIEW.y + 130, 'THE WARDEN CALLS HIS SPARKS!', { color: '#fdba74', size: 16 });
+        }
+      }
+      if (B.chargeEvery && q.chargeT <= 0 && sees && d > 2) { q.chargeT = B.chargeEvery; q.windT = 0.8; this.sfx('ouch'); }
+      // walk towards you and stand off at about 4 squares
+      const gx = Math.floor(q.x), gy = Math.floor(q.y);
+      if (Math.hypot(q.tx + 0.5 - q.x, q.ty + 0.5 - q.y) < 0.06 && q.hunting && (!sees || d > 4)) [q.tx, q.ty] = stepToward(this.map, gx, gy, Math.floor(p.x), Math.floor(p.y));
+      const dx = q.tx + 0.5 - q.x, dy = q.ty + 0.5 - q.y, dl = Math.hypot(dx, dy) || 1, v = B.speed * dt;
+      q.x += dx / dl * Math.min(v, dl); q.y += dy / dl * Math.min(v, dl);
+    }
+    const d2 = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d2 < this.nearest) this.nearest = d2;
+    if (d2 < BOSS_TOUCH && this.inv <= 0) {
+      this.hit('touch');
+      // he stops and steps back to the middle of his square
+      q.rushT = 0; q.windT = 0; q.tx = Math.floor(q.x); q.ty = Math.floor(q.y);
     }
   }
 
@@ -507,13 +603,17 @@ class FrostRaid {
       if (it.got) continue;
       if (it.kind === 'flake') sprites.push({ x: it.x, y: it.y, ...spr.flake, scale: 0.5, lift: 0.15 + Math.sin(t * 2.5 + it.x) * 0.05, wide: 0.5 + 0.5 * Math.abs(Math.cos(t * 1.8 + it.y)), minLight: 0.5 });
       else if (it.kind === 'heart') sprites.push({ x: it.x, y: it.y, ...spr.heart, scale: 0.5, lift: 0.1 + Math.sin(t * 3) * 0.04, minLight: 0.6 });
+      else if (spr[it.kind]) sprites.push({ x: it.x, y: it.y, ...spr[it.kind], scale: 0.55, lift: 0.12 + Math.sin(t * 3 + it.x) * 0.06, minLight: 0.6 });
     }
     sprites.push({ x: this.exit.x + 0.5, y: this.exit.y + 0.5, ...(this.liftOpen ? spr.liftOpen : spr.liftShut), scale: 1, minLight: 0.5 });
     for (const q of this.imps) {
       if (q.gone) continue;
-      if (q.frozen > 0) { sprites.push({ x: q.x, y: q.y, ...spr.frozen, scale: 0.75, minLight: 0.55, wide: 1 + (FREEZE_T - q.frozen) * 0.08 }); continue; }
+      if (q.frozen > 0 && q.kind === 'boss') { sprites.push({ x: q.x, y: q.y, ...spr.warden[3], scale: 1.25, minLight: 0.6, wide: 1 + Math.sin(t * 30) * 0.02 }); continue; }
+      if (q.frozen > 0) { sprites.push({ x: q.x, y: q.y, ...spr.frozen, scale: q.kind === 'brute' ? 0.95 : 0.75, minLight: 0.55, wide: 1 + (FREEZE_T - q.frozen) * 0.08 }); continue; }
       if (q.kind === 'spark') { sprites.push({ x: q.x, y: q.y, ...spr.spark[q.hitT > 0 ? 2 : Math.floor(q.poseT * 8 + q.home.x) % 2], scale: 0.5, minLight: 0.6, lift: 0.08 + Math.abs(Math.sin(q.poseT * 9 + q.home.y)) * 0.1 }); continue; }
       const pose = q.hitT > 0 ? 3 : q.throwPose > 0 ? 2 : Math.floor(q.poseT * 4 + q.home.x) % 2;
+      if (q.kind === 'boss') { sprites.push({ x: q.x, y: q.y, ...spr.warden[q.windT > 0 ? (Math.sin(t * 30) > 0 ? 3 : 0) : pose], scale: 1.25, minLight: 0.6, lift: q.rushT > 0 ? Math.abs(Math.sin(t * 18)) * 0.05 : 0 }); continue; }
+      if (q.kind === 'brute') { sprites.push({ x: q.x, y: q.y, ...spr.brute[pose], scale: 0.95, minLight: 0.55, lift: Math.abs(Math.sin(q.poseT * 4)) * 0.03 }); continue; }
       sprites.push({ x: q.x, y: q.y, ...spr.imp[pose], scale: 0.72, minLight: 0.55, lift: Math.abs(Math.sin(q.poseT * 6 + q.home.y)) * 0.06, alpha: q.stun > 0.3 ? 0.7 : 1 });
     }
     for (const e of this.embers) sprites.push({ x: e.x, y: e.y, ...spr.ember, scale: 0.45, lift: e.h - 0.1 });
@@ -569,6 +669,17 @@ class FrostRaid {
       ctx.save(); ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 9); ctx.fillStyle = '#fb923c';
       ctx.beginPath(); ctx.moveTo(ex + 7 * dir, ey); ctx.lineTo(ex - 5 * dir, ey - 11); ctx.lineTo(ex - 5 * dir, ey + 11); ctx.closePath(); ctx.fill();
       ctx.restore();
+    }
+    // the Warden's health, across the top of the view
+    const boss = this.imps.find((q) => q.kind === 'boss' && !q.gone);
+    if (boss) {
+      const k = boss.hp / boss.maxHp;
+      ctx.fillStyle = 'rgba(8,20,48,.75)'; ctx.fillRect(60, VIEW.y + 8, W - 120, 22);
+      progressBar(ctx, 64, VIEW.y + 11, W - 128, 16, k, k > 0.3 ? '#f97316' : '#fde047', `🔥 THE EMBER WARDEN ${Math.ceil(boss.hp)}`);
+    }
+    if (this.power) {
+      ctx.fillStyle = 'rgba(8,20,48,.75)'; ctx.fillRect(W / 2 - 80, VIEW.y + VIEW.h - 34, 160, 24);
+      progressBar(ctx, 14, VIEW.y + VIEW.h - 31, 140, 18, this.powerT / POWER_T, '#67e8f9', POWER_NAMES[this.power].replace('!', ''));
     }
     if (this.inv > INVULN - 0.35) { ctx.fillStyle = `rgba(249,115,22,${(this.inv - (INVULN - 0.35)) * 0.9})`; ctx.fillRect(0, VIEW.y, W, VIEW.h); }
     // crosshair

@@ -963,6 +963,10 @@ export const GAMES = [
       { id: 'level10',     icon: '🏰', title: 'Deep in the Fortress', desc: 'Reach level 10' },
       { id: 'alllevels',   icon: '🏆', title: 'Siege Lifted',     desc: 'Ride the lift out of level 20' },
       { id: 'score10k',    icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
+      { id: 'brute',       icon: '🪨', title: 'Big Chill',        desc: 'Freeze a cinder brute' },
+      { id: 'powered',     icon: '⚡', title: 'Powered Up',       desc: 'Pick up two power-ups in one level' },
+      { id: 'warden',      icon: '👑', title: 'Warden Down',      desc: 'Freeze the Ember Warden' },
+      { id: 'wardenclean', icon: '💎', title: 'Cool Under Fire',  desc: 'Freeze the Ember Warden without being burnt' },
     ],
   },
 ];
