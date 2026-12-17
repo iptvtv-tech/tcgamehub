@@ -1411,6 +1411,28 @@ export const CLASSICS = [
       { id: 'run-rack',    icon: '🔥', title: 'Run the Rack',     desc: 'Win from your own break before the computer takes a shot' },
       { id: 'bank',        icon: '↩️', title: 'Bank It',          desc: 'Pot a ball off a cushion in a game you win' },
     ] },
+  { id: 'snooker',          shelf: 'table', title: 'Snooker',           kind: 'snooker game vs the computer', icon: '🔴', color: '#16a34a', daily: false, players: 2, vs: true, noBoard: true, isNew: true, css: 'assets/css/pool.css',
+    tagline: 'Fifteen reds and the colours on a full-size table, in an old snooker hall: the clock ticking, the referee calling your break. Play the computer or a friend beside you.',
+    how: [
+      'Break off from the D: your cue ball must hit a red first. While reds are left, pot a red (1 point), then any colour — yellow 2, green 3, brown 4, blue 5, pink 6, black 7 — then a red again. The colour you hit first is the one you\'re playing. Colours come back to their spots.',
+      'Once the reds are gone, pot the colours in order, yellow to black; they stay down. Whoever has more points when the black goes wins the frame. Level? The black comes back for one more shot: the re-spotted black.',
+      'A foul gives your opponent at least 4 points (more if a higher ball was involved): missing everything, hitting the wrong ball first, potting a ball you weren\'t on, or the cue ball going in off. They play from where the balls lie; after an in-off they place the white in the D.',
+      'Too far behind? You can concede the frame. And take your time over a shot — but not too long, or the hall gets restless.',
+      'Drag on the table to aim, or tap where to aim; ◀ ▶ or the arrow keys turn the cue a hair at a time. Pull the cue down on the power bar and let go to shoot (or hold Space). Tap the white ball\'s face for screw, follow or side.',
+    ],
+    about: [
+      'A full-size 12-foot table with real physics: balls slide then roll, screw and follow come back off the object ball, side bends the white off a cushion. Every shot plays out the same in every browser.',
+      'The computer plays at Easy, Medium or Hard: it weighs every red and colour it could pot, plays the best through the same physics, thinks about the next ball, and plays safe when there\'s nothing on.',
+      'No music in the hall: a slow wall clock, the odd cough, polite applause for a good break, and a referee who calls the score (switch the hall or the referee off). Kept simple: no free ball and no "miss" rule. No ads, no sign-up.',
+    ],
+    achievements: [
+      { id: 'beat-easy',   icon: '🔴', title: 'First Frame',       desc: 'Beat the computer on Easy' },
+      { id: 'beat-medium', icon: '🎯', title: 'Hall Regular',      desc: 'Beat the computer on Medium' },
+      { id: 'beat-hard',   icon: '🏆', title: 'Hall Champion',     desc: 'Beat the computer on Hard' },
+      { id: 'fifty',       icon: '5️⃣', title: 'Half Century',      desc: 'Make a break of 50 or more in a frame you win' },
+      { id: 'century',     icon: '💯', title: 'Century Break',     desc: 'Make a break of 100 or more in a frame you win' },
+      { id: 'clearance',   icon: '🎱', title: 'Down to the Black', desc: 'Pot all six colours in order in one visit and win' },
+    ] },
 ];
 export const classicById = (id) => CLASSICS.find((c) => c.id === id) || null;
 /**

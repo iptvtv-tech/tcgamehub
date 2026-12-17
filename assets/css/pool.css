@@ -56,3 +56,21 @@
 @media (max-width: 600px) { .pool-ball { width: 18px; height: 18px; font-size: 8px; } .pool-player { padding: 6px 8px; flex: 1 1 40%; } .pool-rack9 { order: 3; flex: 1 1 100%; margin: 0; } .pool-keys { display: none; } }
 .pool-power-label .flat, .pool-stage.narrow .pool-power-label .up { display: none; }
 .pool-stage.narrow .pool-power-label .flat { display: inline; white-space: nowrap; }
+
+/* ── the snooker hall: dark panelled wood, a brass-and-ivory scoreboard ── */
+.snk-stage { background: radial-gradient(ellipse at 50% 40%, #2a1b12 0%, #120b07 70%), #0b0705; }
+.snk-score { align-items: center; }
+.snk-player { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 10px; background: linear-gradient(180deg, #3a2213, #24150b); border-color: #6b4423; color: #f3e6c8; }
+.snk-player:last-child { grid-template-columns: auto 1fr; }
+.snk-player b { grid-column: 1; align-self: end; }
+.snk-player:last-child b { grid-column: 2; }
+.snk-points { grid-row: 1 / span 2; grid-column: 2; align-self: center; font: 800 30px/1 Georgia, 'Times New Roman', serif; color: #fdf6e3; background: #120a05; border: 1px solid #8a5a2b; border-radius: 6px; padding: 4px 10px; min-width: 2.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.snk-player:last-child .snk-points { grid-column: 1; }
+.snk-break { grid-column: 1; font-size: 12px; color: #d9c08f; }
+.snk-player:last-child .snk-break { grid-column: 2; }
+.snk-player.up { border-color: #d6aa5a; box-shadow: 0 0 0 1px #d6aa5a, 0 0 14px rgba(214,170,90,.3); }
+.snk-mid { flex: 0 1 auto; display: grid; justify-items: center; gap: 2px; padding: 4px 8px; color: var(--muted); }
+.snk-mid .pool-balls { align-items: center; gap: 3px; font-weight: 700; color: var(--text); }
+.pool-ball.snk { width: 16px; height: 16px; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.7), transparent 40%), var(--b); }
+.pool-status[data-hush] { background: rgba(18,10,5,.92); color: #f3e6c8; font-style: italic; }
+@media (max-width: 600px) { .snk-points { font-size: 22px; padding: 3px 7px; } .snk-mid { order: 3; flex: 1 1 100%; grid-auto-flow: column; justify-content: center; align-items: center; gap: 10px; } .snk-player { flex: 1 1 40%; } }

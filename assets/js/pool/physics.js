@@ -48,9 +48,16 @@ export function makeTable(kind = 'pool') {
   t.RAILS = s;
   t.HEAD_X = kind === 'snooker' ? 737 : W / 4;            // the head string / the baulk line
   t.FOOT = { x: W * 3 / 4, y: H / 2 };
+  if (kind === 'snooker') {
+    // the baulk line, the D (a half circle on the baulk side of it) and the six colours' spots
+    t.D = 292;
+    t.SPOTS = { yellow: { x: 737, y: H / 2 + 292 }, green: { x: 737, y: H / 2 - 292 }, brown: { x: 737, y: H / 2 },
+      blue: { x: W / 2, y: H / 2 }, pink: { x: (W / 2 + W) / 2, y: H / 2 }, black: { x: W - 324, y: H / 2 } };
+  }
   return t;
 }
 export const POOL = makeTable('pool');
+export const SNOOKER = makeTable('snooker');
 export const { W, H, R, POCKETS, POCKET_AIM, RAILS, HEAD_X, FOOT } = POOL;
 export const DT = 0.001;                  // one simulation step (s)
 export const MAX_SPEED = 8500;            // the hardest shot (mm/s)

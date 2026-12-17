@@ -11,11 +11,14 @@
 //  until you miss or foul, sent together, and your friend watches them played back.
 //  Wins against the computer earn tokens and count towards the badges; records are kept on the device.
 // ─────────────────────────────────────────────────────────────
-import { POOL, Sim, freeSpot } from './physics.js';
-import { newGame, cloneState, prepare, judge, targets, onTheEight, canPlace, validShot, groupOf, SOLIDS, STRIPES, seedOf, encodeShot, decodeShot, POCKET_NAMES } from './rules.js';
+import { Sim, freeSpot } from './physics.js';
+import { SOLIDS, STRIPES, POCKET_NAMES } from './rules.js';
+import { rulesFor, tableFor, isSnooker } from './variants.js';
+import { nameOf, redsLeft, remaining, needsSnookers, concede, COLOURS } from './snooker.js';
 import { plan } from './ai.js';
-import { TableView, guideFor, BALL_COLORS } from './render.js';
-import { PoolSound } from './sound.js';
+import { TableView, guideFor, BALL_COLORS, SNOOKER_COLORS } from './render.js';
+import { PoolSound as SoundOfPool } from './sound.js';
+import { HallSound } from './hall-sound.js';
 import { classicPage, lookSwitch, look, esc, records, saveRecords, classicBadge } from '../classic.js';
 import { Tokens } from '../tokens.js';
 import { CLASSICS } from '../games.js';
@@ -24,9 +27,13 @@ import { onlineUI, endWords } from '../online-ui.js';
 const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 const deg = Math.PI / 180;
 
+const IDS = { '8ball': ['8-ball', '8-Ball'], '9ball': ['9-ball', '9-Ball'], snooker: ['snooker', 'Snooker'], snooker6: ['six-red', 'Six-Red Snooker'] };
+
 export function poolPage(variant) {
   classicPage();
-  const id = variant === '9ball' ? '9-ball' : '8-ball', title = variant === '9ball' ? '9-Ball' : '8-Ball';
+  const [id, title] = IDS[variant] || IDS['8ball'];
+  const RU = rulesFor(variant), POOL = tableFor(variant), snk = isSnooker(variant), PoolSound = snk ? HallSound : SoundOfPool;
+  const { newGame, cloneState, prepare, judge, targets, onTheEight, canPlace, validShot, seedOf, encodeShot, decodeShot } = RU;
   const BADGES = CLASSICS.find((c) => c.id === id)?.achievements || [];
   const $ = (s) => document.querySelector(s);
   const canvas = $('[data-canvas]'), stage = $('[data-stage]'), statusEl = $('[data-status]'), scoreEl = $('[data-score]'), resultEl = $('[data-result]');
@@ -66,7 +73,7 @@ export function poolPage(variant) {
     view.resetOrient();
     phase = 'aim'; ended = null; shot = null; visitShots = []; lastReport = null; call = null; power = 0;
     spin = { top: 0, side: 0 }; paintSpin();
-    stats = { visitPots: [0, 0], ranRack: false, bankWin: false, myShots: 0, oppShotsAfterBreak: 0 };
+    stats = { visitPots: [0, 0], ranRack: false, bankWin: false, myShots: 0, oppShotsAfterBreak: 0, colourRun: [0, 0] };
     resultEl.hidden = true;
     pointAim();
     setHand();
@@ -103,7 +110,7 @@ export function poolPage(variant) {
   function setHand() {
     if (!g.inHand) { hand = null; return; }
     const cue = g.balls.find((b) => b.n === 0);
-    hand = { x: cue.x, y: cue.y, ok: canPlace(g, cue.x, cue.y), kitchen: g.inHand === 'kitchen' };
+    hand = { x: cue.x, y: cue.y, ok: canPlace(g, cue.x, cue.y), kitchen: g.inHand === 'anywhere' ? false : g.inHand };
     if (!hand.ok) {   // find a free place to start from
       for (let x = POOL.HEAD_X - 120; x > POOL.R; x -= 40) for (let y = POOL.H / 2; y > POOL.R && y < POOL.H - POOL.R; y += (y >= POOL.H / 2 ? 1 : -1) * 0) { if (canPlace(g, x, y)) { hand = { x, y, ok: true, kitchen: hand.kitchen }; break; } break; }
       if (!hand.ok) for (let x = POOL.R + 5; x < POOL.W && !hand.ok; x += 33) for (let y = POOL.R + 5; y < POOL.H; y += 31) if (canPlace(g, x, y)) { hand = { x, y, ok: true, kitchen: hand.kitchen }; break; }
@@ -137,7 +144,7 @@ export function poolPage(variant) {
   }
   function run(s, opts = {}) {
     const startState = prepare(g, s);
-    shot = { start: startState, shot: s, sim: new Sim(startState.balls, s), seen: 0, opts };
+    shot = { start: startState, shot: s, sim: new Sim(startState.balls, s, POOL), seen: 0, opts };
     g = startState;         // the cue ball where it was placed
     hand = null; phase = 'moving'; power = 0; paintPower();
     PoolSound.unlock();
@@ -155,6 +162,7 @@ export function poolPage(variant) {
     if (who !== g.breaker) stats.oppShot = true;
     g = next;
     if (report.foul) { PoolSound.foul(); foulFlash = performance.now(); }
+    if (snk) refereeAfter(st, report, who);
     if (g.turn !== who || g.over) stats.visitPots[who] = 0;
     phase = g.over ? 'over' : 'aim';
     if (!g.over) { call = null; if (g.turn !== who || g.inHand) pointAim(); setHand(); }
@@ -166,6 +174,33 @@ export function poolPage(variant) {
     if (opts.then) setTimeout(opts.then, 300);
     else if (online() && replayQueue.length) { const [a, b] = replayQueue; replayQueue = []; onlineView(a, b); }
   }
+
+  // ── the snooker hall: the referee, the applause, and patience ──
+  function refereeAfter(st, report, who) {
+    if (report.foul) { PoolSound.callFoul(report.foulPts); return; }
+    if (report.facts?.respot) { PoolSound.call('Re-spotted black.'); return; }
+    // the colours in order, one visit: for "Down to the Black"
+    if (report.points && typeof st.on === 'number' && st.on === 16 + stats.colourRun[who]) stats.colourRun[who]++;
+    if (g.turn !== who) stats.colourRun[who] = 0;
+    if (report.points) {
+      if (!g.over) PoolSound.callBreak(g.brk);
+      const before = g.brk - report.points;
+      if (g.brk >= 100 && before < 100) PoolSound.applause(1);
+      else if (g.brk >= 50 && before < 50) PoolSound.applause(0.55);
+    } else if (st.brk >= 20 && g.turn !== who) PoolSound.applause(Math.min(0.5, st.brk / 120));
+  }
+  let aimSince = 0, hushed = false;
+  /** Called every frame: a player standing over the shot too long gets the hall restless, then hushed. */
+  function patience(now) {
+    if (!snk) return;
+    const human = myTurn() && !aiAnim && phase === 'aim';
+    if (!human) { aimSince = 0; hushed = false; PoolSound.waiting(0); return; }
+    if (!aimSince) aimSince = now;
+    const secs = (now - aimSince) / 1000;
+    if (!hushed) PoolSound.waiting(secs);
+    if (secs > HUSH_AFTER && !hushed) { hushed = true; PoolSound.hush(); statusEl.dataset.hush = '1'; statusEl.textContent = 'Shh… quiet, please.'; setTimeout(() => { delete statusEl.dataset.hush; if (myTurn()) statusEl.textContent = statusText(); }, 4000); }
+  }
+  const HUSH_AFTER = 22;
 
   // ── the computer ──
   let worker = null;
@@ -184,6 +219,7 @@ export function poolPage(variant) {
   }
   function maybeComputer() {
     if (!vsAI() || !g || g.over || g.turn === game.me || phase !== 'aim') return;
+    if (snk && redsLeft(g) === 0 && needsSnookers(g, g.turn) && g.score[game.me] - g.score[g.turn] > remaining(g) + 7) { giveUp(g.turn); return; }
     phase = 'thinking'; paint();
     const req = aiReq + 1, startedAt = performance.now(), snapshot = cloneState(g);
     think(snapshot, game.level).then((s) => {
@@ -211,6 +247,14 @@ export function poolPage(variant) {
     run(s, o);
   }
 
+  /** Concede the frame (snooker). */
+  function giveUp(who) {
+    if (!g || g.over) return;
+    clearTimeout(aiTimer); aiAnim = null; shot = null;
+    g = concede(g, who); phase = 'over';
+    gameOver(null); paint();
+  }
+
   // ── the end ──
   function gameOver(report) {
     const o = g.over, winner = o.winner;
@@ -225,7 +269,13 @@ export function poolPage(variant) {
       rec[won ? 'w' : 'l']++; saveRecords(id, r);
       const tokens = won ? Tokens.earn('classic') : 0;
       extra = ` ${LEVEL_NAME[game.level]}: ${rec.w} won · ${rec.l} lost${tokens ? ` · <b>+${tokens} 🪙</b>` : ''}.`;
-      if (won) {
+      if (won && snk) {
+        const badge = (b) => classicBadge(id, b, BADGES);
+        badge(`beat-${game.level}`);
+        if (g.best[game.me] >= 50) badge('fifty');
+        if (g.best[game.me] >= 100) badge('century');
+        if (stats.colourRun[game.me] >= 6) badge('clearance');
+      } else if (won) {
         const badge = (b) => classicBadge(id, b, BADGES);
         badge(`beat-${game.level}`);
         if (variant === '8ball' && o.why === 'eight' && stats.visitPots[winner] >= 8) badge('run-out');
@@ -234,14 +284,16 @@ export function poolPage(variant) {
         if (g.breaker === game.me && !stats.oppShot) badge(variant === '9ball' ? 'run-rack' : 'break-run');
       }
     }
-    if (stats.bank && vsAI() && winner === game.me) classicBadge(id, 'bank', BADGES);
+    if (stats.bank && vsAI() && winner === game.me && !snk) classicBadge(id, 'bank', BADGES);
     const subj = (who) => (vsAI() ? (who === game.me ? 'you' : 'it') : names[who]);
     const head = vsAI() ? (winner === game.me ? '🏆 You win' : '🤖 The computer wins') : `🏆 ${winName} wins`;
-    const headline = `${head} — ${subj(o.by)} ${o.text}${winner === game.me || !vsAI() ? '!' : '.'}`;
+    const frame = snk ? ` the frame ${g.score[winner]}–${g.score[1 - winner]}` : '';
+    const headline = snk ? `${head}${frame}${o.why === 'concede' ? ` — ${vsAI() ? (o.by === game.me ? 'you' : 'the computer') : names[o.by]} conceded` : ''}${winner === game.me || !vsAI() ? '!' : '.'}` : `${head} — ${subj(o.by)} ${o.text}${winner === game.me || !vsAI() ? '!' : '.'}`;
+    const breaks = snk ? ` Highest breaks: ${esc(names[0])} ${g.best[0]}, ${esc(names[1])} ${g.best[1]}.` : '';
     resultEl.hidden = false;
     resultEl.innerHTML = `<div class="hall-card classic-win">
         <h2>${esc(headline)}</h2>
-        <p class="muted">${g.shots} shots.${extra}</p>
+        <p class="muted">${g.shots} shots.${breaks}${extra}</p>
         <p class="ice-share-btns"><button class="btn primary" data-again>♻️ Play again</button></p>
       </div>`;
     resultEl.querySelector('[data-again]').onclick = () => newGame_();
@@ -254,16 +306,20 @@ export function poolPage(variant) {
     panel.dataset.mode = prefs.mode;
     for (const b of panel.querySelectorAll('[data-pref]')) b.classList.toggle('on', prefs[b.dataset.pref] === b.dataset.v);
     const them = panel.querySelector('[data-pref="side"][data-v="b"]');
-    if (them) them.textContent = prefs.mode === 'online' ? '👤 Friend breaks' : prefs.mode === 'two' ? '👤 Player 2 breaks' : '🤖 It breaks';
-    summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : prefs.mode === 'online' ? `🌐 Online friend${ol.room ? ` · game ${ol.room.code}` : ''}` : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${{ w: 'you break', b: 'it breaks', r: 'toss for the break' }[prefs.side] || 'you break'}`;
+    const off = snk ? ' off' : '';
+    if (them) them.textContent = prefs.mode === 'online' ? `👤 Friend breaks${off}` : prefs.mode === 'two' ? `👤 Player 2 breaks${off}` : `🤖 It breaks${off}`;
+    summaryEl.textContent = prefs.mode === 'two' ? '👥 Two players' : prefs.mode === 'online' ? `🌐 Online friend${ol.room ? ` · game ${ol.room.code}` : ''}` : `🤖 Vs computer · ${LEVEL_NAME[prefs.level] || 'Easy'} · ${({ w: 'you break', b: 'it breaks', r: 'toss for the break' }[prefs.side] || 'you break') + (snk && prefs.side !== 'r' ? ' off' : '')}`;
     const rec = (records(id).vs || {})[prefs.level];
     recordEl.textContent = prefs.mode === 'ai' && rec ? `${rec.w} won · ${rec.l} lost` : '';
-    newBtn.textContent = online() && ol.active ? '✖ Leave game' : '♻️ New game';
+    newBtn.textContent = online() && ol.active ? '✖ Leave game' : snk ? '♻️ New frame' : '♻️ New game';
     paintScore();
     statusEl.textContent = statusText(report);
     for (const b of document.querySelectorAll('[data-act="guide"]')) b.setAttribute('aria-pressed', String(!!prefs.guide));
     stage.classList.toggle('your-turn', myTurn());
+    if (concedeBtn) concedeBtn.hidden = !canConcede();
   }
+  /** Snooker: the player at the table (or you, against the computer) may concede the frame. */
+  function canConcede() { return snk && !!g && !g.over && !g.isBreak && !online() && phase !== 'moving'; }
   function statusText(report) {
     if (!g) return online() ? onlineStatus() : '';
     if (g.over) return '';
@@ -281,6 +337,13 @@ export function poolPage(variant) {
     const yours = vsAI() ? who === game.me : true;
     const prefix = vsAI() ? (yours ? 'Your shot' : 'The computer\'s shot') : online() ? 'Your shot' : `${name}'s shot`;
     let what = '';
+    if (snk) {
+      what = g.isBreak ? ' — break off: hit a red' : g.on === 'red' ? ' — on a red' : g.on === 'colour' ? ' — on a colour' : ` — on the ${nameOf(g.on)}`;
+      if (g.respotted) what = ' — re-spotted black';
+      const inD = g.inHand ? ' Ball in hand in the D: drag the white ball.' : '';
+      const snooks = needsSnookers(g, who) ? ` ${vsAI() && who === game.me ? 'You need' : `${name} ${name === 'You' ? 'need' : 'needs'}`} snookers.` : '';
+      return `${pre}${prefix}${what}.${snooks}${inD}`;
+    }
     if (g.isBreak) what = ' — break';
     else if (variant === '9ball') what = ` — hit the ${targets(g)[0]} first`;
     else if (onTheEight(g)) what = ` — on the 8: tap the pocket you're calling${call != null ? ` (${POCKET_NAMES[call]})` : ''}`;
@@ -291,6 +354,14 @@ export function poolPage(variant) {
   }
   function paintScore() {
     if (!g) { scoreEl.innerHTML = ''; return; }
+    if (snk) {
+      const side = (who) => `<div class="pool-player snk-player${g.turn === who && !g.over ? ' up' : ''}"><b>${esc(names[who])}</b><span class="snk-points">${g.score[who]}</span><span class="snk-break">${g.turn === who && g.brk && !g.over ? `Break ${g.brk}` : g.best[who] ? `Best ${g.best[who]}` : '&nbsp;'}</span></div>`;
+      const reds = redsLeft(g), dot = (c) => `<span class="pool-ball snk" style="--b:${c}"></span>`;
+      const left = reds ? `${dot(SNOOKER_COLORS.red)}×${reds}` : COLOURS.filter((n) => g.balls.some((b) => b.n === n && b.on)).map((n) => dot(SNOOKER_COLORS[n])).join('');
+      const mid = `<div class="snk-mid"><div class="pool-balls">${left}</div><small>${g.over ? 'Frame over' : `${remaining(g)} left on the table`}</small></div>`;
+      scoreEl.innerHTML = side(0) + mid + side(1);
+      return;
+    }
     const dot = (n, gone) => `<span class="pool-ball${gone ? ' gone' : ''}${n > 8 ? ' stripe' : ''}" style="--b:${BALL_COLORS[n > 8 ? n - 8 : n]}">${n}</span>`;
     const left = (list) => list.map((n) => dot(n, !g.balls.some((b) => b.n === n && b.on))).join('');
     const side = (who) => {
@@ -323,6 +394,7 @@ export function poolPage(variant) {
       if (shot.sim.done) finish();
     }
     stepAI(now);
+    patience(now);
     draw();
     requestAnimationFrame(frame);
   }
@@ -441,15 +513,22 @@ export function poolPage(variant) {
     prefs[b.dataset.pref] = b.dataset.v; savePrefs();
     if (!g || g.shots === 0 || g.over || b.dataset.pref === 'mode' || online()) newGame_(); else paint();
   });
-  const musicBtn = $('[data-act="music"]'), roomBtn = $('[data-act="room"]'), guideBtn = $('[data-act="guide"]');
-  const paintSoundBtns = () => { musicBtn.setAttribute('aria-pressed', String(PoolSound.musicOn)); roomBtn.setAttribute('aria-pressed', String(PoolSound.roomOn)); };
-  musicBtn.onclick = () => { PoolSound.unlock(); PoolSound.setMusic(!PoolSound.musicOn); paintSoundBtns(); };
+  const musicBtn = $('[data-act="music"]'), roomBtn = $('[data-act="room"]'), guideBtn = $('[data-act="guide"]'), refBtn = $('[data-act="referee"]'), concedeBtn = $('[data-act="concede"]');
+  const paintSoundBtns = () => { musicBtn?.setAttribute('aria-pressed', String(PoolSound.musicOn)); roomBtn.setAttribute('aria-pressed', String(PoolSound.roomOn)); refBtn?.setAttribute('aria-pressed', String(PoolSound.refOn)); };
+  if (musicBtn) musicBtn.onclick = () => { PoolSound.unlock(); PoolSound.setMusic(!PoolSound.musicOn); paintSoundBtns(); };
+  if (refBtn) refBtn.onclick = () => { PoolSound.setRef(!PoolSound.refOn); paintSoundBtns(); if (PoolSound.refOn) PoolSound.call('Thank you.'); };
+  if (concedeBtn) concedeBtn.onclick = () => {
+    if (!canConcede()) return;
+    if (!concedeBtn.dataset.armed) { concedeBtn.dataset.armed = '1'; concedeBtn.textContent = '🏳️ Tap again to concede'; setTimeout(() => { delete concedeBtn.dataset.armed; concedeBtn.textContent = '🏳️ Concede'; }, 3000); return; }
+    delete concedeBtn.dataset.armed; concedeBtn.textContent = '🏳️ Concede';
+    giveUp(vsAI() ? game.me : g.turn);
+  };
   roomBtn.onclick = () => { PoolSound.unlock(); PoolSound.setRoom(!PoolSound.roomOn); paintSoundBtns(); };
   guideBtn.onclick = () => { prefs.guide = !prefs.guide; savePrefs(); paint(); };
   paintSoundBtns();
   let soundStarted = false;
   function startSound() { if (soundStarted) return; soundStarted = true; PoolSound.startMusic(); PoolSound.startRoom(); }
-  $('[data-look-slot]').appendChild(lookSwitch(() => view.setLook(look())));
+  $('[data-look-slot]')?.appendChild(lookSwitch(() => view.setLook(look())));
 
   // ── sizing ──
   function fit() {
@@ -511,7 +590,7 @@ export function poolPage(variant) {
       for (const x of visit) {
         if (!validShot(g, x)) { statusEl.textContent = 'A shot in this game breaks the rules.'; break; }
         const st = prepare(g, x);
-        g = judge(st, x, new Sim(st.balls, x).run()).next;
+        g = judge(st, x, new Sim(st.balls, x, POOL).run()).next;
       }
     }
     firstView = false;
@@ -566,7 +645,7 @@ export function poolPage(variant) {
 
   newGame_();
   requestAnimationFrame(frame);
-  ol.ready().then((on) => { $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame_(); } });
+  ol.ready().then((on) => { if (snk) on = false; $('[data-online-chip]').hidden = !on; if (!on && prefs.mode === 'online') { prefs.mode = 'ai'; newGame_(); } });
   ol.start().then((opened) => { if (opened) { prefs.mode = 'online'; panel.open = innerWidth > 700; paint(); } });
 
   // for tests
@@ -574,8 +653,8 @@ export function poolPage(variant) {
     get game() { return g; }, get phase() { return phase; }, get mode() { return game; }, get ended() { return ended; }, get aim() { return aim; },
     get busy() { return replaying || !!shot || !!aiAnim || replayQueue.length > 0; }, get applied() { return applied; },
     shoot(s) { if (myTurn()) { if (online()) visitShots.push(encodeShot(s)); run(s); } }, newGame: newGame_, setPrefs(p) { prefs = { ...prefs, ...p }; newGame_(); },
-    fast(on) { fastAll = on; }, view, online: ol, plan: (lv = 'hard') => plan(g, lv),
+    fast(on) { fastAll = on; }, view, online: ol, plan: (lv = 'hard') => plan(g, lv), concede: (who) => giveUp(who ?? g.turn), hushAfter: HUSH_AFTER,
     load(state) { g = cloneState(state); phase = 'aim'; ended = null; resultEl.hidden = true; setHand(); paint(); },
   };
-  void freeSpot; void groupOf; void seatOf;
+  void freeSpot; void seatOf;
 }
