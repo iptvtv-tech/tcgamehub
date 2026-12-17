@@ -46,9 +46,10 @@ const PACK_TYPE = {
   'sfx-8bit':  { sine: 'square', triangle: 'square', sawtooth: 'square', square: 'square' },
   'sfx-soft':  { square: 'sine', sawtooth: 'triangle', triangle: 'sine', sine: 'sine' },
   'sfx-laser': { square: 'sawtooth', triangle: 'sawtooth', sine: 'triangle', sawtooth: 'sawtooth' },
+  'sfx-toy':   { square: 'triangle', sawtooth: 'triangle', triangle: 'triangle', sine: 'triangle' },   // + up a fifth (tone)
   'sfx-bells': { square: 'sine', sawtooth: 'triangle', triangle: 'sine', sine: 'sine' },   // + a bell's high partial (tone)
 };
-const PACK_VOL = { 'sfx-8bit': 0.9, 'sfx-soft': 0.85, 'sfx-laser': 0.8, 'sfx-bells': 0.75 };
+const PACK_VOL = { 'sfx-toy': 0.95, 'sfx-8bit': 0.9, 'sfx-soft': 0.85, 'sfx-laser': 0.8, 'sfx-bells': 0.75 };
 function sfxVoice(type, vol) {
   const m = PACK_TYPE[sfxPack];
   return m ? [m[type] || type, vol * (PACK_VOL[sfxPack] || 1)] : [type, vol];
@@ -58,6 +59,7 @@ function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.2, de
   const c = ac(); if (!c) return;
   if (!bus && !partial) {
     [type, vol] = sfxVoice(type, vol);
+    if (sfxPack === 'sfx-toy') { freq *= 1.5; if (to) to *= 1.5; dur *= 0.8; }   // Toy Box: higher and snappier, like a wind-up toy
     // Crystal Bells (a crown-only pack): every sound effect also rings a bell's inharmonic overtone,
     // quieter and a little longer, so it sounds like struck ice
     if (sfxPack === 'sfx-bells' && freq < 4000) tone({ freq: freq * 2.76, to: to ? to * 2.76 : null, dur: Math.min(0.9, dur * 1.8 + 0.12), type: 'sine', vol: vol * 0.32, delay, attack: 0.002, pan, partial: true });
@@ -381,7 +383,7 @@ function noise_hat(delay, vol) {
 
 export const Sound = {
   unlock() { ac(); },
-  /** tokens.js equips a sound pack here ('sfx-classic' | 'sfx-8bit' | 'sfx-soft' | 'sfx-laser' | 'sfx-bells') */
+  /** tokens.js equips a sound pack here ('sfx-classic' | 'sfx-8bit' | 'sfx-soft' | 'sfx-laser' | 'sfx-toy' | 'sfx-bells') */
   setPack(id) { sfxPack = id || 'sfx-classic'; },
   play(name, p) { if (Store.setting('muted')) return; try { PRESETS[name]?.(p); } catch { /* ignore */ } },
   tone, noise, note, synth, voice,
@@ -414,10 +416,10 @@ export const Sound = {
     music.timer = setInterval(scheduleMusic, 30);
   },
   setTempo(bpm) { music.bpm = bpm; if (echo && ctx) echo.delayTime.setTargetAtTime(60 / bpm * 0.75, ctx.currentTime, 0.05); },
-  stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; fileTok++; if (fileSrc) { try { fileSrc.stop(); } catch { /* already stopped */ } fileSrc = null; } },
+  stopMusic() { music.on = false; clearInterval(music.timer); music.timer = null; fileTok++; if (fileSrc) { const f = fileSrc; fileSrc = null; try { f.stop(); } catch { /* already stopped */ } } },
   /** Loop a recorded track (an audio file, for the Jukebox's chiptunes) through the music bus, so the music
    *  switch, the mute and Sound.levels() all apply to it. Resolves once it starts (or was stopped first). */
-  async playFile(url) {
+  async playFile(url, { loop = true, onEnd = null } = {}) {
     const c = ac(); if (!c) return;
     this.stopMusic();
     const tok = ++fileTok;
@@ -425,8 +427,11 @@ export const Sound = {
     if (!buf) { buf = await c.decodeAudioData(await (await fetch(url)).arrayBuffer()); fileCache.set(url, buf); }
     if (tok !== fileTok) return;               // stopped (or another track picked) while it loaded
     const g = c.createGain(); g.gain.value = 0.14;  // a mastered file is ~17 dB louder than the synth tunes on this bus (measured): level them
-    fileSrc = c.createBufferSource(); fileSrc.buffer = buf; fileSrc.loop = true;
-    fileSrc.connect(g); g.connect(musicBus); fileSrc.start();
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = loop;
+    src.connect(g); g.connect(musicBus); src.start();
+    fileSrc = src;
+    if (onEnd) src.onended = () => { if (fileSrc === src) { fileSrc = null; onEnd(); } };   // not when stopped by hand
+    return buf.duration;
   },
   /** The music's loudness in n frequency bands (0–1 each), for something to dance to (the Shop's jukebox).
    *  Taps the music bus with an analyser the first time it's asked; empty until audio is running. */

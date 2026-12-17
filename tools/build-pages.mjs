@@ -167,6 +167,7 @@ function footer(rel) {
           <li><a href="${rel}retro-vault/">Retro Vault</a></li>
           <li><a href="${rel}daily/">Daily puzzle: Ice Path</a></li>
           <li><a href="${rel}shop/">Token Shop</a></li>
+          <li><a href="${rel}jukebox/">Jukebox</a></li>
           <li><a href="${rel}badges/">All badges</a></li>
           <li><a href="${rel}about/">About &amp; privacy</a></li>
         </ul></div>
@@ -690,6 +691,7 @@ function sitemap() {
     ['new/', 'assets/js/news.js', '0.6', 'weekly'],
     ['retro-vault/', 'retro-vault/index.html', '0.7', 'monthly'],
     ['shop/', 'shop/index.html', '0.5', 'monthly'],
+    ['jukebox/', 'jukebox/index.html', '0.4', 'monthly'],
     ['badges/', 'badges/index.html', '0.5', 'monthly'],
     ['leaderboard/', 'leaderboard/index.html', '0.6', 'daily'],
     ['about/', 'about/index.html', '0.4', 'yearly'],
@@ -761,7 +763,7 @@ out('classics/index.html', classicsPage());
 for (const c of builtClassics()) out(`classics/${c.id}/index.html`, classicGamePage(c));
 for (const ge of genrePages()) out(`games/${ge.id}/index.html`, genrePage(ge));
 // footers on hand-written pages (depth → rel)
-for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../'], ['daily/index.html', '../']]) {
+for (const [file, rel] of [['index.html', ''], ['about/index.html', '../'], ['leaderboard/index.html', '../'], ['retro-vault/index.html', '../'], ['hall-of-legends/index.html', '../'], ['crown-room/index.html', '../'], ['shop/index.html', '../'], ['jukebox/index.html', '../'], ['daily/index.html', '../']]) {
   replaceBlock(file, 'footer', footer(rel));
 }
 out('sitemap.xml', sitemap());

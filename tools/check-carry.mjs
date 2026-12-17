@@ -172,7 +172,7 @@ const OLD_SAVE = {
   ok(/src="\/assets\/js\/carry-out\.js"/.test(carryPage), 'the carry page loads carry-out.js from the site root');
   ok(/name="robots" content="noindex"/.test(carryPage), 'the carry page is kept out of search');
   // every page that runs site code loads theme-boot.js before any module, so the merge happens first
-  const pages = ['index.html', 'about/index.html', 'shop/index.html', 'hall-of-legends/index.html', 'crown-room/index.html', 'leaderboard/index.html', 'retro-vault/index.html', 'games/index.html'];
+  const pages = ['index.html', 'about/index.html', 'shop/index.html', 'jukebox/index.html', 'hall-of-legends/index.html', 'crown-room/index.html', 'leaderboard/index.html', 'retro-vault/index.html', 'games/index.html'];
   for (const id of readdirSync(new URL('../games/', import.meta.url))) if (!id.startsWith('_') && existsSync(new URL(`../games/${id}/game.js`, import.meta.url))) pages.push(`games/${id}/index.html`);
   for (const p of pages) {
     const html = readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');

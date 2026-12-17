@@ -1,7 +1,6 @@
-import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP, FEATURED_FROM, weekEnds, FRAMES, SEASONS, inSeason, TRACKS, CARDS } from './tokens.js';
+import { Tokens, THEMES, AVATARS, EFFECTS, SOUNDPACKS, FLAIR, WARDROBE, GLOWS, SETS, OUTFIT_IMG, CROWN_SET, EARN, DAILY_CAP, FEATURED_FROM, weekEnds, FRAMES, inSeason, TRACKS, CARDS, isNew } from './tokens.js';
 import { drawPlayerCard, shareCard } from './player-card.js';
-import { jukeboxMachine } from './jukebox-machine.js';
-import { CHIP_CREDITS } from './jukebox.js';
+import { CHIP_CREDITS, ALBUMS, trackTitle } from './jukebox.js';
 import { Legends } from './legends.js';
 import { chapters, crownTitle } from './games.js';
 import { eggName, ICE_CROWN } from './eggs.js';
@@ -142,9 +141,9 @@ function seasonal() {
   return list.map((i) => i.kind === 'theme' ? themeCard(i) : packCard(i, Tokens.fxPack() === i.id, 'fx')).join('');
 }
 const CATALOG_SEASON = () => Tokens.CATALOG.filter((i) => i.season);
-/** The Jukebox: buy a game's music, then play it here. A track you don't own plays a 15-second preview. */
-let playing = null, previewTimer = null, MUSIC = null, machine = null;
-const showPlaying = () => { const c = $('jukebox-machine'); if (!c) return; machine ||= jukeboxMachine(c); machine.set(TRACKS.find((t) => t.id === playing) || null); };
+/** Music for the Jukebox, sold album by album: buy the lot or single tracks. A track you don't own plays a
+ *  15-second preview here; owned music plays on the Jukebox page. An album costs what its tracks cost. */
+let playing = null, previewTimer = null, MUSIC = null, openAlbum = null, buyAllArmed = null;
 async function playTrack(id) {
   MUSIC ||= (await import('./jukebox-music.js')).MUSIC;
   Sound.unlock(); Sound.stopMusic(); clearTimeout(previewTimer);
@@ -154,22 +153,31 @@ async function playTrack(id) {
   const t = TRACKS.find((x) => x.id === id);
   if (t.file) Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href).catch(() => { if (playing === id) { playing = null; render(); } });
   else Sound.startMusic(MUSIC[id]);
-  if (!Tokens.owns(id)) previewTimer = setTimeout(() => { Sound.stopMusic(); playing = null; render(); }, 15000);
+  previewTimer = setTimeout(() => { Sound.stopMusic(); playing = null; render(); }, 15000);
   render();
 }
-function jukebox() {
-  return [...new Set(TRACKS.map((t) => t.zone))].sort((a, b) => (a || 99) - (b || 99)).map((z) => {
-    const list = TRACKS.filter((t) => t.zone === z);
-    if (!list.length) return '';
-    return `<h3 class="week-h">${z ? `Zone ${z}` : 'Free Chiptunes'}</h3>${z ? '' : `<p class="muted small">${CHIP_CREDITS}</p>`}<div class="tracks">${list.map((t) => {
-      const owned = Tokens.owns(t.id), can = Tokens.canBuy(t.id), on = playing === t.id;
+const albumLeft = (a) => a.tracks.filter((t) => !Tokens.owns(t.id));
+const albumCost = (a) => albumLeft(a).reduce((n, t) => n + Tokens.priceNow(t.id), 0);
+function albumCard(a) {
+  const left = albumLeft(a), have = a.tracks.length - left.length, cost = albumCost(a), can = left.length && Tokens.balance() >= cost;
+  const art = a.zone ? `<span class="album-art z${a.zone}" aria-hidden="true"><b>${a.zone}</b></span>` : '<span class="album-art chip" aria-hidden="true">💾</span>';
+  const open = openAlbum === a.id || a.tracks.some((t) => t.id === playing);
+  const armed = buyAllArmed === a.id;
+  return `<div class="album${left.length ? '' : ' owned'}" id="album-${a.id}" data-album="${a.id}">
+    <div class="album-top">${art}<div class="album-name"><b>${esc(a.name)}</b>
+      <span class="muted small">${a.zone ? 'TC Arcade' : `by ${esc(a.by)} · CC0`} · ${a.tracks.length} tracks · ${have ? `${have} yours` : 'none yours yet'}</span>
+      <span class="meter"><i style="width:${Math.round(100 * have / a.tracks.length)}%"></i></span></div>
+      <div class="album-act">${!left.length ? '<a class="btn small" href="../jukebox/">▶ Play on the Jukebox</a>'
+        : `<button class="btn small${can ? ' primary' : ''}${armed ? ' armed' : ''}" data-buyall="${a.id}" ${can ? '' : 'disabled'}>${armed ? `Tap again: ${left.length} tracks for 🪙 ${fmtN(cost)}` : `${have ? 'Buy the rest' : 'Buy the album'} 🪙 ${fmtN(cost)}`}</button>`}</div></div>
+    <details class="album-tracks"${open ? ' open' : ''}><summary>${open ? 'Hide' : 'Show'} the tracks</summary><div class="tracks">${a.tracks.map((t) => {
+      const owned = Tokens.owns(t.id), can1 = Tokens.canBuy(t.id), on = playing === t.id;
       return `<div class="track${owned ? ' owned' : ''}${on ? ' on' : ''}" data-id="${t.id}">
-        <button class="btn small play" data-play="${t.id}" aria-label="${on ? 'Stop' : owned ? 'Play' : 'Preview'} ${esc(t.name)}">${on ? '■' : '▶'}</button>
-        <span class="tname">${esc(t.name)}${on && !owned ? ' <span class="muted small">(15 s preview)</span>' : ''}</span>
-        ${owned ? '<span class="small muted">✓ Yours</span>' : `<button class="btn small${can ? ' primary' : ''}" data-act="buy" ${can ? '' : 'disabled'}>🪙 ${tag(t)}</button>`}
+        ${owned ? '<a class="btn small play" href="../jukebox/" aria-label="Play on the Jukebox">♪</a>' : `<button class="btn small play" data-play="${t.id}" aria-label="${on ? 'Stop' : 'Preview'} ${esc(trackTitle(t))}">${on ? '■' : '▶'}</button>`}
+        <span class="tname">${esc(trackTitle(t))}${on ? ' <span class="muted small">(15 s preview)</span>' : ''}</span>
+        ${owned ? '<span class="small muted">✓ Yours</span>' : `<button class="btn small${can1 ? ' primary' : ''}" data-act="buy" ${can1 ? '' : 'disabled'}>🪙 ${tag(t)}</button>`}
       </div>`;
-    }).join('')}</div>`;
-  }).join('');
+    }).join('')}</div></details>
+  </div>`;
 }
 /** Player card backgrounds: pick one, then save or share the card. */
 function cardCard(c) {
@@ -234,10 +242,10 @@ function render() {
     ...EFFECTS.filter((e) => e.prestige).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx'))].join('');
   $('week').innerHTML = thisWeek();
   $('frame-grid').innerHTML = forSale(FRAMES).map(frameCard).join('');
-  $('jukebox-list').innerHTML = jukebox();
-  showPlaying();
+  $('albums').innerHTML = ALBUMS.map(albumCard).join('');
+  $('skin-grid').innerHTML = CARDS.map(cardCard).join('');
   $('card-grid').innerHTML = CARDS.map(cardCard).join('');
-  redrawCard();
+  if ($('profile').open) redrawCard();
   $('festival-grid').innerHTML = seasonal();
   $('book').innerHTML = (won.length ? `<p class="bonus-won">🎉 Set complete! You've won ${won.map((b) => `the <b>${esc(b.name)}</b>`).join(' and ')}. It's on its shelf below.</p>` : '') + book();
   $('avatar-grid').innerHTML = forSale(AVATARS).map(avatarCard).join('');
@@ -252,8 +260,83 @@ function render() {
   sw.innerHTML = `<button class="btn small" data-reactions aria-pressed="${react}">🧊 The Iceman on game-over screens: <b>${react ? 'ON' : 'OFF'}</b></button>
     <span class="muted small">He cheers your personal bests and picks you up after a game over.</span>`;
   $('crown-sets').innerHTML = crownSets();
+  $('mine').innerHTML = myStuff();
+  decorate();
 }
+
+/** My stuff: everything you own, shelf by shelf, with its usual equip buttons. */
+function myStuff() {
+  const own = (l) => l.filter((i) => Tokens.owns(i.id));
+  const shelves = [
+    ['Themes', 'shop-grid', own(THEMES).map(themeCard)],
+    ['Avatars', 'avatar-grid', own(AVATARS).map(avatarCard)],
+    ['Avatar frames', 'avatar-grid', own(FRAMES).map(frameCard)],
+    ['Avatar glows', 'shop-grid', own(GLOWS).map(glowCard)],
+    ['Name flair', 'avatar-grid', own(FLAIR).map(flairCard)],
+    ['Effect packs', 'shop-grid', own(EFFECTS).map((e) => packCard(e, Tokens.fxPack() === e.id, 'fx'))],
+    ['Sound packs', 'shop-grid', own(SOUNDPACKS).map((e) => packCard(e, Tokens.sfxPack() === e.id, 'sfx'))],
+    ['Iceman outfits', 'shop-grid', own(WARDROBE).map(outfitCard)],
+    ['Player card backgrounds', 'avatar-grid', own(CARDS).map(cardCard)],
+    ['Crown sets', 'shop-grid', own(CROWN_SET).map(crownCard)],
+  ].filter(([, , l]) => l.length);
+  const tracks = TRACKS.filter((t) => Tokens.owns(t.id)).length;
+  return `<p class="muted small">${tracks ? `🎵 ${tracks} track${tracks === 1 ? '' : 's'} of music: <a href="../jukebox/">play them on the Jukebox</a>.` : '🎵 No music yet: find it in the <a href="#sound">Sound aisle</a>.'}</p>`
+    + shelves.map(([h, cls, l]) => `<h3 class="week-h">${h}</h3><div class="${cls}">${l.join('')}</div>`).join('');
+}
+/** After drawing: mark each item card owned / can't afford / new, for the filters and the NEW badge. */
+function decorate() {
+  const now = Date.now();
+  for (const el of document.querySelectorAll('[data-aisle] [data-id]')) {
+    const it = Tokens.CATALOG.find((i) => i.id === el.dataset.id) || TRACKS.find((i) => i.id === el.dataset.id);
+    if (!it) continue;
+    const owned = Tokens.owns(it.id);
+    el.classList.toggle('is-owned', owned);
+    el.classList.toggle('is-cant', !owned && !Tokens.canBuy(it.id));
+    const fresh = !owned && isNew(it, now);
+    el.classList.toggle('is-new', fresh);
+    if (fresh && !el.classList.contains('track') && !el.querySelector('.new-badge')) el.insertAdjacentHTML('afterbegin', '<span class="new-badge">NEW</span>');
+  }
+  for (const el of document.querySelectorAll('[data-album]')) {
+    const a = ALBUMS.find((x) => x.id === el.dataset.album), left = albumLeft(a);
+    el.classList.toggle('is-owned', !left.length);
+    el.classList.toggle('is-cant', !!left.length && left.every((t) => !Tokens.canBuy(t.id)));
+    if (left.some((t) => isNew(t, now)) && !el.querySelector('.album-name .new-badge')) el.querySelector('.album-name b').insertAdjacentHTML('beforeend', ' <span class="new-badge">NEW</span>');
+  }
+}
+
+/** The aisles: one shown at a time, picked by the tabs (and the address, so a link can open one). Old links to a
+ *  shelf (#themes, #jukebox …) open the aisle it's in. #sound/<album> opens that album. */
+const AISLES = ['look', 'you', 'iceman', 'sound', 'collection', 'mine'];
+const SHELF_AISLE = { prestige: 'look', themes: 'look', effects: 'look', avatars: 'you', frames: 'you', flair: 'you', 'card-skins': 'you', wardrobe: 'iceman', sounds: 'sound', jukebox: 'sound', music: 'sound', 'my-stuff': 'mine' };
+let aisle = 'look';
+function route(scroll) {
+  const [h, sub] = location.hash.slice(1).split('/');
+  if (h === 'card') { openProfile(); return; }
+  if (h === 'this-week' || h === 'festival' || h === 'earn') return;
+  aisle = AISLES.includes(h) ? h : SHELF_AISLE[h] || aisle;
+  if (sub && aisle === 'sound') openAlbum = sub;
+  showAisle();
+  if (sub || SHELF_AISLE[h]) { render(); requestAnimationFrame(() => $(sub ? `album-${sub}` : h)?.scrollIntoView({ block: 'start' })); }
+  else if (scroll) $('aisles').scrollIntoView({ block: 'start' });
+}
+function showAisle() {
+  for (const el of document.querySelectorAll('[data-aisle]')) el.hidden = el.dataset.aisle !== aisle;
+  for (const t of document.querySelectorAll('[data-tab]')) { const on = t.dataset.tab === aisle; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); }
+}
+/** Filters: all, only what you don't own yet, or only what you can buy right now. */
+let filter = 'all';
+function setFilter(f) {
+  filter = f;
+  document.querySelector('main.shop').dataset.filter = f;
+  for (const b of document.querySelectorAll('[data-filter]')) b.classList.toggle('on', b.dataset.filter === f);
+}
+/** The player card lives in a panel opened from the wallet. */
+function openProfile() { const d = $('profile'); if (!d.open) d.showModal(); redrawCard(); }
+
+$('chip-credits').textContent = CHIP_CREDITS;
 render();
+route(!!location.hash);
+addEventListener('hashchange', () => route(true));
 
 function kindOf(id) {
   return THEMES.some((t) => t.id === id) ? 'theme' : AVATARS.some((a) => a.id === id) ? 'avatar'
@@ -269,6 +352,14 @@ function previewPack(id) {
 }
 document.addEventListener('click', (e) => {
   const sc = e.target.closest('[data-card]');
+  if (e.target.closest('[data-profile]')) { openProfile(); return; }
+  if (e.target.closest('[data-close]')) { $('profile').close(); return; }
+  const fb = e.target.closest('[data-filter]');
+  if (fb) { setFilter(fb.dataset.filter); return; }
+  const ba = e.target.closest('[data-buyall]');
+  if (ba) { buyAlbum(ba.dataset.buyall); return; }
+  const sm = e.target.closest('.album-tracks summary');
+  if (sm) { const id = sm.closest('[data-album]').dataset.album; openAlbum = sm.parentElement.open ? null : id; setTimeout(() => { sm.textContent = sm.parentElement.open ? 'Hide the tracks' : 'Show the tracks'; }); return; }
   if (sc) { (async () => { await cardBusy; const r = await shareCard($('player-card'), sc.dataset.card === 'share'); $('card-note').textContent = r === 'saved' ? 'Saved as tc-arcade-card.png.' : r === 'shared' ? 'Shared!' : ''; })(); return; }
   const pl = e.target.closest('[data-play]');
   if (pl) { playTrack(pl.dataset.play); return; }
@@ -295,6 +386,22 @@ document.addEventListener('click', (e) => {
   render();
   // the header pill
   refreshPill();
-  if (won.length) { Sound.play('powerup'); $('collection').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (won.length) showWon();
 });
+function showWon() { Sound.play('powerup'); aisle = 'collection'; showAisle(); history.replaceState(null, '', '#collection'); $('collection').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+/** Buy every track of an album you don't own yet. Asks for a second tap first: it can be a big spend. */
+let armTimer = 0;
+function buyAlbum(id) {
+  const a = ALBUMS.find((x) => x.id === id);
+  if (buyAllArmed !== id) { buyAllArmed = id; clearTimeout(armTimer); armTimer = setTimeout(() => { buyAllArmed = null; render(); }, 4000); return render(); }
+  buyAllArmed = null; clearTimeout(armTimer);
+  if (Tokens.balance() < albumCost(a)) return render();
+  const before = new Set(SETS.filter((st) => Tokens.setProgress(st).won).map((st) => st.id));
+  for (const t of albumLeft(a)) if (Tokens.buy(t.id)) statEvent('buy', t.id);
+  won = SETS.map((st) => Tokens.setProgress(st)).filter((p) => p.won && !before.has(p.set.id)).map((p) => p.bonus);
+  Sound.unlock(); Sound.play('powerup');
+  openAlbum = id; render(); refreshPill();
+  $(`album-${id}`)?.classList.add('bought');
+  if (won.length) showWon();
+}
 function refreshPill() { const p = document.querySelector('.token-pill'); if (p) p.innerHTML = `${Tokens.avatarHTML()} ${Tokens.fmt(Tokens.balance())}`; }

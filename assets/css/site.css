@@ -556,17 +556,80 @@ s.was { opacity: .6; font-weight: 400; }
 .sale-card .outfit-pic { display: flex; align-items: flex-end; justify-content: center; height: 70px; border-radius: 12px; background: radial-gradient(circle at 50% 60%, #0e4a6b, #041019 78%); }
 .sale-card .outfit-pic img { width: 44px; height: auto; margin-bottom: 4px; }
 .week-h { margin: 18px 0 8px; font-size: 1.05em; }
-.shop-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.shop-jump a { padding: 5px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .88em; }
-.shop-jump a:hover { border-color: var(--cyan); }
-.card-wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 16px; align-items: start; }
-.card-wrap canvas { width: 100%; height: auto; border-radius: 16px; box-shadow: 0 10px 30px #0008; }
-.card-side .avatar-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
 .card-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-@media (max-width: 760px) { .shop-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.shop-jump a { padding: 5px 11px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: .88em; }
-.shop-jump a:hover { border-color: var(--cyan); }
-.card-wrap { grid-template-columns: 1fr; } }
+/* the Shop's aisles: a sticky tab bar, one aisle shown at a time, and filters */
+.earn-how { margin-top: 12px; }
+.earn-how summary { cursor: pointer; font-weight: 700; color: var(--cyan); }
+.earn-how .earn-grid { margin-top: 10px; }
+.wallet [data-profile] { margin-top: 10px; align-self: flex-start; }
+.aisle-bar { position: sticky; top: 58px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 22px 0 0; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.aisle-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.aisle-tabs::-webkit-scrollbar { display: none; }
+.aisle-tabs a { flex: none; padding: 8px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 700; font-size: .95em; white-space: nowrap; }
+.aisle-tabs a:hover { border-color: var(--cyan); }
+.aisle-tabs a.on { background: var(--cyan); border-color: var(--cyan); color: #06121f; }
+.shop-filter { display: flex; gap: 6px; }
+.shop-filter .chip { cursor: pointer; font-family: inherit; }
+main.shop[data-filter="new"] [data-aisle]:not([data-aisle="mine"]) .is-owned,
+main.shop[data-filter="afford"] [data-aisle]:not([data-aisle="mine"]) :is(.is-owned, .is-cant) { display: none; }
+.new-badge { align-self: flex-start; display: inline-block; padding: 1px 7px; border-radius: 99px; background: var(--pink); color: #1a0716; font: 800 .68em/1.5 var(--font-head); letter-spacing: .06em; vertical-align: .15em; }
+.avatar-card .new-badge { position: absolute; top: 4px; right: 4px; }
+.avatar-card { position: relative; }
+.track .new-badge { align-self: center; }
+.linkish { background: none; border: 0; padding: 0; color: var(--cyan); font: inherit; text-decoration: underline; cursor: pointer; }
+/* music albums in the Sound aisle */
+.albums { display: grid; gap: 10px; }
+.shop [data-aisle] .section, .album { scroll-margin-top: 140px; }
+.album { padding: 12px 14px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
+.album.owned { border-color: #22d3ee88; }
+.album.bought { animation: bought .6s ease-out; }
+.album-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.album-art { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font: 800 1.2em var(--font-head); color: #fff; background: radial-gradient(circle, #0b0b1a 0 18%, var(--hue, #a78bfa) 19% 30%, #111 31% 100%); box-shadow: 0 0 0 2px #0006, 0 4px 14px #0008; }
+.album-art b { font-size: .8em; text-shadow: 0 1px 2px #000; }
+.album-art.z1 { --hue: #22d3ee; } .album-art.z2 { --hue: #a78bfa; } .album-art.z3 { --hue: #f472b6; } .album-art.z4 { --hue: #facc15; }
+.album-art.z5 { --hue: #60a5fa; } .album-art.z6 { --hue: #fb923c; } .album-art.z7 { --hue: #4ade80; }
+.album-art.chip { font-size: 1.5em; background: radial-gradient(circle, #1e293b, #0b0b1a); }
+.album-name { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; }
+.album-name .meter { height: 5px; max-width: 240px; }
+.album-act .btn.armed { background: var(--pink); border-color: var(--pink); color: #1a0716; }
+.album-tracks summary { cursor: pointer; margin: 10px 0 0; color: var(--cyan); font-size: .9em; }
+.album-tracks .tracks { margin-top: 8px; }
+/* the player card panel */
+dialog.profile { width: min(760px, 94vw); max-height: 92vh; padding: 18px 20px; border-radius: var(--radius); background: var(--bg2, #12123a); color: var(--text); border: 1px solid var(--line); }
+dialog.profile::backdrop { background: #000a; backdrop-filter: blur(3px); }
+dialog.profile .section-head { margin: 0; }
+dialog.profile canvas { width: 100%; height: auto; margin: 6px 0 12px; border-radius: 14px; box-shadow: 0 10px 30px #0008; }
+dialog.profile .avatar-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+/* the Jukebox page */
+.jb-hero { padding: 28px 0 4px; }
+.jb-hero h1 { font-size: 2.6em; margin: 0 0 .2em; }
+.jb-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 28px; align-items: start; margin-top: 12px; }
+.jb-deck { position: sticky; top: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px; border-radius: var(--radius); background: radial-gradient(circle at 50% 30%, #2a1f4a, var(--card) 70%); border: 1px solid var(--line); }
+.jb-deck .jukebox-machine { margin: 0 auto; }
+.jb-now { display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 3.6em; }
+.jb-now b { font: 800 1.2em var(--font-head); }
+.jb-now #jb-time { font-variant-numeric: tabular-nums; }
+.jb-controls { display: flex; gap: 6px; }
+.jb-controls .btn { min-width: 2.8em; font-size: 1.1em; padding: .45em .6em; }
+.jb-controls .btn.jb-play { min-width: 3.6em; }
+.jb-controls .btn.on { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; }
+.jb-hint { min-height: 1.4em; margin: 0; text-align: center; }
+.jb-lib .section-head { margin-top: 0; }
+.jb-lib .week-h:first-child { margin-top: 0; }
+.jb-lib .tracks { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.jb-track { width: 100%; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
+.jb-track:hover { border-color: var(--cyan); }
+.jb-track .play { display: grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 50%; background: var(--card2); color: var(--cyan); font-size: .85em; }
+.jb-track.live .play { background: var(--cyan); color: #06121f; animation: jb-pulse 1s ease-in-out infinite alternate; }
+@keyframes jb-pulse { to { box-shadow: 0 0 0 5px #22d3ee33; } }
+.jb-empty { padding: 22px; border-radius: var(--radius); background: var(--card); border: 1px dashed var(--line); }
+.jb-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.jb-album { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.jb-album:hover { border-color: var(--cyan); }
+.jb-album.owned { opacity: .7; }
+.jb-album .meter { height: 5px; }
+@media (max-width: 760px) { .jb-layout { grid-template-columns: 1fr; } .jb-deck { position: static; } .jb-deck .jukebox-machine { max-width: 240px; } .aisle-bar { margin-top: 14px; top: 64px; } }
+@media (prefers-reduced-motion: reduce) { .jb-track.live .play { animation: none; } }
 .jukebox-machine { display: block; width: 100%; max-width: 360px; aspect-ratio: 360 / 440; margin: 0 auto 14px; }
 .tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
 .track { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }

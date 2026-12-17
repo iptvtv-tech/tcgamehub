@@ -36,7 +36,9 @@
     <section class="shop-hero">
       <div>
         <h1>🪙 Token Shop</h1>
-        <p class="lead">Every game pays out <b>arcade tokens</b>. Spend them on a look for the whole site, an avatar by your name, effect and sound packs for every game, flair for the leaderboards, outfits for the Iceman, and prestige items to save up for. Fill the collection book to win bonus items that can't be bought. No account, no real money — the tokens live in your browser (and travel with a Legend code).</p>
+        <p class="lead">Every game pays out <b>arcade tokens</b>. Spend them on a new look for the site, a face by your name, outfits for the Iceman and music for the <a href="../jukebox/">Jukebox</a>. No account, no real money: the tokens live in your browser (and travel with a Legend code).</p>
+        <details class="earn-how" id="earn"><summary>How to earn tokens <span class="muted small">(up to <span data-cap>150</span> a day)</span></summary>
+          <div class="earn-grid" id="earn-grid"></div></details>
       </div>
       <aside class="wallet" id="wallet">
         <span class="muted small">Your balance</span>
@@ -44,14 +46,8 @@
         <span class="muted small" data-today></span>
         <div class="rank-line small" data-rank></div>
         <div class="meter" data-rank-meter><i></i></div>
+        <button class="btn small" data-profile>🪪 Your player card</button>
       </aside>
-    </section>
-
-    <nav class="shop-jump" aria-label="Shop sections"><a href="#this-week">🗓️ This week</a><a href="#collection">📖 Collection</a><a href="#prestige">✨ Prestige</a><a href="#themes">Themes</a><a href="#avatars">Avatars</a><a href="#frames">Frames</a><a href="#effects">Effects</a><a href="#sounds">Sounds</a><a href="#flair">Flair</a><a href="#wardrobe">Iceman</a><a href="#jukebox">🎵 Jukebox</a><a href="#card">🪪 Player card</a></nav>
-
-    <section class="section" id="earn">
-      <div class="section-head"><h2>How to earn</h2><span class="muted small">Up to <span data-cap>150</span> a day</span></div>
-      <div class="earn-grid" id="earn-grid"></div>
     </section>
 
     <section class="section festival" id="festival" hidden>
@@ -64,69 +60,93 @@
       <div id="week"></div>
     </section>
 
-    <section class="section" id="collection">
-      <div class="section-head"><h2>📖 Collection book</h2><span class="muted small">Own a whole set to win its bonus item. Bonuses are never sold.</span></div>
-      <div id="book"></div>
-    </section>
+    <div class="aisle-bar" id="aisles">
+      <nav class="aisle-tabs" role="tablist" aria-label="Shop aisles">
+        <a role="tab" href="#look" data-tab="look">✨ Look</a><a role="tab" href="#you" data-tab="you">🙂 You</a><a role="tab" href="#iceman" data-tab="iceman">🧊 Iceman</a><a role="tab" href="#sound" data-tab="sound">🎵 Sound</a><a role="tab" href="#collection" data-tab="collection">📖 Collection</a><a role="tab" href="#mine" data-tab="mine">🎒 My stuff</a>
+      </nav>
+      <div class="shop-filter" role="group" aria-label="Show">
+        <button class="chip on" data-filter="all">All</button><button class="chip" data-filter="new">Not owned</button><button class="chip" data-filter="afford">Can afford</button>
+      </div>
+    </div>
 
-    <section class="section" id="prestige">
-      <div class="section-head"><h2>✨ Prestige</h2><span class="muted small">The big ones: worth saving up for</span></div>
-      <div class="shop-grid" id="prestige-grid"></div>
-    </section>
+    <div data-aisle="look">
+      <section class="section" id="prestige">
+        <div class="section-head"><h2>✨ Prestige</h2><span class="muted small">The big ones: worth saving up for</span></div>
+        <div class="shop-grid" id="prestige-grid"></div>
+      </section>
+      <section class="section" id="themes">
+        <div class="section-head"><h2>Arcade themes</h2><span class="muted small">Changes every page and every game's HUD</span></div>
+        <div class="shop-grid" id="theme-grid"></div>
+      </section>
+      <section class="section" id="effects">
+        <div class="section-head"><h2>Effect packs</h2><span class="muted small">Re-dress the sparks, bursts and celebrations in every game</span></div>
+        <div class="shop-grid" id="fx-grid"></div>
+      </section>
+    </div>
 
-    <section class="section" id="themes">
-      <div class="section-head"><h2>Arcade themes</h2><span class="muted small">Changes every page and every game's HUD</span></div>
-      <div class="shop-grid" id="theme-grid"></div>
-    </section>
+    <div data-aisle="you">
+      <section class="section" id="avatars">
+        <div class="section-head"><h2>Avatars</h2><span class="muted small">Shown by your name on the home page and in every game</span></div>
+        <div class="avatar-grid" id="avatar-grid"></div>
+      </section>
+      <section class="section" id="frames">
+        <div class="section-head"><h2>Avatar frames</h2><span class="muted small">A ring round your avatar, everywhere it shows</span></div>
+        <div class="avatar-grid" id="frame-grid"></div>
+      </section>
+      <section class="section" id="flair">
+        <div class="section-head"><h2>Name flair</h2><span class="muted small">A mark beside your name on every leaderboard</span></div>
+        <p class="muted small" id="flair-note">Flair rides along with each score you post after equipping it.</p>
+        <div class="avatar-grid" id="flair-grid"></div>
+      </section>
+      <section class="section" id="card-skins">
+        <div class="section-head"><h2>🪪 Player card backgrounds</h2><span class="muted small">For the picture of your avatar, rank and badges. <button class="linkish" data-profile>See your card</button></span></div>
+        <div class="avatar-grid" id="skin-grid"></div>
+      </section>
+    </div>
 
-    <section class="section" id="avatars">
-      <div class="section-head"><h2>Avatars</h2><span class="muted small">Shown by your name on the home page and in every game</span></div>
-      <div class="avatar-grid" id="avatar-grid"></div>
-    </section>
+    <div data-aisle="iceman">
+      <section class="section" id="wardrobe">
+        <div class="section-head"><h2>The Iceman's wardrobe</h2><span class="muted small">Dress the arcade's mascot wherever he turns up: the Hall of Legends, the celebrations and more</span></div>
+        <div class="shop-grid" id="outfit-grid"></div>
+      </section>
+    </div>
 
-    <section class="section" id="frames">
-      <div class="section-head"><h2>Avatar frames</h2><span class="muted small">A ring round your avatar, everywhere it shows</span></div>
-      <div class="avatar-grid" id="frame-grid"></div>
-    </section>
+    <div data-aisle="sound">
+      <section class="section" id="music">
+        <div class="section-head"><h2>🎵 Music for the Jukebox</h2><span class="muted small">Each game's own tune, and free chiptunes. Buy a whole album or single tracks, try 15 seconds first, then play them on the <a href="../jukebox/">Jukebox</a>.</span></div>
+        <div class="albums" id="albums"></div>
+        <p class="muted small" id="chip-credits"></p>
+      </section>
+      <section class="section" id="sounds">
+        <div class="section-head"><h2>Sound packs</h2><span class="muted small">A new voice for every game's sound effects — the music stays</span></div>
+        <div class="shop-grid" id="sfx-grid"></div>
+      </section>
+    </div>
 
-    <section class="section" id="effects">
-      <div class="section-head"><h2>Effect packs</h2><span class="muted small">Re-dress the sparks, bursts and celebrations in every game</span></div>
-      <div class="shop-grid" id="fx-grid"></div>
-    </section>
+    <div data-aisle="collection">
+      <section class="section" id="collection">
+        <div class="section-head"><h2>📖 Collection book</h2><span class="muted small">Own a whole set to win its bonus item. Bonuses are never sold.</span></div>
+        <div id="book"></div>
+      </section>
+      <div id="crown-sets"></div>
+      <p class="muted small">Golden characters, the crowns and their sets can't be bought — they're won in the <a href="../hall-of-legends/">Legends games</a>.</p>
+    </div>
 
-    <section class="section" id="sounds">
-      <div class="section-head"><h2>Sound packs</h2><span class="muted small">A new voice for every game's sound effects — the music stays</span></div>
-      <div class="shop-grid" id="sfx-grid"></div>
-    </section>
+    <div data-aisle="mine">
+      <section class="section" id="my-stuff">
+        <div class="section-head"><h2>🎒 My stuff</h2><span class="muted small">Everything you own, ready to use</span></div>
+        <div id="mine"></div>
+      </section>
+    </div>
 
-    <section class="section" id="flair">
-      <div class="section-head"><h2>Name flair</h2><span class="muted small">A mark beside your name on every leaderboard</span></div>
-      <p class="muted small" id="flair-note">Flair rides along with each score you post after equipping it.</p>
-      <div class="avatar-grid" id="flair-grid"></div>
-    </section>
-
-    <section class="section" id="jukebox">
-      <div class="section-head"><h2>🎵 Jukebox</h2><span class="muted small">Each game's own music. Buy a track to play it here any time, or try 15 seconds first</span></div>
-      <canvas id="jukebox-machine" class="jukebox-machine" role="img" aria-label="A glowing jukebox. Pick a track below to play it."></canvas>
-      <div id="jukebox-list"></div>
-    </section>
-
-    <section class="section" id="wardrobe">
-      <div class="section-head"><h2>The Iceman's wardrobe</h2><span class="muted small">Dress the arcade's mascot wherever he turns up: the Hall of Legends, the celebrations and more</span></div>
-      <div class="shop-grid" id="outfit-grid"></div>
-    </section>
-
-    <section class="section" id="card">
-      <div class="section-head"><h2>🪪 Your player card</h2><span class="muted small">Your avatar, rank, badges and collection in one picture. Made in your browser.</span></div>
-      <div class="card-wrap"><canvas id="player-card" width="1200" height="630" aria-label="Your player card"></canvas>
-        <div class="card-side"><div class="avatar-grid" id="card-grid"></div>
-          <div class="card-btns"><button class="btn primary" data-card="share">📤 Share</button><button class="btn" data-card="save">⬇ Save picture</button></div>
-          <p class="muted small" id="card-note"></p></div></div>
-    </section>
-
-    <div id="crown-sets"></div>
-
-    <p class="muted small">Golden characters, the crowns and their sets can't be bought — they're won in the <a href="../hall-of-legends/">Legends games</a>.</p>
+    <dialog class="profile" id="profile" aria-labelledby="profile-h">
+      <div class="section-head"><h2 id="profile-h">🪪 Your player card</h2><button class="btn small" data-close aria-label="Close">✕</button></div>
+      <p class="muted small">Your avatar, rank, badges and collection in one picture. Made in your browser.</p>
+      <canvas id="player-card" width="1200" height="630" aria-label="Your player card"></canvas>
+      <div class="avatar-grid" id="card-grid"></div>
+      <div class="card-btns"><button class="btn primary" data-card="share">📤 Share</button><button class="btn" data-card="save">⬇ Save picture</button></div>
+      <p class="muted small" id="card-note"></p>
+    </dialog>
   </main>
   <footer class="site-footer">
     <!-- build:footer -->
@@ -149,6 +169,7 @@
           <li><a href="../retro-vault/">Retro Vault</a></li>
           <li><a href="../daily/">Daily puzzle: Ice Path</a></li>
           <li><a href="../shop/">Token Shop</a></li>
+          <li><a href="../jukebox/">Jukebox</a></li>
           <li><a href="../badges/">All badges</a></li>
           <li><a href="../about/">About &amp; privacy</a></li>
         </ul></div>

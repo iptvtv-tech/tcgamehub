@@ -27,6 +27,9 @@ import { TRACKS } from './jukebox.js';
 export { TRACKS };
 
 export const DAILY_CAP = 150;
+/** Items added on or after this many days ago wear a NEW badge in the Shop (`added: 'YYYY-MM-DD'` on the item). */
+export const NEW_DAYS = 14;
+export const isNew = (i, t = Date.now()) => !!i.added && t - Date.parse(i.added) < NEW_DAYS * 864e5;
 export const EARN = { level: 1, bonus: 5, best: 10, daily: 5, badge: 10, zone: 50, egg: 100, icepath: 5, classic: 5, retro: 5 };   // classic: a win on the Classics shelf   // icepath: solving the Daily Ice Path   // retro: the first go on each Retro Vault game
 
 /** Site themes: CSS variable sets in site.css under :root[data-theme="<id>"]. */
@@ -40,7 +43,7 @@ export const THEMES = [
   { id: 'midnight',name: 'Midnight',     price: 250, swatch: ['#05060f', '#a78bfa', '#c4b5fd'], desc: 'Deep violet, very dark.' },
   { id: 'retro',   name: 'Retro CRT',    price: 300, swatch: ['#0a0d08', '#d9f99d', '#fde68a'], desc: 'Amber-green phosphor and scanlines.' },
   { id: 'aurora',  name: 'Aurora',       price: 1500, prestige: 1, swatch: ['#030b14', '#34d399', '#a78bfa'], desc: 'Northern lights that slowly ripple across every page.' },
-  { id: 'snowfall', name: 'Snowfall',    price: 250, season: 'winter', swatch: ['#0b1220', '#e2e8f0', '#93c5fd'], desc: 'Soft snow drifting down every page. Winter Festival: December only.' },
+  { id: 'snowfall', name: 'Snowfall',    price: 250, season: 'winter', swatch: ['#0b1220', '#e2e8f0', '#93c5fd'], desc: 'Soft snow drifting down every page. Winter Festival: December only.', added: '2026-12-16' },
   { id: 'prism',   name: 'Prism',        bonus: 'themes', swatch: ['#0b0b1a', '#f472b6', '#67e8f9'], desc: 'Every colour of the arcade at once. Won by owning every theme.' },
 ];
 
@@ -68,6 +71,19 @@ export const AVATARS = [
   { id: 'a-trophy',   emoji: '🏆', name: 'Trophy',   price: 150 },
   { id: 'a-gem',      emoji: '💎', name: 'Gem',      price: 150 },
   { id: 'a-astro',    emoji: '👩‍🚀', name: 'Astronaut', price: 150 },
+  // 17 Dec 2026: faces for the newer games (Zone 7's jungle, Ember Siege, Block Drop, the Classics' boards and tables)
+  { id: 'a-monkey',   emoji: '🐒', name: 'Monkey',     price: 60,  added: '2026-12-17' },
+  { id: 'a-squirrel', emoji: '🐿️', name: 'Squirrel',   price: 60,  added: '2026-12-17' },
+  { id: 'a-parrot',   emoji: '🦜', name: 'Parrot',     price: 60,  added: '2026-12-17' },
+  { id: 'a-croc',     emoji: '🐊', name: 'Crocodile',  price: 80,  added: '2026-12-17' },
+  { id: 'a-owl',      emoji: '🦉', name: 'Owl',        price: 80,  added: '2026-12-17' },
+  { id: 'a-rhino',    emoji: '🦏', name: 'Rhino',      price: 100, added: '2026-12-17' },
+  { id: 'a-castle',   emoji: '🏰', name: 'Castle',     price: 100, added: '2026-12-17' },
+  { id: 'a-shield',   emoji: '🛡️', name: 'Shield',     price: 100, added: '2026-12-17' },
+  { id: 'a-brick',    emoji: '🧱', name: 'Brick',      price: 60,  added: '2026-12-17' },
+  { id: 'a-pawn',     emoji: '♟️', name: 'Pawn',       price: 60,  added: '2026-12-17' },
+  { id: 'a-8ball',    emoji: '🎱', name: 'Eight Ball', price: 80,  added: '2026-12-17' },
+  { id: 'a-joker',    emoji: '🃏', name: 'Joker',      price: 80,  added: '2026-12-17' },
   { id: 'a-shooting-star', emoji: '🌠', name: 'Shooting Star', bonus: 'avatars', desc: 'Won by owning every avatar.' },
   // the Frost Crown's set — pictures drawn from the game's own art by tools/brand/render.mjs
   { id: 'a-crowned-iceman', img: 'crowned-iceman', emoji: '👑', name: 'Crowned Iceman', crown: 1 },
@@ -85,7 +101,8 @@ export const EFFECTS = [
   { id: 'fx-rainbow',  name: 'Rainbow',        price: 160, desc: 'Every burst cycles through the spectrum.',  emoji: '🌈' },
   { id: 'fx-embers',   name: 'Embers',         price: 160, desc: 'Glowing sparks that drift up like a fire.', emoji: '🔥' },
   { id: 'fx-bubbles',  name: 'Bubbles',        price: 200, desc: 'Round bubbles that float away and pop.',    emoji: '🫧' },
-  { id: 'fx-snow',     name: 'Snowflakes',     price: 200, season: 'winter', desc: 'Big soft flakes that float down. Winter Festival: December only.', emoji: '🌨️' },
+  { id: 'fx-leaves',   name: 'Jungle Leaves',  price: 180, desc: 'Green leaves that flutter down, from the Emerald Wilds.', emoji: '🍃', added: '2026-12-17' },
+  { id: 'fx-snow',     name: 'Snowflakes',     price: 200, season: 'winter', desc: 'Big soft flakes that float down. Winter Festival: December only.', emoji: '🌨️', added: '2026-12-16' },
   { id: 'fx-diamond',  name: 'Diamond Dust',   price: 1200, prestige: 1, desc: 'Twinkling four-point stars of ice that hang in the air.', emoji: '💎' },
   { id: 'fx-frost',    name: 'Frost Shards',   crown: 1,   desc: 'Ice shards and snowflakes that drift down slowly.', emoji: '❄️' },
 ];
@@ -96,6 +113,7 @@ export const SOUNDPACKS = [
   { id: 'sfx-8bit',    name: 'Chip 8-bit',     price: 150, desc: 'Everything square, crunchy and retro.',     emoji: '👾' },
   { id: 'sfx-soft',    name: 'Soft Touch',     price: 150, desc: 'Rounded, gentle tones. Easy on the ears.',  emoji: '🌙' },
   { id: 'sfx-laser',   name: 'Laser Show',     price: 200, desc: 'Sharp, zappy, full of edge.',               emoji: '⚡' },
+  { id: 'sfx-toy',     name: 'Toy Box',        price: 150, desc: 'Higher, snappier and rounder, like a wind-up toy.', emoji: '🧸', added: '2026-12-17' },
   { id: 'sfx-bells',   name: 'Crystal Bells',  crown: 1,   desc: 'Every sound rings like struck ice.',         emoji: '🔔' },
 ];
 
@@ -131,21 +149,21 @@ export const WARDROBE = [
 
 /** Avatar frames: a ring round your avatar circle (worn together with a glow if you like). */
 export const FRAMES = [
-  { id: 'f-neon',    name: 'Neon',    price: 80,  emoji: '⭕', desc: 'A bright cyan neon tube.' },
-  { id: 'f-pixel',   name: 'Pixel',   price: 100, emoji: '🟪', desc: 'A chunky stepped 8-bit ring.' },
-  { id: 'f-vine',    name: 'Vine',    price: 120, emoji: '🌿', desc: 'Jungle leaves from the Emerald Wilds.' },
-  { id: 'f-flame',   name: 'Flame',   price: 150, emoji: '🔥', desc: 'A ring of flickering fire.' },
-  { id: 'f-rainbow', name: 'Rainbow', price: 200, emoji: '🌈', desc: 'Every colour, slowly turning.' },
+  { id: 'f-neon',    name: 'Neon',    price: 80,  emoji: '⭕', desc: 'A bright cyan neon tube.', added: '2026-12-16' },
+  { id: 'f-pixel',   name: 'Pixel',   price: 100, emoji: '🟪', desc: 'A chunky stepped 8-bit ring.', added: '2026-12-16' },
+  { id: 'f-vine',    name: 'Vine',    price: 120, emoji: '🌿', desc: 'Jungle leaves from the Emerald Wilds.', added: '2026-12-16' },
+  { id: 'f-flame',   name: 'Flame',   price: 150, emoji: '🔥', desc: 'A ring of flickering fire.', added: '2026-12-16' },
+  { id: 'f-rainbow', name: 'Rainbow', price: 200, emoji: '🌈', desc: 'Every colour, slowly turning.', added: '2026-12-16' },
   { id: 'f-jewel',   name: 'Jewel',   crown: 2,   emoji: '💎', desc: 'Set with the six jewels of the Fire King\'s crown.' },
 ];
 
 /** Player card backgrounds: the look of the shareable card in the Shop (Classic is free). */
 export const CARDS = [
   { id: 'c-classic',   name: 'Classic',   price: 0,   swatch: ['#0b0b1a', '#22d3ee', '#f472b6'], desc: 'Neon on midnight.' },
-  { id: 'c-starfield', name: 'Starfield', price: 100, swatch: ['#020617', '#e2e8f0', '#818cf8'], desc: 'Deep space and a thousand stars.' },
-  { id: 'c-jungle',    name: 'Jungle',    price: 150, swatch: ['#052e16', '#4ade80', '#fde047'], desc: 'Leaves and fireflies of the Emerald Wilds.' },
-  { id: 'c-lava',      name: 'Lava',      price: 150, swatch: ['#1c0505', '#f97316', '#fde68a'], desc: 'The Fire King\'s glowing rock.' },
-  { id: 'c-ice',       name: 'Ice Palace', price: 200, swatch: ['#06121f', '#7dd3fc', '#f0f9ff'], desc: 'Frost and crystal, the Iceman\'s home.' },
+  { id: 'c-starfield', name: 'Starfield', price: 100, swatch: ['#020617', '#e2e8f0', '#818cf8'], desc: 'Deep space and a thousand stars.', added: '2026-12-16' },
+  { id: 'c-jungle',    name: 'Jungle',    price: 150, swatch: ['#052e16', '#4ade80', '#fde047'], desc: 'Leaves and fireflies of the Emerald Wilds.', added: '2026-12-16' },
+  { id: 'c-lava',      name: 'Lava',      price: 150, swatch: ['#1c0505', '#f97316', '#fde68a'], desc: 'The Fire King\'s glowing rock.', added: '2026-12-16' },
+  { id: 'c-ice',       name: 'Ice Palace', price: 200, swatch: ['#06121f', '#7dd3fc', '#f0f9ff'], desc: 'Frost and crystal, the Iceman\'s home.', added: '2026-12-16' },
 ];
 
 /** Avatar glows: a light around your avatar circle, wherever it's shown. */
