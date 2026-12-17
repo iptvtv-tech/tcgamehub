@@ -4,8 +4,8 @@
 //  the Free Chiptunes are files that play to their end. Nothing is bought here: the Shop sells the music.
 //  Remembers the last track, shuffle and repeat (setting 'jukebox'); never starts playing by itself.
 // ─────────────────────────────────────────────────────────────
-import { Tokens } from './tokens.js';
-import { ALBUMS, CHIP_CREDITS, trackTitle } from './jukebox.js';
+import { Tokens, inSeason } from './tokens.js';
+import { ALBUMS, CHIP_CREDITS, XMAS_CREDITS, trackTitle } from './jukebox.js';
 import { jukeboxMachine } from './jukebox-machine.js';
 import { Store } from './storage.js';
 import { Sound } from './audio.js';
@@ -51,7 +51,7 @@ async function play(id) {
   if (Sound.muted) Sound.setMuted(false);
   const rep = saved().repeat;
   if (t.file) {
-    Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href, { loop: rep === 'one', onEnd: () => step(1, true) })
+    Sound.playFile(new URL(`../../${t.file}`, import.meta.url).href, { loop: rep === 'one', onEnd: () => step(1, true), gain: t.gain || 1 })
       .then((d) => { if (cur === t && d) cur.dur = d; })
       .catch(() => { if (cur === t) { stop(); show('That track would not load. Check your connection and try again.'); } });
   } else {
@@ -96,7 +96,7 @@ function show(note = '') {
 
   $('jb-count').textContent = `${own.length} of ${ALBUMS.reduce((n, a) => n + a.tracks.length, 0)} tracks`;
   $('jb-mine').innerHTML = own.length ? ALBUMS.filter((a) => a.tracks.some((t) => Tokens.owns(t.id))).map((a) => `
-    <h3 class="week-h">${esc(a.name)}${a.zone ? '' : ` <span class="muted small">by ${esc(a.by)}</span>`}</h3>
+    <h3 class="week-h">${esc(a.name)}${a.zone ? '' : ` <span class="muted small">${a.cassette ? '' : 'by '}${esc(a.by)}</span>`}</h3>
     <div class="tracks">${a.tracks.filter((t) => Tokens.owns(t.id)).map((t) => {
       const on = cur?.id === t.id;
       return `<button class="track jb-track${on ? ' on' : ''}${on && playing ? ' live' : ''}" data-track="${t.id}" aria-label="Play ${esc(trackTitle(t))}">
@@ -106,7 +106,7 @@ function show(note = '') {
       <p class="muted small">Earn tokens by playing any game, then pick up tracks in the Shop. You can hear 15 seconds of any track there first.</p>
       <a class="btn primary" href="../shop/#sound">🎵 Browse music in the Shop</a></div>`;
 
-  $('jb-shop').innerHTML = ALBUMS.map((a) => {
+  $('jb-shop').innerHTML = ALBUMS.filter((a) => !a.season || inSeason(a) || a.tracks.some((t) => Tokens.owns(t.id))).map((a) => {
     const have = a.tracks.filter((t) => Tokens.owns(t.id)).length, n = a.tracks.length;
     return `<a class="jb-album${have === n ? ' owned' : ''}" href="../shop/#sound/${a.id}"><b>${esc(a.name)}</b>
       <span class="small muted">${have === n ? '✓ All yours' : `${have} of ${n} yours · ${n - have} in the Shop`}</span>
@@ -134,5 +134,5 @@ document.addEventListener('click', (e) => {
 // a track picked last visit (and still owned) is ready to resume; nothing plays until asked
 { const last = byId(saved().id); if (last && Tokens.owns(last.id)) cur = last; }
 makeOrder();
-$('jb-credits').textContent = CHIP_CREDITS;
+$('jb-credits').textContent = `${CHIP_CREDITS} ${XMAS_CREDITS}`;
 show();

@@ -82,6 +82,8 @@ function draw(g, { track, spin, lv, t, since }) {
   const glass = g.createRadialGradient(cx - 30, wy - 40, 10, cx, wy, wr);
   glass.addColorStop(0, '#1e293b'); glass.addColorStop(1, '#020617');
   g.fillStyle = glass; g.fillRect(cx - wr, wy - wr, wr * 2, wr * 2);
+  if (track?.album?.startsWith('cassette')) { drawCassette(g, cx, wy + 6, spin); g.restore(); }
+  else {
   // record
   g.translate(cx, wy + 10); g.rotate(spin);
   g.fillStyle = '#0b0b0f'; g.beginPath(); g.arc(0, 0, 66, 0, Math.PI * 2); g.fill();
@@ -95,7 +97,9 @@ function draw(g, { track, spin, lv, t, since }) {
   g.fillText('TC', 0, -6); g.fillText(track ? (track.zone ? `ZONE ${track.zone}` : 'CHIPTUNE') : 'ARCADE', 0, 8);
   g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill();
   g.restore();
-  // tonearm: rests off the record when idle, swings on when playing
+  }
+  // tonearm: rests off the record when idle, swings on when playing (a cassette doesn't need one)
+  if (!track?.album?.startsWith('cassette')) {
   const armA = on ? 0.55 - Math.min(1, since / 0.8) * 0.25 : 0.62;
   g.save(); g.translate(cx + 70, wy - 50); g.rotate(armA);
   g.strokeStyle = '#cbd5e1'; g.lineWidth = 4; g.lineCap = 'round';
@@ -103,6 +107,7 @@ function draw(g, { track, spin, lv, t, since }) {
   g.fillStyle = '#94a3b8'; g.fillRect(-5, 68, 10, 12);
   g.fillStyle = '#64748b'; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
   g.restore();
+  }
   // glass rim and gleam
   g.strokeStyle = '#facc15'; g.lineWidth = 4; g.beginPath(); g.arc(cx, wy, wr, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = '#ffffff22'; g.lineWidth = 8; g.beginPath(); g.arc(cx, wy, wr - 14, Math.PI * 1.1, Math.PI * 1.45); g.stroke();
@@ -137,4 +142,49 @@ function draw(g, { track, spin, lv, t, since }) {
   // the base and the coin slot
   rr(g, L + 6, H - 34, R - L - 12, 16, 4); g.fillStyle = '#2a140c'; g.fill();
   g.fillStyle = '#facc15'; rr(g, cx - 14, H - 30, 28, 6, 3); g.fill();
+}
+
+/** The Christmas Oldies cassette, seen through the window: a worn cream tape from the seventies with a striped
+ *  label in old-fashioned lettering, a sprig of holly, and both reels turning with brown tape between them. */
+function drawCassette(g, x, y, spin) {
+  const w = 134, h = 86;
+  g.save(); g.translate(x, y); g.rotate(-0.06);
+  // the shell: cream plastic, gone a little yellow with age
+  const shell = g.createLinearGradient(0, -h / 2, 0, h / 2);
+  shell.addColorStop(0, '#efe3c4'); shell.addColorStop(1, '#d6c59c');
+  rr(g, -w / 2, -h / 2, w, h, 7); g.fillStyle = shell; g.fill(); g.strokeStyle = '#6b4f2a'; g.lineWidth = 2; g.stroke();
+  // the label: paper with seventies stripes across the bottom
+  const lx = -w / 2 + 7, ly = -h / 2 + 6, lw = w - 14, lh = 44;
+  rr(g, lx, ly, lw, lh, 4); g.fillStyle = '#fbf3dc'; g.fill();
+  g.save(); rr(g, lx, ly, lw, lh, 4); g.clip();
+  ['#c2410c', '#ea580c', '#d97706', '#a16207', '#7c2d12'].forEach((c, k) => { g.fillStyle = c; g.fillRect(lx, ly + 27 + k * 3.4, lw, 3.4); });
+  g.restore();
+  g.textAlign = 'center';
+  g.fillStyle = '#7f1d1d'; g.font = 'italic 700 15px Georgia, "Times New Roman", serif';
+  g.fillText('Xmas Oldies', 0, ly + 17);
+  g.fillStyle = '#14532d'; g.font = '700 6.5px Georgia, serif';
+  g.fillText('EDISON RECORDINGS · 1904–1925', 0, ly + 25);
+  for (const hx of [-52, 52]) {                                   // holly in the label's corners
+    const hy = ly + 11;
+    g.fillStyle = '#166534'; g.beginPath(); g.ellipse(hx - 3.5, hy, 4.5, 2.3, -0.5, 0, Math.PI * 2); g.ellipse(hx + 3.5, hy, 4.5, 2.3, 0.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b91c1c'; g.beginPath(); g.arc(hx, hy + 1, 2, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = '#fbf3dc'; g.font = '700 6px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText('C-60', lx + lw - 4, ly + lh - 3);
+  // the reel window, smoked plastic, with tape running between the reels
+  rr(g, -36, 10, 72, 22, 11); g.fillStyle = '#2b1d12'; g.fill(); g.strokeStyle = '#6b4f2a'; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = '#4a2c17'; g.fillRect(-22, 27, 44, 2);
+  for (const [rx, wound] of [[-21, 9.5], [21, 6.5]]) {
+    g.save(); g.translate(rx, 21); g.rotate(spin * 1.6);
+    g.fillStyle = '#5b3a1e'; g.beginPath(); g.arc(0, 0, wound, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f1e6c8'; g.beginPath(); g.arc(0, 0, 5.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2b1d12'; for (let k = 0; k < 6; k++) { g.rotate(Math.PI / 3); g.fillRect(-0.9, 2.3, 1.8, 2.6); }
+    g.restore();
+  }
+  // screws and the worn edge at the bottom
+  g.fillStyle = '#8a6a3a'; for (const [sx, sy] of [[-w / 2 + 5, -h / 2 + 5], [w / 2 - 5, -h / 2 + 5], [-w / 2 + 5, h / 2 - 5], [w / 2 - 5, h / 2 - 5]]) { g.beginPath(); g.arc(sx, sy, 1.8, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#b8a67c'; g.beginPath(); g.moveTo(-34, h / 2); g.lineTo(-28, h / 2 - 7); g.lineTo(28, h / 2 - 7); g.lineTo(34, h / 2); g.fill();
+  // a warm, old-photo wash over the whole tape
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = '#f5deb3'; rr(g, -w / 2, -h / 2, w, h, 7); g.fill();
+  g.globalCompositeOperation = 'source-over';
+  g.restore();
 }
