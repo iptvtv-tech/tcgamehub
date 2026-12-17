@@ -4,32 +4,37 @@
 //   · every imp, pick-up and the lift stand on open floor that can be walked to from the start;
 //   · the level has the spec's number of imps (and sparks), none on the start, the lift or each other,
 //     none within 5 squares' walk of the start, and the lift is the square furthest from the start;
+//   · boss levels (5, 10, 15, 20) are the Warden's hall: one Warden, at least 8 squares from the start;
 //   · nothing shares a square with the lift, and no two pick-ups share a square;
 //   · canSee (what an imp sees, what a snowball reaches) is the same both ways along every line tried.
-import { makeLevel, levelSpec, distances, canSee, open, FINAL_LEVEL } from './world.js';
+import { makeLevel, distances, canSee, open, isBoss, POWERS, FINAL_LEVEL } from './world.js';
 import { makeRng } from '../../assets/js/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
 const LEVELS = arg('--levels', FINAL_LEVEL), SEEDS = arg('--seeds', 40);
 let bad = 0, n = 0, imps = 0, lines = 0;
 for (let level = 1; level <= LEVELS; level++) {
-  const sp = levelSpec(level);
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const lv = makeLevel(level, makeRng(seed * 7919 + level)), m = lv.map, W = lv.gw;
+    const lv = makeLevel(level, makeRng(seed * 7919 + level)), m = lv.map, W = lv.gw, sp = lv.spec, boss = isBoss(level);
+    const sx = Math.floor(lv.start.x), sy = Math.floor(lv.start.y);
     const fail = (msg) => { if (bad < 40) console.log(`level ${level} seed ${seed}: ${msg}`); bad++; };
     n++; imps += lv.imps.length;
     for (let i = 0; i < W; i++) if (open(m, i, 0) || open(m, 0, i) || open(m, i, W - 1) || open(m, W - 1, i)) { fail('the outer wall has a gap'); break; }
-    if (!open(m, 1, 1)) fail('the start is a wall');
-    const d = distances(m, 1, 1), at = (x, y) => d[y * W + x];
+    if (!open(m, sx, sy)) fail('the start is a wall');
+    const d = distances(m, sx, sy), at = (x, y) => d[y * W + x];
     let far = 0; for (const v of d) if (v > far) far = v;
-    if (at(lv.exit.x, lv.exit.y) !== far) fail(`the lift is ${at(lv.exit.x, lv.exit.y)} squares from the start, the furthest square ${far}`);
+    if (at(lv.exit.x, lv.exit.y) < 0) fail('the lift cannot be reached');
+    if (!boss && at(lv.exit.x, lv.exit.y) !== far) fail(`the lift is ${at(lv.exit.x, lv.exit.y)} squares from the start, the furthest square ${far}`);
     if (lv.imps.length !== sp.imps) fail(`${lv.imps.length} imps, want ${sp.imps}`);
     if (lv.imps.filter((q) => q.kind === 'spark').length !== sp.sparks) fail('wrong number of sparks');
+    if (lv.imps.filter((q) => q.kind === 'brute').length !== sp.brutes) fail('wrong number of brutes');
+    if (boss !== (lv.imps.filter((q) => q.kind === 'boss').length === 1) || (boss && !lv.boss)) fail('the Warden is missing or out of place');
+    if (lv.items.filter((it) => POWERS.includes(it.kind)).length !== sp.powers) fail(`want ${sp.powers} power-ups`);
     const keys = new Set();
     for (const q of lv.imps) {
       const k = `${q.x},${q.y}`;
       if (!open(m, q.x, q.y) || at(q.x, q.y) < 0) fail(`an imp at ${k} is in a wall or out of reach`);
-      if (at(q.x, q.y) < 5) fail(`an imp at ${k} is only ${at(q.x, q.y)} squares from the start`);
+      if (at(q.x, q.y) < (boss ? 8 : 5)) fail(`an imp at ${k} is only ${at(q.x, q.y)} squares from the start`);
       if (q.x === lv.exit.x && q.y === lv.exit.y) fail('an imp stands on the lift');
       if (keys.has(k)) fail(`two imps on ${k}`);
       keys.add(k);

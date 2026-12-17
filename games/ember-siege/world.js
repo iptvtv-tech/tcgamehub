@@ -40,7 +40,32 @@ export const QUIET_T = 25;           // seconds with no imp frozen: the rest com
 export const HOP_SPEED = 3.5;        // squares a second, an imp hopping aside
 export const DODGE_COOL = 1.6;       // seconds before an imp can hop aside again
 
+export const BOSS_LEVELS = [5, 10, 15, 20];   // the Ember Warden's hall
+export const isBoss = (L) => BOSS_LEVELS.includes(L);
+export const POWER_T = 10;           // seconds a power-up lasts
+export const POWERS = ['rapid', 'spread', 'bounce'];
+export const RAPID_COOL = 0.12;      // seconds between snowballs with RAPID
+export const SPREAD_A = 0.13;        // radians either side for the SPREAD snowballs
+export const BOSS_R = 0.6;           // the Warden's body (for snowballs)
+export const BOSS_TOUCH = 0.85;      // the Warden this close burns you
+
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** The Ember Warden on boss level L (5, 10, 15, 20): k = 1..4. */
+export function bossSpec(L) {
+  const k = Math.max(1, Math.round(L / 5));
+  return {
+    k,
+    hp: 34 + 10 * k,                                     // snowballs (a frost bolt is 3)
+    speed: 0.9 + 0.1 * k,                                 // walking, squares a second
+    volleyEvery: Math.max(1.6, 2.4 - 0.25 * k),           // seconds between volleys of embers
+    volley: 3 + k,                                        // embers in a volley, landing in a line across you
+    summonEvery: k >= 2 ? 9 - k : 0,                      // seconds between calling sparks (from the second Warden)
+    summonMax: 1 + k,                                     // sparks of its own alive at once, at most
+    chargeEvery: 8.5 - 0.5 * k,                           // seconds between charges at you
+    chargeSpeed: 3.2,
+  };
+}
 
 /** Everything about a level that rises with the level number. */
 export function levelSpec(L) {
@@ -48,21 +73,24 @@ export function levelSpec(L) {
     n: Math.min(10, 4 + Math.floor(L / 2)),               // maze cells across (the grid is 2n + 1 squares)
     imps: Math.min(12, 3 + Math.floor(L * 0.5)),           // 3 on level 1, 12 by level 18
     hp: L <= 2 ? 1 : L < 5 ? 2 : L < 10 ? 3 : 4,           // snowballs to freeze one
-    speed: Math.min(2.1, 1.1 + 0.05 * L),                  // a hunting imp, squares a second (wandering: 55%)
-    throws: L >= 3,                                        // imps flick embers from level 3
-    throwEvery: Math.max(1.05, 1.8 - 0.07 * L),            // seconds between an imp's embers
+    speed: Math.min(2.1, 1.2 + 0.05 * L),                  // a hunting imp, squares a second (wandering: 55%)
+    throws: L >= 2,                                        // imps lob embers from level 2
+    throwEvery: Math.max(1.05, 1.6 - 0.06 * L),            // seconds between an imp's embers
     emberSpeed: Math.min(6, 4 + 0.1 * L),                   // squares a second
-    keep: L >= 3 ? 3.2 : 0,                                // a thrower stops this far from you (it can still come closer round corners)
+    keep: L >= 2 ? 3.2 : 0,                                // a thrower stops this far from you (it can still come closer round corners)
     spread: L >= 3 ? 0.06 : 0,                              // an ember lands up to this share of its throw off the mark
     lead: L >= 9 ? 0.9 : L >= 5 ? 0.6 : 0,                 // how far ahead of where you're walking an imp aims (share of the ember's flight)
     alert: L >= 4 ? 6 : 0,                                 // an imp that spots you calls the imps this close (squares)
     strafe: L >= 4 ? Math.max(1.1, 2.4 - 0.06 * L) : 0, // a thrower standing off you hops sideways about this often (s)
-    dodge: L >= 5 ? Math.min(0.5, 0.15 + 0.02 * L) : 0,    // chance an imp hops aside from a snowball coming at it
+    dodge: L >= 4 ? Math.min(0.5, 0.15 + 0.02 * L) : 0,    // chance an imp hops aside from a snowball coming at it
     sparks: L >= 4 ? Math.floor((Math.min(12, 3 + Math.floor(L * 0.5))) * 0.34) : 0,   // of the imps, this many are sparks: small, quick, they rush you and burn on touch
     sparkSpeed: Math.min(2.8, 2.2 + 0.03 * L),
     sparkHp: L < 12 ? 1 : 2,
     rooms: Math.min(3, Math.floor((4 + Math.floor(L / 2)) / 3)),
-    hearts: L < 6 ? 0 : L < 12 ? 1 : 2,
+    hearts: L < 8 ? 0 : L < 12 ? 1 : 2,
+    powers: L < 2 ? 0 : L < 8 ? 1 : 2,                     // power-ups lying in the fortress
+    brutes: L >= 6 ? (L >= 13 ? 2 : 1) : 0,                // of the imps, this many are cinder brutes: big, slow, tough, they lob three embers at once
+    bruteHp: 3 * (L <= 2 ? 1 : L < 5 ? 2 : L < 10 ? 3 : 4),
     flakes: 0,                                             // filled in by makeLevel (2 a maze cell across)
   };
 }
@@ -125,6 +153,7 @@ export function stepToward(map, ax, ay, bx, by) {
  * Walls are 1 (ice blocks), 2 (frost bricks) or 3 (blue crystal).
  */
 export function makeLevel(L, r) {
+  if (isBoss(L)) return makeHall(L, r);
   const spec = levelSpec(L), n = spec.n, gw = n * 2 + 1, gh = gw;
   const map = Array.from({ length: gh }, () => new Array(gw).fill(1));
   // a maze by depth-first carving
@@ -164,7 +193,7 @@ export function makeLevel(L, r) {
   for (let k = 0, tries = 0; k < spec.imps && tries < 400; tries++) {
     const c = pool[Math.floor(r.next() * pool.length)];
     if (imps.some((q) => Math.abs(q.x - c.x) + Math.abs(q.y - c.y) < (tries < 200 ? 3 : 1))) continue;
-    imps.push({ x: c.x, y: c.y, kind: k < spec.sparks ? 'spark' : 'imp' }); k++;
+    imps.push({ x: c.x, y: c.y, kind: k < spec.sparks ? 'spark' : k < spec.sparks + spec.brutes ? 'brute' : 'imp' }); k++;
   }
   // pick-ups: snowflakes (points) and frost hearts (a shield pip back)
   const items = [], used = new Set([`${exit.x},${exit.y}`, '1,1']);
@@ -178,6 +207,7 @@ export function makeLevel(L, r) {
   spec.flakes = n * 2;
   for (let i = 0; i < spec.flakes; i++) place('flake', 2);
   for (let i = 0; i < spec.hearts; i++) place('heart', 4);
+  for (let i = 0; i < spec.powers; i++) place(POWERS[r.int(0, POWERS.length - 1)], 3);
   return { map, gw, gh, start: { x: 1.5, y: 1.5, a: open(map, 2, 1) ? 0 : Math.PI / 2 }, exit, imps, items, spec, far: far.d };
 }
 
@@ -187,3 +217,21 @@ export const EMBER_PTS = (L) => 10 * L;
 export const FLAKE_PTS = (L) => 20 * L;
 export const HEART_PTS = (L) => 50 * L;
 export const LIFT_PTS = (L, shield) => 300 * L + 100 * L * shield;
+
+/**
+ * The Ember Warden's hall (boss levels): a big square hall with four ice pillars to hide behind.
+ * You come in on the left; the Warden waits on the right; the lift is in the top-right corner.
+ * Two frost hearts, two power-ups and a ring of snowflakes lie about.
+ */
+export function makeHall(L, r) {
+  const spec = levelSpec(L), N = 15;
+  const map = Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x) => (x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 1 : 0)));
+  for (const [px, py] of [[4, 4], [9, 4], [4, 9], [9, 9]]) for (let y = py; y < py + 2; y++) for (let x = px; x < px + 2; x++) map[y][x] = 3;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (map[y][x] === 1 && r.next() < 0.3) map[y][x] = 2;
+  const items = [];
+  for (const [x, y] of [[2, 2], [2, 12]]) items.push({ kind: 'heart', x: x + 0.5, y: y + 0.5 });
+  for (const [x, y] of [[7, 2], [7, 12]]) items.push({ kind: POWERS[r.int(0, POWERS.length - 1)], x: x + 0.5, y: y + 0.5 });
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2; items.push({ kind: 'flake', x: 7.5 + Math.cos(a) * 5.2, y: 7.5 + Math.sin(a) * 5.2 }); }
+  spec.flakes = 8; spec.hearts = 2; spec.powers = 2; spec.imps = 1; spec.sparks = 0; spec.brutes = 0;
+  return { map, gw: N, gh: N, start: { x: 1.5, y: 7.5, a: 0 }, exit: { x: 13, y: 1 }, imps: [{ x: 11, y: 7, kind: 'boss' }], items, spec, far: 18, boss: bossSpec(L) };
+}
