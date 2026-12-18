@@ -472,7 +472,7 @@ html[data-look="classic"] .bd-cover .muted { color: #6b5230; }
    the class before the page paints; classic.js removes the links and the rest of the page. */
 html.embed body > :not(main):not(script), html.embed .classic-page > .crumbs, html.embed .classic-page > .classic-info { display: none !important; }
 /* …and it sits in the frame as the arcade games do (game.css): one slim bar on top, the game filling the rest, no
-   scrolling. The result panel stays hidden there; the cover shows the score and Play again. */
+   scrolling. The result panel stays hidden there: the cover shows the score, the board's name box and Play again. */
 html.embed, html.embed body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 html.embed body { background: radial-gradient(800px 500px at 50% 0%, color-mix(in srgb, #7dd3fc 18%, transparent), transparent 70%), var(--bg); }
 html.embed .classic-page { display: flex; flex-direction: column; height: 100%; max-width: none; margin: 0; padding: 0; }
@@ -488,3 +488,7 @@ html.embed .classic-tools .btn.small { padding: .35em .7em; font-size: .78em; wh
 html.embed .bd-stage { flex: 1; align-items: center; min-height: 0; padding-top: 6px; }
 html.embed .bd-pad { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 html.embed .classic-result { display: none !important; }
+.bd-cover .bd-board { flex-direction: column; align-items: center; flex-wrap: nowrap; margin: 0 0 12px; gap: 6px; }
+.bd-cover .bd-board input { flex: 1; min-width: 0; width: 100%; max-width: 12em; box-sizing: border-box; padding: .45em .8em; border-radius: 999px; border: 2px solid #7dd3fc; background: #0b0b1a; color: var(--text); font: 700 1em var(--font-body); text-align: center; }
+.bd-cover .bd-board .btn { font-size: .85em; }
+.bd-cover .bd-board p:empty { display: none; }

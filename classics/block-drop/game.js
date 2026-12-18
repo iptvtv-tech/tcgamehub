@@ -44,7 +44,9 @@ const music = (on) => { if (on && Sound.musicOn) { Sound.startMusic(MUSIC); temp
 const tempo = () => Sound.setTempo(MUSIC.bpm * Math.min(1.4, 1 + (g.level - 1) * 0.022));
 let fx = [], texts = [], flashes = [], shake = 0, banner = null;
 
+const dropBoard = () => cover.querySelector('.bd-board')?.remove();   // a finished game's name box, in the cabinet
 function newGame(opts = {}) {
+  dropBoard();
   mode = opts.daily ? 'daily' : 'normal';
   const key = live() ? todayKey() : CLASSICS_FIRST_DAY;
   g = new Drop(mode === 'daily' ? dailySeed(key) : Math.floor(Math.random() * 2 ** 31));
@@ -58,6 +60,7 @@ function newGame(opts = {}) {
   hud(); fit();
 }
 function start() {
+  dropBoard();
   if (state === 'over') newGame({ daily: mode === 'daily' });
   state = 'play'; cover.hidden = true; last = performance.now();
   session = ticket('block-drop', mode);
@@ -95,6 +98,10 @@ function gameOver() {
   classicFacts('block-drop', { mode, rows, level: g.level, fours: g.cleared[4], cleans: g.cleans });
   if (g.score > 0) tellDeise({ game: 'block-drop', mode, score: g.score, level: g.level }, session);
   showCover('The well is full', `${g.score.toLocaleString('en-GB')} points · ${rows} rows`, '↻ Play again');
+  // In the cabinet (embed) the result panel is hidden, so its name box for the board moves into the game-over box,
+  // where the arcade games have theirs
+  const board = EMBED && resultEl.querySelector('.classic-board');
+  if (board) { board.classList.add('bd-board'); $('[data-act="start"]').before(board); }
   hud();
 }
 
