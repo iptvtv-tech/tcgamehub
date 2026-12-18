@@ -239,5 +239,8 @@ export function classicPage() {
   if (EMBED) {
     document.querySelectorAll('body > :not(main):not(script), .classic-page > .crumbs, .classic-page > .classic-info').forEach((el) => el.remove());
     unlink(document.querySelector('main') || document.body);
+    // one slim bar across the top, as the arcade games have: title, stats and the tool buttons together
+    const bar = document.querySelector('.classic-bar'), tools = document.querySelector('.classic-tools');
+    if (bar && tools) bar.append(tools);
   }
 }

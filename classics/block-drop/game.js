@@ -9,7 +9,7 @@
 //  Two looks: Frost (ice blocks in a frozen well) and Classic (painted wooden blocks on paper).
 // ─────────────────────────────────────────────────────────────
 import { Drop, W, H, HIDDEN, KINDS, SHAPES, dailySeed } from './drop.js';
-import { classicPage, lookSwitch, look, showScore, tellDeise, ticket, dayIndex, live, records, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, look, showScore, tellDeise, EMBED, ticket, dayIndex, live, records, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -195,8 +195,9 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.ad
 
 // ── the bar ──
 const pauseBtn = $('[data-act="pause"]');
-$('[data-act="new"]').onclick = () => { newGame({}); history.replaceState?.(null, '', location.pathname); };
-$('[data-act="daily"]').onclick = () => { newGame({ daily: true }); history.replaceState?.(null, '', `${location.pathname}?daily=1`); };
+const setUrl = (q) => { if (!EMBED) history.replaceState?.(null, '', `${location.pathname}${q}`); };   // embed keeps its ?embed=1&deise=…
+$('[data-act="new"]').onclick = () => { newGame({}); setUrl(''); };
+$('[data-act="daily"]').onclick = () => { newGame({ daily: true }); setUrl('?daily=1'); };
 $('[data-act="start"]').onclick = () => (state === 'paused' ? pause(false) : start());
 pauseBtn.onclick = () => { if (state === 'play' || state === 'paused') pause(state === 'play'); };
 $('[data-look-slot]').appendChild(lookSwitch(draw));
@@ -211,7 +212,7 @@ function fit() {
   const top = stage.getBoundingClientRect().top + scrollY;
   const padH = getComputedStyle(pad).display === 'none' ? 0 : pad.offsetHeight + 10;
   const room = Math.max(320, innerHeight - Math.min(top, 220) - padH - 12);
-  cs = Math.floor(Math.max(14, Math.min(36, avail / (W + SIDE + 0.6), room / (H + 0.6))));
+  cs = Math.floor(Math.max(14, Math.min(EMBED ? 56 : 36, avail / (W + SIDE + 0.6), room / (H + 0.6))));   // the cabinet's big screen may grow it
   dpr = Math.min(2, devicePixelRatio || 1);
   const w = Math.round(cs * (W + SIDE + 0.6)), h = Math.round(cs * (H + 0.6));
   canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
