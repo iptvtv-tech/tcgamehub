@@ -9,7 +9,7 @@
 //  Two looks: Frost (ice blocks in a frozen well) and Classic (painted wooden blocks on paper).
 // ─────────────────────────────────────────────────────────────
 import { Drop, W, H, HIDDEN, KINDS, SHAPES, dailySeed } from './drop.js';
-import { classicPage, lookSwitch, look, showScore, ticket, dayIndex, live, records, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
+import { classicPage, lookSwitch, look, showScore, tellDeise, ticket, dayIndex, live, records, CLASSICS_FIRST_DAY, classicFacts } from '../../assets/js/classic.js';
 import { todayKey } from '../../assets/js/rng.js';
 import { Sound } from '../../assets/js/audio.js';
 
@@ -93,6 +93,7 @@ function gameOver() {
     shareLines: [`🧊 ${g.score.toLocaleString('en-GB')} points · ${rows} rows · level ${g.level}`],
   });
   classicFacts('block-drop', { mode, rows, level: g.level, fours: g.cleared[4], cleans: g.cleans });
+  if (g.score > 0) tellDeise({ game: 'block-drop', mode, score: g.score, level: g.level }, session);
   showCover('The well is full', `${g.score.toLocaleString('en-GB')} points · ${rows} rows`, '↻ Play again');
   hud();
 }

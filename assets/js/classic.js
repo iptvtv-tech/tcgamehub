@@ -24,6 +24,32 @@ const DAY = 86400000;
 export const dayIndex = (key = todayKey()) => Math.max(0, Math.round((Date.parse(`${key}T00:00:00Z`) - Date.parse(`${CLASSICS_FIRST_DAY}T00:00:00Z`)) / DAY));
 export const live = () => todayKey() >= CLASSICS_FIRST_DAY;
 
+// ── embed mode: ?embed=1 (Déise Media's members' cabinet frames Block Drop this way) ──
+/** The Classic stands alone, as an arcade game does in embed mode (engine.js): no links, no site
+ *  header, footer or text below it, no token rewards. theme-boot.js marks <html class="embed">. */
+export const EMBED = /(?:^|&)embed=1(?:&|$)/.test(String(globalThis.location?.search || '').replace(/^\?/, ''));
+/** deisemedia.com/members/games/ frames a game with ?embed=1&deise=<its origin>; only those origins are told. */
+const DEISE_ORIGIN = (() => {
+  const o = new URLSearchParams(String(globalThis.location?.search || '')).get('deise') || '';
+  return EMBED && globalThis.parent !== globalThis && /^https:\/\/((www\.)?deisemedia\.com|[a-z0-9-]+\.deisemedia-site\.pages\.dev)$/.test(o) ? o : '';
+})();
+/** At the end of a scored game, tell the Déise cabinet (if it framed this page) the score and run ticket,
+ *  the same message the arcade engine sends; their server checks the ticket. Once per ticket. */
+const told = new Set();
+export function tellDeise({ game, mode, score, level = 1 }, session) {
+  if (!DEISE_ORIGIN || !session || told.has(session)) return;
+  told.add(session);
+  const msg = { type: 'tc-arcade-over', game, mode, score: Math.floor(score), level: Math.max(1, Math.min(1000, Math.floor(level))) };
+  Promise.resolve(session).then((ticket) => {
+    if (ticket) globalThis.parent.postMessage({ ...msg, session: ticket }, DEISE_ORIGIN);
+  }).catch(() => {});
+}
+/** Scroll a result panel into view, but not in embed mode: there the game stays put in its frame
+ *  (its cover has Play again) and the panel waits below it. */
+const reveal = (el) => { if (!EMBED) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); };
+/** Takes every link out of a piece of the page (embed mode). */
+const unlink = (root) => { if (EMBED) root.querySelectorAll('a').forEach((a) => a.remove()); };
+
 // ── the look ──
 /** 'frost' (TC Arcade, the default) or 'classic' (green felt, plain cards). Remembered on the device. */
 export const look = () => (Store.setting('classicLook') === 'classic' ? 'classic' : 'frost');
@@ -85,7 +111,7 @@ export function showWin(el, win) {
   let firstToday = false;
   if (win.mode === 'daily' && live() && !r.days[key]) { r.days[key] = { ms: win.ms, moves: win.moves }; firstToday = true; }
   saveRecords(win.id, r);
-  const tokens = Tokens.earn('classic');
+  const tokens = EMBED ? 0 : Tokens.earn('classic');
   statEvent('won', win.id);
   Sound.play('powerup');
   const score = timeScore(win.ms), host = location.host;
@@ -104,7 +130,8 @@ export function showWin(el, win) {
       <p class="ice-share-btns"><button class="btn" data-share>📤 Share</button> <a class="btn wa" href="${whatsappLink(shareText)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <a class="btn" href="../../leaderboard/">🏆 Boards</a></p>
     </div>`;
   wire(el, shareText, win, score);
-  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  unlink(el);
+  reveal(el);
   return { firstToday, tokens, score };
 }
 
@@ -123,7 +150,7 @@ export function showHelped(el, res) {
       <p class="muted">${esc(res.label)}</p>
       <p class="muted small">${esc(res.note)}</p>
     </div>`;
-  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  reveal(el);
 }
 
 /** The share button and the board form inside a result panel. */
@@ -161,7 +188,7 @@ export function showScore(el, res) {
   if (res.score > prev) r.bestScore = res.score;
   if (res.mode === 'daily' && live() && !r.days[key]) r.days[key] = { score: res.score };
   saveRecords(res.id, r);
-  const tokens = res.tokens ? Tokens.earn('classic') : 0;
+  const tokens = res.tokens && !EMBED ? Tokens.earn('classic') : 0;
   statEvent('won', res.id);
   Sound.play('powerup');
   const shareText = [`${CONFIG.siteName} · ${res.title}${res.mode === 'daily' ? ` · day #${res.dayNumber}` : ''}`, ...(res.shareLines || []), `${location.host}${location.pathname}${res.mode === 'daily' ? '?daily=1' : ''}`].filter(Boolean).join('\n');
@@ -175,7 +202,8 @@ export function showScore(el, res) {
       <p class="ice-share-btns"><button class="btn" data-share>📤 Share</button> <a class="btn wa" href="${whatsappLink(shareText)}" target="_blank" rel="noopener">${WA_ICON} WhatsApp</a> <a class="btn" href="../../leaderboard/">🏆 Boards</a></p>
     </div>`;
   wire(el, shareText, res, res.score);
-  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  unlink(el);
+  reveal(el);
   return { tokens };
 }
 
@@ -184,7 +212,7 @@ export function showScore(el, res) {
 export function classicBadge(gameId, badgeId, list = []) {
   if (!Store.unlockAch(`${gameId}:${badgeId}`)) return false;
   const a = list.find((x) => x.id === badgeId) || { icon: '🏅', title: badgeId };
-  const tokens = Tokens.earn('badge');
+  const tokens = EMBED ? 0 : Tokens.earn('badge');
   const el = document.createElement('div');
   el.className = 'classic-toast'; el.setAttribute('role', 'status');
   el.style.marginTop = `${document.querySelectorAll('.classic-toast:not(.out)').length * 64}px`;   // two at once stack, not overlap
@@ -208,4 +236,8 @@ export function classicFacts(gameId, facts) {
 export function classicPage() {
   siteChrome();
   document.documentElement.dataset.look = look();
+  if (EMBED) {
+    document.querySelectorAll('body > :not(main):not(script), .classic-page > .crumbs, .classic-page > .classic-info').forEach((el) => el.remove());
+    unlink(document.querySelector('main') || document.body);
+  }
 }

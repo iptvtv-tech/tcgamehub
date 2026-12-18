@@ -467,3 +467,8 @@ html[data-look="classic"] .bd-cover .muted { color: #6b5230; }
 .bd-pad .btn { min-height: 58px; font-size: 1.5em; padding: 0; -webkit-touch-callout: none; }
 .bd-pad .btn.down { filter: brightness(1.35); transform: translateY(1px); }
 @media (pointer: coarse), (max-width: 700px) { .bd-pad { display: grid; } .bd-keys { display: none; } }
+
+/* Embed mode (?embed=1, Block Drop inside Déise Media's members' cabinet): the game alone. theme-boot.js sets
+   the class before the page paints; classic.js removes the links and the rest of the page. */
+html.embed body > :not(main):not(script), html.embed .classic-page > .crumbs, html.embed .classic-page > .classic-info { display: none !important; }
+html.embed .classic-page { padding-top: 10px; }
