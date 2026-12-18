@@ -223,6 +223,9 @@ function fit() {
   dpr = Math.min(2, devicePixelRatio || 1);
   const w = Math.round(cs * (W + SIDE + 0.6)), h = Math.round(cs * (H + 0.6));
   canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  // the Start / game-over box sits over the middle of the well (the canvas also holds the NEXT panel to its right)
+  cover.style.transform = `translateX(${Math.round(-cs * SIDE / 2)}px)`;
+  cover.style.maxWidth = `${Math.round(W * cs - 8)}px`;
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   draw();
 }
