@@ -969,6 +969,25 @@ export const GAMES = [
       { id: 'wardenclean', icon: '💎', title: 'Cool Under Fire',  desc: 'Freeze the Ember Warden without being burnt' },
     ],
   },
+  {
+    id: 'frost-catapult',
+    genres: ['puzzle', 'action'],
+    gold: 'Golden Iceman (catapult)', // golden character, unlocked by the Zone 8 jewel (won in Zone 8's Legends game) — never sold
+    title: 'Frost Catapult',
+    tagline: 'The Fire King\'s imps hold the ice keep. Roll a snowball, wind the Iceman\'s catapult and let fly: a snowball freezes what it hits into one brittle lump, and the next one shatters it. Freeze every imp.',
+    controls: 'Drag back to aim, let go to fire · hold ROLL (or R) for a bigger snowball · keys: ↑ ↓ aim, ← → pull, Space fire',
+    color: '#7dd3fc',
+    isNew: true,
+    achievements: [
+      { id: 'firstfreeze', icon: '🧊', title: 'First Frost',      desc: 'Freeze an ember imp' },
+      { id: 'double',      icon: '❄️', title: 'Two for One',      desc: 'Freeze two imps with one snowball' },
+      { id: 'shatter',     icon: '💥', title: 'Shatterproof? No', desc: 'Shatter a lump of ice with an imp frozen inside' },
+      { id: 'oneshot',     icon: '🎯', title: 'One and Done',     desc: 'Retake a level with two or more imps in a single snowball' },
+      { id: 'level10',     icon: '🏰', title: 'Over the Walls',   desc: 'Reach level 10' },
+      { id: 'alllevels',   icon: '🏆', title: 'The Keep Is Ours', desc: 'Retake all 20 levels' },
+      { id: 'score10k',    icon: '🏅', title: 'Ten Grand',        desc: 'Score 10,000 in one game' },
+    ],
+  },
 ];
 
 // Badges that any game can earn (unlocked automatically by the engine).
@@ -1044,7 +1063,7 @@ export const ZONES = [
     slots: ['vine-swing', 'lily-hop', 'canopy-glide', 'river-rapids', 'rhino-run', 'emerald-temple'] },
   { n: 8, name: 'Zone 8 · Ember Keep', blurb: 'The Fire King strikes back: his imps have taken the ice fortresses. Zone 8\'s Legends game is still to come.',
     cameo: 'zone-8',
-    slots: ['ember-siege', null, null, null, null, null] },
+    slots: ['ember-siege', 'frost-catapult', null, null, null, null] },
 ];
 
 /** Icon for each zone's prize (a Frost Crystal — see eggs.js for the full artwork). */

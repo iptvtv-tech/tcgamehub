@@ -14,6 +14,8 @@ export const RELEASE_DAY = '2026-12-05';
 const RELEASE = RELEASE_DAY;
 
 export const NEWS = [
+  { date: '2026-12-19', icon: '🧊', title: 'New in Zone 8: Frost Catapult', href: 'games/frost-catapult/',
+    text: 'Wind the Iceman\'s snow catapult and retake the keep. Roll a snowball big or small, drag back and let fly: a snowball freezes what it hits into one brittle lump, and the next one shatters it. 20 levels.' },
   { date: '2026-12-17', icon: '🎷', title: 'New music in the pool room and the snooker hall', href: 'classics/snooker/',
     text: 'Three new jukebox tunes in the pool room: a slow swing, a blues shuffle and a soul groove. The snooker hall now has an old wireless playing softly in the corner: a waltz, a rag and a ballad. Switch either off with Music.' },
   { date: '2026-12-17', icon: '📱', title: 'Pool and snooker on your phone', href: 'classics/snooker/',

@@ -13,3 +13,12 @@
 insert into public.games (id, title, max_points_per_second)
 values ('ember-siege', 'Ember Siege 3D', 5000)
 on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
+
+-- Game 44 · Frost Catapult joins the leaderboard.
+-- Points scale with the level, in the x4 combo: an imp frozen 100 × level, an imp shattered in its ice
+-- 60 × level, ice shattered 8 × level a block, a plank snapped 6 × level, each spare snowball 150 × level,
+-- and 100 × level for the level. A shot takes several seconds to fly and settle, so even level 20 at x4
+-- pays well under 1,500 points a second over a run; 4,000 leaves lots of room.
+insert into public.games (id, title, max_points_per_second)
+values ('frost-catapult', 'Frost Catapult', 4000)
+on conflict (id) do update set title = excluded.title, max_points_per_second = excluded.max_points_per_second;
