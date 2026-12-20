@@ -191,5 +191,54 @@ for (const level of sample) {
     T.check(sig(a) === sig(b), 'a copy of the level made mid-turn plays out the same (the bot\'s look-ahead)');
   }
 }
+// 9. Cinematics are only for show: slow motion slows the clock but not the outcome, and the replay of
+//    the best shot plays the same shot out the same way, gives no points, can be skipped, then the level ends.
+{
+  // slow motion: the game (with its slow-mo and camera) and a bare level step the same world identically
+  const s = G.start({ level: 6 }), g = s.game;
+  s.run(1.5);
+  const p = planShot(g.sim);
+  g.aim.angle = p.angle; g.aim.pull = p.pull; g.r = p.r;
+  const bare = new Sim(6);
+  bare.fire(p.angle, p.pull, p.r);
+  s.keyDown('action'); s.keyUp('action');
+  let slowSeen = false;
+  s.run(6, () => { if (g.slowT > 0) slowSeen = true; return false; });
+  while (bare.sinceShot < g.sim.sinceShot - 1e-9) bare.step(STEP);
+  const sig = (x) => x.snapshot().map((o) => `${o.kind}${o.x.toFixed(3)},${o.y.toFixed(3)},${o.frozen}`).join(' ');
+  T.check(slowSeen, 'the shot at level 6 gets its slow-motion moment');
+  T.check(sig(bare) === sig(g.sim), 'slow motion changes nothing in the level: the same shot comes out the same');
+}
+{
+  // the replay: find a level the bot clears with a shot worth replaying
+  let checked = false;
+  for (const level of [9, 8, 12, 7, 11]) {
+    const s = G.start({ level }), g = s.game;
+    s.run(1.5);
+    let scoreAt = null, sawReplay = false, frozenOk = false;
+    s.run(90, () => {
+      if (g.replay && !sawReplay) { sawReplay = true; scoreAt = s.score; }
+      if (g.replay && g.replay.done > 0.5 && !frozenOk) frozenOk = g.replay.sim.frozenCount() - g.replay.shot.before === g.replay.shot.frozen;
+      if (!g.replay && !g.outcome && g.sim.ready()) { const q = planShot(g.sim); g.aim.angle = q.angle; g.aim.pull = q.pull; g.r = q.r; s.keyDown('action'); s.keyUp('action'); }
+      return s.state !== 'playing';
+    });
+    if (!sawReplay) continue;
+    T.check(frozenOk, `level ${level}: the replay freezes the same imps as the shot did`);
+    T.check(s.state === 'clear' && s.score >= scoreAt, `level ${level}: after the replay the level ends`);
+    checked = true;
+    // and a tap skips it, with no points given during it
+    const s2 = G.start({ level }), g2 = s2.game;
+    s2.run(1.5);
+    let skipped = false, scoreDuring = null;
+    s2.run(90, () => {
+      if (g2.replay && !skipped) { scoreDuring = s2.score; s2.game.onAction('press', 400, 200); skipped = true; T.check(!g2.replay, 'a tap skips the replay'); }
+      if (!g2.replay && !g2.outcome && g2.sim.ready()) { const q = planShot(g2.sim); g2.aim.angle = q.angle; g2.aim.pull = q.pull; g2.r = q.r; s2.keyDown('action'); s2.keyUp('action'); }
+      return s2.state !== 'playing';
+    });
+    T.check(skipped && s2.state === 'clear', 'the level ends after a skipped replay');
+    break;
+  }
+  T.check(checked, 'some level gave a shot worth a replay');
+}
 T.done(`rules hold, levels ${sample.join(', ')} finished after a wasted snowball`);
 void STEP;

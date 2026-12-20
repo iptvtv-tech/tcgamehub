@@ -10,7 +10,7 @@
 import { runGame, clamp } from '../../assets/js/engine.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import {
-  Sim, TURN_T, FINAL_LEVEL, GROUND_Y, FIELD_W, LAUNCH, ROLL_MIN, ROLL_MAX, ROLL_T, MIN_PULL, PTS, STEP, partWorld, freezeR, vmaxFor,
+  Sim, TURN_T, isIce, FINAL_LEVEL, GROUND_Y, FIELD_W, LAUNCH, ROLL_MIN, ROLL_MAX, ROLL_T, MIN_PULL, PTS, STEP, partWorld, freezeR, vmaxFor,
 } from './world.js';
 
 const ID = 'frost-catapult';
@@ -21,7 +21,12 @@ const ARM_FIRE = -1.0;               // arm angle (from +x, y down) where it let
 const PIVOT = { x: LAUNCH.x - ARM * Math.cos(ARM_FIRE), y: LAUNCH.y - ARM * Math.sin(ARM_FIRE) };
 const ICEMAN_X = PIVOT.x + 66;          // he stands to the right of the frame, facing his winch
 const ROLL_KEYS = new Set(['KeyR', 'ShiftLeft', 'ShiftRight']);
-const ZOOM_FLY = 1.25;               // the camera closes in on a snowball in flight
+const ZOOM_FLY = 1.5;                // the camera rides along with a snowball in flight
+const ZOOM_SLOW = 2.0;               // …and closes right in for the slow-motion moment before a hit
+const SLOW_K = 0.25;                 // how slow slow motion is (a quarter speed)
+const SLOW_HIT_T = 0.5;              // real seconds of slow motion just before a snowball hits an imp or ice
+const SLOW_SHATTER_T = 0.35;         // …and when something big shatters
+const REPLAY_MAX = 5;                // seconds a replay may run (any tap skips it)
 
 const LEVEL_INFO = {
   1: 'Drag back anywhere to aim, let go to fire. Hit the imp!',
@@ -73,6 +78,8 @@ const SFX = {
   rescue: (S) => { [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.09, type: 'square', vol: 0.045, delay: i * 0.06 })); S.noise({ dur: 0.3, vol: 0.08, freq: 1500, type: 'bandpass' }); },
   patter: (S) => [0, 1, 2, 3].forEach((i) => S.noise({ dur: 0.03, vol: 0.035, freq: 1800, type: 'bandpass', delay: i * 0.08 })),
   hammer: (S) => [0, 0.16, 0.32].forEach((d) => { S.noise({ dur: 0.05, vol: 0.09, freq: 1200, type: 'bandpass', delay: d }); S.tone({ freq: 240, to: 150, dur: 0.05, type: 'square', vol: 0.04, delay: d }); }),
+  slowmo: (S) => { S.tone({ freq: 180, to: 70, dur: 0.6, type: 'sine', vol: 0.06 }); S.noise({ dur: 0.6, vol: 0.04, freq: 400, to: 150, type: 'lowpass' }); },
+  replay: (S) => [0, 7, 12].forEach((d, i) => S.tone({ freq: S.note(76 + d), dur: 0.12, type: 'triangle', vol: 0.05, delay: i * 0.07 })),
   nope: (S) => S.tone({ freq: 220, to: 160, dur: 0.18, type: 'triangle', vol: 0.06 }),
 };
 
@@ -110,6 +117,10 @@ class FrostCatapult {
     this.intro = 1.2;
     this.impsAtStart = this.sim.impCount;
     this.trail = [];
+    this.ts = 1; this.slowT = 0; this.slowUsed = false;   // slow motion (cosmetic: it only slows the clock)
+    this.shotRec = null; this.bestShot = null;            // the shot most worth a replay
+    this.replay = null; this.replayDone = false;
+    this.flash = 0;
   }
   onLifeLost() { this.startLevel(this.level); }
   structCentre() {
@@ -139,6 +150,7 @@ class FrostCatapult {
   }
   onAction(a, x, y) {
     const s = this.s;
+    if (this.replay) { if (a === 'press' || a === 'action') this.endReplay(); return; }
     if (a === 'action') { this.tryFire(); return; }
     if (a === 'press' && x !== undefined) {
       const rb = this.rollBtn();
@@ -177,7 +189,11 @@ class FrostCatapult {
     if (!sim.ready()) { if (sim.shotsLeft > 0 && !sim.ball) this.sfx('nope'); return; }
     let pull = this.aim.pull;
     if (pull < MIN_PULL) { if (this.drag) return; pull = this.aim.pull = 0.75; }   // Space with no pull: a medium throw
+    this.closeShot();
+    const start = sim.clone();
     sim.fire(this.aim.angle, pull, this.r);
+    this.shotRec = { start, angle: this.aim.angle, pull, r: this.r, before: sim.frozenCount(), shatters: 0 };
+    this.slowUsed = false;
     this.sfx('fire', pull); this.sfx('whoosh');
     this.swing = 1; this.armK = 0;
     this.shotsFired++; this.shotImps = 0;
@@ -189,6 +205,7 @@ class FrostCatapult {
 
   // ── Play ──
   update(dt) {
+    if (this.replay) { this.updateReplay(dt); return; }
     const s = this.s, sim = this.sim, inp = s.input;
     this.t += dt;
     if (this.intro > 0) this.intro -= dt;
@@ -216,9 +233,7 @@ class FrostCatapult {
     if (this.swing > 0) this.swing = Math.max(0, this.swing - dt * 2.2);
 
     // the world
-    sim.step(STEP);
-    for (const e of sim.events) this.onEvent(e);
-    sim.events.length = 0;
+    this.stepWorld(sim, dt);
     if (sim.ball) { this.trail.push({ x: sim.ball.x, y: sim.ball.y }); if (this.trail.length > 18) this.trail.shift(); this.lastFlightT = 0; }
     else this.lastFlightT += dt;
 
@@ -228,6 +243,11 @@ class FrostCatapult {
       else if (sim.lost()) { this.outcome = 'lost'; this.outT = 0; }
     } else {
       this.outT += dt;
+      if (this.outcome === 'won' && this.outT > 0.9 && (sim.settled() || this.outT > 3) && !this.replayDone) {
+        this.replayDone = true;
+        this.closeShot();
+        if (this.worthReplay(this.bestShot)) { this.startReplay(this.bestShot); return; }
+      }
       if (this.outcome === 'won' && this.outT > 0.9 && (sim.settled() || this.outT > 3)) {
         this.outcome = 'done';
         const left = sim.shotsLeft;
@@ -255,10 +275,11 @@ class FrostCatapult {
   }
 
   onEvent(e) {
-    const s = this.s, L = this.level;
+    const s = this.replay ? this.replayShell : this.s, L = this.level;
     switch (e.type) {
       case 'freeze': {
         this.sfx('freeze');
+        this.flash = Math.max(this.flash, 0.08);
         this.spark(e.x, e.y, { kind: 'ring', r0: 6, r1: e.R, life: 0.45 });
         for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 160; this.spark(e.x, e.y, { kind: 'frost', vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.5, size: 1.5 + Math.random() * 2 }); }
         s.fx.shake(2 + e.R / 25, 0.15);
@@ -278,6 +299,9 @@ class FrostCatapult {
       }
       case 'shatter': {
         this.sfx('shatter', e.parts.length);
+        if (this.shotRec && !this.replay) this.shotRec.shatters += e.parts.length;
+        if (e.parts.length >= 4 || e.imps) this.slowDown(SLOW_SHATTER_T);
+        this.flash = Math.max(this.flash, 0.12);
         for (const p of e.parts) this.shards(p, e);
         s.fx.shake(3 + Math.min(6, e.parts.length), 0.25);
         const p = this.toScreen(e.x, e.y);
@@ -317,6 +341,75 @@ class FrostCatapult {
         break;
       }
     }
+  }
+  // ── Cinematics: slow motion, the camera ride, the replay ──
+  /** Step a level's world at the clock's speed (slow motion steps it less often), handling its events. */
+  stepWorld(sim, dt) {
+    if (this.slowT > 0) this.slowT -= dt;
+    const goal = this.slowT > 0 ? SLOW_K : 1;
+    this.ts += (goal - this.ts) * Math.min(1, dt * (goal < this.ts ? 20 : 6));
+    if (this.ts > 0.985) this.ts = 1;
+    this.flash = Math.max(0, this.flash - dt);
+    // slow motion just before the snowball hits an imp or ice (once a shot)
+    const b = sim.ball;
+    if (b && !this.slowUsed && b.data.life > 0.2 && !b.data.hit) {
+      const ax = b.x + b.vx * 0.09, ay = b.y + b.vy * 0.09, r = b.data.r + 4;
+      for (const o of sim.world.bodies) {
+        if (o === b || o.static || !(o.kind === 'imp' ? !o.data.frozen : isIce(o))) continue;
+        if (ax + r > o.minX && ax - r < o.maxX && ay + r > o.minY && ay - r < o.maxY) { this.slowUsed = true; this.slowDown(SLOW_HIT_T); this.slowAt = { x: b.x, y: b.y }; break; }
+      }
+    }
+    this.clock = (this.clock || 0) + this.ts;
+    while (this.clock >= 1) {
+      this.clock -= 1;
+      sim.step(STEP);
+      for (const e of sim.events) this.onEvent(e);
+      sim.events.length = 0;
+    }
+  }
+  slowDown(t) { if (this.slowT <= 0) this.sfx('slowmo'); this.slowT = Math.max(this.slowT, t); }
+  /** The shot just played is over: keep it if it's the best of the level (most imps frozen, then most shattered). */
+  closeShot() {
+    const r = this.shotRec;
+    if (!r) return;
+    this.shotRec = null;
+    r.frozen = this.sim.frozenCount() - r.before;
+    r.gain = r.frozen * 10 + r.shatters;
+    if (!this.bestShot || r.gain > this.bestShot.gain) this.bestShot = r;
+  }
+  worthReplay(r) { return !!r && (r.frozen >= 2 || (r.frozen >= 1 && r.shatters >= 3)); }
+  /** Play the best shot again from where it started: the level's rules are exact, so it comes out the same. */
+  startReplay(r) {
+    const sim = r.start.clone();
+    sim.fire(r.angle, r.pull, r.r);
+    // the replay shows what happened, but gives no points or badges again
+    const shell = Object.create(this.s);
+    shell.award = () => {}; shell.unlock = () => {};
+    this.replayShell = shell;
+    this.replay = { sim, real: this.sim, t: 0, done: 0, shot: r, parts: this.parts };
+    this.sim = sim; this.parts = [];
+    this.trail = []; this.swing = 1; this.armK = 0;
+    this.slowUsed = false; this.slowT = 0; this.ts = 1; this.clock = 0;
+    this.cam = { ...this.overview(), tilt: 0 };
+    this.sfx('replay');
+  }
+  updateReplay(dt) {
+    const rp = this.replay;
+    this.t += dt; rp.t += dt;
+    if (this.swing > 0) this.swing = Math.max(0, this.swing - dt * 2.2);
+    this.stepWorld(rp.sim, dt);
+    if (rp.sim.ball) { this.trail.push({ x: rp.sim.ball.x, y: rp.sim.ball.y }); if (this.trail.length > 18) this.trail.shift(); this.lastFlightT = 0; }
+    else { this.lastFlightT += dt; rp.done += dt; }
+    this.updateParts(dt);
+    this.updateCamera(dt);
+    if (rp.t > REPLAY_MAX || (rp.done > 1 && (rp.sim.settled() || rp.done > 2.2))) this.endReplay();
+  }
+  endReplay() {
+    const rp = this.replay;
+    if (!rp) return;
+    this.replay = null;
+    this.sim = rp.real; this.parts = rp.parts;
+    this.slowT = 0; this.ts = 1; this.trail = [];
   }
   sfx(name, ...a) { SFX[name]?.(this.s.sound, ...a); }
 
@@ -379,10 +472,15 @@ class FrostCatapult {
     let goal = ov;
     if (this.intro > 0) goal = { x: this.structCentre(), y: GROUND_Y - 130, z: 1.1 };
     else if (sim?.ball && sim.ball.data.life > 0.15) {
-      const b = sim.ball, z = ZOOM_FLY;
-      const x = clamp(b.x + b.vx * 0.12, W / 2 / z, FIELD_W + 200 - W / 2 / z);
-      const y = Math.min(b.y + b.vy * 0.05, GROUND_Y - (H / 2 - 50) / z);
+      // ride along with the snowball, looking ahead of it; right in close in slow motion
+      const b = sim.ball, z = this.slowT > 0 ? ZOOM_SLOW : ZOOM_FLY;
+      const ahead = this.slowT > 0 ? 0.04 : 0.16;
+      const x = clamp(b.x + b.vx * ahead, W / 2 / z, FIELD_W + 200 - W / 2 / z);
+      const y = Math.min(b.y + b.vy * ahead * 0.5, GROUND_Y - (H / 2 - 50) / z);
       goal = { x, y, z };
+    } else if (this.slowT > 0 && this.slowAt) {
+      const z = ZOOM_SLOW;
+      goal = { x: clamp(this.slowAt.x, W / 2 / z, FIELD_W + 200 - W / 2 / z), y: Math.min(this.slowAt.y, GROUND_Y - (H / 2 - 50) / z), z };
     } else if (this.lastFlightT < 0.7 && this.flyEnd) goal = this.flyEnd;
     else if (sim?.turn) {
       // the imps' turn: lean in on the imps that are doing something
@@ -392,11 +490,14 @@ class FrostCatapult {
         goal = { x: clamp(mid, W / 2 / z, FIELD_W + 200 - W / 2 / z), y: GROUND_Y - (H / 2 - 44) / z, z };
       }
     }
-    if (sim?.ball) this.flyEnd = { ...this.cam };
+    if (sim?.ball) { this.flyEnd = { ...this.cam }; this.slowAt = { x: sim.ball.x, y: sim.ball.y }; }
     const k = Math.min(1, dt * (sim?.ball ? 5 : this.intro > 0 ? 6 : 2.6));
     this.cam.x += (goal.x - this.cam.x) * k;
     this.cam.y += (goal.y - this.cam.y) * k;
     this.cam.z += (goal.z - this.cam.z) * k;
+    // a slight roll of the camera with the snowball's climb and dive
+    const b = sim?.ball, tilt = b && b.data.life > 0.15 ? clamp(b.vy / 900, -1, 1) * 0.045 : 0;
+    this.cam.tilt = (this.cam.tilt || 0) + (tilt - (this.cam.tilt || 0)) * Math.min(1, dt * 3);
   }
   toScreen(x, y) { const c = this.cam; return { x: (x - c.x) * c.z + W / 2, y: (y - c.y) * c.z + H / 2 }; }
   cupPos() {
@@ -415,7 +516,7 @@ class FrostCatapult {
     const s = this.s, c = this.cam, sim = this.sim;
     this.drawSky(ctx);
     ctx.save();
-    ctx.translate(W / 2, H / 2); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
+    ctx.translate(W / 2, H / 2); ctx.rotate(c.tilt || 0); ctx.scale(c.z, c.z); ctx.translate(-c.x, -c.y);
     this.drawBackdrop(ctx);
     this.drawGround(ctx);
     for (const b of sim.world.bodies) if (b.kind === 'plinth') this.drawPlinth(ctx, b);
@@ -429,8 +530,50 @@ class FrostCatapult {
     this.drawParts(ctx);
     ctx.restore();
     this.drawSnowfall(ctx);
+    this.drawCinema(ctx);
+    if (this.replay) { this.drawReplay(ctx); return; }
     this.drawHud(ctx);
     this.drawControls(ctx);
+  }
+  /** Speed streaks while a snowball flies, the cool tint of slow motion, a flash on a big hit. */
+  drawCinema(ctx) {
+    const sim = this.sim, b = sim.ball, bh = H + (this.s.bands?.bottom || 0);
+    if (b && b.data.life > 0.15) {
+      const sp = Math.hypot(b.vx, b.vy), k = Math.min(1, sp / 900) * (this.slowT > 0 ? 0.4 : 1);
+      if (k > 0.2) {
+        const ux = -b.vx / sp, uy = -b.vy / sp;
+        ctx.strokeStyle = `rgba(220,240,255,${0.22 * k})`; ctx.lineWidth = 1.5;
+        for (let i = 0; i < 10; i++) {
+          const h = ((i * 7919 + Math.floor(this.t * 20) * 104729) % 1000) / 1000, q = ((i * 3571 + Math.floor(this.t * 20) * 7907) % 1000) / 1000;
+          const x = h * W, y = q * H, len = 30 + 50 * k;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * len, y + uy * len); ctx.stroke();
+        }
+      }
+    }
+    const slow = 1 - (this.ts - SLOW_K) / (1 - SLOW_K);
+    if (slow > 0.02) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.7);
+      g.addColorStop(0, 'rgba(120,190,255,0)'); g.addColorStop(1, `rgba(20,50,110,${0.55 * slow})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, bh);
+    }
+    if (this.flash > 0) { ctx.fillStyle = `rgba(230,248,255,${this.flash * 2.2})`; ctx.fillRect(0, 0, W, bh); }
+  }
+  /** The replay: letterbox bars, a REPLAY tag, how good the shot was, and how to skip it. */
+  drawReplay(ctx) {
+    const rp = this.replay, k = Math.min(1, rp.t * 4), bar = 34 * k;
+    const bh = H + (this.s.bands?.bottom || 0);
+    ctx.fillStyle = '#05070d'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, bh - bar, W, bar);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = Math.floor(this.t * 2) % 2 ? '#ef4444' : '#7f1d1d';
+    ctx.beginPath(); ctx.arc(24, bar / 2, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8fafc';
+    ctx.fillText('REPLAY', 38, bar / 2 + 6);
+    const r = rp.shot;
+    ctx.textAlign = 'right'; ctx.fillStyle = '#bae6fd';
+    ctx.fillText(`Best shot: ${r.frozen} imp${r.frozen === 1 ? '' : 's'} frozen${r.shatters ? `, ${r.shatters} pieces shattered` : ''}`, W - 16, bar / 2 + 6);
+    ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(226,232,240,0.8)';
+    ctx.fillText(this.s.coarse ? 'Tap to skip' : 'Click or press Space to skip', W / 2, bh - bar / 2 + 5);
+    ctx.globalAlpha = 1;
   }
 
   drawSky(ctx) {
