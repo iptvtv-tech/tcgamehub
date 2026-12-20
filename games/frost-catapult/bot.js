@@ -99,6 +99,8 @@ export function lookAhead(sim, list, horizon = 3) {
     c.fire(shot.angle, shot.pull, shot.r);
     let t = 0;
     while (t < horizon && !(t > 0.5 && c.settled())) { c.step(1 / 60); t += 1 / 60; }
+    // and the imps' answer to it (their fire can thaw what the shot froze)
+    while (t < horizon + 4 && c.turnPending() && !c.won()) { c.step(1 / 60); t += 1 / 60; }
     const score = judge(c) + (c.won() ? 1000 : 0);
     if (!best || score > best.score) best = { shot, score, won: c.won() };
   }

@@ -36,6 +36,17 @@ export const WOOD_BREAK_DV = 520;           // a plank struck this hard snaps
 export const SETTLE_MAX = 6;                // seconds a shot may take to settle before the next is ready
 export const READY_AFTER = 0.7;             // seconds after the snowball is gone before the next is ready
 
+// the imps' turn: after each shot settles (while snowballs are left) the imps do something about it
+export const TURN_T = 1.3;                  // seconds the imps' turn takes
+export const TURN_WAIT = 2.2;               // the turn starts once things stop, or this long after the snowball broke up
+export const THAW_FROM = 3;                 // from this level a live imp's fire thaws a frozen block it touches
+export const RESCUE_FROM = 7;               // from this level it thaws a frozen friend it touches (one a turn)
+export const SCURRY_FROM = 5;               // from this level imps near the last hit run away from it along their floor
+export const BUILD_FROM = 10;               // from this level an imp on solid ground puts up a crate in front of itself
+export const THAW_REACH = 50;               // how far an imp's fire breath reaches
+export const MAX_CRATES = 2;                // crates a level, at most
+export const SCURRY_V = 70, SCURRY_MAX = 44, SCURRY_NEAR = 160;
+
 // points (× level, in the combo)
 export const PTS = { freeze: 100, shatterImp: 60, shatter: 8, snap: 6, shot: 150 };
 
@@ -105,17 +116,17 @@ const SPECS = [
   { at: 620, shots: 3, parts: [F(110, 2, [ON(1)], {}), F(120, 3, [IN(0), IN(2)], { ice: [1] }), ['imp', 0, { plinth: 60 }]] },
   { at: 640, shots: 4, parts: [F(120, 2, [IN(0), IN(1)], {}, ), F(120, 2, [IN(1), ON(1)], { ice: [0] })] },
   { at: 600, shots: 4, parts: [F(110, 1, [IN(0)], { roof: true }), ['pile', { cols: 3, rows: 2 }, { gap: 50 }], F(110, 2, [ON(1)])] },
-  { at: 600, shots: 5, parts: [F(150, 2, [IN(0, 0.3), IN(0, 0.7), ON(1)], { mid: true }), F(110, 3, [IN(1), ON(2)])] },
+  { at: 600, shots: 5, parts: [F(150, 2, [IN(0, 0.3), ON(1)], { mid: true }), F(110, 3, [IN(1), ON(2)])] },
   { at: 610, shots: 3, parts: [F(110, 2, [IN(1)], { plinth: 70 }), F(120, 3, [IN(0), IN(1), ON(2)], { ice: [0, 2] })] },
-  { at: 600, shots: 3, parts: [['pile', { cols: 2, rows: 3 }], F(120, 3, [IN(0), IN(2)], {}), F(110, 2, [ON(1)], { roof: true })] },
-  { at: 590, shots: 4, parts: [F(150, 3, [IN(0, 0.3), IN(1, 0.7), ON(2)], { mid: true, ice: [1] }), F(110, 2, [IN(0), ON(1)], { plinth: 50 })] },
-  { at: 600, shots: 5, parts: [F(110, 2, [IN(0), IN(1)]), F(110, 3, [IN(1), ON(2)], { ice: [2] }), F(110, 2, [IN(1), ON(1)])] },
-  { at: 590, shots: 5, parts: [F(130, 4, [IN(0), IN(2), ON(3)], { ice: [1, 3] }), F(120, 3, [IN(1), ON(2)], { plinth: 60 })] },
-  { at: 580, shots: 5, parts: [F(150, 3, [IN(0, 0.3), IN(1, 0.7), IN(2, 0.3), ON(2)], { mid: true }), ['pile', { cols: 2, rows: 3 }, { gap: 50 }], F(110, 3, [IN(1), ON(2)])] },
+  { at: 600, shots: 4, parts: [['pile', { cols: 2, rows: 3 }], F(120, 3, [IN(0), IN(2)], {}), F(110, 2, [ON(1)], { roof: true })] },
+  { at: 590, shots: 5, parts: [F(150, 3, [IN(0, 0.3), IN(1, 0.7), ON(2)], { mid: true, ice: [1] }), F(110, 2, [IN(0), ON(1)], { plinth: 50 })] },
+  { at: 600, shots: 6, parts: [F(110, 2, [IN(0), IN(1)]), F(110, 3, [IN(1), ON(2)], { ice: [2] }), F(110, 2, [IN(1), ON(1)])] },
+  { at: 590, shots: 6, parts: [F(130, 4, [IN(0), IN(2), ON(3)], { ice: [1, 3] }), F(120, 3, [IN(1), ON(2)], { plinth: 60 })] },
+  { at: 580, shots: 6, parts: [F(150, 3, [IN(0, 0.3), IN(1, 0.7), IN(2, 0.3), ON(2)], { mid: true }), ['pile', { cols: 2, rows: 3 }, { gap: 50 }], F(110, 3, [IN(1), ON(2)])] },
   { at: 580, shots: 4, parts: [F(120, 3, [IN(0), IN(2)], { plinth: 50, ice: [1] }), F(120, 4, [IN(1), IN(3), ON(3)], { ice: [2] })] },
   { at: 570, shots: 4, parts: [F(110, 3, [IN(0), ON(2)]), F(150, 3, [IN(0, 0.3), IN(1, 0.7), IN(2, 0.5)], { mid: true, ice: [0] }), F(110, 2, [IN(1)], { plinth: 70 })] },
   { at: 570, shots: 4, parts: [F(130, 4, [IN(0), IN(1), IN(3), ON(3)], { ice: [0, 2] }), F(130, 4, [IN(1), IN(2), ON(3)], { ice: [1, 3] })] },
-  { at: 560, shots: 6, parts: [F(110, 3, [IN(0), IN(2), ON(2)], { ice: [1] }), F(150, 4, [IN(0, 0.3), IN(1, 0.7), IN(3, 0.5), ON(3)], { mid: true, ice: [2] }), F(110, 3, [IN(1), ON(2)], { plinth: 60, ice: [0] })] },
+  { at: 560, shots: 9, parts: [F(110, 3, [IN(0), IN(2), ON(2)], { ice: [1] }), F(150, 4, [IN(0, 0.3), IN(1, 0.7), IN(3, 0.5), ON(3)], { mid: true, ice: [2] }), F(110, 3, [IN(1), ON(2)], { plinth: 60, ice: [0] })] },
 ];
 
 // ── The simulation of one level ──────────────────────────────
@@ -132,6 +143,10 @@ export class Sim {
     this.sinceShot = Infinity; // seconds since the last shot left the cup
     this.goneT = Infinity;     // seconds since the last snowball broke up
     this.lastHitAt = null;
+    this.fired = 0;            // shots fired so far
+    this.turned = 0;           // imps' turns taken (one after each shot but the last)
+    this.turn = null;          // the imps' turn going on now: { t, acts }
+    this.crates = 0;           // crates the imps have built
     const w = this.world;
     // the ground (and a thick floor far below the field so nothing falls forever)
     w.add(new Body({ x: FIELD_W / 2, y: GROUND_Y + 200, shapes: [box(FIELD_W * 2, 200)], isStatic: true, kind: 'ground', friction: 0.9 }));
@@ -155,6 +170,7 @@ export class Sim {
     const { world, map } = this.world.clone();
     c.world = world; c.events = [];
     c.ball = this.ball ? map.get(this.ball) : null;
+    if (this.turn) c.turn = { t: this.turn.t, acts: this.turn.acts.map((a) => ({ ...a, imp: map.get(a.imp) || a.imp, what: a.what ? map.get(a.what) || a.what : null })) };
     return c;
   }
   addBlock(x, y, hx, hy, mat, a) {
@@ -169,7 +185,9 @@ export class Sim {
   impsLeft() { return this.liveImps().length; }
   frozenCount() { return this.impCount - this.impsLeft(); }
   /** Ready for the next shot: no snowball in the air and things have had a moment. */
-  ready() { return !this.ball && this.shotsLeft > 0 && this.goneT >= READY_AFTER; }
+  ready() { return !this.ball && this.shotsLeft > 0 && this.goneT >= READY_AFTER && !this.turnPending(); }
+  /** The imps still have their turn to take before the next shot. */
+  turnPending() { return !!this.turn || (this.turned < this.fired && this.shotsLeft > 0 && !this.won()); }
   /** Everything has stopped (or it's been long enough): the shot is over. */
   settled() { return !this.ball && (!this.world.awake() || this.sinceShot > SETTLE_MAX) && this.goneT > 0.4; }
   won() { return this.impsLeft() === 0; }
@@ -190,7 +208,7 @@ export class Sim {
     b.vx = Math.cos(angle) * v; b.vy = -Math.sin(angle) * v; b.w = 4;
     b.noSleep = true; b.angDamp = 0.5;
     this.world.add(b);
-    this.ball = b; this.shotsLeft--; this.sinceShot = 0; this.goneT = 0;
+    this.ball = b; this.shotsLeft--; this.sinceShot = 0; this.goneT = 0; this.fired++;
     this.events.push({ type: 'fire', r, v });
     return true;
   }
@@ -215,7 +233,7 @@ export class Sim {
         const dv = me.invM * h.j;
         if (me === ball) {
           if (!ball.data.hit && other.kind !== 'ball') {
-            ball.data.hit = true; ball.data.after = 0;
+            ball.data.hit = true; ball.data.after = 0; this.lastHitAt = { x: h.x, y: h.y };
             if (other.static) { this.events.push({ type: 'splat', x: h.x, y: h.y, r: ball.data.r }); ball.data.ground = true; continue; }
             if (isIce(other)) toShatter.add(other);
             else toFreeze.push({ x: h.x, y: h.y, r: ball.data.r, struck: other });
@@ -245,6 +263,126 @@ export class Sim {
         w.remove(this.ball); this.ball = null;
       }
     } else if (this.ball?.removed) this.ball = null;
+    this.impsTurn(dt);
+  }
+
+  // ── The imps' turn ─────────────────────────────────────────
+  /** Start the imps' turn once the shot has settled, play it out, then the next snowball is ready. */
+  impsTurn(dt) {
+    if (!this.turn) {
+      if (this.turned >= this.fired || this.ball || this.shotsLeft <= 0 || this.won()) return;
+      if (this.goneT < READY_AFTER || (this.world.awake() && this.goneT < TURN_WAIT)) return;
+      const acts = this.planTurn();
+      this.turned = this.fired;
+      if (!acts.length) return;
+      this.turn = { t: 0, acts };
+      this.events.push({ type: 'turn', acts: acts.map((a) => ({ type: a.type, x: a.imp.x, y: a.imp.y, tx: a.tx, what: a.what, imp: a.imp })) });
+      return;
+    }
+    const T = this.turn;
+    T.t += dt;
+    for (const a of T.acts) {
+      const imp = a.imp;
+      if (imp.removed || imp.data.frozen) { a.done = true; continue; }
+      if (a.type === 'scurry' && !a.done) {
+        const d = a.tx - imp.x;
+        if (Math.abs(d) < 2 || T.t > TURN_T) { imp.vx = 0; a.done = true; }
+        else { imp.wake(); imp.vx = Math.sign(d) * SCURRY_V; }
+      }
+      if ((a.type === 'thaw' || a.type === 'rescue') && !a.done && T.t >= TURN_T * 0.7) {
+        a.done = true;
+        const o = a.what;
+        if (o && !o.removed && o.data.frozen) {
+          const freed = o.kind === 'lump' ? this.melt(o, a.type === 'rescue') : (this.thawBody(o), [o]);
+          this.events.push({ type: a.type, x: o.x, y: o.y, bodies: freed, by: imp });
+        }
+      }
+      if (a.type === 'build' && !a.done && T.t >= TURN_T * 0.45) {
+        a.done = true;
+        if (this.clearAt(a.tx, a.ty, CUBE + 1)) {
+          const c = this.addBlock(a.tx, a.ty, CUBE, CUBE, 'wood', 0);
+          c.data.crate = true; c.data.builtAt = this.t; this.crates++;
+          this.events.push({ type: 'build', x: a.tx, y: a.ty, body: c, by: imp });
+        }
+      }
+    }
+    if (T.t >= TURN_T) { for (const a of T.acts) if (a.type === 'scurry' && !a.imp.removed) a.imp.vx = 0; this.turn = null; this.goneT = Math.max(this.goneT, READY_AFTER); }
+  }
+  thawBody(o) {
+    o.data.frozen = false; o.data.thawAt = this.t;
+    if (o.kind === 'imp') { o.angDamp = 2; o.data.how = null; }
+    o.wake();
+  }
+  /** A frozen lump melts apart into what it was made of: frozen timber is timber again, ice stays ice,
+   *  and an imp inside comes back to life only when it's a rescue. Returns the bodies that thawed. */
+  melt(lump, rescue) {
+    const w = this.world, out = [];
+    w.remove(lump);
+    for (const p of lump.data.parts) {
+      const q = partWorld(lump, p);
+      let b;
+      if (p.kind === 'imp') {
+        b = w.add(new Body({ x: q.x, y: q.y, a: q.a, shapes: [box(IMP.hx, IMP.hy)], density: IMP.density, friction: 0.8, kind: 'imp', data: { frozen: true, frostAt: lump.data.frostAt } }));
+        b.angDamp = 0.3;
+        if (rescue) { this.thawBody(b); out.push(b); }
+      } else {
+        b = this.addBlock(q.x, q.y, p.hx, p.hy, p.mat, q.a);
+        b.data.seed = p.seed;
+        if (p.mat !== 'ice') { b.data.frozen = false; b.data.thawAt = this.t; out.push(b); }
+      }
+      b.vx = lump.vx; b.vy = lump.vy; b.wake();
+    }
+    return out;
+  }
+  /** What each live imp does this turn (the same every time for the same level as it stands). */
+  planTurn() {
+    const L = this.L, acts = [], busy = new Set(), taken = new Set();
+    const imps = this.liveImps().sort((a, b) => a.id - b.id);
+    let rescued = 0, built = 0;
+    for (const imp of imps) {
+      // 1. fire melts ice: a frozen friend first (from RESCUE_FROM), else a frozen block it touches
+      if (L >= THAW_FROM) {
+        const near = this.world.bodies.filter((o) => o !== imp && !o.static && !o.removed && !taken.has(o) && o.data.frozen
+          && (o.kind === 'imp' || o.kind === 'lump' || (o.kind === 'block' && o.data.mat === 'wood')) && nearBody(o, imp.x, imp.y, THAW_REACH));
+        const hasImp = (o) => o.kind === 'imp' || (o.kind === 'lump' && o.data.imps > 0);
+        const friend = L >= RESCUE_FROM && rescued < 1 ? near.find(hasImp) : null;
+        const block = near.find((o) => !hasImp(o));
+        const what = friend || block;
+        if (what) {
+          taken.add(what); busy.add(imp); if (friend) rescued++;
+          acts.push({ type: friend ? 'rescue' : 'thaw', imp, what });
+          continue;
+        }
+      }
+      const sup = this.supportOf(imp);
+      // 2. run from the last hit, along the floor it stands on
+      if (L >= SCURRY_FROM && sup && this.lastHitAt && Math.hypot(this.lastHitAt.x - imp.x, this.lastHitAt.y - imp.y) < SCURRY_NEAR) {
+        const dir = this.lastHitAt.x <= imp.x ? 1 : -1;
+        const lo = sup.lo + IMP.hx + 3, hi = sup.hi - IMP.hx - 3;
+        const tx = Math.max(lo, Math.min(hi, imp.x + dir * SCURRY_MAX));
+        if (Math.abs(tx - imp.x) > 6) { acts.push({ type: 'scurry', imp, tx }); busy.add(imp); continue; }
+      }
+      // 3. put up a crate in front (towards the catapult), on solid ground
+      if (L >= BUILD_FROM && sup?.solid && this.crates + built < MAX_CRATES) {
+        const ty = sup.top - CUBE - 0.5;
+        for (let tx = imp.x - IMP.hx - CUBE - 8; tx - CUBE > sup.lo && tx > LAUNCH.x + 260; tx -= 6) {
+          if (this.clearAt(tx, ty, CUBE + 2)) { acts.push({ type: 'build', imp, tx, ty }); built++; break; }
+        }
+      }
+    }
+    return acts;
+  }
+  /** The floor an imp stands on: its top and how far it reaches left and right (flat enough to walk). */
+  supportOf(imp) {
+    const below = this.world.touching(imp).filter((o) => o.kind !== 'ball' && o.minY >= imp.maxY - 4 && (o.static || Math.abs(o.a) < 0.12));
+    if (!below.length) return null;
+    const o = below.reduce((a, b) => (Math.abs(b.x - imp.x) < Math.abs(a.x - imp.x) ? b : a));
+    if (o.kind === 'ground') return { top: GROUND_Y, lo: imp.x - 130, hi: imp.x + 80, solid: true };
+    return { top: o.minY, lo: o.minX, hi: o.maxX, solid: o.static };
+  }
+  /** Nothing but air in a square of half-size h at (x, y). */
+  clearAt(x, y, h) {
+    return !this.world.bodies.some((b) => !b.removed && b.kind !== 'ground' && b.maxX > x - h && b.minX < x + h && b.maxY > y - h && b.minY < y + h);
   }
 
   /** A snowball hit at (x, y): blocks and imps near it freeze, and frozen blocks that touch weld into a lump. */

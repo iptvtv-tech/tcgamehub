@@ -10,7 +10,7 @@
 import { runGame, clamp } from '../../assets/js/engine.js';
 import { drawIceman, PAL } from '../magma-escape/art.js';
 import {
-  Sim, FINAL_LEVEL, GROUND_Y, FIELD_W, LAUNCH, ROLL_MIN, ROLL_MAX, ROLL_T, MIN_PULL, PTS, STEP, partWorld, freezeR, vmaxFor,
+  Sim, TURN_T, FINAL_LEVEL, GROUND_Y, FIELD_W, LAUNCH, ROLL_MIN, ROLL_MAX, ROLL_T, MIN_PULL, PTS, STEP, partWorld, freezeR, vmaxFor,
 } from './world.js';
 
 const ID = 'frost-catapult';
@@ -26,10 +26,12 @@ const ZOOM_FLY = 1.25;               // the camera closes in on a snowball in fl
 const LEVEL_INFO = {
   1: 'Drag back anywhere to aim, let go to fire. Hit the imp!',
   2: 'Hold ROLL (or R) to roll a bigger snowball: slower, heavier, more frost.',
-  3: 'A snowball freezes what it hits. Hit the ice again to shatter it!',
+  3: 'A snowball freezes what it hits; hit the ice again to shatter it. Careful: imps breathe fire and melt frozen wood next to them!',
   4: 'Ice blocks shatter at one hit. An imp that falls hard freezes too.',
+  5: 'Imps run away from where your last snowball landed. Watch where they go!',
   6: 'Freeze the posts under an imp, then shatter them.',
-  10: 'Halfway into the keep. Plan two shots at a time.',
+  7: 'Imps can thaw a frozen friend next to them. Shatter the frozen ones, or knock them away!',
+  10: 'Halfway into the keep: now the imps build crates to hide behind.',
   15: 'The inner keep. Make every snowball count.',
 };
 
@@ -65,6 +67,12 @@ const SFX = {
   splat: (S) => S.noise({ dur: 0.12, vol: 0.08, freq: 1200, type: 'lowpass' }),
   snap: (S) => { S.noise({ dur: 0.08, vol: 0.12, freq: 1800, type: 'bandpass' }); S.tone({ freq: 300, to: 140, dur: 0.07, type: 'square', vol: 0.05 }); },
   squeak: (S) => [0, 5].forEach((d, i) => S.tone({ freq: S.note(84 + d), dur: 0.05, type: 'square', vol: 0.025, delay: i * 0.05 })),
+  turn: (S) => [0, 3, 6].forEach((d, i) => S.tone({ freq: S.note(62 + d), dur: 0.1, type: 'square', vol: 0.04, delay: i * 0.09 })),
+  breath: (S) => { S.noise({ dur: 0.7, vol: 0.09, freq: 900, to: 2400, type: 'bandpass' }); S.tone({ freq: 90, to: 140, dur: 0.6, type: 'sawtooth', vol: 0.025 }); },
+  hiss: (S) => { S.noise({ dur: 0.55, vol: 0.12, freq: 6000, to: 3000, type: 'highpass' }); S.tone({ freq: 1400, to: 500, dur: 0.4, type: 'sine', vol: 0.03 }); },
+  rescue: (S) => { [0, 4, 7, 12].forEach((d, i) => S.tone({ freq: S.note(67 + d), dur: 0.09, type: 'square', vol: 0.045, delay: i * 0.06 })); S.noise({ dur: 0.3, vol: 0.08, freq: 1500, type: 'bandpass' }); },
+  patter: (S) => [0, 1, 2, 3].forEach((i) => S.noise({ dur: 0.03, vol: 0.035, freq: 1800, type: 'bandpass', delay: i * 0.08 })),
+  hammer: (S) => [0, 0.16, 0.32].forEach((d) => { S.noise({ dur: 0.05, vol: 0.09, freq: 1200, type: 'bandpass', delay: d }); S.tone({ freq: 240, to: 150, dur: 0.05, type: 'square', vol: 0.04, delay: d }); }),
   nope: (S) => S.tone({ freq: 220, to: 160, dur: 0.18, type: 'triangle', vol: 0.06 }),
 };
 
@@ -283,6 +291,31 @@ class FrostCatapult {
       case 'splat': this.sfx('splat'); this.snowPuff(e.x, e.y, e.r, 14); break;
       case 'poof': this.snowPuff(e.x, e.y, e.r, 20); break;
       case 'fire': break;
+      case 'turn': {
+        this.sfx('turn');
+        const kinds = new Set(e.acts.map((a) => a.type));
+        const msg = kinds.has('rescue') ? 'IMPS TO THE RESCUE!' : kinds.has('build') ? 'IMPS BUILD A CRATE!' : kinds.has('thaw') ? 'IMPS MELT THE ICE!' : 'IMPS SCATTER!';
+        s.fx.text(W / 2, 150, msg, { color: '#fdba74', size: 22, life: 1.4 });
+        if (kinds.has('thaw') || kinds.has('rescue')) this.sfx('breath');
+        if (kinds.has('scurry')) this.sfx('patter');
+        if (kinds.has('build')) this.sfx('hammer');
+        for (const a of e.acts) if (a.type === 'scurry') this.spark(a.x, a.y - 30, { kind: 'alarm', life: 0.7 });
+        break;
+      }
+      case 'thaw': case 'rescue': {
+        this.sfx(e.type === 'rescue' ? 'rescue' : 'hiss');
+        for (const b of e.bodies) for (let i = 0; i < 10; i++) this.spark(b.x + (Math.random() - 0.5) * 20, b.y + (Math.random() - 0.5) * 16, { kind: 'steam', vx: (Math.random() - 0.5) * 30, vy: -30 - Math.random() * 40, life: 0.9 + Math.random() * 0.6, size: 4 + Math.random() * 4 });
+        if (e.type === 'rescue') {
+          for (const b of e.bodies) if (b.kind === 'imp') { b.vy = -160; const p = this.toScreen(b.x, b.y - 30); s.fx.text(p.x, p.y, 'THAWED!', { color: '#fb923c', size: 15, life: 1 }); }
+        }
+        break;
+      }
+      case 'build': {
+        this.snowPuff(e.x, e.y + 14, 10, 10);
+        for (let i = 0; i < 6; i++) this.spark(e.x + (Math.random() - 0.5) * 30, e.y + 12, { kind: 'splinter', vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 120, life: 0.6, size: 2, rot: Math.random() * 6 });
+        this.sfx('thud', 0.4);
+        break;
+      }
     }
   }
   sfx(name, ...a) { SFX[name]?.(this.s.sound, ...a); }
@@ -324,7 +357,7 @@ class FrostCatapult {
       p.t += dt;
       if (p.t >= p.life) continue;
       if (p.kind !== 'ring') {
-        p.vy += (p.kind === 'snow' || p.kind === 'frost' ? 260 : p.kind === 'ember' ? -40 : 900) * dt;
+        p.vy += (p.kind === 'snow' || p.kind === 'frost' ? 260 : p.kind === 'ember' ? -40 : p.kind === 'steam' ? -20 : p.kind === 'alarm' ? 0 : 900) * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.rot) p.a = (p.a || 0) + p.rot * dt;
         if ((p.kind === 'shard' || p.kind === 'splinter') && p.y > GROUND_Y - 2) { p.y = GROUND_Y - 2; p.vy *= -0.3; p.vx *= 0.6; p.rot *= 0.5; }
@@ -351,6 +384,14 @@ class FrostCatapult {
       const y = Math.min(b.y + b.vy * 0.05, GROUND_Y - (H / 2 - 50) / z);
       goal = { x, y, z };
     } else if (this.lastFlightT < 0.7 && this.flyEnd) goal = this.flyEnd;
+    else if (sim?.turn) {
+      // the imps' turn: lean in on the imps that are doing something
+      const xs = sim.turn.acts.filter((a) => !a.imp.removed).map((a) => a.imp.x);
+      if (xs.length) {
+        const z = 1.35, mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+        goal = { x: clamp(mid, W / 2 / z, FIELD_W + 200 - W / 2 / z), y: GROUND_Y - (H / 2 - 44) / z, z };
+      }
+    }
     if (sim?.ball) this.flyEnd = { ...this.cam };
     const k = Math.min(1, dt * (sim?.ball ? 5 : this.intro > 0 ? 6 : 2.6));
     this.cam.x += (goal.x - this.cam.x) * k;
@@ -381,6 +422,7 @@ class FrostCatapult {
     for (const b of sim.world.bodies) if (b.kind === 'block') this.drawBlock(ctx, b);
     for (const b of sim.world.bodies) if (b.kind === 'lump') this.drawLump(ctx, b);
     for (const b of sim.world.bodies) if (b.kind === 'imp') this.drawImp(ctx, b);
+    this.drawImpActs(ctx);
     this.drawCatapult(ctx);
     this.drawAim(ctx);
     if (sim.ball) this.drawBall(ctx, sim.ball.x, sim.ball.y, sim.ball.data.r, sim.ball.a, true);
@@ -509,7 +551,18 @@ class FrostCatapult {
     const s = b.shapes[0];
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
     const glint = b.data.frostAt != null ? Math.max(0, 0.7 - (this.sim.t - b.data.frostAt) * 2) : 0;
+    // a crate the imps just built pops up into place
+    const age = b.data.builtAt != null ? this.sim.t - b.data.builtAt : 9;
+    if (age < 0.25) { const k = age / 0.25; ctx.scale(0.6 + 0.4 * k, 1.3 - 0.3 * k); }
     this.drawBox(ctx, s.hx, s.hy, b.data.mat, b.data.frozen, b.data.seed, b.data.cracks, glint);
+    if (b.data.crate) {
+      // cross braces and an ember mark: the imps' work
+      ctx.strokeStyle = WOOD.dark; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(-s.hx + 2, -s.hy + 2); ctx.lineTo(s.hx - 2, s.hy - 2); ctx.moveTo(s.hx - 2, -s.hy + 2); ctx.lineTo(-s.hx + 2, s.hy - 2); ctx.stroke();
+      if (!b.data.frozen) { ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    const warm = b.data.thawAt != null ? Math.max(0, 1 - (this.sim.t - b.data.thawAt) * 1.2) : 0;
+    if (warm > 0) { ctx.fillStyle = `rgba(255,140,40,${0.35 * warm})`; ctx.fillRect(-s.hx - 2, -s.hy - 2, 2 * s.hx + 4, 2 * s.hy + 4); }
     ctx.restore();
   }
   drawLump(ctx, b) {
@@ -527,15 +580,54 @@ class FrostCatapult {
     for (const sh of b.shapes) { const v = sh.v; ctx.beginPath(); ctx.moveTo(v[0].x, v[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(v[i].x, v[i].y); ctx.closePath(); ctx.stroke(); }
     ctx.restore();
   }
+  /** What an imp is doing in the imps' turn (or null). */
+  actOf(b) { return this.sim.turn?.acts.find((a) => a.imp === b && !b.data.frozen) || null; }
   drawImp(ctx, b) {
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
-    this.drawImpBody(ctx, b.x, b.data.frozen, b.id);
+    const act = this.actOf(b);
+    // thawed just now: a hot orange glow that fades
+    const warm = b.data.thawAt != null ? Math.max(0, 1 - (this.sim.t - b.data.thawAt) * 1.2) : 0;
+    if (warm > 0) { ctx.fillStyle = `rgba(255,140,40,${0.45 * warm})`; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); }
+    this.drawImpBody(ctx, b.x, b.data.frozen, b.id, act);
     ctx.restore();
   }
+  /** The imps' turn: fire breath at the ice they melt, a hammer for the crate. */
+  drawImpActs(ctx) {
+    const T = this.sim.turn;
+    if (!T) return;
+    for (const a of T.acts) {
+      const imp = a.imp;
+      if (imp.removed || imp.data.frozen) continue;
+      if ((a.type === 'thaw' || a.type === 'rescue') && T.t < TURN_T * 0.78) {
+        const o = a.what, tx = o && !o.removed ? o.x : imp.x, ty = o && !o.removed ? o.y : imp.y;
+        const k = Math.min(1, T.t / 0.25);
+        const ang = Math.atan2(ty - imp.y, tx - imp.x), len = Math.min(70, Math.hypot(tx - imp.x, ty - imp.y) + 10) * k;
+        ctx.save(); ctx.translate(imp.x + Math.cos(ang) * 8, imp.y + 3 + Math.sin(ang) * 8); ctx.rotate(ang);
+        for (let i = 0; i < 3; i++) {
+          const fl = Math.sin(this.t * 30 + i * 2) * 3, w = (6 + i * 3) * k;
+          const g = ctx.createLinearGradient(0, 0, len, 0);
+          g.addColorStop(0, i === 0 ? 'rgba(255,240,170,0.95)' : 'rgba(255,170,40,0.8)'); g.addColorStop(1, 'rgba(255,70,20,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.5, -w + fl, len, fl * 0.5); ctx.quadraticCurveTo(len * 0.5, w + fl, 0, 0); ctx.fill();
+        }
+        ctx.restore();
+        if (Math.random() < 0.5) this.spark(tx + (Math.random() - 0.5) * 16, ty + (Math.random() - 0.5) * 10, { kind: 'steam', vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30, life: 0.7, size: 3 + Math.random() * 3 });
+      }
+      if (a.type === 'build' && T.t < TURN_T * 0.6) {
+        // a little hammer, swinging
+        const sw = Math.sin(T.t * 22) * 0.9;
+        ctx.save(); ctx.translate(imp.x - 9, imp.y - 4); ctx.rotate(-0.6 + sw);
+        ctx.fillStyle = '#6b4423'; ctx.fillRect(-1.5, -14, 3, 14);
+        ctx.fillStyle = '#4b5563'; ctx.fillRect(-5, -17, 10, 5);
+        ctx.restore();
+      }
+    }
+  }
   /** An ember imp in its own frame (22 × 26 box): a little flame with horns, eyes on the catapult. */
-  drawImpBody(ctx, wx, frozen, id) {
+  drawImpBody(ctx, wx, frozen, id, act = null) {
     const t = this.t + id * 0.7;
-    const bob = frozen ? 0 : Math.sin(t * 5) * 1.2;
+    const run = act?.type === 'scurry' && !act.done;
+    const bob = frozen ? 0 : run ? -Math.abs(Math.sin(t * 18)) * 3 : Math.sin(t * 5) * 1.2;
     ctx.save(); ctx.translate(0, bob);
     // flame hair
     if (!frozen) {
@@ -556,7 +648,7 @@ class FrostCatapult {
     ctx.beginPath(); ctx.moveTo(8, -5); ctx.lineTo(11, -12); ctx.lineTo(5, -8); ctx.closePath(); ctx.fill();
     // eyes: looking toward the catapult (or the snowball)
     const ball = this.sim.ball;
-    const lx = ball ? Math.sign(ball.x - wx) * 1.5 : -1.5;
+    const lx = run ? Math.sign(act.tx - wx) * 1.5 : act?.what ? Math.sign(act.what.x - wx) * 1.5 : ball ? Math.sign(ball.x - wx) * 1.5 : -1.5;
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.ellipse(-4, -1, 3.2, 3.6, 0, 0, Math.PI * 2); ctx.ellipse(4, -1, 3.2, 3.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = frozen ? '#506a86' : '#1a0d08';
@@ -564,10 +656,14 @@ class FrostCatapult {
     ctx.beginPath(); ctx.arc(-4 + lx * shut, -1, 1.6, 0, Math.PI * 2); ctx.arc(4 + lx * shut, -1, 1.6, 0, Math.PI * 2); ctx.fill();
     // grin
     ctx.strokeStyle = frozen ? '#506a86' : '#3a0d05'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); if (frozen) { ctx.moveTo(-4, 6); ctx.lineTo(4, 6); } else ctx.arc(0, 4, 4, 0.2, Math.PI - 0.2); ctx.stroke();
-    // feet
+    const breath = act && (act.type === 'thaw' || act.type === 'rescue') && !act.done;
+    if (breath) { ctx.fillStyle = '#3a0d05'; ctx.beginPath(); ctx.ellipse(0, 5, 3, 3.5, 0, 0, Math.PI * 2); ctx.fill(); }
+    else if (run) { ctx.beginPath(); ctx.moveTo(-4, 6); ctx.quadraticCurveTo(0, 3, 4, 6); ctx.stroke(); }
+    else { ctx.beginPath(); if (frozen) { ctx.moveTo(-4, 6); ctx.lineTo(4, 6); } else ctx.arc(0, 4, 4, 0.2, Math.PI - 0.2); ctx.stroke(); }
+    // feet (pattering when running)
     ctx.fillStyle = frozen ? '#7f98b4' : '#b8301c';
-    ctx.fillRect(-7, 11, 5, 2.5); ctx.fillRect(2, 11, 5, 2.5);
+    const step = run ? Math.sin(t * 18) * 3 : 0;
+    ctx.fillRect(-7 + step, 11 - Math.max(0, step) * 0.6, 5, 2.5); ctx.fillRect(2 - step, 11 - Math.max(0, -step) * 0.6, 5, 2.5);
     ctx.restore();
     if (frozen) {
       // the block of ice round him
@@ -672,6 +768,13 @@ class FrostCatapult {
         ctx.beginPath(); ctx.moveTo(p.pts[0][0], p.pts[0][1]); ctx.lineTo(p.pts[1][0], p.pts[1][1]); ctx.lineTo(p.pts[2][0], p.pts[2][1]); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
+      } else if (p.kind === 'steam') {
+        ctx.fillStyle = 'rgba(235,240,248,0.55)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, (p.size || 4) * (1 + k * 1.5), 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'alarm') {
+        ctx.font = 'bold 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 3; const y = p.y - Math.min(1, k * 4) * 8;
+        ctx.strokeText('!', p.x, y); ctx.fillText('!', p.x, y);
       } else if (p.kind === 'splinter') {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a || 0); ctx.fillStyle = WOOD.fill; ctx.fillRect(-p.size * 1.5, -1, p.size * 3, 2); ctx.restore();
       } else {
@@ -728,7 +831,7 @@ class FrostCatapult {
       ctx.fillText(k >= 1 ? 'BIGGEST!' : k > 0.5 ? 'BIG' : 'ROLLING', p.x, p.y - 14);
     }
     // waiting for the dust to settle
-    if (!sim.ready() && !sim.ball && sim.shotsLeft > 0 && !this.outcome && this.aim.pull >= MIN_PULL) {
+    if (!sim.ready() && !sim.turn && !sim.ball && sim.shotsLeft > 0 && !this.outcome && this.aim.pull >= MIN_PULL) {
       ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.fillText('Reloading…', W / 2, 60);
     }

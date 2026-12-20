@@ -3,7 +3,7 @@
 import { loadGame, reporter, STEP } from '../../tools/lib/headless.mjs';
 import { botPlay } from '../../tools/lib/bot-play.mjs';
 import B from './bench.mjs';
-import { Sim, ROLL_MIN, ROLL_MAX, FINAL_LEVEL, PHYS_DT, isIce, GROUND_Y, aimAt, traceShot } from './world.js';
+import { Sim, ROLL_MIN, ROLL_MAX, FINAL_LEVEL, PHYS_DT, isIce, GROUND_Y, aimAt, traceShot, THAW_FROM, RESCUE_FROM, BUILD_FROM, THAW_REACH, MAX_CRATES, TURN_T, IMP } from './world.js';
 import { planShot } from './bot.js';
 
 const G = await loadGame('frost-catapult');
@@ -112,6 +112,83 @@ for (const level of sample) {
         if (b.kind !== 'ball' && b.y > GROUND_Y + 640) { T.fail(`a ${b.kind} fell through the ground`); break; }
       }
     }
+  }
+}
+// 8. The imps' turn: after a shot (never before the first or after the last) live imps melt frozen
+//    wood and frozen friends near them, run from the last hit and put up crates; the catapult waits.
+{
+  const playTurn = (sim) => { const ev = []; for (let t = 0; t < 6 && !sim.ready(); t += PHYS_DT) { sim.step(PHYS_DT); ev.push(...sim.events); sim.events.length = 0; } return ev; };
+  const fake = (sim) => { sim.fired = 1; sim.shotsLeft = sim.plan.shots - 1; sim.goneT = 3; };   // as if a shot had just missed
+  // nothing to do before the first shot
+  T.check(new Sim(12).ready(), 'the first snowball is ready at once (no imps\' turn before it)');
+  // fire melts frozen wood
+  {
+    let done = false;
+    for (let L = THAW_FROM; L <= FINAL_LEVEL && !done; L++) {
+      const sim = new Sim(L);
+      const imp = sim.liveImps()[0];
+      const wood = sim.world.bodies.find((b) => b.kind === 'block' && b.data.mat === 'wood' && Math.hypot(b.x - imp.x, b.y - imp.y) < THAW_REACH);
+      if (!wood) continue;
+      wood.data.frozen = true; fake(sim);
+      sim.step(PHYS_DT);
+      T.check(!sim.ready() && !!sim.turn, `level ${L}: the catapult waits while the imps take their turn`);
+      const ev = playTurn(sim);
+      T.check(!wood.data.frozen && ev.some((e) => e.type === 'thaw'), `level ${L}: an imp's fire melts the frozen wood next to it`);
+      T.check(sim.ready(), 'then the next snowball is ready');
+      done = true;
+    }
+    T.check(done, 'some level has frozen wood within an imp\'s reach to test');
+  }
+  // fire thaws a frozen friend (from RESCUE_FROM), never before: a frozen imp set down beside a live one
+  {
+    const tryAt = (L) => {
+      const sim = new Sim(L);
+      for (const a of sim.liveImps()) {
+        const sup = sim.supportOf(a);
+        if (!sup) continue;
+        for (const dx of [-30, 30]) {
+          const x = a.x + dx;
+          if (x - IMP.hx < sup.lo || x + IMP.hx > sup.hi || !sim.clearAt(x, a.y, IMP.hy - 1)) continue;
+          const other = sim.liveImps().find((o) => o !== a);
+          if (!other) continue;
+          other.x = x; other.y = a.y; other.a = 0; other.update(); other.wake();
+          sim.freezeImp(other, 'test'); fake(sim);
+          playTurn(sim);
+          return { thawed: !other.data.frozen };
+        }
+      }
+      return null;
+    };
+    let before = null, after = null;
+    for (let L = THAW_FROM; L < RESCUE_FROM && !before; L++) before = tryAt(L);
+    for (let L = RESCUE_FROM; L <= FINAL_LEVEL && !after; L++) after = tryAt(L);
+    T.check(!!before && !before.thawed, `no rescues before level ${RESCUE_FROM}`);
+    T.check(!!after && after.thawed, `from level ${RESCUE_FROM} a live imp thaws a frozen friend next to it`);
+  }
+  // crates
+  {
+    const sim = new Sim(BUILD_FROM), before = sim.world.bodies.length;
+    fake(sim);
+    const ev = playTurn(sim);
+    const crates = sim.world.bodies.filter((b) => b.data?.crate);
+    T.check(crates.length >= 1 && ev.some((e) => e.type === 'build') && sim.world.bodies.length > before, `level ${BUILD_FROM}: imps put up a crate`);
+    for (let k = 0; k < 4; k++) { sim.fired++; sim.goneT = 3; playTurn(sim); }
+    T.check(sim.crates <= MAX_CRATES && sim.world.bodies.filter((b) => b.data?.crate).length <= MAX_CRATES, `never more than ${MAX_CRATES} crates a level`);
+    T.check(new Sim(BUILD_FROM - 1).planTurn().every((a) => a.type !== 'build'), `no crates before level ${BUILD_FROM}`);
+  }
+  // no turn after the last snowball, and a copy made mid-turn plays out the same
+  {
+    const sim = new Sim(16);
+    sim.fired = 1; sim.shotsLeft = 0; sim.goneT = 3;
+    for (let t = 0; t < 2; t += PHYS_DT) sim.step(PHYS_DT);
+    T.check(!sim.turn && sim.turned === 0, 'no imps\' turn after the last snowball');
+    const a = new Sim(BUILD_FROM); fake(a);
+    for (let t = 0; t < 120 && !a.turn; t++) a.step(PHYS_DT);
+    for (let t = 0; t < TURN_T * 0.3; t += PHYS_DT) a.step(PHYS_DT);
+    const b = a.clone();
+    for (let t = 0; t < 3; t += PHYS_DT) { a.step(PHYS_DT); b.step(PHYS_DT); }
+    const sig = (s) => s.snapshot().map((o) => `${o.kind}${o.x.toFixed(2)},${o.y.toFixed(2)}`).join(' ');
+    T.check(sig(a) === sig(b), 'a copy of the level made mid-turn plays out the same (the bot\'s look-ahead)');
   }
 }
 T.done(`rules hold, levels ${sample.join(', ')} finished after a wasted snowball`);

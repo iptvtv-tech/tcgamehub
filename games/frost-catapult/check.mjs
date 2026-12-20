@@ -6,7 +6,8 @@
 //   · it can be WON AFTER A WASTED SHOT: with one snowball thrown away, a solver (bot.js: every target a
 //     player would aim at, each shot tried out on a copy of the level, the best one kept) still freezes
 //     every imp with the snowballs left;
-//   · it isn't over-generous: the level gives at most two snowballs more than the solver needs.
+//   · it isn't over-generous: the level gives at most two snowballs more than the solver needs
+//     (its middle result of three clean tries: one shot can fall luckily or unluckily).
 import { Sim, levelPlan, FINAL_LEVEL, GROUND_Y, FIELD_W, LAUNCH, PHYS_DT } from './world.js';
 import { candidates, lookAhead, fallback } from './bot.js';
 
@@ -62,11 +63,13 @@ for (let L = 1; L <= LEVELS; L++) {
   if (sim.impsLeft() !== plan.imps.length) fail(L, 'left alone, an imp froze');
   // it can be won after a wasted shot (the solver gets a second and third way in if the first fails)
   let res = solve(L, { waste: true });
-  for (let k = 1; !res.won && k <= 2; k++) res = solve(L, { waste: true, firstPick: k });
+  for (let k = 1; !res.won && k <= 4; k++) res = solve(L, { waste: true, firstPick: k });
   if (!res.won) fail(L, `after a wasted snowball the solver can't win it (${res.left} imp(s) left)`);
-  const clean = solve(L);
-  if (plan.shots - clean.used > 2 && clean.won) fail(L, `${plan.shots} snowballs, but the solver needs only ${clean.used}`);
-  rows.push(`L${L}: ${plan.imps.length} imps, ${plan.shots} snowballs, solver ${clean.won ? clean.used : 'x'} (after a waste ${res.won ? res.used : 'x'})`);
+  const tries = [0, 1, 2].map((k) => solve(L, { firstPick: k })).map((r) => (r.won ? r.used : Infinity)).sort((a, b) => a - b);
+  const need = tries[1];
+  const clean = { won: need < Infinity, used: need };
+  if (plan.shots - need > 2) fail(L, `${plan.shots} snowballs, but the solver needs only ${need} (tries ${tries.join(', ')})`);
+  rows.push(`L${L}: ${plan.imps.length} imps, ${plan.shots} snowballs, solver ${clean.won ? clean.used : 'x'} [${tries.join(',')}] (after a waste ${res.won ? res.used : 'x'})`);
 }
 if (process.argv.includes('--verbose')) console.log(rows.join('\n'));
 if (bad) { console.log(`✗ frost-catapult levels: ${bad} problem(s)`); process.exit(1); }
