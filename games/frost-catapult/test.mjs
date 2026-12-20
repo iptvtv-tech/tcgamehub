@@ -240,5 +240,29 @@ for (const level of sample) {
   }
   T.check(checked, 'some level gave a shot worth a replay');
 }
+// 10. The keep map: a new run opens on it, every win goes through it before the level ends, the part's
+//     banner falls on its fifth level, a tap skips it, and losing a life never brings it back.
+{
+  const s = G.start({ level: 1 }), g = s.game;
+  g.startLevel(1);                                      // what the engine does for a new run
+  T.check(g.map?.kind === 'intro', 'a new run opens on the keep map');
+  g.onAction('press', 400, 200);
+  s.run(0.1);
+  T.check(!g.map, 'a tap skips the map');
+  g.onLifeLost();
+  T.check(!g.map, 'losing a life on level 1 does not show the map again');
+  // win level 5 (end of the Gatehouse): the map shows with the banner falling, then the level ends
+  const s5 = G.start({ level: 5 }), g5 = s5.game;
+  s5.run(1.5);
+  let seen = null;
+  s5.run(120, () => {
+    if (g5.replay) g5.endReplay();
+    if (g5.map && !seen) seen = { ...g5.map, state: s5.state };
+    if (!g5.map && !g5.outcome && g5.sim.ready()) { const q = planShot(g5.sim); g5.aim.angle = q.angle; g5.aim.pull = q.pull; g5.r = q.r; s5.keyDown('action'); s5.keyUp('action'); }
+    return s5.state !== 'playing';
+  });
+  T.check(!!seen && seen.kind === 'advance' && seen.fall === 0 && seen.to === 6 && seen.state === 'playing', 'winning level 5 shows the map with the Gatehouse banner falling, before the level ends');
+  T.check(s5.state === 'clear', 'then the level ends');
+}
 T.done(`rules hold, levels ${sample.join(', ')} finished after a wasted snowball`);
 void STEP;

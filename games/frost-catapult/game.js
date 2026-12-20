@@ -28,6 +28,24 @@ const SLOW_HIT_T = 0.5;              // real seconds of slow motion just before 
 const SLOW_SHATTER_T = 0.35;         // …and when something big shatters
 const REPLAY_MAX = 5;                // seconds a replay may run (any tap skips it)
 
+// ── The campaign: the keep in four parts, five levels each, from the gate to the inner keep ──
+const PARTS = [
+  { name: 'The Gatehouse', short: 'GATEHOUSE', from: 1, to: 5 },
+  { name: 'The Outer Walls', short: 'OUTER WALLS', from: 6, to: 10 },
+  { name: 'The Great Hall', short: 'GREAT HALL', from: 11, to: 15 },
+  { name: 'The Inner Keep', short: 'INNER KEEP', from: 16, to: 20 },
+];
+const partOf = (L) => Math.max(0, PARTS.findIndex((p) => L >= p.from && L <= p.to));
+const MAP_T = 2.6, MAP_FALL_T = 4.2, MAP_INTRO_T = 3.4;   // seconds the keep map shows (any tap skips it)
+// where each level sits on the map: a road winding up from the gate (bottom left) to the inner keep (top right)
+const MAP_PTS = Array.from({ length: 20 }, (_, i) => ({ x: 84 + i * 30 + Math.floor(i / 5) * 24, y: 372 - i * 8.5 + Math.sin(i * 1.4) * 13 }));
+const MAP_WARDS = PARTS.map((p) => {
+  const pts = MAP_PTS.slice(p.from - 1, p.to);
+  return { x0: Math.min(...pts.map((q) => q.x)) - 16, x1: Math.max(...pts.map((q) => q.x)) + 16, y0: Math.min(...pts.map((q) => q.y)) - 26, y1: Math.max(...pts.map((q) => q.y)) + 20 };
+});
+const MAP_PINES = [[60, 250, 1], [84, 268, 0.8], [62, 300, 0.9], [210, 150, 1], [240, 170, 0.8], [300, 130, 1], [470, 120, 0.9], [380, 360, 1], [420, 390, 0.8], [520, 340, 1.1], [560, 370, 0.9], [640, 290, 1], [700, 320, 0.9], [740, 300, 1], [600, 400, 0.8], [250, 400, 0.9], [300, 380, 0.8]];
+const MAP_TOWERS = MAP_WARDS.map((w) => ({ x: (w.x0 + w.x1) / 2, y: w.y0 - 40 }));
+
 const LEVEL_INFO = {
   1: 'Drag back anywhere to aim, let go to fire. Hit the imp!',
   2: 'Hold ROLL (or R) to roll a bigger snowball: slower, heavier, more frost.',
@@ -54,7 +72,10 @@ runGame({
   winTitle: 'The keep is yours again!',
   clearText: 'KEEP RETAKEN!',
   levelClearPoints: (level) => level * 100,
-  levelInfo: (level) => LEVEL_INFO[level] || 'More imps, taller towers. Freeze them all!',
+  levelInfo: (level) => {
+    const p = PARTS[partOf(level)], tip = LEVEL_INFO[level] || 'More imps, taller towers. Freeze them all!';
+    return level === p.from ? `${p.name}! ${tip}` : `${p.name}, ${level - p.from + 1} of 5. ${tip}`;
+  },
   titleHint: 'Roll a snowball, drag back to aim, let go. Freeze every imp.',
   create: (shell) => new FrostCatapult(shell),
 });
@@ -80,6 +101,9 @@ const SFX = {
   hammer: (S) => [0, 0.16, 0.32].forEach((d) => { S.noise({ dur: 0.05, vol: 0.09, freq: 1200, type: 'bandpass', delay: d }); S.tone({ freq: 240, to: 150, dur: 0.05, type: 'square', vol: 0.04, delay: d }); }),
   slowmo: (S) => { S.tone({ freq: 180, to: 70, dur: 0.6, type: 'sine', vol: 0.06 }); S.noise({ dur: 0.6, vol: 0.04, freq: 400, to: 150, type: 'lowpass' }); },
   replay: (S) => [0, 7, 12].forEach((d, i) => S.tone({ freq: S.note(76 + d), dur: 0.12, type: 'triangle', vol: 0.05, delay: i * 0.07 })),
+  march: (S) => [0, 0.18, 0.36, 0.54].forEach((d, i) => S.noise({ dur: 0.05, vol: 0.05, freq: 900 + i * 60, type: 'bandpass', delay: d })),
+  flagfall: (S) => { S.tone({ freq: 400, to: 90, dur: 0.6, type: 'triangle', vol: 0.06 }); S.noise({ dur: 0.25, vol: 0.12, freq: 500, type: 'lowpass', delay: 0.55 }); },
+  fanfare: (S) => [0, 4, 7, 12, 7, 12].forEach((d, i) => S.tone({ freq: S.note(72 + d), dur: i === 5 ? 0.5 : 0.14, type: 'triangle', vol: 0.07, delay: i * 0.13 })),
   nope: (S) => S.tone({ freq: 220, to: 160, dur: 0.18, type: 'triangle', vol: 0.06 }),
 };
 
@@ -94,11 +118,11 @@ class FrostCatapult {
     this.t = 0;
     this.flakes = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: 0.3 + Math.random() * 0.7, ph: Math.random() * 6 }));
     this.listen();
-    this.startLevel(1);
+    this.startLevel(1, { quiet: true });
   }
 
   // ── Level flow ──
-  startLevel(level) {
+  startLevel(level, { quiet = false } = {}) {
     this.level = level;
     this.sim = new Sim(level);
     this.parts = [];                      // shards, snow, frost rings, sparks (world coordinates, cosmetic)
@@ -120,9 +144,12 @@ class FrostCatapult {
     this.ts = 1; this.slowT = 0; this.slowUsed = false;   // slow motion (cosmetic: it only slows the clock)
     this.shotRec = null; this.bestShot = null;            // the shot most worth a replay
     this.replay = null; this.replayDone = false;
+    this.bonusDone = false; this.mapDone = false;
+    // a new run opens on the keep map
+    this.map = level === 1 && !quiet ? { kind: 'intro', t: 0, dur: MAP_INTRO_T, at: 1, to: 1, fall: -1 } : null;
     this.flash = 0;
   }
-  onLifeLost() { this.startLevel(this.level); }
+  onLifeLost() { this.startLevel(this.level, { quiet: true }); }
   structCentre() {
     const xs = this.sim.world.bodies.filter((b) => !b.static).map((b) => b.x);
     return xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : FIELD_W * 0.7;
@@ -150,6 +177,7 @@ class FrostCatapult {
   }
   onAction(a, x, y) {
     const s = this.s;
+    if (this.map) { if (a === 'press' || a === 'action') this.map.t = Math.max(this.map.t, this.map.dur); return; }
     if (this.replay) { if (a === 'press' || a === 'action') this.endReplay(); return; }
     if (a === 'action') { this.tryFire(); return; }
     if (a === 'press' && x !== undefined) {
@@ -205,6 +233,7 @@ class FrostCatapult {
 
   // ── Play ──
   update(dt) {
+    if (this.map) { this.updateMap(dt); return; }
     if (this.replay) { this.updateReplay(dt); return; }
     const s = this.s, sim = this.sim, inp = s.input;
     this.t += dt;
@@ -248,8 +277,8 @@ class FrostCatapult {
         this.closeShot();
         if (this.worthReplay(this.bestShot)) { this.startReplay(this.bestShot); return; }
       }
-      if (this.outcome === 'won' && this.outT > 0.9 && (sim.settled() || this.outT > 3)) {
-        this.outcome = 'done';
+      if (this.outcome === 'won' && this.outT > 0.9 && (sim.settled() || this.outT > 3) && !this.bonusDone) {
+        this.bonusDone = true; this.bonusT = this.outT;
         const left = sim.shotsLeft;
         if (left > 0) {
           const p = this.toScreen(LAUNCH.x + 40, LAUNCH.y - 60);
@@ -258,6 +287,16 @@ class FrostCatapult {
         }
         if (this.shotsFired === 1 && this.impsAtStart >= 2) s.unlock('oneshot');
         if (this.level >= FINAL_LEVEL) s.unlock('alllevels');
+      }
+      // then the keep map: on to the next level (and a banner falls when a part of the keep is retaken)
+      if (this.outcome === 'won' && this.bonusDone && !this.mapDone && this.outT > this.bonusT + (sim.shotsLeft > 0 ? 1.1 : 0.2)) {
+        this.mapDone = true;
+        const L = this.level, fall = PARTS.findIndex((p) => p.to === L);
+        this.map = { kind: 'advance', t: 0, dur: fall >= 0 ? MAP_FALL_T : MAP_T, at: L, to: Math.min(FINAL_LEVEL, L + 1), fall };
+        return;
+      }
+      if (this.outcome === 'won' && this.mapDone && !this.map) {
+        this.outcome = 'done';
         s.completeLevel();
       } else if (this.outcome === 'lost' && this.outT > 0.6) {
         this.outcome = 'done';
@@ -411,6 +450,124 @@ class FrostCatapult {
     this.sim = rp.real; this.parts = rp.parts;
     this.slowT = 0; this.ts = 1; this.trail = [];
   }
+  // ── The keep map ──
+  updateMap(dt) {
+    const m = this.map, was = m.t;
+    this.t += dt; m.t += dt;
+    const cross = (k) => was < k && m.t >= k;
+    if (m.kind === 'intro' && cross(0.3)) this.sfx('turn');
+    if (m.kind === 'advance') {
+      if (cross(0.5) && m.to !== m.at) this.sfx('march');
+      if (m.fall >= 0 && cross(1.6)) this.sfx('flagfall');
+      if (m.fall >= 0 && cross(2.3)) {
+        this.sfx('fanfare');
+        for (let i = 0; i < 30; i++) { const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 120, tw = MAP_TOWERS[m.fall]; this.spark(tw.x, tw.y - 20, { kind: 'frost', vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.8 + Math.random() * 0.5, size: 1.5 + Math.random() * 2 }); }
+      }
+    }
+    this.updateParts(dt);
+    if (m.t >= m.dur) { this.map = null; if (m.kind === 'intro') this.intro = 1.2; }
+  }
+  /** Where the Iceman stands on the map at time t of the map. */
+  mapMarker(m) {
+    if (m.kind === 'intro' || m.to === m.at) { const p = MAP_PTS[m.at - 1]; return { x: p.x, y: p.y, run: false }; }
+    const k = clamp((m.t - 0.5) / 1.0, 0, 1), e = k * k * (3 - 2 * k);
+    const a = MAP_PTS[m.at - 1], b = MAP_PTS[m.to - 1];
+    return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.abs(Math.sin(e * Math.PI * 3)) * 4, run: k > 0 && k < 1 };
+  }
+  drawMap(ctx) {
+    const m = this.map, bh = H + (this.s.bands?.bottom || 0);
+    const fade = Math.min(1, m.t * 5, (m.dur - m.t) * 4 + 0.15);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    // the map: frosted vellum on a night-blue table
+    ctx.fillStyle = '#0a1126'; ctx.fillRect(0, 0, W, bh);
+    const g = ctx.createLinearGradient(0, 40, 0, H - 20);
+    g.addColorStop(0, '#dbe9f6'); g.addColorStop(1, '#b4cbe2');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(30, 28, W - 60, H - 52, 14) : ctx.rect(30, 28, W - 60, H - 52); ctx.fill();
+    ctx.strokeStyle = '#6d8fb5'; ctx.lineWidth = 3; ctx.stroke();
+    // the walls of each part: a rounded ward round its five levels, its name and its tower
+    PARTS.forEach((p, i) => {
+      const { x0, x1, y0, y1 } = MAP_WARDS[i];
+      const done = this.partDone(i, m);
+      ctx.fillStyle = done ? 'rgba(125,211,252,0.28)' : 'rgba(234,88,12,0.12)';
+      ctx.strokeStyle = done ? '#38bdf8' : '#9a5b3c'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 12) : ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#1e3a5f';
+      ctx.fillText(p.name.toUpperCase(), (x0 + x1) / 2, y1 + 16);
+      this.drawMapTower(ctx, MAP_TOWERS[i].x, MAP_TOWERS[i].y, i, m);
+    });
+    // snowy pines round the wards
+    for (const [x, y, k] of MAP_PINES) {
+      if (MAP_WARDS.some((w) => x > w.x0 - 10 && x < w.x1 + 10 && y > w.y0 - 60 && y < w.y1 + 24)) continue;
+      ctx.fillStyle = '#5b7a99';
+      ctx.beginPath(); ctx.moveTo(x, y - 16 * k); ctx.lineTo(x + 8 * k, y); ctx.lineTo(x - 8 * k, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f1f7fc';
+      ctx.beginPath(); ctx.moveTo(x, y - 16 * k); ctx.lineTo(x + 3.5 * k, y - 9 * k); ctx.lineTo(x - 3.5 * k, y - 9 * k); ctx.closePath(); ctx.fill();
+    }
+    // the road and a stone for each level
+    ctx.strokeStyle = 'rgba(71,85,105,0.55)'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); MAP_PTS.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x - 30, p.y + 10))); ctx.stroke();
+    const at = m.kind === 'advance' && m.t > 1.5 ? m.to : m.at;
+    MAP_PTS.forEach((p, i) => {
+      const L = i + 1, won = L < at || (m.kind === 'advance' && L === m.at && m.at === FINAL_LEVEL);
+      ctx.fillStyle = won ? '#7dd3fc' : L === at ? '#fde68a' : '#f97316';
+      ctx.strokeStyle = won ? '#0c4a6e' : '#7c2d12'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, L % 5 === 0 ? 7 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (!won && L !== at) { ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(p.x, p.y - 1, 1.8 + Math.sin(this.t * 9 + i) * 0.5, 0, Math.PI * 2); ctx.fill(); }   // an imp's fire
+    });
+    // the Iceman on the road
+    const mk = this.mapMarker(m);
+    drawIceman(ctx, { x: mk.x, y: mk.y + 2, k: 0.42, stage: 3, face: 1, mode: mk.run ? 'run' : 'idle', phase: this.t * 14, t: this.t, slash: null, hurt: 0, blinkOut: false, heat: 0, land: 0 }, this.s.gold ? PAL.gold : PAL.ice, null);
+    // title and where you are
+    ctx.textAlign = 'center'; ctx.fillStyle = '#0f2747'; ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText('THE EMBER KEEP', W / 2, 60);
+    ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#334e70';
+    const L = Math.min(FINAL_LEVEL, at), p = PARTS[partOf(L)];
+    const sub = m.kind === 'intro' ? 'The Fire King\'s imps hold the keep. Win it back, part by part!' : m.at === FINAL_LEVEL ? 'Every banner is yours!' : `Next: level ${L}, ${p.name.toLowerCase()}`;
+    const cheer = m.fall >= 0 && m.t > 2.3;
+    if (cheer) {
+      const k = Math.min(1, (m.t - 2.3) * 5);
+      ctx.font = `bold ${Math.round(16 + 4 * k)}px system-ui, sans-serif`; ctx.fillStyle = '#0369a1';
+      ctx.fillText(m.fall === PARTS.length - 1 ? 'THE WHOLE KEEP IS RETAKEN!' : `${PARTS[m.fall].name.toUpperCase()} IS RETAKEN!`, W / 2, 84);
+    } else ctx.fillText(sub, W / 2, 80);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = 'rgba(51,78,112,0.8)';
+    ctx.fillText(this.s.coarse ? 'Tap to go on' : 'Click or press Space to go on', W / 2, H - 34);
+    this.drawParts(ctx);
+    ctx.restore();
+  }
+  /** Is this part of the keep retaken, at this moment of the map? (Its banner falls during the map.) */
+  partDone(i, m) {
+    const last = m.kind === 'advance' ? m.at : m.at - 1;
+    if (i === m.fall) return m.t > 2.3;
+    return PARTS[i].to <= last && i !== m.fall;
+  }
+  drawMapTower(ctx, x, y, i, m) {
+    // a little tower
+    ctx.fillStyle = '#7b8fae'; ctx.strokeStyle = '#3b4f6d'; ctx.lineWidth = 1.5;
+    ctx.fillRect(x - 11, y, 22, 34); ctx.strokeRect(x - 11, y, 22, 34);
+    for (let k = 0; k < 3; k++) ctx.fillRect(x - 11 + k * 8, y - 5, 6, 5);
+    ctx.fillStyle = '#334155'; ctx.fillRect(x - 3, y + 20, 6, 14);
+    // the banner: the Fire King's falls, the Iceman's rises
+    const falling = i === m.fall, ft = m.t - 1.4;
+    const fire = !this.partDone(i, m) && !(falling && ft > 0.9);
+    let rot = 0, drop = 0;
+    if (falling && ft > 0 && ft < 0.9) { const k = ft / 0.9; rot = k * k * 1.7; drop = k * k * 26; }
+    if (fire || (falling && ft > 0 && ft < 0.9)) this.drawFlag(ctx, x, y - 5, 'fire', rot, drop, 1);
+    if (!fire && !(falling && ft < 0.9)) { const up = falling ? clamp((m.t - 2.3) / 0.6, 0, 1) : 1; this.drawFlag(ctx, x, y - 5, 'ice', 0, 0, up); }
+  }
+  drawFlag(ctx, x, y, kind, rot, drop, up) {
+    ctx.save(); ctx.translate(x, y + drop); ctx.rotate(rot);
+    ctx.strokeStyle = '#3f3f46'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -34); ctx.stroke();
+    const top = -34 + (1 - up) * 22, wave = Math.sin(this.t * 6 + x) * 2;
+    ctx.fillStyle = kind === 'fire' ? '#ea580c' : '#38bdf8';
+    ctx.beginPath(); ctx.moveTo(1, top); ctx.quadraticCurveTo(10, top + 2 + wave, 20, top + 1); ctx.lineTo(19, top + 12); ctx.quadraticCurveTo(10, top + 12 + wave, 1, top + 13); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = kind === 'fire' ? '#fde047' : '#f0f9ff';
+    if (kind === 'fire') { ctx.beginPath(); ctx.moveTo(9, top + 10); ctx.quadraticCurveTo(6, top + 5, 10, top + 2); ctx.quadraticCurveTo(14, top + 6, 11, top + 10); ctx.fill(); }
+    else { ctx.strokeStyle = '#f0f9ff'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; ctx.moveTo(10 - Math.cos(a) * 4, top + 6.5 - Math.sin(a) * 4); ctx.lineTo(10 + Math.cos(a) * 4, top + 6.5 + Math.sin(a) * 4); } ctx.stroke(); }
+    ctx.restore();
+  }
   sfx(name, ...a) { SFX[name]?.(this.s.sound, ...a); }
 
   // ── Cosmetic particles (world coordinates) ──
@@ -531,6 +688,7 @@ class FrostCatapult {
     ctx.restore();
     this.drawSnowfall(ctx);
     this.drawCinema(ctx);
+    if (this.map) { this.drawMap(ctx); return; }
     if (this.replay) { this.drawReplay(ctx); return; }
     this.drawHud(ctx);
     this.drawControls(ctx);
@@ -632,6 +790,13 @@ class FrostCatapult {
     }
     // crenellations
     for (let x = kx - 160; x < kx + 160; x += 18) ctx.fillRect(x, ky - 132, 10, 12);
+    // a banner on each tower, one for each part of the keep: the Iceman's once that part is retaken
+    const part = partOf(this.level);
+    [[-170, 46, 190], [-60, 40, 160], [40, 52, 220], [150, 44, 175]].forEach(([tx, tw, th], i) => {
+      this.drawFlag(ctx, kx + tx + tw / 2, ky - th - 34, i < part ? 'ice' : 'fire', 0, 0, 1);
+      if (i === part) { ctx.fillStyle = `rgba(253,230,138,${0.25 + 0.2 * Math.sin(this.t * 4)})`; ctx.beginPath(); ctx.arc(kx + tx + tw / 2 + 10, ky - th - 62, 16, 0, Math.PI * 2); ctx.fill(); }
+    });
+    ctx.fillStyle = '#334a7c';
     // smoke from the fires
     ctx.fillStyle = 'rgba(40,30,40,0.25)';
     for (let i = 0; i < 6; i++) { const ph = (this.t * 0.15 + i / 6) % 1; ctx.beginPath(); ctx.arc(kx + 66 + ph * 60, ky - 230 - ph * 120, 10 + ph * 30, 0, Math.PI * 2); ctx.fill(); }
